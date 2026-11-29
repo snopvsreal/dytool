@@ -8,6 +8,12 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.6.3] — 2026-11-30
+
+**Cài đặt kênh hiện ngay trên trang**
+
+- 🎨 Bấm nút **bánh răng** ở trang kênh: app phía sau làm mờ, **Cài đặt kênh hiện thành hộp ở giữa** — không mở cửa sổ mới nữa. Sửa vẫn tự lưu; thêm / sửa nguồn làm ngay trong hộp. Đóng bằng ✕, phím Esc hoặc bấm ra ngoài — trang kênh tự cập nhật theo cài đặt mới.
+
 ## [0.6.2] — 2026-11-30
 
 **Bảng video thoáng hơn**
