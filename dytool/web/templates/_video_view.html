@@ -126,8 +126,8 @@
       {% if v.status in DELETABLE %}
         <button class="btn sm ghost danger" hx-post="/videos/delete" hx-vals='{"v": "{{ v.page_id }}:{{ v.id }}"}'
                 hx-swap="none" hx-disabled-elt="this" data-confirm-ok="Xoá"
-                hx-confirm="Xoá video này khỏi danh sách? File trên máy cũng bị xoá, quét lại nguồn sẽ không thêm lại video này."
-                title="Xoá khỏi danh sách video của kênh (khác Bỏ: Bỏ vẫn giữ trong mục Đã bỏ)">Xoá</button>
+                hx-confirm="Xoá video này khỏi danh sách? File trên máy cũng bị xoá. Quét lại nguồn mà Douyin còn trả video này thì nó được thêm lại như video mới."
+                title="Xoá khỏi danh sách video của kênh. Muốn chắc chắn không lấy lại video này thì dùng Bỏ (giữ trong mục Đã bỏ)">Xoá</button>
       {% endif %}
     </div>
     {% if v.status == 'scheduled' and not tt %}

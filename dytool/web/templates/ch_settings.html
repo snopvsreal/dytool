@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{# Cửa sổ riêng Cài đặt kênh (người dùng 2026-11-30: "setting của kênh giờ sẽ mở cửa sổ mới") — base.html ở chế độ
+   bare (không menu trái / thanh trạng thái). Mở bằng nút bánh răng ở trang kênh: app desktop = cửa sổ pywebview
+   (POST /pages/<id>/settings/open), trình duyệt thường = window.open #}
+{% block title %}Cài đặt kênh {{ page.name }}{% endblock %}
+{% block body %}
+{% from "_ch_live.html" import pill %}
+{% from "_macros.html" import chan_av %}
+<div class="head ch-head ch-set-head">
+  {{ chan_av(page.id, page.name, page.platform == 'tiktok', color, size=40, cls='ch-head-av') }}
+  <div style="min-width:0">
+    <div class="row" style="gap:10px"><h1 class="trunc" style="max-width:none">Cài đặt kênh · {{ page.name }}</h1>
+      {{ pill(page) }}</div>
+    <p class="sub">{{ 'Kênh TikTok' if page.platform == 'tiktok' else 'Facebook Page' }} · tài khoản {{ page.acc_name }}
+      · thay đổi tự lưu, áp cho video edit / đăng sau đó</p>
+  </div>
+</div>
+{% if request.query_params.get('copied') %}<div class="notice" role="status">Đã chép cài đặt sang kênh này.</div>{% endif %}
+{% if request.query_params.get('saved') %}<div class="notice" role="status">Đã lưu.</div>{% endif %}
+{% if request.query_params.get('bad') %}<div class="notice warn" role="alert">Chưa lưu — ô sau không phải số: {{ request.query_params.get('bad') }}</div>{% endif %}
+{% include "_ch_settings_body.html" %}
+{% endblock %}

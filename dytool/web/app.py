@@ -2636,11 +2636,44 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     @app.get("/pages/{pid}", response_class=HTMLResponse)
     def page_view(request: Request, pid: int, st: str = "", q: str = "", pg: int = 1, sort: str = ""):
         """Bấm tên kênh ở menu: phần chính = video của kênh (lọc st / tìm q / trang pg) + cột phải nhịp đăng, hôm nay,
-        nguồn, nhật ký. Cài đặt kênh ở cùng trang, mở bằng nút "Cài đặt kênh" (#nguon, #lich…)."""
+        nguồn, nhật ký. Cài đặt kênh = cửa sổ riêng (/pages/<id>/settings, nút bánh răng); link cũ ?tab=lich / #lich
+        mở cửa sổ đó ở tab tương ứng (script trong page.html)."""
+        ctx = _page_ctx(pid)
+        if not ctx:         # kênh đã bị xoá / tab cũ -> về danh sách, không lỗi 500
+            return RedirectResponse("/accounts", 303)
+        from . import plan
+        ctx["vids"] = plan.channel_videos(store, pid, st, q, pg, sort=sort)
+        return render(request, "page.html", **ctx)
+
+    @app.get("/pages/{pid}/settings", response_class=HTMLResponse)
+    def page_settings_view(request: Request, pid: int):
+        """Cửa sổ Cài đặt kênh (ch_settings.html, base.html chế độ bare). Tab: ?tab=lich hoặc #lich."""
+        ctx = _page_ctx(pid)
+        if not ctx:
+            return PlainTextResponse("Không thấy kênh này (có thể đã bị xoá) — đóng cửa sổ này.", 404)
+        return render(request, "ch_settings.html", bare=True, **ctx)
+
+    @app.post("/pages/{pid}/settings/open")
+    def page_settings_open(pid: int, tab: str = ""):
+        """App desktop: mở / đưa lên cửa sổ Cài đặt kênh (204). Trình duyệt thường: 404 -> trang tự window.open."""
+        page = store.one("SELECT name FROM pages WHERE id=?", (pid,))
+        if not page or not getattr(app.state, "open_window", None):
+            return Response(status_code=404)
+        tab = tab if re.fullmatch(r"[a-z]{1,12}", tab or "") else ""
+        try:
+            app.state.open_window(f"chset{pid}", f"/pages/{pid}/settings" + (f"?tab={tab}" if tab else ""),
+                                  f"Cài đặt kênh · {page['name']} · dytool", (1200, 860))
+        except Exception as e:      # noqa: BLE001
+            print("Không mở được cửa sổ Cài đặt kênh:", e, flush=True)
+            return Response(status_code=404)
+        return Response(status_code=204)
+
+    def _page_ctx(pid: int) -> dict | None:
+        """Dữ liệu chung của trang kênh + cửa sổ Cài đặt kênh."""
         page = store.one("SELECT p.*, a.name acc_name FROM pages p JOIN accounts a ON a.id=p.account_id "
                          "WHERE p.id=?", (pid,))
-        if not page:        # kênh đã bị xoá / tab cũ -> về danh sách, không lỗi 500
-            return RedirectResponse("/accounts", 303)
+        if not page:
+            return None
         from . import plan
         s = store.page_settings(page)
         sources = store.q("SELECT * FROM sources WHERE page_id=? ORDER BY id", (pid,))
@@ -2656,11 +2689,10 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         mirrored_by = [r for r in store.q("SELECT * FROM pages WHERE platform<>'tiktok'")
                        if int(store.page_settings(r).get("tiktok_mirror") or 0) == pid]
         o = plan.channel_overview(store, store.page_settings, pid)
-        vids = plan.channel_videos(store, pid, st, q, pg, sort=sort)
-        return render(request, "page.html", page=page, s=s, sources=sources, o=o, vids=vids,
-                      stats=o["counts"], json=json, tiktoks=store.tiktok_channels(), mirror=mirror,
-                      others=others, week_n=week_n, month_n=o["month_n"], mirror_to=mirror_to,
-                      mirrored_by=mirrored_by, color=plan.colors(store).get(pid, plan.PALETTE[0]))
+        return dict(page=page, s=s, sources=sources, o=o,
+                    stats=o["counts"], json=json, tiktoks=store.tiktok_channels(), mirror=mirror,
+                    others=others, week_n=week_n, month_n=o["month_n"], mirror_to=mirror_to,
+                    mirrored_by=mirrored_by, color=plan.colors(store).get(pid, plan.PALETTE[0]))
 
     @app.post("/crossposts/{src}/{dst}/{vid}/retry")
     def crosspost_retry(src: int, dst: int, vid: str):
@@ -2703,13 +2735,11 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             if auto:
                 return PlainTextResponse("Chưa lưu — ô sau không phải số: " + ", ".join(bad), 400)
             from urllib.parse import quote
-            return RedirectResponse(f"/pages/{pid}?tab=lich&bad={quote(','.join(bad))}", 303)
+            return RedirectResponse(f"/pages/{pid}/settings?tab=lich&bad={quote(','.join(bad))}", 303)
         store.save_page_settings(pid, s)
-        was = page["enabled"]
-        store.x("UPDATE pages SET enabled=? WHERE id=?", (1 if form.get("enabled") == "on" else 0, pid))
+        # bật / tắt kênh KHÔNG còn trong form (nhãn trạng thái = nút, POST /pages/<id>/toggle) — đừng đọc "enabled"
+        # ở đây: ô không có trong form = tắt kênh mỗi lần tự lưu
         if auto:
-            if (form.get("enabled") == "on") != bool(was):
-                store.log(f"{'Bật' if form.get('enabled') == 'on' else 'Tắt'} kênh {page['name']}", page_id=pid)
             # kèm phần trang đổi theo cài đặt (hx-swap-oob): nhãn Đang chạy / tắt, ô tóm tắt, chấm kênh ở menu
             from . import plan
             fresh = store.one("SELECT * FROM pages WHERE id=?", (pid,))
@@ -2717,7 +2747,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                           ch=next((c for c in plan.nav_pages(store) if c["id"] == pid), None),
                           saved_at=vn_fmt(time.time(), "%H:%M:%S"))
         store.log(f"Đã lưu cài đặt Page #{pid}", page_id=pid)
-        return RedirectResponse(f"/pages/{pid}?saved=1&tab=lich", 303)
+        return RedirectResponse(f"/pages/{pid}/settings?saved=1&tab=lich", 303)
 
     @app.post("/pages/{pid}/toggle", response_class=HTMLResponse)
     def page_toggle(request: Request, pid: int):
@@ -2733,7 +2763,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         path = urlparse(request.headers.get("HX-Current-URL", "")).path
         rows = plan.channel_list(store, store.page_settings, only=pid) if path == "/channels" else []
         return render(request, "_ch_toggle.html", ch=next(c for c in plan.nav_pages(store) if c["id"] == pid),
-                      on=path == f"/pages/{pid}", page=store.one("SELECT * FROM pages WHERE id=?", (pid,)),
+                      on=path in (f"/pages/{pid}", f"/pages/{pid}/settings"), page=store.one("SELECT * FROM pages WHERE id=?", (pid,)),
                       row=rows[0] if rows else None, oob=True)
 
     from .editor_routes import register as _reg_editor
@@ -2761,7 +2791,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
              "sub": "Từ khoá tiếng Việt (tự dịch sang tiếng Trung) hoặc link kênh Douyin — mỗi dòng 1 nguồn.",
              "href": "/channels", "btn": "Chọn kênh"},
             {"key": "on", "done": n("SELECT COUNT(*) n FROM pages WHERE enabled=1") > 0, "title": "Bật kênh",
-             "sub": "Chỉnh mẫu edit, giọng đọc, khung giờ đăng trong Cài đặt kênh rồi bật kênh (bấm ảnh đại diện ở menu).",
+             "sub": "Chỉnh mẫu edit, giọng đọc, khung giờ đăng trong Cài đặt kênh (nút bánh răng ở trang kênh) rồi bật kênh: "
+                    "bấm nhãn Đang tắt cạnh tên kênh, hoặc ảnh đại diện ở menu.",
              "href": "/channels", "btn": "Tất cả kênh"},
             {"key": "voice", "done": voice_model.ready(), "title": "Tải model giọng nói", "optional": True,
              "sub": "Chỉ cần nếu kênh bật lồng tiếng — 3,3 GB, tải 1 lần.", "href": "/voicestudio", "btn": "Mở Giọng nói"},
@@ -2803,7 +2834,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                             (to, r["kind"], r["value"], r["params"], r["enabled"]))
                     n += 1
         store.log(f"Chép cài đặt {src['name']} -> {dst['name']}" + (f" (+{n} nguồn)" if n else ""), page_id=to)
-        return RedirectResponse(f"/pages/{to}?copied={pid}&tab=lich", 303)
+        return RedirectResponse(f"/pages/{to}/settings?copied={pid}&tab=lich", 303)
 
     def _keyword(kind: str, value: str, zh: str, params: dict):
         """Từ khoá tiếng Việt -> tìm Douyin bằng cụm tiếng Trung (keywords.translate, dùng lại kết quả lúc xem trước).
@@ -2899,7 +2930,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             store.log(f"Thêm {len(added)} nguồn: " + ", ".join(added)[:900], page_id=pid)
         for e in errors:
             store.log(f"Không thêm được nguồn: {e}", "error", page_id=pid)
-        return RedirectResponse(f"/pages/{pid}?tab=nguon", 303)
+        return RedirectResponse(f"/pages/{pid}/settings?tab=nguon", 303)
 
     @app.post("/sources/{sid}/update")
     def update_source(sid: int, kind: str = Form(...), value: str = Form(...), max_results: int = Form(50),
@@ -2918,7 +2949,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         store.x("UPDATE sources SET kind=?, value=?, params=?, enabled=? WHERE id=?",
                 (kind, value, json.dumps(params, ensure_ascii=False), 1 if enabled == "on" else 0, sid))
         store.log(f"Đã sửa nguồn '{params.get('vi') or value}'", page_id=row["page_id"])
-        return RedirectResponse(f"/pages/{row['page_id']}?saved=1&tab=nguon", 303)
+        return RedirectResponse(f"/pages/{row['page_id']}/settings?saved=1&tab=nguon", 303)
 
     @app.post("/sources/{sid}/toggle")
     def toggle_source(sid: int):
@@ -2926,7 +2957,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         if not row:
             return RedirectResponse("/accounts", 303)
         store.x("UPDATE sources SET enabled=1-enabled WHERE id=?", (sid,))
-        return RedirectResponse(f"/pages/{row['page_id']}?tab=nguon", 303)
+        return RedirectResponse(f"/pages/{row['page_id']}/settings?tab=nguon", 303)
 
     @app.post("/sources/{sid}/delete")
     def del_source(sid: int):
@@ -2934,7 +2965,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         if not row:         # bấm Xoá 2 lần / tab cũ
             return RedirectResponse("/accounts", 303)
         store.x("DELETE FROM sources WHERE id=?", (sid,))
-        return RedirectResponse(f"/pages/{row['page_id']}?tab=nguon", 303)
+        return RedirectResponse(f"/pages/{row['page_id']}/settings?tab=nguon", 303)
 
     @app.post("/videos/{pid}/{vid}/dismiss-missing")
     def dismiss_missing(pid: int, vid: str):
@@ -3430,8 +3461,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     async def videos_delete(request: Request):
         """Xoá video khỏi danh sách (1 video hoặc hàng loạt — ô chọn ở trang Video / trang kênh, nút Xoá ở hộp xem).
         Form: `v` = "<page_id>:<video_id>" (lặp được). Chỉ xoá video ở trạng thái DELETABLE (chưa gửi lên nền tảng,
-        không trong hàng chờ đăng), bỏ qua video worker đang tải / edit. Video đã xoá được ghi dấu -> quét lại nguồn
-        không thêm lại. Xoá kèm file gốc / bản edit / ảnh nhỏ trên máy (file gốc giữ nếu kênh khác còn dùng)."""
+        không trong hàng chờ đăng), bỏ qua video worker đang tải / edit. Chống trùng chỉ theo id đang có trong danh
+        sách kênh -> quét lại gặp id đã xoá thì thêm lại như video mới. Xoá kèm file gốc / bản edit / ảnh nhỏ trên máy (file gốc giữ nếu kênh khác còn dùng)."""
         from .plan import DELETABLE
         form = await request.form()
         items = []

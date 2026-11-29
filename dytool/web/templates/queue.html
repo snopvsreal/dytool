@@ -50,7 +50,7 @@
 {% include "_bulk_bar.html" %}
 <div class="card table-card">
 <table>
-  <tr><th class="vsel-c">{% if nd %}<input type="checkbox" class="vsel-all" aria-label="Chọn mọi video xoá được ở trang này" title="Chọn mọi video xoá được ở trang này">{% endif %}</th><th style="width:44%">Video</th><th style="width:14%">Kênh</th><th>Trạng thái</th><th style="width:110px">Cập nhật</th><th style="width:96px"></th></tr>
+  <tr><th class="vsel-c">{% if nd %}<input type="checkbox" class="vsel-all" aria-label="Chọn mọi video xoá được ở trang này" title="Chọn mọi video xoá được ở trang này">{% endif %}</th><th style="width:44%">Video</th><th style="width:14%">Kênh</th><th>Trạng thái</th><th style="width:110px">Cập nhật</th><th style="width:132px"></th></tr>
   {% for v in videos %}
   {% set cls = {'uploaded':'ok','scheduled':'ok','failed':'err','review':'warn','approved':'info','publish_now':'info','schedule_pending':'info','uploading':'info'}.get(v.status, '') %}
   <tr>
@@ -68,10 +68,11 @@
       {% if post_url(v.fb_url) and v.status == 'uploaded' %}<div class="small"><a href="{{ post_url(v.fb_url) }}" target="_blank" rel="noopener">xem bài ↗</a></div>{% endif %}
       {% if v.status == 'scheduled' and v.scheduled_at %}<div class="small muted num">đăng lúc {{ vnt(v.scheduled_at, '%H:%M %d/%m') }}</div>{% endif %}</td>
     <td class="small muted nowrap">{{ v.updated_at|ago }}</td>
-    <td class="cell-end">
+    <td class="cell-end"><div class="row-act">
     {% if v.status == 'failed' %}
       <button class="btn sm" hx-post="/videos/{{ v.page_id }}/{{ v.id }}/retry" hx-swap="outerHTML">Thử lại</button>
-    {% endif %}</td>
+    {% endif %}
+    {% if v.status in DELETABLE %}{% with pid=v.page_id, vid=v.id %}{% include "_del_btn.html" %}{% endwith %}{% endif %}</div></td>
   </tr>
   {% else %}
   <tr><td colspan="6">{% if cur or q or ch %}{% call empty('search', 'Không có video nào khớp bộ lọc', act='<a class="btn sm" href="/queue">Bỏ lọc</a>') %}Thử từ khoá khác hoặc chọn trạng thái khác.{% endcall %}

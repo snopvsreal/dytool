@@ -1,11 +1,13 @@
-{# Thanh xoá hàng loạt — đặt trong khối [data-bulk] có ô chọn .vsel (value "<page_id>:<video_id>").
-   Ẩn khi chưa chọn gì; script ở base.html đếm số đã chọn, đổi câu hỏi xác nhận, giữ trang không tự vẽ lại. #}
+{# Thanh xoá hàng loạt — đặt trong khối [data-bulk] có ô chọn .vsel (value "<page_id>:<video_id>"). Ẩn khi chưa chọn
+   gì, dính đầu vùng cuộn; script ở base.html đếm số đã chọn ([data-bulk-count]), đổi câu hỏi xác nhận, giữ trang không
+   tự vẽ lại khi đang chọn. #}
 <form class="bulk-bar" hidden hx-post="/videos/delete" hx-include="closest [data-bulk]" hx-swap="none"
-      hx-disabled-elt="find button" data-confirm-ok="Xoá"
-      hx-confirm="Xoá các video đã chọn khỏi danh sách?">
-  <span class="bulk-n"><b>0</b> video đã chọn</span>
+      hx-disabled-elt="find button" data-confirm-ok="Xoá" hx-confirm="Xoá các video đã chọn khỏi danh sách?"
+      role="region" aria-label="Video đã chọn">
+  <span class="bulk-n"><b data-bulk-count>0</b> video đã chọn</span>
   <button type="button" class="btn sm ghost" data-bulk-none>Bỏ chọn</button>
   <span class="spacer"></span>
-  <span class="small muted">Xoá khỏi danh sách và xoá file trên máy · quét lại nguồn không thêm lại</span>
-  <button class="btn sm danger">Xoá video đã chọn</button>
+  <button class="btn sm bulk-del">
+    <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>
+    Xoá <span data-bulk-count>0</span> video</button>
 </form>

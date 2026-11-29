@@ -1869,3 +1869,33 @@ tr.sel > td { background: var(--primary-tint); }
 .bulk-bar .bulk-n { font-size: 13px; }
 .bulk-bar .spacer { flex: 1; }
 @media (max-width: 1240px) { .bulk-bar .small.muted { display: none; } }
+
+/* cửa sổ phụ (Cài đặt kênh, base.html bare): chỉ phần nội dung, không menu / thanh trên / thanh trạng thái */
+.app.bare { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.app.bare .content { grid-column: 1; border-left: 0; }
+.app.bare main { padding: 22px 28px 64px; }
+.ch-set-head { margin-bottom: 16px; }
+.ch-set-head h1 { font-size: 20px; }
+
+/* nhãn trạng thái kênh = nút bật / tắt (thay công tắc "Bật kênh") */
+.pill-tgl { border: 1px solid var(--line); cursor: pointer; font: inherit; font-size: 12.5px; font-weight: 600;
+  padding: 3px 10px; background: var(--tile); color: var(--t2); }
+.pill-tgl.ok { border-color: transparent; background: var(--ok-tint); color: var(--ok-text); }
+.pill-tgl svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.pill-tgl:hover { border-color: var(--primary); color: var(--primary-text); background: var(--primary-tint); }
+.pill-tgl.ok:hover { border-color: var(--err-base); color: var(--err-text); background: var(--err-tint); }
+.pill-tgl:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.pill-tgl:disabled { opacity: .6; cursor: progress; }
+
+/* xoá video: nút thùng rác trên dòng + thanh "Xoá N video" (đè khối xoá hàng loạt cũ ở trên) */
+.row-act { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.row-del { color: var(--t3); }
+.row-del svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.row-del:hover, .row-del:focus-visible { color: var(--err-text); background: var(--err-tint); }
+tr:not(:hover) .row-del:not(:focus-visible) { opacity: .55; }
+.bulk-bar { gap: 8px; padding: 6px 8px 6px 14px; margin-bottom: 10px; border: 0; border-left: 3px solid var(--primary);
+  background: color-mix(in srgb, var(--primary) 9%, var(--surface)); box-shadow: none; }  /* đặc: thanh dính đè lên bảng khi cuộn */
+.bulk-bar .bulk-n { font-size: 13.5px; color: var(--t1); }
+.bulk-bar .bulk-del { background: var(--err-base); border-color: var(--err-base); color: #fff; gap: 6px; }
+.bulk-bar .bulk-del:hover { filter: brightness(1.08); }
+.bulk-bar .bulk-del svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }

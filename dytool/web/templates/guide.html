@@ -61,19 +61,27 @@
     đổi thứ tự: mới tìm thấy, nhiều / ít like, mới đăng trên Douyin, ngắn / dài nhất…</p>
   <p><b>Xoá video</b>: tick ô đầu dòng (ô ở tiêu đề bảng = chọn cả trang, giữ Shift để chọn cả đoạn) rồi bấm
     <b>Xoá video đã chọn</b>, hoặc nút <b>Xoá</b> trong hộp xem 1 video. Xoá được video chưa duyệt (Tìm thấy, Đã tải,
-    Chờ duyệt, Lỗi, Đã bỏ / lọc) — video đã duyệt, đã hẹn giờ, đã đăng thì không. Video đã xoá mất khỏi danh sách,
-    file trên máy cũng bị xoá, và lần quét nguồn sau <b>không thêm lại</b>. Khác với <b>Bỏ</b>: video bị bỏ vẫn nằm ở
-    mục Đã bỏ / lọc.</p>
+    Chờ duyệt, Lỗi, Đã bỏ / lọc) — video đã duyệt, đã hẹn giờ, đã đăng thì không. Video đã xoá mất khỏi danh sách
+    và file trên máy cũng bị xoá.</p>
+  <p><b>Chống trùng theo id video Douyin</b>: mỗi kênh có 1 danh sách — id đã có trong danh sách thì quét lại bỏ qua,
+    chưa có thì lấy. Video đã <b>xoá</b> không còn trong danh sách nên lần quét sau có thể được lấy lại như video mới.
+    Không muốn lấy lại video nào thì bấm <b>Bỏ</b> thay vì Xoá (video bị bỏ vẫn nằm ở mục Đã bỏ / lọc nên không bị lấy
+    lại). Cùng 1 video vẫn có thể nằm ở 2 kênh khác nhau.</p>
   {% endcall %}
 
   {% call topic('nguon', 'Thêm nguồn và lọc video', 'từ khoá tiếng Việt, kênh Douyin, video hot') %}
   <ul>
-    <li>Mở kênh → <b>Cài đặt kênh › Nguồn</b>. Ô thêm nguồn nhận <b>nhiều dòng</b>, mỗi dòng 1 nguồn.</li>
+    <li>Mở kênh → bấm nút <b>bánh răng</b> ở đầu trang: <b>Cài đặt kênh</b> mở trong cửa sổ riêng, tab <b>Nguồn</b>.
+      Ô thêm nguồn nhận <b>nhiều dòng</b>, mỗi dòng 1 nguồn.</li>
+    <li><b>Bật / tắt kênh</b>: bấm nhãn <b>Đang tắt</b> cạnh tên kênh để bật, bấm lại (<b>Đang chạy</b>) để tắt — hoặc
+      bấm ảnh đại diện kênh ở menu trái.</li>
     <li><b>Từ khoá tiếng Việt</b> được AI dịch thành cụm người Trung hay tìm — xem trước bản dịch, bấm cụm khác để đổi.
       Gõ sẵn tiếng Trung thì giữ nguyên.</li>
     <li><b>Link kênh Douyin</b> (<code>douyin.com/user/…</code>): lấy mọi video của kênh đó.</li>
     <li>Tab <b>Lọc</b>: số like tối thiểu (video "hot"), độ dài ngắn / dài nhất. Video bị lọc ghi rõ lý do.</li>
     <li><b>Quét nguồn ngay</b> ở đầu trang kênh — chạy được cả khi đang tắt Chạy tự động.</li>
+    <li>Từ khoá mà các video hot nhất đã có hết (hoặc bạn đã xoá) thì mỗi lần quét dytool lấy thêm <b>trang sau</b>
+      (video thứ 51–100, 101–150…) để vẫn có video mới.</li>
     <li>Bấm 1 video <b>Tìm thấy</b> để xem bản gốc trên Douyin trước khi tải; ưng thì bấm <b>Edit ngay</b>.</li>
     <li>Video đã edit nhưng chưa đăng (Chờ duyệt / Đã duyệt): mở video, bấm <b>Edit lại</b> để làm lại theo cài đặt
       kênh hiện tại (vd. sau khi đổi giọng). Edit xong video về Chờ duyệt.</li>

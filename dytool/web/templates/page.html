@@ -2,10 +2,9 @@
 {% block title %}{{ page.name }}{% endblock %}
 {% block crumb %}Kênh › <b>{{ page.name }}</b>{% endblock %}
 {% block body %}
-{% from "_ch_live.html" import pill, summary, switch as ch_switch %}
+{% from "_ch_live.html" import pill %}
 {% from "_macros.html" import empty, chan_av %}
 {% set tt = page.platform == 'tiktok' %}
-{% set gender_vi = {'auto': 'tự nhận nam / nữ', 'male': 'luôn giọng nam', 'female': 'luôn giọng nữ'} %}
 <div class="head ch-head">
   {{ chan_av(page.id, page.name, tt, color, size=48, cls='ch-head-av') }}
   <div style="min-width:0">
@@ -18,15 +17,23 @@
   </div>
   <div class="spacer"></div>
   <form method="post" action="/pages/{{ page.id }}/scan"><button class="btn">Quét nguồn ngay</button></form>
-  {{ ch_switch(page) }}
-  {# cài đặt kênh nằm sau 1 nút: phần chính của trang là video của kênh #}
-  <button type="button" class="btn" data-goto="nguon" data-view-btn="video">
-    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
-    Cài đặt kênh</button>
-  <button type="button" class="btn primary" data-goto="" data-view-btn="settings" hidden>← Về video của kênh</button>
+  {# Cài đặt kênh = cửa sổ riêng (người dùng 2026-11-30), chỉ icon bánh răng #}
+  <button type="button" class="btn icon" data-ch-set="{{ page.id }}" title="Cài đặt kênh (mở cửa sổ riêng)" aria-label="Cài đặt kênh {{ page.name }}">
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
 </div>
-{% if request.query_params.get('copied') %}<div class="notice" role="status">Đã chép cài đặt sang kênh này.</div>{% endif %}
-{% if request.query_params.get('saved') %}<div class="notice" role="status">Đã lưu.</div>{% endif %}
+
+{# link cũ /pages/<id>?tab=lich hoặc #lich (Lịch đăng, Hộp duyệt, Giọng nói, Tài khoản…) = mở Cài đặt kênh ở tab đó #}
+<script>
+  (() => {
+    const tab = new URLSearchParams(location.search).get('tab') || location.hash.slice(1);
+    if (!/^(nguon|lich|edit|caption|kem|loc)$/.test(tab)) return;
+    const u = new URLSearchParams(location.search); u.delete('tab');
+    history.replaceState(null, '', location.pathname + (u.toString() ? '?' + u : ''));
+    // tải cả trang lần đầu: script chung ở cuối base.html chưa chạy -> đợi DOMContentLoaded
+    const open = () => window.__dyOpenChSet?.({{ page.id }}, tab);
+    document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', open) : open();
+  })();
+</script>
 
 {# ---------- Phần chính: video của kênh ---------- #}
 <div id="ch-videos">
@@ -61,7 +68,7 @@
   {% include "_bulk_bar.html" %}
   <div class="card table-card">
   <table class="ch-vtable">
-    <tr><th class="vsel-c">{% if nd %}<input type="checkbox" class="vsel-all" aria-label="Chọn mọi video xoá được ở trang này" title="Chọn mọi video xoá được ở trang này">{% endif %}</th><th>Video</th><th style="width:170px">Trạng thái</th><th style="width:118px">Thời điểm</th><th style="width:86px"></th></tr>
+    <tr><th class="vsel-c">{% if nd %}<input type="checkbox" class="vsel-all" aria-label="Chọn mọi video xoá được ở trang này" title="Chọn mọi video xoá được ở trang này">{% endif %}</th><th>Video</th><th style="width:170px">Trạng thái</th><th style="width:118px">Thời điểm</th><th style="width:124px"></th></tr>
     {% for v in vids.videos %}
     {% set cls = {'uploaded':'ok','scheduled':'ok','failed':'err','review':'warn','approved':'info','publish_now':'info','schedule_pending':'info','uploading':'info'}.get(v.status, '') %}
     <tr>
@@ -80,16 +87,17 @@
         {% if v.status == 'uploaded' %}đăng {{ vnt(v.uploaded_at or v.scheduled_at, '%H:%M %d/%m') }}
         {% elif v.scheduled_at and v.status in ('scheduled', 'schedule_pending', 'uploading') %}hẹn {{ vnt(v.scheduled_at, '%H:%M %d/%m') }}
         {% else %}<span class="muted">{{ v.updated_at|ago }}</span>{% endif %}</td>
-      <td class="cell-end">
+      <td class="cell-end"><div class="row-act">
         {% if v.status == 'failed' %}<button class="btn sm" hx-post="/videos/{{ page.id }}/{{ v.id }}/retry" hx-swap="outerHTML">Thử lại</button>
 
         {% elif v.status == 'uploaded' and post_url(v.fb_url) %}<a class="small" href="{{ post_url(v.fb_url) }}" target="_blank" rel="noopener">xem bài ↗</a>
-        {% elif v.status == 'review' %}<button type="button" class="btn sm" data-vview="{{ page.id }}:{{ v.id }}" data-vseq="{{ page.id }}" title="Xem video và duyệt ngay tại đây — xong tự mở video chờ duyệt kế tiếp của kênh">Duyệt</button>{% endif %}</td>
+        {% elif v.status == 'review' %}<button type="button" class="btn sm" data-vview="{{ page.id }}:{{ v.id }}" data-vseq="{{ page.id }}" title="Xem video và duyệt ngay tại đây — xong tự mở video chờ duyệt kế tiếp của kênh">Duyệt</button>{% endif %}
+        {% if v.status in DELETABLE %}{% with pid=page.id, vid=v.id %}{% include "_del_btn.html" %}{% endwith %}{% endif %}</div></td>
     </tr>
     {% else %}
     <tr><td colspan="5">
       {% if vids.q or vids.st %}{% call empty('search', 'Không có video nào khớp bộ lọc', act='<a class="btn sm" href="/pages/' ~ page.id ~ '">Bỏ lọc</a>') %}Thử từ khoá hoặc trạng thái khác.{% endcall %}
-      {% elif not o.sources %}{% call empty('video', 'Kênh chưa có video', act='<button type="button" class="btn sm primary" data-goto="nguon">Thêm nguồn Douyin</button>') %}Thêm từ khoá hoặc kênh Douyin rồi bật kênh — tool tự tìm, tải, edit video.{% endcall %}
+      {% elif not o.sources %}{% call empty('video', 'Kênh chưa có video', act='<button type="button" class="btn sm primary" data-ch-set="' ~ page.id ~ '" data-tab="nguon">Thêm nguồn Douyin</button>') %}Thêm từ khoá hoặc kênh Douyin rồi bật kênh — tool tự tìm, tải, edit video.{% endcall %}
       {% else %}{% call empty('video', 'Kênh chưa có video') %}Bấm <b>Quét nguồn ngay</b>, hoặc bật kênh để tool tự quét.{% endcall %}{% endif %}</td></tr>
     {% endfor %}
   </table>
@@ -119,7 +127,7 @@
       {% if mirror_to %}<dt>Đăng kèm sang</dt><dd><a href="/pages/{{ mirror_to.id }}">{{ mirror_to.name }}</a></dd>{% endif %}
       {% if mirrored_by %}<dt>Nhận đăng kèm từ</dt><dd>{% for m in mirrored_by %}<a href="/pages/{{ m.id }}">{{ m.name }}</a>{{ ', ' if not loop.last }}{% endfor %}</dd>{% endif %}
     </dl>
-    {% if not page.enabled %}<p class="hint">Kênh đang tắt — bật công tắc ở trên để tool tự quét, edit và đăng.</p>{% endif %}
+    {% if not page.enabled %}<p class="hint">Kênh đang tắt — bấm nhãn <b>Đang tắt</b> ở đầu trang để bật: tool tự quét, edit và đăng.</p>{% endif %}
   </section>
 
   <section class="card" aria-labelledby="h-pace">
@@ -140,7 +148,7 @@
 
   <section class="card" aria-labelledby="h-src">
     <div class="card-h"><h2 id="h-src">Nguồn video</h2><span class="spacer"></span>
-      <button type="button" class="linkbtn" data-goto="nguon">Sửa</button></div>
+      <button type="button" class="linkbtn" data-ch-set="{{ page.id }}" data-tab="nguon">Sửa</button></div>
     {% for src in o.sources %}
     <div class="ov-src {{ 'off' if not src.enabled }}">
       <b class="trunc" style="max-width:100%"><span lang="zh">{{ src.value }}</span>{% if src.vi %} <span class="muted" style="font-weight:400">· {{ src.vi }}</span>{% endif %}</b>
@@ -148,7 +156,7 @@
       <span class="small muted">{{ 'Từ khoá' if src.kind == 'keyword' else 'Kênh' }}{% if src.skip %} · {{ src.skip }} bị lọc{% endif %}{% if not src.enabled %} · đang tắt{% endif %}</span>
       <span class="small muted">{% if src.last %}{{ src.last|ago }}{% endif %}</span>
     </div>
-    {% else %}{% call empty("search", "Chưa có nguồn", sm=true, act='<button type="button" class="btn sm" data-goto="nguon">Thêm nguồn</button>') %}Từ khoá hoặc kênh Douyin để tool tìm video.{% endcall %}{% endfor %}
+    {% else %}{% call empty("search", "Chưa có nguồn", sm=true, act='<button type="button" class="btn sm" data-ch-set="' ~ page.id ~ '" data-tab="nguon">Thêm nguồn</button>') %}Từ khoá hoặc kênh Douyin để tool tìm video.{% endcall %}{% endfor %}
   </section>
 
   <details class="card fold" aria-labelledby="h-log">
@@ -162,318 +170,4 @@
 </div>
 </div>
 
-{# ---------- Cài đặt kênh: mở bằng nút "Cài đặt kênh" (#nguon, #lich… trên URL) ---------- #}
-<div id="ch-settings" hidden>
-<nav class="tabs" role="tablist" aria-label="Cài đặt kênh {{ page.name }}">
-  <button type="button" role="tab" data-tab="nguon" aria-selected="true">Nguồn video</button>
-  <button type="button" role="tab" data-tab="lich">Đăng &amp; lịch</button>
-  <button type="button" role="tab" data-tab="edit">Edit &amp; lồng tiếng</button>
-  <button type="button" role="tab" data-tab="caption">Caption</button>
-  {% if not tt %}<button type="button" role="tab" data-tab="kem">Đăng kèm · nhóm</button>{% endif %}
-  <button type="button" role="tab" data-tab="loc">Lọc video</button>
-  <span class="spacer"></span>
-  <span id="save-status" class="small muted" aria-live="polite">Thay đổi được tự lưu</span>
-</nav>
-
-<div class="ch-body">
-<div>
-  {# ---------- Nguồn: các form riêng, nằm ngoài form cài đặt ---------- #}
-  <section class="card tabpanel" data-panel="nguon" role="tabpanel" hidden>
-    <div class="row" style="align-items:baseline"><h2 style="margin:0">Nguồn Douyin</h2>
-      <span class="small muted">quét lại mỗi {{ s.poll_minutes|int }} phút</span></div>
-    {% macro source_fields(kind='keyword', value='', prm={}, uid='new', multi=false) %}
-      <div class="row" style="flex-wrap:nowrap; margin-top:8px">
-        <select name="kind" style="max-width:120px" aria-label="Loại nguồn"
-                hx-get="/partials/kw-translate" hx-trigger="change" hx-include="closest form" hx-vals='{"uid": "{{ uid }}"}'
-                hx-target="#kwp-{{ uid }}" hx-swap="innerHTML" hx-indicator="#kwi-{{ uid }}">
-          <option value="keyword" {{ 'selected' if kind == 'keyword' }}>Từ khoá</option>
-          <option value="channel" {{ 'selected' if kind == 'channel' }}>Kênh</option></select>
-        {# gõ tiếng Việt -> xem trước cụm tiếng Trung sẽ dùng để tìm (keywords.translate); lưu thì lưu cụm tiếng Trung #}
-        {% if multi %}
-        {# thêm nhiều nguồn 1 lần: mỗi dòng = 1 từ khoá / 1 link kênh #}
-        <textarea name="value" required rows="4" aria-label="Từ khoá hoặc link kênh, mỗi dòng 1 nguồn"
-               placeholder="Mỗi dòng 1 từ khoá (tiếng Việt hoặc tiếng Trung) hoặc 1 link douyin.com/user/…&#10;mèo hài hước&#10;chó con dễ thương"
-               hx-get="/partials/kw-translate" hx-trigger="input changed delay:800ms" hx-include="closest form"
-               hx-vals='{"uid": "{{ uid }}"}' hx-target="#kwp-{{ uid }}" hx-swap="innerHTML" hx-sync="this:replace"
-               hx-indicator="#kwi-{{ uid }}">{{ value }}</textarea>
-        {% else %}
-        <input type="text" autocomplete="off" name="value" required value="{{ value }}" aria-label="Từ khoá hoặc link kênh"
-               placeholder="Từ khoá tiếng Việt hoặc tiếng Trung (vd: mèo hài hước), hoặc link douyin.com/user/…"
-               hx-get="/partials/kw-translate" hx-trigger="input changed delay:800ms" hx-include="closest form"
-               hx-vals='{"uid": "{{ uid }}"}' hx-target="#kwp-{{ uid }}" hx-swap="innerHTML" hx-sync="this:replace"
-               hx-indicator="#kwi-{{ uid }}">
-        {% endif %}
-      </div>
-      {% if multi %}<p class="hint" style="margin:4px 0 0">Mỗi dòng thành 1 nguồn riêng. Dòng trùng nguồn đã có thì bỏ qua.</p>{% endif %}
-      {# trong lúc chờ AI / dịch máy (vài giây): báo đang dịch, ẩn bản xem trước cũ #}
-      <div id="kwi-{{ uid }}" class="kw-busy busy-ind" role="status"><span class="spin" aria-hidden="true"></span>Đang dịch sang tiếng Trung…</div>
-      <div id="kwp-{{ uid }}" class="kw-slot" aria-live="polite"></div>
-      {% set mr = prm.get('max_results', 50) %}{% set so = prm.get('sort_type', 1) %}
-      {# quét mọi thời gian (không lọc ngày đăng); video hot = xếp theo nhiều like + ngưỡng like ở tab Lọc video #}
-      <div class="grid g2" style="gap:0 12px">
-        <div><label for="f-max_results-{{ uid }}">Từ khoá: số video mỗi lần</label><input id="f-max_results-{{ uid }}" type="number" name="max_results" value="{{ mr }}" min="5" max="500"></div>
-        <div><label for="f-sort_type-{{ uid }}">Sắp xếp</label><select id="f-sort_type-{{ uid }}" name="sort_type">
-          {% for v, l in [(1,'nhiều like (hot)'),(2,'mới nhất'),(0,'tổng hợp')] %}
-            <option value="{{ v }}" {{ 'selected' if so == v }}>{{ l }}</option>{% endfor %}</select></div>
-      </div>
-      <p class="hint" style="margin:4px 0 0">Quét mọi thời gian. Kênh: lấy mọi video của kênh. Video ít like bị loại theo ngưỡng ở tab Lọc video.</p>
-    {% endmacro %}
-
-    {% for src in sources %}{% set prm = json.loads(src.params) %}
-    <div class="src-row {{ 'off' if not src.enabled }}">
-      <span class="pill {{ 'info' if src.kind == 'keyword' }}">{{ 'Từ khoá' if src.kind == 'keyword' else 'Kênh' }}</span>
-      <div style="min-width:0">
-        <b class="trunc" style="max-width:100%; display:block"><span lang="zh">{{ src.value }}</span>{% if prm.vi %} <span class="muted" style="font-weight:400">· {{ prm.vi }}</span>{% endif %}</b>
-        <div class="small muted">{% if src.kind == 'keyword' %}{{ prm.get('max_results', 50) }} video mỗi lần, mọi thời gian, xếp theo {{ {0:'tổng hợp',1:'nhiều like',2:'mới nhất'}.get(prm.get('sort_type', 1), 'nhiều like') }}{% else %}mọi video của kênh{% endif %}{% if not src.enabled %} · đang tắt{% endif %}</div>
-        <details class="fold" style="margin-top:6px">
-          <summary class="small" style="font-weight:500">Sửa</summary>
-          <form method="post" action="/sources/{{ src.id }}/update" hx-disabled-elt="find button.busy-btn">
-            {{ source_fields(src.kind, src.value, prm, src.id) }}
-            <label class="check"><input type="checkbox" name="enabled" {{ 'checked' if src.enabled }}> Đang dùng nguồn này</label>
-            <button class="btn primary sm busy-btn"><span class="lbl">Lưu nguồn</span><span class="busy"><span class="spin" aria-hidden="true"></span>Đang dịch &amp; lưu…</span></button>
-          </form>
-        </details>
-      </div>
-      <form method="post" action="/sources/{{ src.id }}/toggle">
-        <button class="tgl {{ 'on' if src.enabled }}" role="switch" aria-checked="{{ 'true' if src.enabled else 'false' }}"
-                aria-label="{{ 'Tắt' if src.enabled else 'Bật' }} nguồn {{ src.value }}"><span></span></button></form>
-      <form method="post" action="/sources/{{ src.id }}/delete" hx-confirm="Xoá nguồn {{ src.value }}?">
-        <button class="btn sm ghost danger" aria-label="Xoá nguồn {{ src.value }}">Xoá</button></form>
-    </div>
-    {% else %}{% call empty("search", "Chưa có nguồn", sm=true) %}Thêm ít nhất 1 từ khoá hoặc kênh Douyin ở ô bên dưới.{% endcall %}{% endfor %}
-
-    <details class="fold add-src" {{ 'open' if not sources }}>
-      <summary>Thêm nguồn</summary>
-      <form method="post" action="/pages/{{ page.id }}/sources" hx-disabled-elt="find button.busy-btn">
-        {{ source_fields(multi=true) }}
-        <button class="btn primary busy-btn" style="margin-top:12px"><span class="lbl">Thêm nguồn</span><span class="busy"><span class="spin" aria-hidden="true"></span>Đang dịch &amp; thêm nguồn…</span></button>
-      </form>
-    </details>
-  </section>
-
-  {# ---------- Form cài đặt: tự lưu khi sửa (hx-trigger autosave từ script cuối trang) ---------- #}
-  <form method="post" action="/pages/{{ page.id }}/settings" id="settings"
-        hx-post="/pages/{{ page.id }}/settings" hx-trigger="autosave" hx-target="#save-status" hx-swap="innerHTML" hx-sync="this:queue last">
-    <section class="card tabpanel" data-panel="lich" role="tabpanel" hidden>
-      <h2>Đăng &amp; lịch</h2>
-      {% if tt %}<p class="hint" style="margin-top:0">Kênh chỉ dùng để đăng kèm theo 1 Page Facebook thì không cần bật.</p>{% endif %}
-      <label class="check"><input type="checkbox" name="auto_publish" {{ 'checked' if s.auto_publish }}>
-        <span>Tự đăng, không cần duyệt</span></label>
-      <label class="check"><input type="checkbox" name="auto_schedule" {{ 'checked' if s.auto_schedule }}>
-        <span>Tự lên lịch: video đã duyệt tự xếp vào khung giờ trống tiếp theo{% if tt %} (TikTok nhận lịch trong 10 ngày tới){% endif %}</span></label>
-      <label for="slots">Khung giờ đăng mỗi ngày</label>
-      <input type="text" autocomplete="off" id="slots" name="schedule_slots" value="{{ s.schedule_slots }}" placeholder="07:00, 11:30, 19:30, 21:00">
-      <p class="hint">Giờ Việt Nam, cách nhau bằng dấu phẩy — cũng là các hàng của Lịch đăng. Tick cả 2 ô trên là hoàn toàn tự động.</p>
-      <div class="grid g3" style="gap:0 12px">
-        <div><label for="f-max_posts_per_day">Tối đa bài mỗi ngày</label><input id="f-max_posts_per_day" type="number" name="max_posts_per_day" value="{{ s.max_posts_per_day }}" min="1"></div>
-        <div><label for="f-min_gap_minutes">Cách nhau ít nhất (phút)</label><input id="f-min_gap_minutes" type="number" name="min_gap_minutes" value="{{ s.min_gap_minutes }}" min="0"></div>
-        <div><label for="f-poll_minutes">Quét nguồn mỗi (phút)</label><input id="f-poll_minutes" type="number" name="poll_minutes" value="{{ s.poll_minutes }}" min="5"></div>
-      </div>
-    </section>
-
-    <section class="card tabpanel" data-panel="caption" role="tabpanel" hidden>
-      <h2>Caption</h2>
-      <label for="cap" style="margin-top:0">Mẫu caption — <code>{desc_vi}</code> là mô tả gốc đã dịch</label>
-      <textarea autocomplete="off" id="cap" name="caption_template">{{ s.caption_template }}</textarea>
-    </section>
-
-    {% if not tt %}
-    <section class="card tabpanel" data-panel="kem" role="tabpanel" hidden>
-      <h2>Đăng kèm lên TikTok</h2>
-      <p class="hint" style="margin-top:0">Mỗi video đăng hoặc lên lịch trên Page này cũng được đăng lên kênh TikTok, cùng giờ và cùng caption.</p>
-      <select name="tiktok_mirror" aria-label="Kênh TikTok đăng kèm" style="margin-top:8px">
-        <option value="0">Không đăng kèm</option>
-        {% for t in tiktoks %}<option value="{{ t.id }}" {{ 'selected' if s.tiktok_mirror|int == t.id }}>{{ t.name }} ({{ t.acc_name }})</option>{% endfor %}
-      </select>
-      {% if not tiktoks %}<p class="hint">Chưa có kênh TikTok — thêm ở <a href="/accounts#tiktok">Tài khoản</a>.</p>{% endif %}
-      {% if mirror %}
-      <table style="margin-top:10px">
-        {% for c in mirror %}
-        <tr class="small">
-          <td><a href="https://www.douyin.com/video/{{ c.video_id }}" target="_blank" rel="noopener">{{ c.video_id }}</a>
-            <span class="muted">→ {{ c.dst_name }}</span></td>
-          <td class="num">{% if c.scheduled_at %}{{ vnt(c.scheduled_at, '%H:%M %d/%m') }}{% else %}đăng ngay{% endif %}</td>
-          <td>{% set cls = {'uploaded':'ok','scheduled':'ok','failed':'err','pending':'info'}[c.status] %}
-            <span class="pill {{ cls }}">{{ {'pending':'Chờ đăng','scheduled':'Đã hẹn giờ','uploaded':'Đã đăng','failed':'Lỗi'}[c.status] }}</span>
-            {% if c.error %}<div class="err-text">{{ c.error[:160] }}</div>{% endif %}</td>
-          <td style="text-align:right; padding-right:0">{% if c.status == 'failed' %}
-            <button type="button" class="btn sm" hx-post="/crossposts/{{ c.src_page_id }}/{{ c.dst_page_id }}/{{ c.video_id }}/retry"
-                    hx-swap="outerHTML" hx-target="this">Thử lại</button>{% endif %}</td>
-        </tr>
-        {% endfor %}
-      </table>
-      {% endif %}
-      <h2 style="margin-top:22px">Chia sẻ vào nhóm</h2>
-      <p class="hint" style="margin-top:0">Mỗi lần đăng hoặc lên lịch, bài cũng được chia sẻ vào các nhóm này. Nhóm lỗi thì bài vẫn lên Page.</p>
-      <label for="groups">Tên nhóm (tối đa 3, cách nhau bằng dấu phẩy) — Page phải đã tham gia nhóm</label>
-      <input type="text" autocomplete="off" id="groups" name="share_groups" value="{{ s.share_groups }}" placeholder="vd: Hội Yêu Mèo Việt Nam, Mèo Ngố Club">
-      <label for="gtext">Lời đăng trong nhóm (để trống thì dùng caption)</label>
-      <textarea autocomplete="off" id="gtext" name="group_text" style="min-height:60px">{{ s.group_text }}</textarea>
-    </section>
-    {% endif %}
-
-    <section class="card tabpanel" data-panel="loc" role="tabpanel" hidden>
-      <h2>Lọc video</h2>
-      <p class="hint" style="margin-top:0">Video không đạt sẽ bị bỏ qua ngay khi quét.</p>
-      <div class="grid g3" style="gap:0 12px">
-        <div><label for="f-min_likes">Like tối thiểu</label><input id="f-min_likes" type="number" name="min_likes" value="{{ s.min_likes }}"></div>
-        <div><label for="f-min_duration">Dài tối thiểu (giây)</label><input id="f-min_duration" type="number" name="min_duration" value="{{ s.min_duration }}"></div>
-        <div><label for="f-max_duration">Dài tối đa (giây)</label><input id="f-max_duration" type="number" name="max_duration" value="{{ s.max_duration }}"></div>
-      </div>
-    </section>
-
-    <section class="card tabpanel" data-panel="edit" role="tabpanel" hidden>
-      {# Mẫu edit kiểu CapCut (thử nghiệm): sửa trong cửa sổ riêng /pages/<id>/editor — lật / màu phủ / nghiêng cũng ở đó #}
-      {% set t = s.tpl or {} %}
-      {% set bits = [] %}
-      {% if t.intro and t.intro.enabled %}{% set _ = bits.append('Intro') %}{% endif %}
-      {% if t.outro and t.outro.enabled %}{% set _ = bits.append('Outro') %}{% endif %}
-      {% if t.layers %}{% set _ = bits.append(t.layers|length ~ ' chữ / logo') %}{% endif %}
-      {% if t.music and t.music.file %}{% set _ = bits.append('Nhạc nền') %}{% endif %}
-      {% if t.canvas and t.canvas.ratio and t.canvas.ratio != 'keep' %}{% set _ = bits.append('Khung ' ~ t.canvas.ratio) %}{% endif %}
-      {% if s.hflip %}{% set _ = bits.append('Lật ngang') %}{% endif %}
-      {% if s.tint_opacity %}{% set _ = bits.append('Phủ màu ' ~ (s.tint_opacity * 100)|round|int ~ '%') %}{% endif %}
-      <div class="tpl-card">
-        <div class="tpl-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><rect x="3" y="5" width="18" height="14" rx="1"/><path d="M3 15h18M7 5v4M12 5v4M17 5v4"/></svg></div>
-        <div class="tpl-txt"><h2 style="margin:0">Mẫu edit</h2>
-          <p class="small muted" style="margin:2px 0 0">{{ bits|join(' · ') if bits else 'Chưa có intro, outro hay hiệu ứng' }}</p></div>
-        <button type="button" class="btn primary" data-open-editor="{{ page.id }}">Mở trình Mẫu edit</button>
-      </div>
-      <p class="hint">Intro / outro, bộ lọc màu, chữ, logo, nhạc nền, khung hình — áp cho mọi video kênh này edit sau đó
-        (thêm 1 lần xuất FFmpeg). Đang thử nghiệm.</p>
-      <script>
-        if (!window.__dyOpenEd) {
-          window.__dyOpenEd = true;
-          document.addEventListener('click', async (e) => {
-            const b = e.target.closest('[data-open-editor]'); if (!b) return;
-            const id = b.dataset.openEditor;
-            const r = await fetch(`/pages/${id}/editor/open`, { method: 'POST' }).catch(() => null);
-            if (!r || r.status !== 204) window.open(`/pages/${id}/editor`, 'dy-editor-' + id, 'width=1360,height=860');
-          });
-        }
-      </script>
-      <label class="check"><input type="checkbox" name="subs_enabled" {{ 'checked' if s.subs_enabled }}> Phụ đề tiếng Việt</label>
-      <label class="check"><input type="checkbox" name="dub_enabled" {{ 'checked' if s.dub_enabled }}> Lồng tiếng Việt</label>
-      <label class="check"><input type="checkbox" name="dub_text_only" {{ 'checked' if s.dub_text_only }}>
-        <span>Lồng tiếng cả video chỉ có chữ, không có lời (đọc phụ đề thành giọng)</span></label>
-      <label class="check"><input type="checkbox" name="dub_keep_sfx" {{ 'checked' if s.dub_keep_sfx }}>
-        <span>Giữ tiếng gốc ngoài lời nói (tiếng mèo kêu, tiếng cười, tiếng động…) — chỉ tắt giọng Trung lúc có người nói</span></label>
-      <label class="check"><input type="checkbox" name="dub_duck_bg" {{ 'checked' if s.dub_duck_bg }}>
-        <span>Tự giảm nhạc nền: nhạc to hơn giọng đọc thì hạ xuống, và nhỏ đi lúc giọng Việt đang đọc</span></label>
-      <label for="dpace">Tốc độ đọc</label>
-      <select id="dpace" name="dub_pace">
-        <option value="slow" {{ 'selected' if s.dub_pace == 'slow' }}>Chậm rãi — đọc thong thả, câu dịch gọn hơn</option>
-        <option value="normal" {{ 'selected' if s.dub_pace not in ('slow', 'fast') }}>Vừa — tự nhiên, nghỉ rõ giữa các câu</option>
-        <option value="fast" {{ 'selected' if s.dub_pace == 'fast' }}>Nhanh — như bản cũ, dịch đầy đủ hơn nhưng đọc dồn</option>
-      </select>
-      <label for="tsrc">Lấy lời để dịch từ</label>
-      <select id="tsrc" name="text_source">
-        <option value="auto" {{ 'selected' if s.text_source == 'auto' }}>Tự động: có phụ đề trên video thì đọc phụ đề, không có thì nghe giọng</option>
-        <option value="ocr" {{ 'selected' if s.text_source == 'ocr' }}>Luôn đọc phụ đề trên video</option>
-        <option value="asr" {{ 'selected' if s.text_source == 'asr' }}>Luôn nghe giọng nói</option>
-      </select>
-
-      <h2 style="margin-top:22px">Giọng lồng tiếng</h2>
-      <div class="grid g2" style="gap:0 12px">
-        <div><label for="gender">Chọn giọng</label>
-          <select id="gender" name="gender">
-            <option value="auto" {{ 'selected' if s.gender == 'auto' }}>Tự nhận nam / nữ theo giọng gốc</option>
-            <option value="male" {{ 'selected' if s.gender == 'male' }}>Luôn giọng nam</option>
-            <option value="female" {{ 'selected' if s.gender == 'female' }}>Luôn giọng nữ</option>
-          </select></div>
-        <div><label for="seed">Seed (đổi số để ra giọng khác)</label>
-          <input type="number" id="seed" name="voice_seed" value="{{ s.voice_seed }}"></div>
-      </div>
-      {% set lib = vs_cached_voices() %}
-      <div class="grid g2" style="gap:0 12px">
-        {% for g, label in (('male', 'Giọng nam'), ('female', 'Giọng nữ')) %}
-          {% set cur = s['voice_' ~ g ~ '_profile'] %}
-          <div><label for="vp-{{ g }}">{{ label }}</label>
-            <select id="vp-{{ g }}" name="voice_{{ g }}_profile">
-              <option value="">Thiết kế theo mô tả bên dưới</option>
-              {% for pr in lib %}<option value="{{ pr.name }}" {{ 'selected' if cur == pr.name }}>{{ pr.name }}</option>{% endfor %}
-              {% if cur and cur not in lib|map(attribute='name')|list %}<option value="{{ cur }}" selected>{{ cur }} (không thấy trong Giọng đã lưu)</option>{% endif %}
-            </select></div>
-        {% endfor %}
-      </div>
-      <p class="hint">Giọng có sẵn lấy từ <a href="/voicestudio?tab=voices">Giọng nói › Giọng đã lưu</a> (nhân bản từ file
-        ghi âm hoặc thiết kế rồi nghe thử ở đó).</p>
-      <label for="vm">Mô tả giọng nam</label>
-      <input type="text" autocomplete="off" id="vm" name="voice_male" value="{{ s.voice_male }}">
-      <label for="vf">Mô tả giọng nữ</label>
-      <input type="text" autocomplete="off" id="vf" name="voice_female" value="{{ s.voice_female }}">
-      <p class="hint">Viết bằng tiếng Anh: male / female; child, teenager, young adult, middle-aged, elderly; low / moderate / high pitch.</p>
-    </section>
-  </form>
-</div>
-
-{# ---------- cột phải: tóm tắt + sao chép ---------- #}
-<aside class="ch-aside">
-  {{ summary(s) }}
-  {% if others %}
-  <section class="card" aria-labelledby="h-copy">
-    <h2 id="h-copy">Sao chép cài đặt</h2>
-    <form method="post" action="/pages/{{ page.id }}/copy-settings"
-          hx-confirm="Chép cài đặt (lịch, edit, giọng, caption, lọc) của {{ page.name }} sang kênh đã chọn? Cài đặt cũ của kênh đó bị thay.">
-      <label for="cp-to" style="margin-top:0">Chép sang kênh</label>
-      <select id="cp-to" name="to">{% for o in others %}<option value="{{ o.id }}">{{ o.name }}{{ ' · TikTok' if o.platform == 'tiktok' }}</option>{% endfor %}</select>
-      <label class="check"><input type="checkbox" name="with_sources"> Kèm các nguồn video</label>
-      <button class="btn sm">Sao chép</button>
-      <p class="hint">Không chép đăng kèm TikTok và nhóm (riêng từng Page).</p>
-    </form>
-  </section>
-  {% endif %}
-</aside>
-</div>
-</div>
-
-<script>
-  // bấm 1 "cụm khác" ở phần xem trước từ khoá -> dùng cụm đó (gắn 1 lần cho mọi trang kênh)
-  if (!window.__dyKwAlt) {
-    window.__dyKwAlt = true;
-    document.addEventListener('click', (e) => {
-      const b = e.target.closest('.kw-alt'); if (!b) return;
-      const box = b.closest('.kw-prev'), cur = box.querySelector('.kw-zh'), hid = box.querySelector('input[name=zh]');
-      const old = cur.textContent; cur.textContent = b.dataset.zh; hid.value = b.dataset.zh;
-      b.dataset.zh = old; b.textContent = old;
-    });
-  }
-  (() => {
-    // tab: nhớ tab đang mở trên URL (#lich…) để tải lại / quay lại vẫn đúng tab
-    // Phần chính = video của kênh (#ch-videos). Nút "Cài đặt kênh" mở #ch-settings ở tab đang ghi trên URL (#lich…),
-    // hoặc ?tab=nguon (chuyển hướng sau khi thêm / sửa nguồn — hx-boost làm mất phần #). Không có tab = xem video.
-    const tabs = [...document.querySelectorAll('[data-tab]')], panels = [...document.querySelectorAll('[data-panel]')];
-    const vids = document.getElementById('ch-videos'), sets = document.getElementById('ch-settings');
-    const show = (name) => {
-      const inSet = tabs.some(t => t.dataset.tab === name);
-      vids.hidden = inSet; sets.hidden = !inSet;
-      document.querySelectorAll('[data-view-btn]').forEach(b => b.hidden = b.dataset.viewBtn !== (inSet ? 'settings' : 'video'));
-      if (!inSet) return;
-      tabs.forEach(t => t.setAttribute('aria-selected', t.dataset.tab === name));
-      panels.forEach(p => p.hidden = p.dataset.panel !== name);
-    };
-    const go = (name) => {
-      show(name);
-      const u = new URLSearchParams(location.search); u.delete('tab'); u.delete('saved'); u.delete('copied');
-      history.replaceState(null, '', location.pathname + (u.toString() ? '?' + u : '') + (name ? '#' + name : ''));
-    };
-    tabs.forEach(t => t.addEventListener('click', () => go(t.dataset.tab)));
-    document.querySelectorAll('[data-goto]').forEach(b => b.addEventListener('click', () => { go(b.dataset.goto); b.closest('main')?.scrollTo?.(0, 0); }));
-    show(location.hash.slice(1) || new URLSearchParams(location.search).get('tab') || '');
-    // tự lưu: ô chữ / số lưu sau khi ngừng gõ 0,7 s; ô tick / chọn lưu ngay
-    const form = document.getElementById('settings'), status = document.getElementById('save-status');
-    let t = null;
-    const save = (delay) => {
-      clearTimeout(t); status.textContent = 'Đang lưu…';
-      t = setTimeout(() => htmx.trigger(form, 'autosave'), delay);
-    };
-    // gắn vào chính form (+ công tắc Bật kênh ở đầu trang, thuộc form qua form="settings") — không gắn lên document:
-    // chuyển trang kiểu boost chạy lại script này, gắn lên document sẽ nhân đôi mỗi lần
-    form.addEventListener('input', (e) => { if (/text|number|textarea|range|color/.test(e.target.type)) save(700); });
-    form.addEventListener('change', (e) => { if (!/text|number|textarea/.test(e.target.type)) save(0); });
-    document.querySelector('input[form=settings][name=enabled]')?.addEventListener('change', () => save(0));
-    form.addEventListener('submit', (e) => { e.preventDefault(); save(0); });     // Enter trong ô -> lưu, không tải lại trang
-    form.addEventListener('htmx:responseError', () => { status.textContent = 'Chưa lưu — xem thông báo'; });
-  })();
-</script>
 {% endblock %}

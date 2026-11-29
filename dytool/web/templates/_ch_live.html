@@ -1,7 +1,14 @@
 {# Phần trang kênh đổi theo cài đặt — dùng chung cho lúc vẽ trang và phản hồi tự lưu (hx-swap-oob: đổi ngay, không cần
    tải lại trang, kể cả khi đang gõ) #}
+{# nhãn trạng thái kênh = nút bật / tắt (người dùng 2026-11-30: gộp công tắc "Bật kênh" vào nhãn "Đang tắt" — bấm là
+   bật, bấm lần nữa là tắt). Đầu trang kênh + đầu cửa sổ Cài đặt kênh; phản hồi /pages/<id>/toggle vẽ lại bằng oob #}
 {% macro pill(page, oob=false) -%}
-<span id="ch-pill" class="pill {{ 'ok' if page.enabled }}" {{ 'hx-swap-oob=outerHTML' if oob }}>{{ 'Đang chạy' if page.enabled else 'Đang tắt' }}</span>
+<button type="button" id="ch-pill" class="pill pill-tgl {{ 'ok' if page.enabled }}" role="switch"
+        aria-checked="{{ 'true' if page.enabled else 'false' }}" hx-post="/pages/{{ page.id }}/toggle" hx-swap="none"
+        hx-disabled-elt="this" {{ 'hx-swap-oob=outerHTML' if oob }}
+        title="{{ 'Kênh đang chạy: tool tự quét, edit, lồng tiếng và đăng — bấm để tắt' if page.enabled else 'Kênh đang tắt — bấm để bật: tool tự quét, edit, lồng tiếng và đăng' }}">
+  <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M8 1.8v5.4"/><path d="M4.6 4.2a5 5 0 1 0 6.8 0"/></svg>
+  <span>{{ 'Đang chạy' if page.enabled else 'Đang tắt' }}</span><span class="sr-only"> — bấm để {{ 'tắt' if page.enabled else 'bật' }} kênh {{ page.name }}</span></button>
 {%- endmacro %}
 
 {% macro summary(s, oob=false) -%}
@@ -22,11 +29,11 @@
 {% from "_macros.html" import chan_av %}
 {% macro nav_chan(ch, on=false, oob=false) -%}
 {# 1 kênh ở menu trái (người dùng 2026-11-26): bấm ẢNH ĐẠI DIỆN = bật / tắt kênh (ảnh xám = đang tắt), bấm TÊN = mở
-   Cài đặt kênh. Phản hồi bật / tắt: hx-swap-oob (_ch_toggle.html) #}
+   trang kênh (Cài đặt kênh giờ là cửa sổ riêng — nút bánh răng đầu trang kênh, 2026-11-30). Phản hồi bật / tắt: hx-swap-oob (_ch_toggle.html) #}
 <div class="nav-chan-row {{ '' if ch.enabled else 'off' }}" id="nav-ch-{{ ch.id }}" {{ 'hx-swap-oob=outerHTML' if oob }}>
   {{ av_toggle(ch, 22) }}
-  <a href="/pages/{{ ch.id }}?tab=nguon" class="nav-item nav-chan {{ 'on' if on }} {{ '' if ch.enabled else 'off' }}" {{ 'aria-current=page' if on }}
-     title="Cài đặt kênh {{ ch.name }}">
+  <a href="/pages/{{ ch.id }}" class="nav-item nav-chan {{ 'on' if on }} {{ '' if ch.enabled else 'off' }}" {{ 'aria-current=page' if on }}
+     title="Video của kênh {{ ch.name }}">
     <span class="label">{{ ch.name }}</span><span class="sr-only">{{ ' (TikTok)' if ch.tt else ' (Facebook)' }}{{ '' if ch.enabled else ' — đang tắt' }}</span></a>
 </div>
 {%- endmacro %}
@@ -36,12 +43,4 @@
 <button type="button" class="av-tgl {{ 'is-on' if ch.enabled else 'is-off' }}" role="switch" aria-checked="{{ 'true' if ch.enabled else 'false' }}"
         aria-label="Bật kênh {{ ch.name }}" title="{{ ch.name }} {{ 'đang bật — bấm ảnh để tắt' if ch.enabled else 'đang tắt — bấm ảnh để bật' }}"
         hx-post="/pages/{{ ch.id }}/toggle" hx-swap="none" hx-disabled-elt="this">{{ chan_av(ch.id, ch.name, ch.tt, ch.color, size=size) }}</button>
-{%- endmacro %}
-
-{# công tắc "Bật kênh" đầu trang kênh (ô của form tự lưu #settings) — vẽ lại khi bật / tắt nhanh từ menu, không thì
-   lần tự lưu sau gửi giá trị cũ, bật lại kênh vừa tắt #}
-{% macro switch(page, oob=false) -%}
-<label class="ch-switch" id="ch-switch" {{ 'hx-swap-oob=outerHTML' if oob }}>Bật kênh
-  <input type="checkbox" class="switch" role="switch" name="enabled" form="settings" {{ 'checked' if page.enabled }}
-         aria-label="Bật kênh {{ page.name }} — tool tự quét, edit, lồng tiếng và đăng"></label>
 {%- endmacro %}

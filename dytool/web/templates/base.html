@@ -8,7 +8,7 @@
   {# sáng / tối chọn ở cuối menu (localStorage); đặt trước khi vẽ để không nháy màu #}
   <script>try { const t = localStorage.getItem('dy-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
   {# trong cửa sổ app desktop (không thanh tiêu đề Windows): hiện 3 nút cửa sổ ngay, không đợi pywebview sẵn sàng #}
-  try { if (localStorage.getItem('dy-app') === '1') document.documentElement.classList.add('in-app'); } catch (e) {}</script>
+  {% if not bare %}try { if (localStorage.getItem('dy-app') === '1') document.documentElement.classList.add('in-app'); } catch (e) {}{% endif %}</script>
   <title>{% block title %}dytool{% endblock %} · dytool</title>
   <link rel="icon" type="image/png" href="/static/favicon.png">
   {# tải trước font Be Vietnam Pro (chữ Latin + tiếng Việt, độ đậm thường + đậm) -> không nháy từ font hệ thống #}
@@ -20,7 +20,9 @@
 {# hx-boost: bấm menu / gửi form không tải lại cả trang (không nháy trắng) — giống app thật #}
 <body hx-boost="true">
 <a class="skip" href="#main">Bỏ qua menu, tới nội dung chính</a>
-<div class="app" data-css="{{ css_v() }}" data-rev="{{ data_rev }}">
+{# bare = cửa sổ phụ (Cài đặt kênh): chỉ phần nội dung, không menu trái / thanh trên / thanh trạng thái / nút cửa sổ #}
+<div class="app {{ 'bare' if bare }}" data-css="{{ css_v() }}" data-rev="{{ data_rev }}">
+  {% if not bare %}
   <nav class="side" aria-label="Menu chính">
     <div class="brand" translate="no"><img src="/static/icon.png" alt=""><span>dytool{% if instance_name %}<small class="brand-beta">{{ instance_name }}</small>{% endif %}{% if app_ver() %}<small class="brand-ver">{{ app_ver() }}</small>{% endif %}</span></div>
     <button type="button" class="search-btn" data-palette-open aria-label="Tìm hoặc ra lệnh">
@@ -83,9 +85,11 @@
         {% with task=run_task %}{% include "_runcard.html" %}{% endwith %}</div>
     </div>
   </nav>
+  {% endif %}
 
   <div class="content" id="main" tabindex="-1">
     {# thanh trên cùng: đường dẫn trang + chip cập nhật (khi có bản mới), poll 5s. Douyin / Tải Douyin / Giọng nói: thanh trạng thái dưới đáy #}
+    {% if not bare %}
     <header class="topbar">
       <div class="crumb">{% block crumb %}{{ self.title() }}{% endblock %}</div>
       {# hx-preserve: chuyển tab (hx-boost thay body) giữ nguyên chip đang hiện, không trống rồi hiện lại (nháy) #}
@@ -104,6 +108,7 @@
         <button type="button" data-win="close" class="close" title="Đóng — dytool vẫn chạy ở khay hệ thống" aria-label="Đóng">
           <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="m.5.5 9 9M9.5.5l-9 9"/></svg></button>
       </div>
+    {% endif %}
     <main>
     {% if setup_failed and request.url.path in ('/', '/settings') %}
     {# cập nhật im lặng mà bước cài thư viện lỗi: trước không ai biết, app chạy hỏng ngầm #}
@@ -117,10 +122,12 @@
 
   {# thanh trạng thái dưới đáy cửa sổ (người dùng 2026-11-26): Hệ thống + đăng nhập Douyin + backend Tải Douyin + Giọng nói, dồn phải (phiên bản: cạnh tên app đầu menu) (poll 5s, giữ nguyên khi
      chuyển tab — hx-preserve) · phiên bản + phím tắt #}
+  {% if not bare %}
   <footer class="statusbar">
     <div class="sb-group right" id="svc-bar" hx-preserve="true" hx-get="/partials/services?part=bar" hx-swap="innerHTML"
          hx-trigger="load, every 5s [!document.hidden], visibilitychange[!document.hidden] from:document"></div>
   </footer>
+  {% endif %}
 </div>
 
 {# hộp Tìm (nút đầu menu): tìm trang / kênh / video, chạy lệnh nhanh #}
@@ -435,6 +442,21 @@
       t.textContent = msg; t.classList.toggle('ok', !!ok); t.classList.add('show');
       clearTimeout(window.__dyToastT); window.__dyToastT = setTimeout(() => t.classList.remove('show'), ok ? 3500 : 7000);
     };
+    // Cài đặt kênh = cửa sổ riêng: nút [data-ch-set="<page_id>"] (+ data-tab). App desktop: POST …/settings/open mở
+    // cửa sổ pywebview (đã mở thì đưa lên); trình duyệt thường (404) -> window.open
+    const openChSet = window.__dyOpenChSet = async (id, tab) => {
+      const q = tab ? '?tab=' + encodeURIComponent(tab) : '';
+      const r = await fetch(`/pages/${id}/settings/open${q}`, { method: 'POST' }).catch(() => null);
+      if (!r || r.status !== 204) {
+        const w = window.open(`/pages/${id}/settings${q}`, 'dy-chset-' + id, 'width=1200,height=860');
+        if (!w) toast('Trình duyệt chặn cửa sổ mới — cho phép cửa sổ bật lên rồi bấm lại nút bánh răng');
+        else w.focus();
+      }
+    };
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest?.('[data-ch-set]'); if (!b) return;
+      e.preventDefault(); openChSet(b.dataset.chSet, b.dataset.tab || '');
+    });
     // XOÁ HÀNG LOẠT (trang Video, trang kênh): ô .vsel trong khối [data-bulk], ô .vsel-all = chọn cả trang,
     // Shift + bấm = chọn cả đoạn. Đang chọn -> data-live-hold (cập nhật trực tiếp không vẽ lại đè mất ô đã chọn).
     let lastSel = null;
@@ -443,9 +465,9 @@
       const bar = box.querySelector('.bulk-bar');
       if (bar) {
         bar.hidden = !on.length;
-        bar.querySelector('.bulk-n b').textContent = on.length;
-        bar.setAttribute('hx-confirm', `Xoá ${on.length} video đã chọn khỏi danh sách? File trên máy cũng bị xoá, ` +
-          'quét lại nguồn sẽ không thêm lại các video này.');
+        bar.querySelectorAll('[data-bulk-count]').forEach(x => { x.textContent = on.length; });
+        bar.setAttribute('hx-confirm', `Xoá ${on.length} video đã chọn khỏi danh sách? File trên máy cũng bị xoá. ` +
+          'Quét lại nguồn mà Douyin còn trả các video này thì chúng được thêm lại như video mới.');
       }
       const head = box.querySelector('.vsel-all');
       if (head) { head.checked = on.length && on.length === all.length; head.indeterminate = on.length && on.length < all.length; }
