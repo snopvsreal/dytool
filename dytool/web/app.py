@@ -96,6 +96,16 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     procs: dict[str, subprocess.Popen] = {}
 
     app = FastAPI(title="dytool")
+
+    async def _kick_uploads(request: Request, call_next):
+        """Bấm Đăng ngay / Đặt lịch / kéo vào lịch… lúc Chạy tự động TẮT (người dùng 2026-11-30: trước đây không đăng)
+        -> sau mọi POST thành công còn video publish_now / schedule_pending thì mở luồng đăng sau 8 giây (kịp Hoàn tác)."""
+        resp = await call_next(request)
+        if request.method == "POST" and resp.status_code < 400 and not worker._loop_alive():
+            if store.one("SELECT 1 FROM videos WHERE status IN ('publish_now','schedule_pending') LIMIT 1"):
+                worker.upload_now(delay=8)
+        return resp
+    app.middleware("http")(_kick_uploads)
     app.middleware("http")(_request_guard(lan))
     app.state.worker = worker         # app desktop (desktop.py) dùng để tạm dừng / bật từ icon khay
     app.state.show_window = None       # desktop.py gán hàm đưa cửa sổ lên trước (khi mở dytool.exe lần 2)

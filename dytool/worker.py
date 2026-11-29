@@ -82,6 +82,7 @@ class Worker:
         # bài hẹn giờ qua giờ -> Đã đăng + lấy link bài (start_sync)
         self._sync_thread: threading.Thread | None = None
         self._link_tries: dict[tuple[int, str], int] = {}     # (page_id, video_id) -> số lần đọc chưa thấy bài
+        self._upload_timer: threading.Timer | None = None   # upload_now(delay) — chờ cho nút Hoàn tác
         self._stats_at: dict[int, float] = {}       # page_id -> lần làm mới số liệu bài đã đăng gần nhất (refresh_stats)
         self._link_next: dict[tuple[int, str], float] = {}
 
@@ -248,6 +249,43 @@ class Worker:
             if page:
                 return page
 
+    def _take_upload(self):
+        """Việc ĐĂNG người dùng đã bấm (Đăng ngay / Đặt lịch -> publish_now / schedule_pending) hoặc lượt đăng kèm TikTok
+        tới hạn — làm cả khi chạy tự động TẮT (người dùng 2026-11-30: "bấm đăng ngay / đặt lịch mà không bật chạy tự
+        động thì không up"). Cùng điều kiện bước 1 / 1b của _step. -> ("up", page, row) / ("cross", cp, pages) / None.
+        Video "approved" (theo cài đặt kênh) KHÔNG tính: cái đó theo hạn mức / chạy tự động."""
+        pages = {p["id"]: p for p in self.store.q("SELECT p.*, a.id acc FROM pages p JOIN accounts a ON a.id=p.account_id")}
+        for row in self.store.q("SELECT * FROM videos WHERE status IN ('schedule_pending','publish_now') "
+                                "ORDER BY status='schedule_pending' DESC, updated_at"):
+            page = pages.get(row["page_id"])
+            if not page or self._no_profile(page["account_id"]):
+                continue
+            if page["platform"] == "tiktok" and row["status"] == "schedule_pending"                     and (row["scheduled_at"] or 0) > time.time() + TT_MAX_AHEAD:
+                continue
+            return ("up", page, row)
+        cp = self._due_crosspost()
+        return ("cross", cp, pages) if cp else None
+
+    def upload_now(self, delay: float = 0) -> str:
+        """Gọi sau khi người dùng duyệt "Đăng ngay" / đặt lịch / kéo vào lịch (web/app.py: sau mọi POST khi còn video
+        publish_now / schedule_pending) và mỗi phút ở luồng post-sync: chạy tự động bật -> vòng lặp tự làm; tắt -> mở
+        luồng việc bấm tay đăng / gửi lịch. delay: chờ vài giây cho nút Hoàn tác kịp (lúc chạy luồng mới đọc lại trạng
+        thái). Trả 'loop' / 'started' / 'later' / lời lỗi."""
+        if delay > 0:
+            if not self._upload_timer or not self._upload_timer.is_alive():
+                self._upload_timer = threading.Timer(delay, self.upload_now)
+                self._upload_timer.daemon = True
+                self._upload_timer.start()
+            return "later"
+        with self._manual_lock:
+            if self._loop_alive():
+                return "loop"
+            try:
+                self._ensure_manual_thread()
+            except RuntimeError as e:
+                return str(e)
+        return "started"
+
     def _manual_loop(self):
         """Luồng edit thủ công khi chạy tự động đang tắt. Chạy tự động bật lên giữa chừng -> để vòng lặp làm tiếp."""
         from . import progress
@@ -255,12 +293,18 @@ class Worker:
         try:
             while not self._loop_alive():
                 with self._busy:
-                    job = self._take_manual()
-                    scan = None if job else self._take_scan()
-                    if not job and not scan:
+                    # đăng / gửi lịch người dùng đã bấm làm TRƯỚC (như bước 1 của vòng tự động)
+                    up = self._take_upload()
+                    job = None if up else self._take_manual()
+                    scan = None if up or job else self._take_scan()
+                    if not up and not job and not scan:
                         break
                     try:
-                        if job:
+                        if up and up[0] == "up":
+                            self._upload(up[1], up[2])
+                        elif up:
+                            self._crosspost(up[1], up[2])
+                        elif job:
                             self._run_manual(*job)
                         else:
                             self.store.log(f"[{scan['name']}] Quét nguồn thủ công", page_id=scan["id"])
@@ -269,7 +313,7 @@ class Worker:
                     except progress.Cancelled:
                         pass
                     except Exception as e:
-                        what = "edit" if job else "quét nguồn"
+                        what = "đăng" if up else "edit" if job else "quét nguồn"
                         self.store.log(f"Lỗi {what} thủ công: {e}", "error")
                         traceback.print_exc()
                     finally:
@@ -1465,6 +1509,9 @@ class Worker:
             while True:
                 try:
                     self._flip_due()
+                    # chạy tự động tắt mà còn video Đăng ngay / Chờ gửi lịch / đăng kèm TikTok tới hạn -> vẫn đăng
+                    if not self._loop_alive() and not self._busy.locked() and self._take_upload():
+                        self.upload_now()
                     if self._link_candidates() and self._claim_machine_lock() \
                             and self._busy.acquire(blocking=False):
                         try:
