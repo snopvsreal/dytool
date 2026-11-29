@@ -8,6 +8,14 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.5.8] — 2026-11-29
+
+**25 giọng tiếng Việt có sẵn để lồng tiếng**
+
+- ✨ **Giọng tiếng Việt có sẵn** (trang Giọng nói › Giọng đã lưu): 25 giọng của VieNeu-TTS — nam / nữ, giọng Bắc / Trung / Nam, phong cách tự nhiên, kể chuyện, tin tức, đọc truyện. Người đọc các giọng này đã đồng ý cho dùng làm giọng AI, dùng được cho video kiếm tiền.
+- Lọc Nam / Nữ / Gợi ý, bấm nghe thử từng giọng. Bấm **Thêm** (hoặc **Thêm 10 giọng gợi ý** / **Thêm tất cả**) → giọng vào Giọng đã lưu với tên kiểu "Hải Đăng (VieNeu)", rồi chọn ở Cài đặt kênh › Edit & lồng tiếng như mọi giọng khác.
+- Không cần mạng hay cài thêm gì: đoạn giọng mẫu có sẵn trong bản cài, dytool nhân bản bằng model giọng nói trên máy (nghe gần giống, không giống hệt bản gốc của VieNeu).
+
 ## [0.5.7] — 2026-11-29
 
 **Dùng lại giọng theo Voice ID**
