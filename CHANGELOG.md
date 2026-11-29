@@ -8,6 +8,16 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.5.11] — 2026-11-30
+
+**Cài đặt kênh mở cửa sổ riêng, bật / tắt kênh 1 chạm, quét từ khoá ra video mới**
+
+- 🎨 **Cài đặt kênh mở trong cửa sổ riêng**: ở trang kênh bấm nút **bánh răng** (thay cho nút "Cài đặt kênh"). Mở lại thì cửa sổ cũ được đưa lên; sửa gì vẫn tự lưu. Bấm tên kênh ở menu trái giờ mở trang video của kênh.
+- 🎨 **Bật / tắt kênh bằng nhãn trạng thái**: bấm **Đang tắt** cạnh tên kênh là bật, bấm **Đang chạy** là tắt — bỏ công tắc "Bật kênh" riêng.
+- 🎨 **Xoá video gọn hơn**: mỗi dòng video có nút thùng rác; chọn nhiều video thì hiện thanh **Xoá N video**.
+- 🛠️ **Xoá video rồi quét lại không thấy video mới**: Douyin luôn trả cùng ~50 video hot nhất của 1 từ khoá. Giờ khi các video đó đã có hết, mỗi lần quét dytool lấy thêm trang sau (video thứ 51–100, 101–150…).
+- 🛠️ **Chống trùng theo id video Douyin**: id đã có trong danh sách của kênh thì bỏ qua, chưa có thì lấy. Video đã **xoá** có thể được lấy lại ở lần quét sau — muốn không bao giờ lấy lại thì bấm **Bỏ** thay vì Xoá.
+
 ## [0.5.10] — 2026-11-30
 
 **Xoá video quét được, xoá hàng loạt, sắp xếp video**
