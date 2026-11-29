@@ -117,9 +117,21 @@
     <li>dytool tự nhận ra lượt nói <b>nam / nữ</b> và đọc bằng giọng tương ứng. Chọn giọng có sẵn cho kênh ở cùng tab.</li>
     <li>Trang <a href="/voicestudio">Giọng nói</a>: đọc thử, tạo giọng mới (nhân bản từ file mẫu hoặc mô tả giọng), từ
       điển phát âm, đọc hàng loạt, lồng tiếng 1 video bất kỳ trên máy, chuyển giọng → chữ (.srt).</li>
+    <li><b>Theo Voice ID</b> (<a href="/voicestudio?tab=vid">Giọng nói › Theo Voice ID</a>): dán 1 Voice ID và văn bản,
+      bấm <b>Tạo giọng</b>. ID đã có trong kho giọng thì đọc ngay. <b>Voice ID ElevenLabs</b> mới: dytool tra đúng ID đó
+      trên ElevenLabs (cần <code>elevenlabs: api_key:</code> trong config.yaml) và hiện tên giọng. Giọng nhân bản do chính
+      tài khoản bạn tạo → dytool tải bản thu gốc bạn đã tải lên làm mẫu, tự tạo giọng. Giọng có sẵn / thư viện / người khác
+      chia sẻ chỉ được dùng trên ElevenLabs → dytool hiện tên giọng và xin bản thu bạn có quyền dùng, không thay bằng giọng
+      khác. ID tự đặt: tải lên 1 lần audio mẫu (5–30 giây, 1 người nói, không nhạc nền) kèm lời thoại — để trống thì dytool
+      tự nghe. Lần sau chỉ cần ID + văn bản. Văn bản không bao giờ gửi sang ElevenLabs — OmniVoice trên máy đọc. Bỏ ID ở
+      cột bên phải (giọng vẫn còn trong Giọng đã lưu).</li>
     <li><b>Giọng tiếng Việt có sẵn</b> (Giọng nói › Giọng đã lưu): 25 giọng của VieNeu-TTS (nam / nữ, Bắc / Trung /
       Nam) — người đọc đã đồng ý cho dùng làm giọng AI, dùng được cho video kiếm tiền. Nghe thử, bấm <b>Thêm</b> rồi
       chọn giọng đó ở Cài đặt kênh › Edit &amp; lồng tiếng.</li>
+    <li><b>Tạo theo mô tả</b> (Giọng nói › Tạo theo mô tả): gõ ngôn ngữ / vùng giọng, âm sắc, cách đọc, điểm cần tránh →
+      dytool cho biết đặc điểm nào có tham số thật, đặc điểm nào chỉ làm gần đúng, rồi đọc 3 bản nghe thử cùng 1 giọng
+      (đúng mô tả · chậm hơn · nhấn ý rõ hơn). Lưu bản ưng ý → giọng vào Giọng đã lưu, cách đọc được dùng lại khi Tạo
+      giọng nói và khi lồng tiếng. Vùng miền không chọn được bằng mô tả: chọn giọng nền là giọng đã lưu của người vùng đó.</li>
     <li>Viết <code>[pause 500ms]</code> để nghỉ, <code>[[từ|cách đọc]]</code> để sửa cách đọc 1 từ.</li>
     <li>Máy chủ giọng nói tự bật khi cần và tự tắt khi rảnh để trả bộ nhớ card đồ hoạ.</li>
     <li>Chạy lồng tiếng bằng card đồ hoạ hay CPU: <a href="/settings#ai">Cài đặt › Dịch &amp; lồng tiếng</a>. Mặc định
@@ -128,10 +140,6 @@
   {% endcall %}
 
   {% call topic('tiktok', 'Đăng lên TikTok', 'kênh riêng hoặc đăng kèm Page Facebook') %}
-    <li><b>Tạo theo mô tả</b> (Giọng nói › Tạo theo mô tả): gõ ngôn ngữ / vùng giọng, âm sắc, cách đọc, điểm cần tránh →
-      dytool cho biết đặc điểm nào có tham số thật, đặc điểm nào chỉ làm gần đúng, rồi đọc 3 bản nghe thử cùng 1 giọng
-      (đúng mô tả · chậm hơn · nhấn ý rõ hơn). Lưu bản ưng ý → giọng vào Giọng đã lưu, cách đọc được dùng lại khi Tạo
-      giọng nói và khi lồng tiếng. Vùng miền không chọn được bằng mô tả: chọn giọng nền là giọng đã lưu của người vùng đó.</li>
   <ul>
     <li><b>Kênh riêng</b>: thêm tài khoản TikTok ở <a href="/accounts">Tài khoản</a> → Đăng nhập. Kênh TikTok có nguồn,
       edit, duyệt riêng như 1 Page.</li>

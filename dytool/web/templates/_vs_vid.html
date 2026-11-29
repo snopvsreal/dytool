@@ -14,7 +14,7 @@
       <textarea id="vid-text" name="text" rows="7" maxlength="20000" required
                 placeholder="Gõ hoặc dán văn bản tiếng Việt…"></textarea>
       <div class="row" style="margin-top:10px; gap:10px; flex-wrap:wrap">
-        <button type="submit" class="btn primary">Tạo âm thanh</button>
+        <button type="submit" class="btn primary">Tạo giọng</button>
         <label for="vid-lang" class="sr-only">Ngôn ngữ</label>
         <select id="vid-lang" name="language" style="width:auto">{% for k, l in va.LANGS %}<option value="{{ k }}" {{ 'selected' if k == 'vi' }}>{{ l }}</option>{% endfor %}</select>
       </div>
@@ -30,7 +30,7 @@
           <li class="row" style="gap:6px; padding:6px 0; border-bottom:1px solid var(--line)">
             <button type="button" class="btn sm ghost trunc" style="flex:1; justify-content:flex-start; font-family:ui-monospace,Consolas,monospace"
                     title="Dùng ID này" data-vid="{{ r.vid }}">{{ r.vid }}</button>
-            {% if r.profile %}<span class="small muted trunc" style="max-width:110px" title="{{ r.profile.name }}">{{ r.profile.name }}</span>
+            {% if r.profile %}<span class="small muted trunc" style="max-width:110px" title="{{ r.profile.name }}{{ ' · ElevenLabs: ' ~ r.el_name if r.el_name }}">{{ r.profile.name }}</span>
             {% else %}<span class="small" style="color:var(--warn-text)">giọng đã xoá</span>{% endif %}
             <button type="button" class="btn sm ghost danger" hx-post="/voicestudio/vid/forget" hx-vals='{"vid": "{{ r.vid }}"}'
                     hx-confirm="Bỏ Voice ID {{ r.vid }}? Giọng vẫn còn trong Giọng đã lưu." data-confirm-ok="Bỏ ID"
@@ -39,8 +39,10 @@
         {% endfor %}
       </ul>
     {% else %}<p class="hint">Chưa có. Lần đầu dùng 1 ID, tải audio mẫu — dytool lưu giọng theo ID, lần sau chỉ cần ID + văn bản.</p>{% endif %}
-    <p class="hint" style="margin-top:10px">Âm thanh do model OmniVoice trên máy này tạo (nhân bản từ audio mẫu bạn tải lên) —
-      dytool không gọi ElevenLabs; Voice ID chỉ là mã để nhớ. Chỉ dùng audio giọng bạn có quyền sử dụng.</p>
+    <p class="hint" style="margin-top:10px">Voice ID ElevenLabs mới: dytool chỉ tra tên giọng (GET /v1/voices) và — với giọng
+      nhân bản do chính tài khoản bạn tạo — tải bản thu gốc của bạn làm mẫu. Giọng có sẵn / thư viện / người khác chia sẻ
+      chỉ được dùng trên ElevenLabs nên cần bản thu bạn có quyền dùng. Âm thanh luôn do OmniVoice trên máy tạo; văn bản
+      không gửi sang ElevenLabs. API key: <code>elevenlabs: api_key:</code> trong config.yaml.</p>
   </aside>
 </form>
 <script>

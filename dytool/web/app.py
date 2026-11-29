@@ -945,14 +945,22 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     @app.post("/voicestudio/vid/check", response_class=HTMLResponse)
     def vs_vid_check(request: Request, vid: str = Form("")):
         from .. import voice_ids
+        from .. import eleven
         vid = vid.strip()
-        ctx = {"vid": vid, "prof": None, "bad": ""}
+        ctx = {"vid": vid, "prof": None, "bad": "", "el": None, "el_err": "", "entry": {}}
         if vid:
             try:
                 voice_ids.clean(vid)
                 ctx["prof"] = voice_ids.find(_safe_profiles(), vid)
+                ctx["entry"] = voice_ids.all_ids().get(vid) or {}
             except ValueError as e:
                 ctx["bad"] = str(e)
+            # ID mới dạng ElevenLabs -> tra đúng ID đó (chỉ đọc thông tin giọng, không gửi văn bản)
+            if not ctx["bad"] and not ctx["prof"] and eleven.looks_like_id(vid):
+                try:
+                    ctx["el"] = eleven.lookup(cfg, vid)
+                except eleven.ELError as e:
+                    ctx["el_err"] = str(e)
         return tpl.TemplateResponse(request, "_vs_vid_state.html", ctx)
 
     @app.post("/voicestudio/vid/speak", response_class=HTMLResponse)
@@ -972,29 +980,52 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         if not text:
             return PlainTextResponse("Gõ văn bản cần đọc", 400)
         language = g("language", "vi") if g("language", "vi") in vs_api.LANG_NAMES else "vi"
+        from starlette.concurrency import run_in_threadpool
+        from .. import eleven
         prof = voice_ids.find(_safe_profiles(), vid)
-        audio, fname = b"", ""
+        audio, fname, el = b"", "", None
         if not prof:
             f = form.get("ref_file")
-            if not getattr(f, "filename", None):
+            if getattr(f, "filename", None):
+                audio, fname = await f.read(), f.filename
+                if not audio:
+                    return PlainTextResponse("File audio mẫu trống", 400)
+            if eleven.looks_like_id(vid):
+                # tra đúng ID này trên ElevenLabs (tên giọng đặt cho giọng mới; mẫu chỉ khi được phép)
+                try:
+                    el = await run_in_threadpool(eleven.lookup, cfg, vid)
+                except eleven.ELError as e:
+                    if not audio:
+                        return PlainTextResponse(f"Không tra được Voice ID {vid} trên ElevenLabs: {e}", 400)
+                if el and not audio and not el["usable"]:
+                    return PlainTextResponse(f"Đã tìm thấy giọng '{el['name']}' trên ElevenLabs nhưng không có mẫu "
+                                             f"được phép dùng ({el['reason']}). Tải lên bản thu bạn có quyền sử dụng "
+                                             "để tạo giọng.", 400)
+            elif not audio:
                 return PlainTextResponse(f"Voice ID '{vid}' chưa có trong kho giọng — tải lên audio mẫu (5–30 giây, "
                                          "1 người nói, không nhạc) để tạo giọng lần đầu", 400)
-            audio, fname = await f.read(), f.filename
-            if not audio:
-                return PlainTextResponse("File audio mẫu trống", 400)
-        name = (g("name").strip() or vid)[:40]
+        name = (g("name").strip() or (el["name"] if el else "") or vid)[:40]
         ref_text = g("ref_text")
 
         def fn():
             p = prof
             if p is None:
-                p = vs_api.clone(cfg, name, audio, fname, ref_text, language)
-                voice_ids.register(vid, p["id"])
-                store.log(f"Giọng nói: đã tạo giọng cho Voice ID {vid} ('{p.get('name')}')")
+                a, fn_, src = audio, fname, "upload"
+                if not a:       # el usable: bản thu gốc của chính tài khoản trên ElevenLabs
+                    a, fn_ = eleven.fetch_sample(cfg, el)
+                    src = "elevenlabs"
+                p = vs_api.clone(cfg, name, a, fn_, ref_text, language)
+                extra = {"source": src}
+                if el:
+                    extra.update(el_name=el["name"], el_category=el["category"])
+                voice_ids.register(vid, p["id"], **extra)
+                store.log(f"Giọng nói: đã tạo giọng cho Voice ID {vid} ('{p.get('name')}'"
+                          f"{', mẫu = bản thu gốc trên ElevenLabs' if src == 'elevenlabs' else ''})")
             else:
                 voice_ids.touch(vid, p["id"])
             wav, meta = vs_api.generate(cfg, text, profile_id=p["id"], language=language)
             meta["vid"], meta["voice"] = vid, p.get("name")
+            meta["el_name"] = (voice_ids.all_ids().get(vid) or {}).get("el_name", "")
             return wav, meta
         return _start_job(request, "vid", f"Voice ID {vid}", fn)
 
@@ -1086,37 +1117,6 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             store.log(msg)
         return RedirectResponse(f"/voicestudio?tab={tab}", 303)
 
-    @app.post("/voicestudio/voices/clone")
-    async def vs_clone(request: Request):
-        from starlette.concurrency import run_in_threadpool
-        from .. import vs_api
-        if (bad := _vs_ready()):
-            return bad
-        form = await request.form()
-        f = form.get("file")
-        if not getattr(f, "filename", None):
-            return PlainTextResponse("Chọn file ghi âm giọng mẫu", 400)
-        if form.get("consent") != "on":
-            return PlainTextResponse("Xác nhận bạn có quyền dùng giọng này (giọng của bạn hoặc người đã đồng ý)", 400)
-        audio = await f.read()
-        lang = str(form.get("language") or "vi")
-        try:
-            await run_in_threadpool(vs_api.clone, cfg, str(form.get("name", "")), audio, f.filename,
-                                    str(form.get("ref_text", "")), lang if lang in vs_api.LANG_NAMES else "vi")
-        except vs_api.VSError as e:
-            return PlainTextResponse(str(e), 400)
-        return _vs_back(f"Giọng nói: đã nhân bản giọng '{form.get('name')}'")
-
-    @app.post("/voicestudio/voices/design-preview", response_class=HTMLResponse)
-    async def vs_design_preview(request: Request):
-        from .. import vs_api
-        if (bad := _vs_ready()):
-            return bad
-        form = await request.form()
-        instruct = vs_api.instruct_of(extra=str(form.get("vd_extra", "")), **_vd(form))
-        seed = vs_api._num(form.get("seed"), -2**31, 2**31, as_int=True) or 7
-        return _start_job(request, "design", f"Nghe thử · seed {seed}",
-                          lambda: vs_api.design_preview(cfg, instruct, seed))
     # ----- Tạo giọng theo mô tả (voice_brief.py): mô tả -> tham số thật -> 3 bản nghe thử -> lưu cấu hình -----
     def _brief_of(form) -> dict:
         from .. import voice_brief
@@ -1232,6 +1232,37 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             return PlainTextResponse("Không có cấu hình này", 404)
         return _vs_back("Giọng nói: đã xoá 1 cấu hình đọc (giọng vẫn giữ trong Giọng đã lưu)", tab="brief")
 
+    @app.post("/voicestudio/voices/clone")
+    async def vs_clone(request: Request):
+        from starlette.concurrency import run_in_threadpool
+        from .. import vs_api
+        if (bad := _vs_ready()):
+            return bad
+        form = await request.form()
+        f = form.get("file")
+        if not getattr(f, "filename", None):
+            return PlainTextResponse("Chọn file ghi âm giọng mẫu", 400)
+        if form.get("consent") != "on":
+            return PlainTextResponse("Xác nhận bạn có quyền dùng giọng này (giọng của bạn hoặc người đã đồng ý)", 400)
+        audio = await f.read()
+        lang = str(form.get("language") or "vi")
+        try:
+            await run_in_threadpool(vs_api.clone, cfg, str(form.get("name", "")), audio, f.filename,
+                                    str(form.get("ref_text", "")), lang if lang in vs_api.LANG_NAMES else "vi")
+        except vs_api.VSError as e:
+            return PlainTextResponse(str(e), 400)
+        return _vs_back(f"Giọng nói: đã nhân bản giọng '{form.get('name')}'")
+
+    @app.post("/voicestudio/voices/design-preview", response_class=HTMLResponse)
+    async def vs_design_preview(request: Request):
+        from .. import vs_api
+        if (bad := _vs_ready()):
+            return bad
+        form = await request.form()
+        instruct = vs_api.instruct_of(extra=str(form.get("vd_extra", "")), **_vd(form))
+        seed = vs_api._num(form.get("seed"), -2**31, 2**31, as_int=True) or 7
+        return _start_job(request, "design", f"Nghe thử · seed {seed}",
+                          lambda: vs_api.design_preview(cfg, instruct, seed))
 
     @app.post("/voicestudio/voices/design-save")
     async def vs_design_save(request: Request):

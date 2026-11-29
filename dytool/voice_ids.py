@@ -1,7 +1,8 @@
 """Dùng lại giọng theo Voice ID (trang Giọng nói › Theo Voice ID).
 
-Voice ID = mã do người dùng tự đặt cho 1 giọng đã lưu (có thể dán chuỗi Voice ID của ElevenLabs cho dễ nhớ — dytool
-KHÔNG gọi ElevenLabs, chỉ dùng chuỗi đó làm khoá). Âm thanh luôn do OmniVoice trên máy tạo:
+Voice ID = mã tự đặt cho 1 giọng đã lưu, hoặc Voice ID thật của ElevenLabs: ID mới dạng ElevenLabs được tra bằng
+GET /v1/voices/{id} (`eleven.py`, chỉ đọc thông tin + bản thu gốc của giọng chính tài khoản tạo). Âm thanh luôn do
+OmniVoice trên máy tạo:
 - lần đầu: người dùng tải audio mẫu (giọng họ có quyền dùng) + lời thoại khớp audio (trống = Whisper tự nghe) ->
   `vs_api.clone` (POST /profiles của máy chủ giọng nói, file mẫu lưu ở data/voice/profiles/<id>.wav, mã giọng tính sẵn
   <id>.pt) -> ghi ID -> mã giọng vào data/voice_ids.json;
@@ -60,10 +61,11 @@ def find(profiles: list[dict], vid: str) -> dict | None:
     return next((p for p in profiles if p.get("name") == vid), None)
 
 
-def register(vid: str, profile_id: str) -> None:
+def register(vid: str, profile_id: str, **extra) -> None:
+    """extra: source ("upload" / "elevenlabs"), el_name (tên giọng trên ElevenLabs), el_category."""
     with _lock:
         d = _load()
-        d[vid] = {"profile_id": profile_id, "created_at": time.time(), "last_used": time.time()}
+        d[vid] = {"profile_id": profile_id, "created_at": time.time(), "last_used": time.time(), **extra}
         _save(d)
 
 
@@ -89,6 +91,7 @@ def forget(vid: str) -> bool:
 def listing(profiles: list[dict]) -> list[dict]:
     """[{vid, profile}] mới dùng trước — cho danh sách ID đã lưu."""
     by_id = {p.get("id"): p for p in profiles}
-    rows = [{"vid": k, "profile": by_id.get(v.get("profile_id")), "last_used": v.get("last_used") or 0}
+    rows = [{"vid": k, "profile": by_id.get(v.get("profile_id")), "last_used": v.get("last_used") or 0,
+             "el_name": v.get("el_name") or ""}
             for k, v in _load().items()]
     return sorted(rows, key=lambda r: -r["last_used"])
