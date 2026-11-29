@@ -8,6 +8,13 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.6.6] — 2026-11-30
+
+**Sửa kẹt khi điền mô tả, trình duyệt không mở lại tab cũ**
+
+- 🛠️ **Đăng Facebook kẹt ở bước điền mô tả**: dytool tìm đúng ô mô tả (trước: ô soạn thảo đầu tiên trên trang), vẫn điền được khi ô bị gợi ý / thông báo che, kiểm tra nới lỏng hơn (Facebook tự đổi hashtag, emoji), thử lại 2 lần trước khi báo lỗi kèm ảnh chụp.
+- 🛠️ **Trình duyệt mở lại tab cũ**: mỗi lần dytool mở trình duyệt của tài khoản giờ là phiên mới, không khôi phục tab của lần trước — đăng nhập vẫn giữ nguyên.
+
 ## [0.6.5] — 2026-11-30
 
 **Sửa lỗi đăng Facebook, thấy được trình duyệt khi đăng**
