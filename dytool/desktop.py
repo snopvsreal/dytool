@@ -338,11 +338,14 @@ def main() -> None:
         return
     import webview
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True     # link douyin / facebook mở bằng trình duyệt
-    # cửa sổ vừa màn hình (màn nhỏ / taskbar cao thì 880px bị tràn, mất thanh trạng thái dưới đáy)
-    width, height = 1360, 880
+    # cửa sổ mặc định to (người dùng 2026-11-30: "để khung app mặc định to hơn" — bảng video bớt chật): ~94% rộng,
+    # ~88% cao màn hình (chừa taskbar, không tràn mất thanh trạng thái dưới đáy), tối đa 1920×1200; màn rất nhỏ thì
+    # không nhỏ hơn 1280×760 nếu màn hình đủ chỗ
+    width, height = 1600, 960
     try:
         scr = webview.screens[0]
-        width, height = min(width, int(scr.width * 0.9)), min(height, int(scr.height * 0.85))
+        width = max(min(1920, int(scr.width * 0.94)), min(1280, scr.width))
+        height = max(min(1200, int(scr.height * 0.88)), min(760, int(scr.height * 0.92)))
     except Exception:
         pass
     # màu nền lúc trang chưa vẽ = màu nền app (app.css --canvas) để không nháy màu khi mở.

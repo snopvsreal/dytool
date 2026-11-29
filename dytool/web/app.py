@@ -3664,7 +3664,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             return PlainTextResponse(str(e), 400)
         store.log(f"[{row['name']}] Bấm Edit ngay {vid}"
                   + (" — chờ việc đang chạy xong" if r == "queued" else ""), page_id=pid)
-        return render(request, "_edit_btn.html", pid=pid, vid=vid)
+        return render(request, "_edit_btn.html", pid=pid, vid=vid, compact=request.query_params.get("c") == "1")
 
     @app.post("/videos/{pid}/{vid}/reedit", response_class=HTMLResponse)
     def video_reedit(request: Request, pid: int, vid: str):
@@ -3699,7 +3699,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         """Bỏ video khỏi hàng chờ Edit ngay (đang edit rồi thì dùng nút Dừng)."""
         if worker.cancel_manual(pid, vid):
             store.log(f"Huỷ Edit ngay {vid}", page_id=pid)
-        return render(request, "_edit_btn.html", pid=pid, vid=vid)
+        return render(request, "_edit_btn.html", pid=pid, vid=vid, compact=request.query_params.get("c") == "1")
 
     @app.post("/videos/delete")
     async def videos_delete(request: Request):

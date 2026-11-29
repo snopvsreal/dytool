@@ -3,7 +3,7 @@
 {% block crumb %}Kênh › <b>{{ page.name }}</b>{% endblock %}
 {% block body %}
 {% from "_ch_live.html" import pill %}
-{% from "_macros.html" import empty, chan_av, kw2, sort_th, ai_tag, like_th, per_day %}
+{% from "_macros.html" import empty, chan_av, kw2, sort_th, ai_tag, like_th, per_day, vtitle %}
 {% set tt = page.platform == 'tiktok' %}
 <div class="head ch-head">
   {{ chan_av(page.id, page.name, tt, color, size=48, cls='ch-head-av') }}
@@ -68,16 +68,16 @@
     {% set sbase = '/pages/' ~ page.id ~ '?' ~ ('st=' ~ vids.st ~ '&' if vids.st else '') ~ ('q=' ~ vids.q|urlencode if vids.q else '') %}
     <tr><th class="vsel-c">{% if nd %}<input type="checkbox" class="vsel-all" aria-label="Chọn mọi video xoá được ở trang này" title="Chọn mọi video xoá được ở trang này">{% endif %}</th><th>Video</th>
       {{ like_th(vids.sort, sbase.rstrip('&'), '80px') }}
-      <th style="width:132px">Trạng thái</th>
+      <th style="width:118px">Trạng thái</th>
       {{ sort_th('Thời điểm', 'time', 'time_old', vids.sort, sbase.rstrip('&'), '100px') }}
-      <th style="width:96px"></th></tr>
+      <th style="width:108px"></th></tr>
     {% for v in vids.videos %}
     {% set cls = {'uploaded':'ok','scheduled':'ok','failed':'err','review':'warn','approved':'info','publish_now':'info','schedule_pending':'info','uploading':'info'}.get(v.status, '') %}
     <tr>
       <td class="vsel-c">{% if v.status in DELETABLE %}<input type="checkbox" class="vsel" name="v" value="{{ page.id }}:{{ v.id }}" aria-label="Chọn video {{ v.id }}">{% endif %}</td>
       <td><button type="button" class="vv-open" data-vview="{{ page.id }}:{{ v.id }}" title="Xem lại video, caption, giờ đăng">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l7-4.5z"/></svg>
-          <span class="trunc">{{ v.title }}</span>{{ ai_tag(v) }}</button>
+          {{ vtitle(v) }}{{ ai_tag(v) }}</button>
         <div class="small muted num">{{ (v.duration or 0)|round|int }}s ·
           <a href="https://www.douyin.com/video/{{ v.id }}" target="_blank" rel="noopener">xem gốc</a>
           {% if v.source %}<span title="{{ v.source }}"> · {{ v.source.split(':', 1)[-1][:24] }}</span>{% endif %}</div></td>
@@ -85,7 +85,7 @@
       {# nhãn ngắn (trang kênh đã ghi nền tảng ở đầu trang) — "Đã lên lịch trên Facebook" tràn cột 170px #}
       <td><span class="pill {{ cls }}" title="{{ status_vi(v.status, page.platform) }}">{{ status_vi(v.status) }}</span>
         {% if v.error %}<div class="small err-text" style="margin-top:3px">{{ v.error[:140] }}</div>{% endif %}
-        {% if v.status in ('new', 'downloaded') %}<div style="margin-top:6px">{% with pid=page.id, vid=v.id %}{% include "_edit_btn.html" %}{% endwith %}</div>{% endif %}</td>
+</td>
       <td class="small num nowrap">
         {% if v.status == 'uploaded' %}đăng {{ vnt(v.uploaded_at or v.scheduled_at, '%H:%M %d/%m') }}
           {% set st = v.stats|fromjson if v.stats else {} %}
@@ -96,7 +96,8 @@
         {% if v.status == 'failed' %}<button class="btn sm" hx-post="/videos/{{ page.id }}/{{ v.id }}/retry" hx-swap="outerHTML">Thử lại</button>
 
         {% elif v.status == 'uploaded' and post_url(v.fb_url) %}<a class="small" href="{{ post_url(v.fb_url) }}" target="_blank" rel="noopener">xem bài ↗</a>
-        {% elif v.status == 'review' %}<button type="button" class="btn sm" data-vview="{{ page.id }}:{{ v.id }}" data-vseq="{{ page.id }}" title="Xem video và duyệt ngay tại đây — xong tự mở video chờ duyệt kế tiếp của kênh">Duyệt</button>{% endif %}
+        {% elif v.status == 'review' %}<button type="button" class="btn sm" data-vview="{{ page.id }}:{{ v.id }}" data-vseq="{{ page.id }}" title="Xem video và duyệt ngay tại đây — xong tự mở video chờ duyệt kế tiếp của kênh">Duyệt</button>
+        {% elif v.status in ('new', 'downloaded') %}{% with pid=page.id, vid=v.id, compact=true %}{% include "_edit_btn.html" %}{% endwith %}{% endif %}
         {% if v.status in DELETABLE %}{% with pid=page.id, vid=v.id %}{% include "_del_btn.html" %}{% endwith %}{% endif %}</div></td>
     </tr>
     {% else %}

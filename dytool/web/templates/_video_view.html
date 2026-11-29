@@ -4,6 +4,7 @@
 {% set tt = v.platform == 'tiktok' %}
 {% set cls = {'uploaded':'ok','scheduled':'ok','failed':'err','review':'warn','approved':'info','publish_now':'info','schedule_pending':'info','uploading':'info'}.get(v.status, '') %}
 <div class="vv">
+  <div class="vv-left">
   <div class="vv-media">
     {% if edited %}
       <video class="vv-video" src="/media/edited/p{{ v.page_id }}_{{ v.id }}.mp4" controls preload="metadata" playsinline></video>
@@ -29,6 +30,29 @@
           Thử <a href="https://www.douyin.com/video/{{ v.id }}" target="_blank" rel="noopener">mở trên douyin.com</a>.</div>
       </div>
     {% endif %}
+  </div>
+  {# việc với chính video này nằm ngay dưới khung video (người dùng 2026-11-30): Edit ngay / Edit lại, Lưu về máy #}
+  {% set can_reedit = v.status in ('review', 'approved', 'publish_now', 'schedule_pending') and raw %}
+  {% if v.status in ('new', 'downloaded') or can_reedit or edited %}
+  <div class="vv-under">
+    {% if v.status in ('new', 'downloaded') %}
+      {% with pid=v.page_id, vid=v.id %}{% include "_edit_btn.html" %}{% endwith %}
+    {% elif can_reedit %}
+      <button class="btn sm" hx-post="/videos/{{ v.page_id }}/{{ v.id }}/reedit" hx-target="#vview" hx-swap="innerHTML"
+              hx-disabled-elt="this" data-confirm-ok="Edit lại"
+              hx-confirm="Edit lại video này theo cài đặt kênh hiện tại? Bản edit cũ sẽ được thay, edit xong phải duyệt lại."
+              title="Làm lại bản edit theo cài đặt kênh hiện tại (vd. sau khi đổi giọng, bật giữ tiếng mèo)">
+        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5"/></svg>
+        Edit lại</button>
+    {% endif %}
+    {% if edited %}
+      <button type="button" class="btn sm" data-save-video="{{ v.page_id }}/{{ v.id }}"
+              title="Lưu bản đã edit thành file .mp4 — chọn thư mục / tên file">
+        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+        Lưu video về máy…</button>
+    {% endif %}
+  </div>
+  {% endif %}
   </div>
   <div class="vv-info">
     {% if pos %}
@@ -115,14 +139,7 @@
     {% endif %}
 
     <div class="row" style="gap:6px; margin-top:14px; flex-wrap:wrap">
-      {% if v.status in ('new', 'downloaded') %}
-        {% with pid=v.page_id, vid=v.id %}{% include "_edit_btn.html" %}{% endwith %}
-      {% elif v.status in ('review', 'approved', 'publish_now', 'schedule_pending') and raw %}
-        <button class="btn sm ghost" hx-post="/videos/{{ v.page_id }}/{{ v.id }}/reedit" hx-target="#vview" hx-swap="innerHTML"
-                hx-disabled-elt="this" data-confirm-ok="Edit lại"
-                hx-confirm="Edit lại video này theo cài đặt kênh hiện tại? Bản edit cũ sẽ được thay, edit xong phải duyệt lại."
-                title="Làm lại bản edit theo cài đặt kênh hiện tại (vd. sau khi đổi giọng, bật giữ tiếng mèo)">Edit lại</button>
-      {% elif v.status == 'scheduled' %}
+      {% if v.status == 'scheduled' %}
         {% if tt %}
           <a class="btn sm" target="_blank" rel="noopener" href="https://www.tiktok.com/tiktokstudio/content">Xem trong TikTok Studio ↗</a>
         {% else %}
@@ -147,12 +164,6 @@
                 hx-disabled-elt="this" data-confirm-ok="Chặn"
                 hx-confirm="Chặn tác giả Douyin “{{ vmeta.nickname }}” cho kênh này? Lần quét sau bỏ qua mọi video của tác giả đó."
                 title="Thêm tác giả vào danh sách chặn của kênh">Chặn tác giả “{{ vmeta.nickname|truncate(18, true, '…') }}”</button>
-      {% endif %}
-      {% if edited %}
-        <button type="button" class="btn sm" data-save-video="{{ v.page_id }}/{{ v.id }}"
-                title="Lưu bản đã edit thành file .mp4 — chọn thư mục / tên file">
-          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-2px"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
-          Lưu video về máy…</button>
       {% endif %}
       {% if v.status in DELETABLE %}
         <button class="btn sm ghost danger" hx-post="/videos/delete" hx-vals='{"v": "{{ v.page_id }}:{{ v.id }}"}'

@@ -1939,3 +1939,30 @@ th.th-sort a.th-sub { display: flex; justify-content: flex-end; margin-top: 2px;
 th.th-sort.on a:not(.on) { color: inherit; }
 th.th-sort.on a.th-sub:not(.on) { color: var(--t3); }
 th.th-sort a.th-sub.on, th.th-sort a.on { color: var(--primary-text); }
+
+/* hộp xem video: cột trái = khung video + nút việc với video ngay dưới (Edit ngay / Edit lại / Lưu về máy) */
+.vv-left { align-self: start; position: sticky; top: 0; min-width: 0; }
+.vv-left .vv-media { position: static; }
+.vv-under { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.vv-under > .btn, .vv-under > .edit-now { flex: 1 1 auto; justify-content: center; }
+.vv-under .edit-now .btn { width: 100%; }
+.vv-under .btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* bảng video gọn hơn (người dùng 2026-11-30): nút Edit gọn ở cột thao tác, cột phải trang kênh hẹp hơn khi cửa sổ vừa */
+.edit-now.compact { display: inline-flex; align-items: center; gap: 4px; }
+.edit-now.compact .pill { white-space: nowrap; font-size: 11.5px; }
+.row-act { flex-wrap: nowrap; }
+@media (max-width: 1500px) { .ch-layout { grid-template-columns: minmax(0, 1fr) 272px; } }
+@media (max-width: 1100px) { .ch-layout { grid-template-columns: minmax(0, 1fr); } }
+
+/* tiêu đề video 2 dòng: gốc tiếng Trung trên, tiếng Việt dưới (bảng video) — hàng cao hơn */
+.vv-open { align-items: flex-start; max-width: 100%; text-align: left; }
+.vv-open svg { margin-top: 4px; }
+.vt { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 0 1 auto; max-width: 100%; }
+.vt-main { font-size: 14.5px; font-weight: 600; color: var(--t1); line-height: 1.45; max-width: 100%; }
+.vt-sub { font-size: 13px; color: var(--t3); line-height: 1.45; max-width: 100%; }
+.vt-wait { color: var(--t3); font-style: italic; font-size: 12.5px; }
+.vv-open:hover .vt-main { color: var(--primary-text); text-decoration: underline; }
+.vv-open .ai-tag { margin-top: 2px; }
+.ch-vtable td, .table-card table td { padding-top: 12px; padding-bottom: 12px; }
+td > .vv-open + .small { margin-top: 4px; }

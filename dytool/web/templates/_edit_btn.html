@@ -1,15 +1,18 @@
-{# Nút "Edit ngay" cho video Tìm thấy (tải trước) / Đã tải — cần pid, vid. Máy chủ trả lại chính khối này sau khi bấm (hx-swap outerHTML). #}
+{# Nút "Edit ngay" cho video Tìm thấy (tải trước) / Đã tải — cần pid, vid. Máy chủ trả lại chính khối này sau khi bấm
+   (hx-swap outerHTML). compact (bảng video, cột thao tác — người dùng 2026-11-30 "gọn bảng video"): nút ngắn "Edit",
+   trạng thái chỉ còn nhãn ngắn; gửi ?c=1 để máy chủ trả lại đúng kiểu gọn. #}
 {% set est = edit_state(pid, vid) %}
-<span class="edit-now">
+{% set c = '?c=1' if compact else '' %}
+<span class="edit-now {{ 'compact' if compact }}">
 {% if est == 'running' %}
-  <span class="pill info" title="Xem tiến trình ở thẻ Chạy tự động / trang Hôm nay — bấm Dừng ở đó để huỷ">Đang tải / edit…</span>
+  <span class="pill info" title="Đang tải / edit — xem tiến trình ở thẻ Chạy tự động, bấm Dừng ở đó để huỷ">{{ 'Đang edit' if compact else 'Đang tải / edit…' }}</span>
 {% elif est == 'queued' %}
   <span class="pill info" title="Sẽ edit ngay khi việc đang chạy xong (trước video tool tự chọn)">Chờ edit</span>
-  <button type="button" class="btn sm ghost" hx-post="/videos/{{ pid }}/{{ vid }}/edit-cancel" hx-target="closest .edit-now"
-          hx-swap="outerHTML">Huỷ</button>
+  <button type="button" class="btn sm ghost" hx-post="/videos/{{ pid }}/{{ vid }}/edit-cancel{{ c }}" hx-target="closest .edit-now"
+          hx-swap="outerHTML" title="Bỏ khỏi hàng chờ edit" {% if compact %}aria-label="Huỷ edit"{% endif %}>{{ '×' if compact else 'Huỷ' }}</button>
 {% else %}
-  <button type="button" class="btn sm" hx-post="/videos/{{ pid }}/{{ vid }}/edit" hx-target="closest .edit-now"
+  <button type="button" class="btn sm" hx-post="/videos/{{ pid }}/{{ vid }}/edit{{ c }}" hx-target="closest .edit-now"
           hx-swap="outerHTML" hx-disabled-elt="this"
-          title="{{ 'Tải video về rồi edit' if v is defined and v.status == 'new' else 'Edit' }} + lồng tiếng ngay theo cài đặt kênh — không cần bật chạy tự động">Edit ngay</button>
+          title="{{ 'Tải video về rồi edit' if v is defined and v.status == 'new' else 'Edit' }} + lồng tiếng ngay theo cài đặt kênh — không cần bật chạy tự động">{{ 'Edit' if compact else 'Edit ngay' }}</button>
 {% endif %}
 </span>
