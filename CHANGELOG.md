@@ -8,6 +8,15 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.5.9] — 2026-11-29
+
+**Sửa lỗi cài trên máy Windows mới + tạo giọng theo mô tả**
+
+- 🛠️ **Máy mới edit video báo "DLL load failed while importing _pyclipper"** và máy chủ giọng nói không bật: máy thiếu Microsoft Visual C++ Runtime. Bản cài giờ có sẵn bộ này (Visual C++ Redistributable AIO của abbodi1406/vcredist) — máy chưa có thì trình cài tự cài, Windows hỏi quyền quản trị thì bấm **Có**. Máy đã cài dytool rồi: chạy Start Menu › dytool › **Cài đặt lại thư viện** là xong.
+- 🛠️ **WebView2 cài không được**: trình cài thử lại với quyền quản trị, nhật ký ghi rõ mã lỗi của Microsoft.
+- ✨ **Tạo theo mô tả** (trang Giọng nói): mô tả giọng muốn có (ngôn ngữ / vùng, âm sắc, cách đọc, cần tránh) → dytool cho biết ý nào làm được, tạo 3 bản nghe thử (đúng mô tả / chậm hơn / nhấn ý) cùng 1 giọng; lưu lại để dùng ở Tạo giọng nói và khi lồng tiếng.
+- ✨ **Theo Voice ID**: dán Voice ID ElevenLabs thì dytool tra tên giọng (cần API key ElevenLabs). Chỉ nhân bản được giọng do chính tài khoản của bạn tạo từ bản thu bạn tải lên; giọng có sẵn / thư viện của ElevenLabs thì không lấy.
+
 ## [0.5.8] — 2026-11-29
 
 **25 giọng tiếng Việt có sẵn để lồng tiếng**

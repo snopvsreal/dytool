@@ -105,7 +105,7 @@ class Engine
     public Opts O;
     public string Dir;
     public bool Desktop = true;
-    public bool WantWebView2;
+    public bool WantWebView2, WantVC;
     public bool Running, Finished, Failed, Cancelled;
     public string Error = "";
     public List<string> Notes = new List<string>();
@@ -119,6 +119,8 @@ class Engine
     long lastBytes; DateTime lastBytesAt; double speed;
 
     public bool HasPayload { get { return Assembly.GetExecutingAssembly().GetManifestResourceStream("core.exe") != null; } }
+    // Visual C++ Runtime AIO (github.com/abbodi1406/vcredist) nhung san trong file cai phat hanh (build.ps1)
+    public static bool HasVCPayload { get { return Assembly.GetExecutingAssembly().GetManifestResourceStream("vcredist.exe") != null; } }
 
     public Engine(Opts o)
     {
@@ -170,6 +172,30 @@ class Engine
         return false;
     }
 
+    // Microsoft Visual C++ Runtime 2015-2022 x64 >= 14.40: pyclipper (RapidOCR), onnxruntime, torch can MSVCP140.dll /
+    // VCRUNTIME140_1.dll — Python chi mang theo vcruntime140 -> may Windows moi bao "DLL load failed ... _pyclipper"
+    public static bool HasVCRedist()
+    {
+        string[] keys = {
+            @"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Microsoft\VisualStudio\14.0\VC\Runtimes\X64",
+            @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\X64" };
+        foreach (string k in keys)
+        {
+            try
+            {
+                object inst = Registry.GetValue(k, "Installed", null), maj = Registry.GetValue(k, "Major", null), min = Registry.GetValue(k, "Minor", null);
+                if (inst is int && (int)inst == 1 && maj is int && (int)maj == 14 && min is int && (int)min >= 40)
+                {
+                    if (!Environment.Is64BitProcess) return true;   // 32-bit: System32 la SysWOW64, khong xem file duoc
+                    string sys = Environment.GetFolderPath(Environment.SpecialFolder.System);
+                    if (File.Exists(Path.Combine(sys, "msvcp140.dll")) && File.Exists(Path.Combine(sys, "vcruntime140_1.dll"))) return true;
+                }
+            }
+            catch { }
+        }
+        return false;
+    }
+
     static bool VoiceStudioModel()
     {
         string[] roots = { @"C:\VoiceStudio\runtime\VoiceStudio" };
@@ -195,10 +221,13 @@ class Engine
         WantWebView2 = !HasWebView2();
         if (WantWebView2)
             Add("webview2", "Microsoft Edge WebView2", "Thành phần Windows để hiện cửa sổ dytool", "microsoft.com", 150, null, 3, 0);
+        WantVC = HasVCPayload && !HasVCRedist();
+        if (WantVC)
+            Add("vcredist", "Microsoft Visual C++ Runtime", "Thư viện Windows cho AI đọc phụ đề, lồng tiếng (Windows sẽ hỏi quyền quản trị)", "có sẵn trong trình cài · github.com/abbodi1406/vcredist", 0, "32 MB", 1, 0);
         if (!O.Repair)
             Add("core", "Tệp chương trình dytool", "Mã nguồn, lối tắt Start Menu / Desktop, mục gỡ cài đặt", "có sẵn trong trình cài", 0, "3 MB", 1, 0);
         Add("uv", "Trình quản lý Python (uv)", "Cài Python và thư viện đúng phiên bản", "astral.sh", 40, null, 1, 1);
-        Add("py", "Python 3.12 và thư viện AI", "PyTorch, Whisper, Demucs, OmniVoice… (có card NVIDIA thì bản GPU)", "pypi.org · download.pytorch.org", 3500, "1–3,5 GB", 25, 2);
+        Add("py", "Python 3.12 và thư viện AI", "PyTorch, Whisper, Demucs, OmniVoice… (có card NVIDIA thì bản GPU) + Visual C++ Runtime nếu máy chưa có", "pypi.org · download.pytorch.org · microsoft.com", 3500, "1–3,5 GB", 25, 2);
         Add("ffmpeg", "FFmpeg", "Cắt ghép video, ghi phụ đề", "github.com/BtbN/FFmpeg-Builds", 200, null, 3, 3);
         Add("shardx", "Trình duyệt ShardX", "Mở Facebook / TikTok để đăng bài", "github.com/snopvsreal/shardx-engine", 440, null, 5, 4);
         Add("tdl", "Bộ tải video Douyin", "TikTokDownloader và thư viện của nó", "github.com/JoeanAmier/TikTokDownloader", 60, null, 3, 5);
@@ -299,6 +328,7 @@ class Engine
             {
                 if (Cancelled) break;
                 if (s.Key == "webview2") DoWebView2(s);
+                else if (s.Key == "vcredist") DoVCRedist(s);
                 else if (s.Key == "core") DoCore(s);
                 else if (s.LibNo == 1) { DoLib(); break; }
                 if (Failed) break;
@@ -370,6 +400,21 @@ class Engine
     }
 
     // ---------- WebView2 ----------
+    // ma loi EdgeUpdate la HRESULT (vd 0x80040C01) -> in hex de tra cuu
+    static string Hex(int rc) { return rc == 0 ? "0" : "0x" + rc.ToString("X8"); }
+
+    // bo cai co the thoat truoc khi ghi xong registry "pv" -> cho them toi 10 s
+    bool WaitWebView2()
+    {
+        for (int i = 0; i < 20; i++)
+        {
+            if (HasWebView2()) return true;
+            if (Cancelled) return false;
+            Thread.Sleep(500);
+        }
+        return false;
+    }
+
     void DoWebView2(Step s)
     {
         Begin(s, "Đang tải bộ cài của Microsoft…");
@@ -378,8 +423,16 @@ class Engine
         {
             Download("https://go.microsoft.com/fwlink/p/?LinkId=2124703", exe, s, "MicrosoftEdgeWebview2Setup.exe");
             s.Detail = "Đang cài…"; s.Frac = -1; Fire();
+            // quyen thuong = cai cho rieng nguoi dung; khong duoc (may chan cai theo nguoi dung, chinh sach EdgeUpdate…)
+            // -> thu lai cai cho ca may voi quyen quan tri (hop UAC)
             int rc = RunWait(exe, "/silent /install", null);
-            if (rc != 0 || !HasWebView2()) throw new Exception("mã " + rc);
+            if (!WaitWebView2())
+            {
+                Log("! WebView2 cài thường chưa được (mã " + Hex(rc) + ") -> thử lại với quyền quản trị");
+                s.Detail = "Thử lại với quyền quản trị — Windows sẽ hỏi, bấm Có…"; Fire();
+                rc = RunElevated(exe, "/silent /install");
+                if (!WaitWebView2()) throw new Exception("mã " + Hex(rc));
+            }
             Finish(s);
         }
         catch (Exception e)
@@ -390,6 +443,54 @@ class Engine
             Log("! WebView2: " + e.Message);
             Fire();
         }
+    }
+
+    // ---------- Visual C++ Runtime (AIO cua abbodi1406, nhung trong exe; build.ps1 da kiem SHA256) ----------
+    void DoVCRedist(Step s)
+    {
+        Begin(s, "Đang cài — Windows sẽ hỏi quyền quản trị, bấm Có…");
+        string exe = Path.Combine(Path.GetTempPath(), "dytool-VisualCppRedist_AIO.exe");
+        try
+        {
+            using (Stream r = Assembly.GetExecutingAssembly().GetManifestResourceStream("vcredist.exe"))
+            using (FileStream f = File.Create(exe)) r.CopyTo(f);
+            // /ai9 = chi goi 2022/2026 (tuong thich nhi phan 2015-2022), im lang; /gm2 = khong hien hop giai nen
+            int rc = RunElevated(exe, "/ai9 /gm2");
+            if (!HasVCRedist())
+            {
+                Log("VC++ /ai9 xong (mã " + rc + ") nhưng chưa thấy bản 14.40+ -> thử /ai7 (chỉ 2022)");
+                rc = RunElevated(exe, "/ai7 /gm2");
+            }
+            if (!HasVCRedist()) throw new Exception("mã " + rc);
+            Finish(s);
+        }
+        catch (Exception e)
+        {
+            s.Warned = true; s.State = St.Warn;
+            s.Detail = "Chưa cài được (" + e.Message + ") — bước thư viện sẽ thử tải lại; không có thì edit video / lồng tiếng lỗi";
+            Notes.Add(s.Name + ": " + s.Detail);
+            Log("! VC++ Runtime: " + e.Message);
+            Fire();
+        }
+        finally { try { File.Delete(exe); } catch { } }
+    }
+
+    // chay voi quyen quan tri (hop UAC); bam Khong -> Win32Exception "da huy"
+    int RunElevated(string exe, string args)
+    {
+        ProcessStartInfo p = new ProcessStartInfo(exe, args);
+        p.UseShellExecute = true; p.Verb = "runas"; p.WindowStyle = ProcessWindowStyle.Hidden;
+        Log("$ (quản trị) " + Path.GetFileName(exe) + " " + args);
+        try { cur = Process.Start(p); }
+        catch (System.ComponentModel.Win32Exception e)
+        {
+            if (e.NativeErrorCode == 1223) throw new Exception("đã bấm Không ở hộp hỏi quyền quản trị");
+            throw;
+        }
+        cur.WaitForExit();
+        int rc = cur.ExitCode;
+        cur = null;
+        return rc;
     }
 
     void Download(string url, string path, Step s, string what)
@@ -831,7 +932,7 @@ class SetupForm : Form
         eng.Error = "Cài thư viện Python thất bại (mã lỗi 2) — kiểm tra mạng rồi bấm Thử lại.";
         foreach (Step st in eng.Steps) { st.State = St.Wait; st.Detail = ""; }
         int j = 0;
-        foreach (Step st in eng.Steps) { if (j < 2) st.State = St.Ok; else if (j == 2 + (eng.WantWebView2 ? 1 : 0)) { st.State = St.Err; st.Detail = eng.Error; } j++; }
+        foreach (Step st in eng.Steps) { if (j < 2) st.State = St.Ok; else if (j == 2 + (eng.WantWebView2 ? 1 : 0) + (eng.WantVC ? 1 : 0)) { st.State = St.Err; st.Detail = eng.Error; } j++; }
         SetScreen(Scr.Failed);
         Save(Path.Combine(dir, "4-failed.png"));
     }

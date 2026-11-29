@@ -121,6 +121,38 @@ function Get-GitHubAsset($apiUrl, $pattern, $outDir) {
     return $out
 }
 
+# Microsoft Visual C++ Runtime x64 >= 14.40 (bản VS 2022 17.10+: thư viện mới biên dịch bằng bản này, msvcp140 cũ hơn
+# có thể lỗi lúc chạy). PowerShell 32-bit thấy System32 là SysWOW64 -> xem qua Sysnative.
+function Test-VCRedist {
+    $sys = "$env:windir\System32"
+    if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) { $sys = "$env:windir\Sysnative" }
+    if (-not ((Test-Path "$sys\msvcp140.dll") -and (Test-Path "$sys\vcruntime140_1.dll"))) { return $false }
+    foreach ($k in @("HKLM:\SOFTWARE\WOW6432Node\Microsoft\VisualStudio\14.0\VC\Runtimes\X64",
+                     "HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\X64")) {
+        $r = Get-ItemProperty $k -ErrorAction SilentlyContinue
+        if ($r -and $r.Installed -eq 1 -and $r.Major -eq 14 -and $r.Minor -ge 40) { return $true }
+    }
+    $v = (Get-Item "$sys\msvcp140.dll").VersionInfo     # dll có sẵn nhưng không ghi registry -> xem phiên bản file
+    return ($v.FileMajorPart -eq 14 -and $v.FileMinorPart -ge 40)
+}
+
+# Dự phòng khi trình cài chưa cài được (file cài phát hành đã nhúng sẵn — installer\build.ps1): tải cùng bộ AIO
+# github.com/abbodi1406/vcredist (khớp SHA256 GitHub công bố), cài im lặng chỉ gói 2022/2026. Cần quyền quản trị ->
+# Windows hiện hộp hỏi UAC (trình cài dytool chạy quyền thường).
+function Install-VCRedist {
+    $exe = Get-GitHubAsset "https://api.github.com/repos/abbodi1406/vcredist/releases/latest" `
+        '^VisualCppRedist_AIO_x86_x64\.exe$' $env:TEMP
+    Write-Host "   Đang cài — Windows sẽ hỏi quyền quản trị, bấm Có…"
+    try {
+        foreach ($sw in @("/ai9", "/ai7")) {       # /ai9 = 2022/2026; chưa thấy bản 14.40+ thì /ai7 = chỉ 2022
+            Start-Process $exe -ArgumentList $sw, "/gm2" -Verb RunAs -Wait -ErrorAction Stop
+            if (Test-VCRedist) { break }
+        }
+    } finally { Remove-Item $exe -Force -ErrorAction SilentlyContinue }
+    if (-not (Test-VCRedist)) { throw "cài xong nhưng vẫn chưa thấy msvcp140.dll bản 14.40+" }
+    Ok "Đã cài Microsoft Visual C++ Runtime"
+}
+
 # Chạy "Cài đặt lại thư viện" khi dytool đang mở: đóng hết tiến trình chạy từ thư mục này (app, backend tải, ffmpeg)
 # để uv sync không bị "Access is denied". Trong trình cài thì trình cài đã đóng rồi.
 if (-not $Wizard) {
@@ -174,6 +206,16 @@ try {
     }
     Done-Or-Fail "Cài thư viện Python"
     Ok ("Thư viện Python xong (" + $(if ($variant -eq "gpu") { "AI chạy bằng GPU" } else { "AI chạy bằng CPU" }) + ")")
+
+    # Microsoft Visual C++ Runtime 2015-2022 (x64): thư viện biên dịch sẵn (pyclipper của RapidOCR, onnxruntime, torch
+    # của máy chủ giọng nói…) cần MSVCP140.dll / VCRUNTIME140_1.dll. Python chỉ mang theo vcruntime140 -> máy Windows
+    # mới báo "DLL load failed while importing _pyclipper" khi edit, máy chủ giọng nói không bật được.
+    if (Test-VCRedist) { Ok "Microsoft Visual C++ Runtime đã có" }
+    else {
+        try { Install-VCRedist } catch { Warn "Chưa cài được Microsoft Visual C++ Runtime ($($_.Exception.Message)) — edit video / lồng tiếng sẽ lỗi. Chạy lại: Start Menu > dytool > Cài đặt lại thư viện, hoặc tự cài Visual C++ Redistributable x64 của Microsoft" }
+    }
+    & uv run --no-sync python -c "import pyclipper, onnxruntime" 2>&1 | ForEach-Object { "   $_" } | Out-Host
+    if ($LASTEXITCODE -ne 0) { Warn "Thư viện đọc phụ đề (RapidOCR) chưa nạp được — xem lỗi ở trên" }
 
     # ---------- 3. FFmpeg bản đầy đủ (có bộ lọc phụ đề) ----------
     Say "3/7  FFmpeg"

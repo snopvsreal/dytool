@@ -40,8 +40,26 @@ if (-not (Test-Path $iscc)) { throw "Khong thay Inno Setup (ISCC.exe). Cai tu ht
 if ($LASTEXITCODE -ne 0) { throw "Build trinh cai loi that bai" }
 Write-Host "[OK] build\dytool-core-$ver.exe"
 
-#    b) file cai phat hanh = cua so cai + trinh cai loi nhung ben trong (resource "core.exe")
+# 4) Microsoft Visual C++ Runtime AIO (github.com/abbodi1406/vcredist, Unlicense; ben trong la goi MSI cua Microsoft):
+#    pyclipper (RapidOCR), onnxruntime, torch can MSVCP140.dll -> may Windows moi bao "DLL load failed ... _pyclipper".
+#    Ban phat hanh moi nhat, BAT BUOC khop SHA256 GitHub cong bo (asset.digest); giu ban da tai o build\vcredist
+$vcDir = "build\vcredist"
+New-Item -ItemType Directory -Force -Path $vcDir | Out-Null
+$rel = Invoke-RestMethod "https://api.github.com/repos/abbodi1406/vcredist/releases/latest" -Headers @{ "User-Agent" = "dytool-build" }
+$asset = $rel.assets | Where-Object { $_.name -eq "VisualCppRedist_AIO_x86_x64.exe" } | Select-Object -First 1
+if (-not $asset) { throw "Khong thay VisualCppRedist_AIO_x86_x64.exe trong ban $($rel.tag_name)" }
+if ($asset.digest -notmatch '^sha256:([0-9a-f]{64})$') { throw "Ban $($rel.tag_name) khong co ma SHA256 -> khong nhung" }
+$vcSha = $Matches[1].ToUpper()
+$vcExe = Join-Path $vcDir "VisualCppRedist_AIO_x86_x64-$($rel.tag_name).exe"
+if (-not ((Test-Path $vcExe) -and (Get-FileHash $vcExe -Algorithm SHA256).Hash -eq $vcSha)) {
+    Write-Host "Tai $($asset.name) $($rel.tag_name) ($([math]::Round($asset.size / 1MB, 1)) MB)..."
+    Invoke-WebRequest $asset.browser_download_url -OutFile $vcExe -UseBasicParsing
+    if ((Get-FileHash $vcExe -Algorithm SHA256).Hash -ne $vcSha) { Remove-Item $vcExe -Force; throw "VC++ AIO tai ve sai SHA256 -> da xoa" }
+}
+Write-Host "[OK] VC++ Runtime AIO $($rel.tag_name) (SHA256 khop)"
+
+#    b) file cai phat hanh = cua so cai + trinh cai loi + VC++ Runtime nhung ben trong (resource "core.exe", "vcredist.exe")
 New-Item -ItemType Directory -Force -Path dist | Out-Null
-& $csc @uiArgs "/resource:build\dytool-core-$ver.exe,core.exe" "/out:dist\dytool-Setup-$ver.exe" installer\setup_ui.cs build\version.cs
+& $csc @uiArgs "/resource:build\dytool-core-$ver.exe,core.exe" "/resource:$vcExe,vcredist.exe" "/out:dist\dytool-Setup-$ver.exe" installer\setup_ui.cs build\version.cs
 if ($LASTEXITCODE -ne 0) { throw "Build dytool-Setup.exe that bai" }
 Get-Item "dist\dytool-Setup-$ver.exe" | Select-Object Name, @{n = "MB"; e = { [math]::Round($_.Length / 1MB, 1) } }

@@ -1000,7 +1000,12 @@ class Worker:
                 self.store.log(f"[{page['name']}] máy chủ giọng nói bị tắt khi đang lồng tiếng {row['id']} -> sẽ làm lại",
                                "error", page["id"])
                 return
-            if not self.store.set_video_if(row["id"], page["id"], ("downloaded",), status="failed", error=f"edit: {e}"):
+            err = f"edit: {e}"
+            if "DLL load failed" in str(e):
+                # máy chưa có Microsoft Visual C++ Runtime (msvcp140.dll) -> pyclipper / onnxruntime / torch không nạp được
+                err = (f"Edit lỗi: {e} — máy thiếu Microsoft Visual C++ Runtime: vào Start Menu › dytool › "
+                       "Cài đặt lại thư viện (Windows hỏi quyền quản trị thì bấm Có), rồi bấm Thử lại")
+            if not self.store.set_video_if(row["id"], page["id"], ("downloaded",), status="failed", error=err):
                 return
             self.store.log(f"[{page['name']}] Lỗi edit {row['id']}: {e}", "error", page["id"])
             traceback.print_exc()
