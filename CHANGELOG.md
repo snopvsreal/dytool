@@ -8,6 +8,20 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.6.0] — 2026-11-30
+
+**Lọc video thông minh hơn, AI viết caption, báo qua Telegram, duyệt trên điện thoại, sao lưu**
+
+- ✨ **Video đang lên**: cột Like thêm dòng "/ngày" (like mỗi ngày kể từ lúc đăng trên Douyin) — bấm "/ngày" ở tiêu đề cột để xếp video mới mà hot lên trước. Cài đặt kênh › Lọc video có ô **Chỉ lấy video đăng trong (ngày)**.
+- ✨ **Bỏ video reup**: cùng 1 clip do tài khoản khác đăng lại (ảnh bìa gần giống, cùng độ dài) với video kênh đã có thì bỏ qua (mặc định bật).
+- ✨ **Danh sách chặn**: chặn tác giả Douyin hoặc từ trong mô tả; nút **Chặn tác giả** trong hộp xem video.
+- ✨ **AI viết caption**: nút **AI viết lại** cạnh ô Caption khi duyệt; bật ở Cài đặt kênh › Caption để mọi video tự có caption AI + hashtag.
+- ✨ **Số liệu bài đã đăng**: dytool tự đọc lượt xem / like bài đã đăng (6 giờ / lần) — hiện ở trang kênh, kèm tổng lượt xem theo từng nguồn để biết từ khoá nào hiệu quả.
+- ✨ **Báo qua Telegram** (Cài đặt › Thông báo): video mới chờ duyệt, Douyin đòi xác minh, đăng lỗi.
+- ✨ **Duyệt trên điện thoại** (Cài đặt › Thông báo › Mở trên điện thoại): đặt mật khẩu, mở link trên điện thoại cùng wifi. Chỉ máy trong mạng nhà mở được.
+- ✨ **Sao lưu / khôi phục** (Cài đặt › Sao lưu): 1 file .zip gồm kênh, nguồn, video, lịch, giọng đã lưu, mẫu edit.
+- ✨ **Lưu video về máy…**: trong hộp xem video đã edit, chọn thư mục / tên file để lưu bản .mp4.
+
 ## [0.5.16] — 2026-11-30
 
 **Bỏ qua video làm bằng AI**
