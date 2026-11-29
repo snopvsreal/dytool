@@ -1,7 +1,7 @@
 """Tra Voice ID ElevenLabs (tab Theo Voice ID) — CHỈ đọc thông tin giọng + bản thu gốc người dùng tự tải lên.
 
-- `lookup(cfg, vid)` = GET /v1/voices/{voice_id} đúng ID đó (API key: config.yaml `elevenlabs.api_key` hoặc biến môi trường
-  ELEVENLABS_API_KEY) -> tên giọng, loại, có phải giọng của chính tài khoản không.
+- `lookup(cfg, vid)` = GET /v1/voices/{voice_id} đúng ID đó (API key: nhập ở Cài đặt › Dịch & lồng tiếng -> data/elevenlabs.json;
+  không có thì config.yaml `elevenlabs.api_key`, rồi biến môi trường ELEVENLABS_API_KEY) -> tên giọng, loại, có phải giọng của chính tài khoản không.
 - Mẫu được phép đưa sang OmniVoice: **chỉ** bản thu gốc (`samples`) của giọng nhân bản do CHÍNH tài khoản tạo
   (`is_owner` = true, loại cloned / professional) — đó là ghi âm người dùng tự tải lên ElevenLabs. Giọng có sẵn (premade),
   giọng thư viện / người khác chia sẻ, giọng thiết kế (generated): KHÔNG lấy mẫu, kể cả `preview_url` (âm thanh ElevenLabs
@@ -11,6 +11,7 @@
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -21,6 +22,9 @@ from pathlib import Path
 
 import httpx
 
+ROOT = Path(__file__).resolve().parent.parent
+KEY_FILE = ROOT / "data" / "elevenlabs.json"
+KEY_RE = re.compile(r"^[A-Za-z0-9_\-]{20,128}$")   # key ElevenLabs: sk_ + hex (bản cũ: 32 hex)
 API = "https://api.elevenlabs.io"
 EL_ID_RE = re.compile(r"^[A-Za-z0-9]{20}$")      # Voice ID ElevenLabs: 20 ký tự chữ + số
 OWN_KINDS = ("cloned", "professional")
@@ -41,8 +45,51 @@ def _conf(cfg: dict) -> dict:
     return c if isinstance(c, dict) else {}
 
 
+def saved_key() -> str:
+    """Key nhập ở trang Cài đặt (data/elevenlabs.json — data/ không lên git, không phục vụ tĩnh)."""
+    try:
+        return str(json.loads(KEY_FILE.read_text(encoding="utf-8-sig")).get("api_key") or "").strip()
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def set_key(key: str) -> None:
+    """Lưu key ("" = xoá). Đổi key -> bỏ kết quả tra cứu cũ (giọng thấy được tuỳ tài khoản)."""
+    key = (key or "").strip()
+    if key and not KEY_RE.match(key):
+        raise ELError("API key không đúng dạng — chép lại nguyên key từ ElevenLabs (Developers › API Keys), thường bắt đầu bằng sk_")
+    KEY_FILE.parent.mkdir(parents=True, exist_ok=True)
+    if key:
+        KEY_FILE.write_text(json.dumps({"api_key": key}), encoding="utf-8")
+    else:
+        KEY_FILE.unlink(missing_ok=True)
+    with _lock:
+        _cache.clear()
+
+
+def key_source(cfg: dict) -> str:
+    """Key đang dùng lấy từ đâu: app / config / env / "" (chưa có)."""
+    if saved_key():
+        return "app"
+    if str(_conf(cfg).get("api_key") or "").strip():
+        return "config"
+    return "env" if os.environ.get("ELEVENLABS_API_KEY", "").strip() else ""
+
+
+def masked(key: str) -> str:
+    return (key[:3] + "…" + key[-4:]) if len(key) > 10 else "…"
+
+
 def api_key(cfg: dict) -> str:
-    return (str(_conf(cfg).get("api_key") or "") or os.environ.get("ELEVENLABS_API_KEY", "")).strip()
+    return (saved_key() or str(_conf(cfg).get("api_key") or "")
+            or os.environ.get("ELEVENLABS_API_KEY", "")).strip()
+
+
+def check_key(cfg: dict) -> str:
+    """Thử key: GET /v1/voices (chỉ đọc danh sách giọng, quyền voices_read). Trả câu kết quả, lỗi -> ELError."""
+    d = _get(cfg, "/v1/voices").json()
+    n = len(d.get("voices") or []) if isinstance(d, dict) else 0
+    return f"Key dùng được — tài khoản thấy {n} giọng"
 
 
 def _base(cfg: dict) -> str:
@@ -52,8 +99,7 @@ def _base(cfg: dict) -> str:
 def _get(cfg: dict, path: str, timeout: float = 15.0) -> httpx.Response:
     key = api_key(cfg)
     if not key:
-        raise ELError("Chưa có API key ElevenLabs — thêm vào config.yaml: elevenlabs: api_key: … "
-                      "(hoặc biến môi trường ELEVENLABS_API_KEY), rồi thử lại")
+        raise ELError("Chưa có API key ElevenLabs — nhập ở Cài đặt › Dịch & lồng tiếng › ElevenLabs, rồi thử lại")
     try:
         r = httpx.get(_base(cfg) + path, headers={"xi-api-key": key}, timeout=timeout)
     except httpx.TimeoutException as e:

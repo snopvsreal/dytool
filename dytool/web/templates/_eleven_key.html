@@ -1,0 +1,20 @@
+{# Cài đặt › Dịch & lồng tiếng › ElevenLabs API key (eleven.py). POST /settings/elevenlabs trả lại khối này #}
+<div id="el-key">
+  <form hx-post="/settings/elevenlabs" hx-target="#el-key" hx-swap="outerHTML" hx-disabled-elt="find button"
+        class="row" style="gap:6px; flex-wrap:wrap; align-items:center">
+    <input type="password" name="api_key" autocomplete="off" spellcheck="false" maxlength="128"
+           placeholder="{{ 'Đã lưu: ' ~ masked ~ ' — dán key mới để đổi' if masked else 'Dán API key, vd: sk_…' }}"
+           aria-label="API key ElevenLabs" style="width:300px; max-width:100%">
+    <button class="btn primary" name="act" value="save">Lưu</button>
+    {% if src %}<button class="btn" name="act" value="check">Thử key</button>{% endif %}
+    {% if src == 'app' %}<button class="btn" name="act" value="clear"
+        hx-confirm="Xoá API key ElevenLabs đã lưu? Giọng đã tạo theo Voice ID vẫn giữ nguyên." data-confirm-ok="Xoá">Xoá</button>{% endif %}
+  </form>
+  <p class="hint" style="margin-top:6px">
+    {% if src == 'app' %}<span class="pill ok">Đã có key</span> {{ masked }}
+    {% elif src == 'config' %}<span class="pill ok">Đã có key</span> đọc từ config.yaml ({{ masked }}) — nhập ở đây sẽ dùng key mới thay
+    {% elif src == 'env' %}<span class="pill ok">Đã có key</span> đọc từ biến môi trường ELEVENLABS_API_KEY ({{ masked }})
+    {% else %}<span class="pill">Chưa có key</span>{% endif %}
+  </p>
+  {% if msg %}<p class="small" role="status" style="margin:4px 0 0{% if err %}; color:var(--err-text){% endif %}">{{ msg }}</p>{% endif %}
+</div>

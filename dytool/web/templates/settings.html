@@ -54,6 +54,13 @@
           thì máy chủ giọng nói tự khởi động lại.</p></div>
       {% with mode = voice_mode, devices = voice_devices, msg = '' %}{% include '_voice_device.html' %}{% endwith %}
     </div>
+    <div class="set-row">
+      <div class="set-label"><b>ElevenLabs (tra Voice ID)</b>
+        <p class="hint">Chỉ dùng ở trang Giọng nói › Theo Voice ID để tra tên giọng và lấy bản thu gốc của giọng bạn tự nhân bản.
+          Văn bản không bao giờ gửi sang ElevenLabs — đọc bằng OmniVoice trên máy. Lấy key ở elevenlabs.io › Developers ›
+          API Keys, cần quyền <b>Voices: Read</b>.</p></div>
+      {% with src = el_src, masked = el_masked, msg = '', err = False %}{% include '_eleven_key.html' %}{% endwith %}
+    </div>
   </div>
 </section>
 

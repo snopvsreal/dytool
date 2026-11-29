@@ -532,6 +532,35 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         services._vs_info["at"] = 0
         return _vs_done("Đang khởi động lại giọng nói trên card đồ hoạ — card vẫn lỗi thì tự quay về CPU")
 
+    def _el_ctx() -> dict:
+        from .. import eleven
+        return {"el_src": eleven.key_source(cfg), "el_masked": eleven.masked(eleven.api_key(cfg))
+                if eleven.key_source(cfg) else ""}
+
+    @app.post("/settings/elevenlabs")
+    def eleven_key_set(request: Request, act: str = Form("save"), api_key: str = Form("")):
+        from .. import eleven
+        msg, err = "", False
+        try:
+            if act == "clear":
+                eleven.set_key("")
+                msg = "Đã xoá key"
+            elif act == "check":
+                msg = eleven.check_key(cfg)
+            else:
+                if not api_key.strip():
+                    raise eleven.ELError("Dán API key vào ô rồi bấm Lưu")
+                eleven.set_key(api_key)
+                try:
+                    msg = "Đã lưu. " + eleven.check_key(cfg)
+                except eleven.ELError as e:
+                    msg, err = f"Đã lưu, nhưng thử key lỗi: {e}", True
+        except eleven.ELError as e:
+            msg, err = str(e), True
+        c = _el_ctx()
+        return tpl.TemplateResponse(request, "_eleven_key.html",
+                                    {"src": c["el_src"], "masked": c["el_masked"], "msg": msg, "err": err})
+
     @app.post("/settings/voice-device")
     def voice_device_set(request: Request, mode: str = Form(...)):
         from .. import services
@@ -1876,7 +1905,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                       douyin=cookie_status(cfg["douyin"].get("cookie", "")), dy_logging_in=_alive("douyin"),
                       version=updates.installed("dytool"), root=str(ROOT), data_dir=str(data),
                       config_file=str(ROOT / config_path), accel=accel,
-                      voice_mode=services.voice_device(), voice_devices=services.VOICE_DEVICES)
+                      voice_mode=services.voice_device(), voice_devices=services.VOICE_DEVICES,
+                      **_el_ctx())
 
     # tăng tốc AI: phiên bản torch (bản "+cu…" = có CUDA; không import torch -> không khởi động CUDA / tốn VRAM) và
     # tên card NVIDIA. nvidia-smi mất ~1.2 s -> đọc 1 lần ở luồng nền lúc mở app, trang Cài đặt chỉ đọc kết quả
