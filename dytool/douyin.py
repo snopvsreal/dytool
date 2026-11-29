@@ -16,6 +16,9 @@ class DouyinError(RuntimeError):
     pass
 
 
+EMPTY = "搜索结果为空"     # lời backend TikTokDownloader khi Douyin trả 0 kết quả tìm kiếm
+
+
 def sec_uid_from_url(url: str) -> str:
     m = re.search(r"/user/([\w-]+)", url)
     if not m:
@@ -100,13 +103,13 @@ class DouyinClient:
             raise DouyinError(f"{path}: {js.get('message')} (cookie hết hạn hoặc bị chặn?)")
         return data if isinstance(data, list) else [data]
 
-    def channel_videos(self, url: str) -> list[dict]:
-        """Mọi video của kênh, mọi thời gian (không gửi `earliest` -> backend lật hết các trang, từ 2016)."""
-        data = self._post("/douyin/account", {
-            "sec_user_id": sec_uid_from_url(url),
-            "tab": "post",
-            "count": 18,
-        })
+    def channel_videos(self, url: str, pages: int | None = None) -> list[dict]:
+        """Video của kênh, mới nhất trước. pages=None = mọi video, mọi thời gian (backend lật hết các trang, từ 2016) —
+        dùng cho lần quét đầu; các lần sau chỉ vài trang mới nhất (mỗi trang 18 video = 1 lần gọi Douyin)."""
+        body = {"sec_user_id": sec_uid_from_url(url), "tab": "post", "count": 18}
+        if pages:
+            body["pages"] = int(pages)
+        data = self._post("/douyin/account", body)
         return [v for v in map(normalize, data) if v]
 
     def search_videos(self, keyword: str, max_results: int = 50, sort_type: int = 1, offset: int = 0) -> list[dict]:
@@ -117,8 +120,12 @@ class DouyinClient:
                 "offset": max(0, int(offset))}
         try:
             data = self._post("/douyin/search/video", body)
-        except DouyinError:
-            # Douyin hay trả rỗng ở kiểu "tìm video" -> thử "tìm tổng hợp" rồi lọc lấy video
+        except DouyinError as e:
+            # "搜索结果为空" = Douyin trả 0 kết quả (từ khoá không có video, HOẶC đang bị chặn ngầm): KHÔNG tìm thêm kiểu
+            # "tổng hợp" — lúc bị chặn nó cũng rỗng, chỉ làm captcha tới nhanh hơn (nhật ký 2026-11-26); worker tự phân
+            # biệt bằng từ thử CANARY. Lỗi khác (HTTP, dữ liệu lạ) + trang đầu -> thử "tìm tổng hợp" rồi lọc lấy video
+            if EMPTY in str(e) or offset:
+                return []
             data = self._post("/douyin/search/general", body)
         return [v for v in map(normalize, data) if v][:max_results]
 

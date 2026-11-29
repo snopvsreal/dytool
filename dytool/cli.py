@@ -34,6 +34,9 @@ def cmd_server(cfg, args):
     except ValueError:
         settings = {}
     settings["run_command"] = "7"
+    # mỗi lần gọi Douyin lỗi (bị chặn ngầm, trả rỗng / không phải JSON) backend tự thử lại max_retry lần (mặc định 5)
+    # -> 1 nguồn thành ~18 lần gọi, Douyin đòi captcha rất nhanh (nhật ký 2026-11-26). dytool tự xử lý lỗi -> 1 lần
+    settings["max_retry"] = 1
     if cfg["douyin"].get("cookie"):
         settings["cookie"] = cfg["douyin"]["cookie"]
     settings_path.write_text(json.dumps(settings, ensure_ascii=False, indent=4), "utf-8")

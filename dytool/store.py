@@ -168,7 +168,26 @@ class Store:
                                  ("pages", "platform", "TEXT DEFAULT 'facebook'")):
             if col not in {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}:
                 self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
+        self._upgrade_sources()
         self.conn.commit()
+
+    def _upgrade_sources(self) -> None:
+        """Nguồn từ khoá tạo ở bản cũ: max_results 5 (mỗi lần chỉ lấy 5 video) -> 50 như mặc định hiện nay; bỏ
+        publish_time / max_age_days (đã bỏ qua từ khi quét mọi thời gian). Chạy mỗi lần mở app, chỉ đổi nguồn cần đổi."""
+        for r in self.conn.execute("SELECT id, params FROM sources WHERE kind='keyword'").fetchall():
+            try:
+                prm = json.loads(r["params"] or "{}")
+            except ValueError:
+                continue
+            if "publish_time" not in prm and "max_age_days" not in prm:
+                continue        # nguồn kiểu mới: số video mỗi lần là người dùng tự chọn -> giữ
+            new = dict(prm)
+            new.pop("publish_time", None)
+            new.pop("max_age_days", None)
+            if int(new.get("max_results") or 50) < 50:
+                new["max_results"] = 50
+            if new != prm:
+                self.conn.execute("UPDATE sources SET params=? WHERE id=?", (json.dumps(new, ensure_ascii=False), r["id"]))
 
     def q(self, sql: str, args: tuple = ()) -> list[sqlite3.Row]:
         with self.lock:

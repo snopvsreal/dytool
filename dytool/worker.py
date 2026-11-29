@@ -714,7 +714,10 @@ class Worker:
 
         def fetch(src, params):
             if src["kind"] == "channel":
-                return self._douyin().channel_videos(src["value"])      # mọi thời gian
+                # lần đầu: mọi video của kênh (mọi thời gian); đã lấy hết 1 lần -> chỉ vài trang mới nhất (trước đây
+                # MỖI lượt quét lật hết kênh: kênh 1.000 video = ~56 lần gọi Douyin / 20 phút -> captcha)
+                return self._douyin().channel_videos(
+                    src["value"], self.CHANNEL_RECENT_PAGES if params.get("full_done") else None)
             # mọi thời gian; nguồn cũ còn publish_time / max_age_days trong params thì bỏ qua
             return self._douyin().search_videos(src["value"], int(params.get("max_results", 50)),
                                                 int(params.get("sort_type", 1)))
@@ -757,6 +760,8 @@ class Worker:
                     continue
                 done += 1
                 self._src_scanned[src["id"]] = time.time()
+                if src["kind"] == "channel" and not params.get("full_done"):
+                    self._save_params(src["id"], params, full_done=True)
 
                 def add(items):
                     n_new = n_ok = 0
@@ -777,7 +782,8 @@ class Worker:
                 # mới" (người dùng 2026-11-30: "xoá video rồi quét lại không thấy video mới"). Khi đó lấy THÊM 1 trang
                 # sâu hơn (params.deep, nhớ giữa các lần quét, tăng dần khi trang đó cũng có hết). Chỉ 1 lần tìm thêm /
                 # nguồn / lượt để không bị Douyin đòi captcha.
-                if src["kind"] != "channel" and n_new == 0:
+                # trang sau: chỉ khi không bị chặn, và nguồn chưa bị đánh dấu "Douyin bỏ qua offset" (deep_off)
+                if src["kind"] != "channel" and n_new == 0 and not self.captcha and not params.get("deep_off"):
                     per = int(params.get("max_results", 50))
                     deep = min(max(int(params.get("deep") or 0), per), self.SEARCH_DEPTH_MAX)
                     pause(random.uniform(8, 15))
@@ -787,17 +793,23 @@ class Worker:
                                                             offset=deep)
                     except DouyinError:
                         more = []
-                    if more:
-                        total += add(more)[1]
-                        nxt = deep + per        # trang này đã lấy hết vào danh sách -> lần sau trang kế
-                        if nxt > self.SEARCH_DEPTH_MAX:
-                            nxt = per           # hết giới hạn -> quay lại trang 2
+                    top = {v["id"] for v in items}
+                    if more and {v["id"] for v in more} <= top:
+                        # backend không gửi được search_id của lượt đầu -> nếu Douyin bỏ qua offset, "trang sau" chỉ là
+                        # lại đúng các video đầu: đánh dấu nguồn, thôi tìm trang sau (khỏi tốn 1 lần gọi mỗi lượt)
+                        self._save_params(src["id"], params, deep_off=True, deep=0)
+                        self.store.log(f"[{page['name']}] Nguồn '{name}': Douyin không trả trang sau (lại đúng các "
+                                       f"video đầu) — thôi lấy thêm trang cho nguồn này", "warn", page["id"])
                     else:
-                        nxt = per               # hết kết quả trên Douyin -> quay lại trang 2 lần sau
-                    if nxt != int(params.get("deep") or 0):
-                        params["deep"] = nxt
-                        self.store.x("UPDATE sources SET params=? WHERE id=?",
-                                     (json.dumps(params, ensure_ascii=False), src["id"]))
+                        if more:
+                            total += add(more)[1]
+                            nxt = deep + per        # trang này đã lấy hết vào danh sách -> lần sau trang kế
+                            if nxt > self.SEARCH_DEPTH_MAX:
+                                nxt = per           # hết giới hạn -> quay lại trang 2
+                        else:
+                            nxt = per               # hết kết quả trên Douyin -> quay lại trang 2 lần sau
+                        if nxt != int(params.get("deep") or 0):
+                            self._save_params(src["id"], params, deep=nxt)
                 if i + 1 < len(srcs):
                     pause(random.uniform(8, 15))
         finally:
@@ -814,9 +826,15 @@ class Worker:
             desc_vi.kick(self.store, lambda: self.cfg["edit"].setdefault("subtitles", {}))
 
     # ---------- Douyin đòi xác minh (captcha) ----------
+    CHANNEL_RECENT_PAGES = 3        # nguồn kênh đã lấy hết 1 lần: các lượt sau chỉ 3 trang mới nhất (54 video)
     SEARCH_DEPTH_MAX = 500          # từ khoá: lấy thêm trang sau tới tối đa video thứ ~500 rồi quay lại trang 2
     CANARY = "猫咪"                # từ khoá lúc nào cũng có hàng nghìn video: rỗng = bị chặn, không phải từ khoá dở
     CAPTCHA_URL = "https://www.douyin.com/search/%E7%8C%AB%E5%92%AA?type=video"   # trang tìm "猫咪": captcha hiện ở đây
+
+    def _save_params(self, sid: int, params: dict, **changes) -> None:
+        """Ghi thêm trạng thái quét vào sources.params (deep / deep_off / full_done). Sửa nguồn = params mới = về 0."""
+        params.update(changes)
+        self.store.x("UPDATE sources SET params=? WHERE id=?", (json.dumps(params, ensure_ascii=False), sid))
 
     def _search_blocked(self) -> bool:
         """Tìm thử 1 lần từ chắc có video. True = Douyin đang đòi xác minh (tin kết quả "không chặn" 10 phút)."""
