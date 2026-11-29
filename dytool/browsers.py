@@ -599,6 +599,7 @@ def open_window(pid: str) -> None:
     if not engine_installed():
         raise BrowserError("Nhân trình duyệt đang tải — đợi tải xong rồi mở")
     s = sdk()
+    fresh_session(pid)          # phiên mới, không khôi phục tab cũ
     try:
         with _quiet():
             _opened[pid] = s.launch(s.open_profile(pid), cdp=True, headless=False, **_launch_kwargs(pid))
@@ -710,6 +711,47 @@ def ensure_vietnamese(acc_dir: Path) -> bool:
 
 # ---------------- mở hồ sơ ----------------
 
+_SESSION_FILES = ("Current Session", "Current Tabs", "Last Session", "Last Tabs")
+
+
+def fresh_session(pid: str) -> None:
+    """Mở hồ sơ là PHIÊN MỚI, không khôi phục tab của lần trước (người dùng 2026-11-30: "trình duyệt vẫn lưu tab cũ,
+    mỗi phiên mở cái mới"). Gọi ngay trước khi dytool tự mở nhân (hồ sơ chưa chạy): xoá file phiên Chromium
+    (Default/Sessions/Session_*, Tabs_* + tên cũ Current/Last Session|Tabs) và đặt Preferences: khởi động = trang tab mới
+    (session.restore_on_startup = 5), thoát bình thường (không hiện "Khôi phục trang?"). Cookie / đăng nhập GIỮ nguyên.
+    Lỗi gì cũng bỏ qua — không chặn việc mở hồ sơ."""
+    d = _profile_dir(pid) / "Default"
+    if not d.is_dir():
+        return
+    sess = d / "Sessions"
+    try:
+        if sess.is_dir():
+            for f in sess.iterdir():
+                if f.is_file() and (f.name.startswith(("Session_", "Tabs_")) or f.name in _SESSION_FILES):
+                    f.unlink(missing_ok=True)
+        for name in _SESSION_FILES:
+            (d / name).unlink(missing_ok=True)
+    except OSError as e:
+        print("Không xoá được phiên cũ của hồ sơ:", e, flush=True)
+    pref = d / "Preferences"
+    try:
+        prefs = json.loads(pref.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    sess_p = prefs.setdefault("session", {})
+    prof = prefs.setdefault("profile", {})
+    if sess_p.get("restore_on_startup") == 5 and prof.get("exit_type") == "Normal" and prof.get("exited_cleanly") is True:
+        return
+    sess_p["restore_on_startup"] = 5          # 5 = mở trang tab mới (1 = mở lại tab cũ)
+    prof["exit_type"] = "Normal"
+    prof["exited_cleanly"] = True
+    try:
+        tmp = pref.with_suffix(".dytool.tmp")
+        tmp.write_text(json.dumps(prefs, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        tmp.replace(pref)
+    except OSError as e:
+        print("Không ghi được Preferences của hồ sơ:", e, flush=True)
+
 def _running_cdp(udd: Path) -> str | None:
     """Hồ sơ đang mở (vd. cửa sổ đăng nhập chưa đóng) -> địa chỉ CDP của phiên đó, không thì None."""
     import urllib.request
@@ -750,6 +792,7 @@ def attach(pw, acc_dir: Path, headless: bool):
     ws = _running_cdp(PROFILES_DIR / pid)
     if not ws:
         wait_install()
+        fresh_session(pid)      # phiên mới, không khôi phục tab cũ
         try:
             with _quiet():
                 kw = _launch_kwargs(pid)
