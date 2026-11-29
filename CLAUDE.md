@@ -212,7 +212,7 @@ LẠI, cùng id ở 2 kênh vẫn được — bản 0.5.10 có bảng `deleted_
 thì Bỏ (rejected vẫn trong danh sách). Xoá file edited / thumbs, file raw chỉ khi không kênh nào còn dùng. Xong trả
 `HX-Trigger: dy-deleted` → base.html hiện thông báo, đóng hộp xem, vẽ lại trang ngay (`window.__dyLiveNow`).
 Nút thùng rác trên từng dòng (`_del_btn.html`, chỉ DELETABLE); thanh hàng loạt "Xoá N video" (`[data-bulk-count]`).
-**Cài đặt kênh = cửa sổ riêng** (người dùng 2026-11-30): GET `/pages/<id>/settings` (`ch_settings.html` +
+**Cài đặt kênh = HỘP NỔI trên nền app làm mờ** (người dùng 2026-11-30, lần 2 — KHÔNG mở cửa sổ riêng nữa): `<dialog id="chset">` ở base.html, `__dyOpenChSet` = `htmx.ajax` GET `/pages/<id>/settings` select `#ch-settings-root` (HX-Target = chset-body -> ch_settings.html không vẽ nhãn #ch-pill, có nút ✕); form thường trong hộp được gắn hx-target về hộp (htmx:afterSwap) nên thêm / sửa nguồn ở lại trong hộp; script tab chỉ tìm trong `#ch-settings-root`, không đổi URL trang sau; đóng (✕ / Esc / bấm nền) = `__dyLiveNow`; cập nhật trực tiếp hoãn khi hộp mở. Route `.../settings/open` (cửa sổ pywebview) còn nhưng không dùng. Bản trước — GET `/pages/<id>/settings` (`ch_settings.html` +
 `_ch_settings_body.html`, base.html `bare=True`: không menu / thanh trên / thanh trạng thái / nút cửa sổ, không lớp
 `in-app`), mở bằng nút bánh răng `[data-ch-set="<id>"]` (+ `data-tab`) → `window.__dyOpenChSet`: POST
 `/pages/<id>/settings/open` (app desktop `open_window("chset<id>")`, 204) hoặc `window.open` (trình duyệt). Link cũ

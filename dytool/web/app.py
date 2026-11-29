@@ -2700,7 +2700,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     @app.get("/pages/{pid}", response_class=HTMLResponse)
     def page_view(request: Request, pid: int, st: str = "", q: str = "", pg: int = 1, sort: str = ""):
         """Bấm tên kênh ở menu: phần chính = video của kênh (lọc st / tìm q / trang pg) + cột phải nhịp đăng, hôm nay,
-        nguồn, nhật ký. Cài đặt kênh = cửa sổ riêng (/pages/<id>/settings, nút bánh răng); link cũ ?tab=lich / #lich
+        nguồn, nhật ký. Cài đặt kênh = hộp nổi trên nền mờ (#chset nạp /pages/<id>/settings, nút bánh răng); link cũ ?tab=lich / #lich
         mở cửa sổ đó ở tab tương ứng (script trong page.html)."""
         ctx = _page_ctx(pid)
         if not ctx:         # kênh đã bị xoá / tab cũ -> về danh sách, không lỗi 500

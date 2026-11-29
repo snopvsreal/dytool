@@ -17,8 +17,8 @@
   </div>
   <div class="spacer"></div>
   <form method="post" action="/pages/{{ page.id }}/scan"><button class="btn">Quét nguồn ngay</button></form>
-  {# Cài đặt kênh = cửa sổ riêng (người dùng 2026-11-30), chỉ icon bánh răng #}
-  <button type="button" class="btn icon" data-ch-set="{{ page.id }}" title="Cài đặt kênh (mở cửa sổ riêng)" aria-label="Cài đặt kênh {{ page.name }}">
+  {# Cài đặt kênh = hộp nổi trên nền mờ (<dialog id="chset"> ở base.html — người dùng 2026-11-30), chỉ icon bánh răng #}
+  <button type="button" class="btn icon" data-ch-set="{{ page.id }}" title="Cài đặt kênh" aria-label="Cài đặt kênh {{ page.name }}">
     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
 </div>
 

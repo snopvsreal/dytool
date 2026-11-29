@@ -150,6 +150,11 @@
 {# Xem lại 1 video ở mọi trạng thái: phần tử có data-vview="<page_id>:<video_id>" (trang Video, Lịch đăng…) #}
 <dialog class="vview" id="vview" aria-labelledby="vv-title" tabindex="-1"></dialog>
 
+{# Cài đặt kênh: hộp nổi trên nền app làm mờ (người dùng 2026-11-30, thay cửa sổ riêng). Nạp /pages/<id>/settings,
+   lấy #ch-settings-root (ch_settings.html). Form thường trong hộp (thêm / sửa / xoá nguồn, chép cài đặt) được gắn
+   hx-target về hộp nên ở lại trong hộp. Đóng = vẽ lại trang phía sau. #}
+<dialog class="chset" id="chset" aria-labelledby="chset-title"><div id="chset-body"></div></dialog>
+
 {# Hộp hỏi lại cho mọi hx-confirm (thay confirm() gốc: trong cửa sổ app bấm Huỷ ở hộp gốc thì nút Dừng mất) #}
 <dialog class="dy-confirm" id="dy-confirm" aria-labelledby="dc-msg">
   <form method="dialog">
@@ -187,7 +192,8 @@
     const typing = (a) => a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) &&
       !['checkbox', 'radio', 'button', 'submit', 'range', 'color', 'file', 'hidden'].includes(a.type);
     const busy = () => typing(document.activeElement) || dirty || document.getElementById('palette')?.open ||
-      document.getElementById('dy-confirm')?.open || !!document.querySelector('main dialog[open]') ||
+      document.getElementById('dy-confirm')?.open || document.getElementById('chset')?.open ||
+      !!document.querySelector('main dialog[open]') ||
       [...document.querySelectorAll('main video')].some(v => !v.paused) ||
       !!document.querySelector('.dragging, .drop-on, main .htmx-request, main form.htmx-request, main [data-live-hold]');
     const refresh = async (v) => {
@@ -444,15 +450,33 @@
     };
     // Cài đặt kênh = cửa sổ riêng: nút [data-ch-set="<page_id>"] (+ data-tab). App desktop: POST …/settings/open mở
     // cửa sổ pywebview (đã mở thì đưa lên); trình duyệt thường (404) -> window.open
-    const openChSet = window.__dyOpenChSet = async (id, tab) => {
-      const q = tab ? '?tab=' + encodeURIComponent(tab) : '';
-      const r = await fetch(`/pages/${id}/settings/open${q}`, { method: 'POST' }).catch(() => null);
-      if (!r || r.status !== 204) {
-        const w = window.open(`/pages/${id}/settings${q}`, 'dy-chset-' + id, 'width=1200,height=860');
-        if (!w) toast('Trình duyệt chặn cửa sổ mới — cho phép cửa sổ bật lên rồi bấm lại nút bánh răng');
-        else w.focus();
-      }
+    const chset = () => document.getElementById('chset');
+    const openChSet = window.__dyOpenChSet = (id, tab) => {
+      const d = chset(); if (!d) return;
+      const body = d.querySelector('#chset-body');
+      body.innerHTML = '<div class="chset-wait"><span class="spin" aria-hidden="true"></span> Đang mở cài đặt kênh…</div>';
+      if (!d.open) d.showModal();
+      htmx.ajax('GET', `/pages/${id}/settings` + (tab ? '?tab=' + encodeURIComponent(tab) : ''),
+                { target: '#chset-body', select: '#ch-settings-root', swap: 'innerHTML' });
     };
+    // nội dung hộp vừa nạp: form thường (không hx-post) gửi xong thì ở lại trong hộp, không đổi trang phía sau
+    document.addEventListener('htmx:afterSwap', (e) => {
+      if (e.detail.target?.id !== 'chset-body') return;
+      e.detail.target.querySelectorAll('form[method=post]:not([hx-post])').forEach(f => {
+        f.setAttribute('hx-target', '#chset-body'); f.setAttribute('hx-select', '#ch-settings-root');
+        f.setAttribute('hx-swap', 'innerHTML'); f.setAttribute('hx-push-url', 'false');
+      });
+      htmx.process(e.detail.target);
+    });
+    document.addEventListener('click', (e) => {
+      if (e.target.closest?.('[data-chset-close]')) chset()?.close();
+      else if (e.target === chset()) chset().close();          // bấm ra ngoài hộp (vùng mờ)
+    });
+    document.addEventListener('close', (e) => {
+      if (e.target?.id !== 'chset') return;
+      e.target.querySelector('#chset-body').innerHTML = '';
+      setTimeout(() => window.__dyLiveNow?.(), 50);           // vẽ lại trang phía sau theo cài đặt mới
+    }, true);
     document.addEventListener('click', (e) => {
       const b = e.target.closest?.('[data-ch-set]'); if (!b) return;
       e.preventDefault(); openChSet(b.dataset.chSet, b.dataset.tab || '');

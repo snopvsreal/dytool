@@ -1,22 +1,29 @@
 {% extends "base.html" %}
-{# Cửa sổ riêng Cài đặt kênh (người dùng 2026-11-30: "setting của kênh giờ sẽ mở cửa sổ mới") — base.html ở chế độ
-   bare (không menu trái / thanh trạng thái). Mở bằng nút bánh răng ở trang kênh: app desktop = cửa sổ pywebview
-   (POST /pages/<id>/settings/open), trình duyệt thường = window.open #}
+{# Cài đặt kênh. Người dùng 2026-11-30: KHÔNG mở cửa sổ riêng nữa -> hộp nổi trên nền app làm mờ (<dialog id="chset">
+   trong base.html, nạp trang này bằng htmx.ajax, lấy #ch-settings-root). Trong hộp (HX-Target = chset-body): không vẽ
+   nhãn trạng thái (trùng id #ch-pill với đầu trang kênh phía sau), có nút đóng. Mở thẳng URL này (link cũ) = trang
+   bare như trước. #}
 {% block title %}Cài đặt kênh {{ page.name }}{% endblock %}
 {% block body %}
 {% from "_ch_live.html" import pill %}
 {% from "_macros.html" import chan_av %}
+{% set in_dialog = request.headers.get('HX-Target') == 'chset-body' %}
+<div id="ch-settings-root" data-pid="{{ page.id }}" data-tab="{{ request.query_params.get('tab', '') }}" {{ 'data-in-dialog' if in_dialog }}>
 <div class="head ch-head ch-set-head">
   {{ chan_av(page.id, page.name, page.platform == 'tiktok', color, size=40, cls='ch-head-av') }}
   <div style="min-width:0">
-    <div class="row" style="gap:10px"><h1 class="trunc" style="max-width:none">Cài đặt kênh · {{ page.name }}</h1>
-      {{ pill(page) }}</div>
+    <div class="row" style="gap:10px"><h1 class="trunc" style="max-width:none" id="chset-title">Cài đặt kênh · {{ page.name }}</h1>
+      {% if not in_dialog %}{{ pill(page) }}{% endif %}</div>
     <p class="sub">{{ 'Kênh TikTok' if page.platform == 'tiktok' else 'Facebook Page' }} · tài khoản {{ page.acc_name }}
       · thay đổi tự lưu, áp cho video edit / đăng sau đó</p>
   </div>
+  {% if in_dialog %}<span class="spacer"></span>
+  <button type="button" class="btn icon ghost" data-chset-close aria-label="Đóng cài đặt kênh" title="Đóng (Esc)">
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>{% endif %}
 </div>
 {% if request.query_params.get('copied') %}<div class="notice" role="status">Đã chép cài đặt sang kênh này.</div>{% endif %}
 {% if request.query_params.get('saved') %}<div class="notice" role="status">Đã lưu.</div>{% endif %}
 {% if request.query_params.get('bad') %}<div class="notice warn" role="alert">Chưa lưu — ô sau không phải số: {{ request.query_params.get('bad') }}</div>{% endif %}
 {% include "_ch_settings_body.html" %}
+</div>
 {% endblock %}

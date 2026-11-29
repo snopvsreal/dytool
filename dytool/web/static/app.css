@@ -1982,3 +1982,15 @@ td.act-c .edit-now { justify-content: center; }
 .bulk-bar .bulk-del:disabled { background: var(--tile); border-color: var(--line); color: var(--t3); cursor: default; filter: none; }
 /* dòng "20s · xem gốc · nguồn" dưới tiêu đề video: 1 hàng, thừa thì "…" (cột Video hẹp ở cửa sổ nhỏ) */
 .ch-vtable td > .small.muted.num, .table-card td > .vv-open + .small.muted.num { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Cài đặt kênh = hộp nổi trên nền app làm mờ (người dùng 2026-11-30) */
+dialog.chset { width: min(1180px, 94vw); height: min(92vh, 1000px); max-width: none; max-height: none; padding: 0;
+  border: 1px solid var(--line); background: var(--surface); color: var(--t1); box-shadow: 0 24px 64px rgba(0, 0, 0, .35); }
+dialog.chset::backdrop { background: rgba(15, 20, 18, .28); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+dialog.chset[open] { display: flex; flex-direction: column; }
+#chset-body { flex: 1; overflow: auto; padding: 22px 28px 40px; }
+#chset-body .ch-set-head { position: sticky; top: -22px; z-index: 5; background: var(--surface); margin: -22px -28px 12px;
+  padding: 18px 28px 10px; border-bottom: 1px solid var(--line); }
+.chset-wait { display: flex; align-items: center; gap: 10px; color: var(--t3); padding: 40px 8px; }
+@media (prefers-reduced-motion: no-preference) { dialog.chset[open] { animation: chset-in .16s ease-out; } }
+@keyframes chset-in { from { opacity: 0; transform: translateY(8px) scale(.99); } to { opacity: 1; transform: none; } }

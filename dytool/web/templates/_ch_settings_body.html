@@ -309,19 +309,25 @@
   (() => {
     // tab: nhớ tab đang mở trên URL (#lich… / ?tab=lich — chuyển hướng sau khi thêm / sửa nguồn dùng ?tab= vì
     // hx-boost làm mất phần #) để tải lại / quay lại vẫn đúng tab. Không ghi tab = Nguồn video.
-    const tabs = [...document.querySelectorAll('[data-tab]')], panels = [...document.querySelectorAll('[data-panel]')];
+    // chỉ tìm trong khung cài đặt (trang kênh phía sau cũng có nút data-tab). Trong hộp nổi (#chset): tab ban đầu lấy
+    // từ data-tab của #ch-settings-root, KHÔNG đổi URL của trang phía sau
+    const root = document.getElementById('ch-settings-root') || document;
+    const inDialog = !!root.closest?.('dialog');
+    const tabs = [...root.querySelectorAll('[role=tab][data-tab]')], panels = [...root.querySelectorAll('[data-panel]')];
     const show = (name) => {
       if (!tabs.some(t => t.dataset.tab === name)) name = 'nguon';
       tabs.forEach(t => t.setAttribute('aria-selected', t.dataset.tab === name));
       panels.forEach(p => p.hidden = p.dataset.panel !== name);
+      if (root.dataset) root.dataset.tab = name;
     };
     const go = (name) => {
       show(name);
+      if (inDialog) return;
       const u = new URLSearchParams(location.search); u.delete('tab'); u.delete('saved'); u.delete('copied'); u.delete('bad');
       history.replaceState(null, '', location.pathname + (u.toString() ? '?' + u : '') + (name ? '#' + name : ''));
     };
     tabs.forEach(t => t.addEventListener('click', () => go(t.dataset.tab)));
-    show(location.hash.slice(1) || new URLSearchParams(location.search).get('tab') || '');
+    show(inDialog ? (root.dataset.tab || '') : (location.hash.slice(1) || new URLSearchParams(location.search).get('tab') || ''));
     // tự lưu: ô chữ / số lưu sau khi ngừng gõ 0,7 s; ô tick / chọn lưu ngay
     const form = document.getElementById('settings'), status = document.getElementById('save-status');
     let t = null;
