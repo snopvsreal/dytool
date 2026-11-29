@@ -8,6 +8,15 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.6.1] — 2026-11-30
+
+**Giao diện video dễ xem hơn**
+
+- 🎨 **Tiêu đề video 2 dòng** trong bảng video: tiếng Việt (đậm) ở trên, mô tả gốc tiếng Trung ở dưới.
+- 🎨 **Nút ngay dưới khung video** trong hộp xem: Edit ngay / Edit lại / Lưu video về máy… nằm ngay dưới video.
+- 🎨 **Bảng video gọn hơn**: nút Edit chuyển sang cột thao tác cuối dòng, cột Video rộng hơn.
+- 🎨 **Cửa sổ app mặc định to hơn** (gần đầy màn hình, vẫn chừa thanh taskbar).
+
 ## [0.6.0] — 2026-11-30
 
 **Lọc video thông minh hơn, AI viết caption, báo qua Telegram, duyệt trên điện thoại, sao lưu**
