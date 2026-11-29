@@ -62,15 +62,15 @@
 
   {% set nd = vids.videos|selectattr('status', 'in', DELETABLE)|list|length %}
   <div data-bulk>
-  {% include "_bulk_bar.html" %}
   <div class="card table-card">
   <table class="ch-vtable">
     {% set sbase = '/pages/' ~ page.id ~ '?' ~ ('st=' ~ vids.st ~ '&' if vids.st else '') ~ ('q=' ~ vids.q|urlencode if vids.q else '') %}
     <tr><th class="vsel-c">{% if nd %}<input type="checkbox" class="vsel-all" aria-label="Chọn mọi video xoá được ở trang này" title="Chọn mọi video xoá được ở trang này">{% endif %}</th><th>Video</th>
       {{ like_th(vids.sort, sbase.rstrip('&'), '80px') }}
       <th style="width:118px">Trạng thái</th>
-      {{ sort_th('Thời điểm', 'time', 'time_old', vids.sort, sbase.rstrip('&'), '100px') }}
-      <th style="width:108px"></th></tr>
+      {{ sort_th('Thời điểm', 'time', 'time_old', vids.sort, sbase.rstrip('&'), '104px') }}
+      <th class="act-c" style="width:96px"><span class="sr-only">Thao tác</span></th>
+      <th class="del-c" style="width:52px"><span class="sr-only">Xoá</span></th></tr>
     {% for v in vids.videos %}
     {% set cls = {'uploaded':'ok','scheduled':'ok','failed':'err','review':'warn','approved':'info','publish_now':'info','schedule_pending':'info','uploading':'info'}.get(v.status, '') %}
     <tr>
@@ -92,22 +92,24 @@
           {% if st %}<div class="muted" title="Số liệu trên nền tảng, cập nhật {{ (st.at or 0)|ago }}">{% if st.views is defined %}👁 {{ fmt_n(st.views) }}{% endif %}{% if st.likes is defined %} · ♥ {{ fmt_n(st.likes) }}{% endif %}{% if st.comments is defined %} · 💬 {{ fmt_n(st.comments) }}{% endif %}</div>{% endif %}
         {% elif v.scheduled_at and v.status in ('scheduled', 'schedule_pending', 'uploading') %}hẹn {{ vnt(v.scheduled_at, '%H:%M %d/%m') }}
         {% else %}<span class="muted">{{ v.updated_at|ago }}</span>{% endif %}</td>
-      <td class="cell-end"><div class="row-act">
+      {# cột thao tác (Duyệt / Edit / Thử lại / xem bài) và cột Xoá riêng — người dùng 2026-11-30: "đang bị sát nhau" #}
+      <td class="act-c">
         {% if v.status == 'failed' %}<button class="btn sm" hx-post="/videos/{{ page.id }}/{{ v.id }}/retry" hx-swap="outerHTML">Thử lại</button>
 
         {% elif v.status == 'uploaded' and post_url(v.fb_url) %}<a class="small" href="{{ post_url(v.fb_url) }}" target="_blank" rel="noopener">xem bài ↗</a>
         {% elif v.status == 'review' %}<button type="button" class="btn sm" data-vview="{{ page.id }}:{{ v.id }}" data-vseq="{{ page.id }}" title="Xem video và duyệt ngay tại đây — xong tự mở video chờ duyệt kế tiếp của kênh">Duyệt</button>
-        {% elif v.status in ('new', 'downloaded') %}{% with pid=page.id, vid=v.id, compact=true %}{% include "_edit_btn.html" %}{% endwith %}{% endif %}
-        {% if v.status in DELETABLE %}{% with pid=page.id, vid=v.id %}{% include "_del_btn.html" %}{% endwith %}{% endif %}</div></td>
+        {% elif v.status in ('new', 'downloaded') %}{% with pid=page.id, vid=v.id, compact=true %}{% include "_edit_btn.html" %}{% endwith %}{% endif %}</td>
+      <td class="del-c">{% if v.status in DELETABLE %}{% with pid=page.id, vid=v.id %}{% include "_del_btn.html" %}{% endwith %}{% endif %}</td>
     </tr>
     {% else %}
-    <tr><td colspan="6">
+    <tr><td colspan="7">
       {% if vids.q or vids.st %}{% call empty('search', 'Không có video nào khớp bộ lọc', act='<a class="btn sm" href="/pages/' ~ page.id ~ '">Bỏ lọc</a>') %}Thử từ khoá hoặc trạng thái khác.{% endcall %}
       {% elif not o.sources %}{% call empty('video', 'Kênh chưa có video', act='<button type="button" class="btn sm primary" data-ch-set="' ~ page.id ~ '" data-tab="nguon">Thêm nguồn Douyin</button>') %}Thêm từ khoá hoặc kênh Douyin rồi bật kênh — tool tự tìm, tải, edit video.{% endcall %}
       {% else %}{% call empty('video', 'Kênh chưa có video') %}Bấm <b>Quét nguồn ngay</b>, hoặc bật kênh để tool tự quét.{% endcall %}{% endif %}</td></tr>
     {% endfor %}
   </table>
   </div>
+  {% if nd %}{% include "_bulk_bar.html" %}{% endif %}
   </div>
   {% if vids.pages > 1 %}
   {% set qq = ('&st=' ~ vids.st if vids.st else '') ~ keep %}

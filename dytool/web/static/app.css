@@ -1966,3 +1966,19 @@ th.th-sort a.th-sub.on, th.th-sort a.on { color: var(--primary-text); }
 .vv-open .ai-tag { margin-top: 2px; }
 .ch-vtable td, .table-card table td { padding-top: 12px; padding-bottom: 12px; }
 td > .vv-open + .small { margin-top: 4px; }
+
+/* bảng video: cột Thao tác (Duyệt / Edit / Thử lại) và cột Xoá riêng, cách cột Thời điểm (người dùng 2026-11-30) */
+th.act-c, td.act-c { text-align: center; padding-left: 12px; padding-right: 8px; }
+th.del-c, td.del-c { text-align: center; padding-left: 4px; }
+td.act-c .edit-now { justify-content: center; }
+.ch-vtable th.th-sort:nth-last-child(3), .ch-vtable td:nth-last-child(3) { padding-right: 16px; }
+/* thanh chọn video: dưới bảng, luôn hiện, dính đáy vùng cuộn */
+.bulk-bar { position: sticky; top: auto; bottom: 0; margin: 10px 0 0; z-index: 4;
+  box-shadow: 0 -6px 16px -10px rgba(0, 0, 0, .25); }
+.bulk-bar.is-empty { border-left-color: var(--line); background: var(--raised); }
+.bulk-bar .bulk-none, .bulk-bar.is-empty .bulk-some { display: none; }
+.bulk-bar.is-empty .bulk-none { display: inline; color: var(--t3); }
+.bulk-bar [hidden] { display: none; }
+.bulk-bar .bulk-del:disabled { background: var(--tile); border-color: var(--line); color: var(--t3); cursor: default; filter: none; }
+/* dòng "20s · xem gốc · nguồn" dưới tiêu đề video: 1 hàng, thừa thì "…" (cột Video hẹp ở cửa sổ nhỏ) */
+.ch-vtable td > .small.muted.num, .table-card td > .vv-open + .small.muted.num { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

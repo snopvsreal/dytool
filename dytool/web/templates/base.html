@@ -479,7 +479,9 @@
       const all = [...box.querySelectorAll('.vsel')], on = all.filter(c => c.checked);
       const bar = box.querySelector('.bulk-bar');
       if (bar) {
-        bar.hidden = !on.length;
+        bar.classList.toggle('is-empty', !on.length);           // thanh luôn hiện; chưa chọn thì nút Xoá mờ
+        const del = bar.querySelector('.bulk-del'); if (del) del.disabled = !on.length;
+        const allBtn = bar.querySelector('[data-bulk-all]'); if (allBtn) allBtn.hidden = on.length === all.length;
         bar.querySelectorAll('[data-bulk-count]').forEach(x => { x.textContent = on.length; });
         bar.setAttribute('hx-confirm', `Xoá ${on.length} video đã chọn khỏi danh sách? File trên máy cũng bị xoá. ` +
           'Quét lại nguồn mà Douyin còn trả các video này thì chúng được thêm lại như video mới.');
@@ -499,6 +501,8 @@
       if (c) lastSel = c;
       const none = e.target.closest?.('[data-bulk-none]');
       if (none) { const box = none.closest('[data-bulk]'); box.querySelectorAll('.vsel').forEach(x => { x.checked = false; }); bulkSync(box); }
+      const allB = e.target.closest?.('[data-bulk-all]');
+      if (allB) { const box = allB.closest('[data-bulk]'); box.querySelectorAll('.vsel').forEach(x => { x.checked = true; }); bulkSync(box); }
     });
     document.addEventListener('change', (e) => {
       const box = e.target.closest?.('[data-bulk]');
