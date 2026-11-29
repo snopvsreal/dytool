@@ -133,6 +133,75 @@ def _btn(page, labels):
     return page.get_by_role("button", name=_names(labels))
 
 
+# ô mô tả của trình đăng thước phim: ưu tiên ô có nhãn / chữ gợi ý về mô tả, không thì ô soạn thảo đầu tiên đang hiện
+_CAPTION_HINT = ("mô tả", "description", "describe", "caption", "viết gì", "write something", "chú thích")
+
+
+def _norm_text(t: str) -> str:
+    """Chỉ giữ chữ + số, chữ thường — so mô tả đã điền (Facebook đổi hashtag thành link, gộp khoảng trắng, emoji…)."""
+    return "".join(ch for ch in (t or "").lower() if ch.isalnum())
+
+
+def _caption_box(page):
+    boxes = page.locator('[contenteditable="true"][role="textbox"], [contenteditable="true"][aria-multiline="true"], '
+                         'textarea')
+    best = None
+    for i in range(min(boxes.count(), 12)):
+        b = boxes.nth(i)
+        try:
+            if not b.is_visible():
+                continue
+            label = " ".join(filter(None, [b.get_attribute("aria-label"), b.get_attribute("aria-placeholder"),
+                                           b.get_attribute("placeholder"), b.get_attribute("data-placeholder")])).lower()
+        except Exception:       # noqa: BLE001
+            continue
+        if any(h in label for h in _CAPTION_HINT):
+            return b
+        best = best or b
+    return best
+
+
+def _fill_caption(page, caption: str, log_dir: Path, stamp: str) -> None:
+    """Điền mô tả (người dùng 2026-11-30: "kẹt ở bước điền phụ đề"). Trước: bấm ô soạn thảo ĐẦU TIÊN rồi gõ —
+    ô đầu có thể không phải ô mô tả, hoặc bị gợi ý / thông báo che làm lần bấm chờ tới hết giờ; so chữ quá chặt.
+    Giờ: tìm đúng ô mô tả, bấm (bị che thì đặt con trỏ bằng JS — KHÔNG bấm Escape: có thể hỏi huỷ bài), gõ; kiểm tra bằng chữ đã chuẩn
+    hoá; chưa thấy thì thử lại kiểu khác (fill). Vẫn không được -> báo kẹt kèm ảnh."""
+    want = _norm_text(caption.strip().splitlines()[0])[:15] or _norm_text(caption)[:15]
+    for attempt in range(3):
+        box = None
+        for _ in range(20):                         # ô mô tả hiện sau khi chọn video — chờ tối đa ~20 s
+            box = _caption_box(page)
+            if box:
+                break
+            page.wait_for_timeout(1000)
+        if not box:
+            raise _stuck(page, log_dir, stamp, "Điền mô tả", "không thấy ô mô tả")
+        try:
+            box.scroll_into_view_if_needed(timeout=10_000)
+            box.click(timeout=15_000)
+        except Exception:       # noqa: BLE001 — bị lớp khác che: đặt con trỏ thẳng vào ô
+            box.evaluate("el => { el.focus(); const r = document.createRange(); r.selectNodeContents(el); "
+                         "r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }")
+        if attempt == 0:
+            page.keyboard.insert_text(caption)
+        else:                                       # lần sau: xoá rồi điền lại bằng cách khác
+            page.keyboard.press("ControlOrMeta+A")
+            page.keyboard.press("Delete")
+            try:
+                box.fill(caption, timeout=15_000)
+            except Exception:       # noqa: BLE001
+                page.keyboard.insert_text(caption)
+        page.wait_for_timeout(1000)
+        try:
+            got = _norm_text(box.inner_text(timeout=5_000) if box.evaluate("el => el.tagName") != "TEXTAREA"
+                             else box.input_value(timeout=5_000))
+        except Exception:       # noqa: BLE001
+            got = ""
+        if not want or want in got:
+            return
+    raise _stuck(page, log_dir, stamp, "Điền mô tả", "đã gõ nhưng ô mô tả không có chữ (Facebook chặn gõ / sai ô)")
+
+
 def _ui_lang(page) -> str:
     try:
         return page.evaluate("() => document.documentElement.lang || navigator.language || ''") or "?"
@@ -287,13 +356,7 @@ def publish(data_dir: Path, video: Path, caption: str, cfg: dict, dry_run: bool 
 
             if caption:
                 progress.step("Điền mô tả")
-                box = page.locator('[contenteditable="true"][role="textbox"]').first
-                box.click()
-                page.keyboard.insert_text(caption)
-                page.wait_for_timeout(800)
-                first_line = caption.strip().splitlines()[0][:20]
-                if first_line not in box.inner_text():
-                    raise FBError("Không điền được mô tả (caption)")
+                _fill_caption(page, caption, log_dir, stamp)
                 page.screenshot(path=str(log_dir / f"{stamp}_{video.stem}_caption.png"))
                 # đóng gợi ý hashtag đang mở bằng cách bấm ra ngoài
                 det = page.get_by_text(_names(L_DETAILS)).first
