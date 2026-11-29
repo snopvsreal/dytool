@@ -109,10 +109,12 @@ class DouyinClient:
         })
         return [v for v in map(normalize, data) if v]
 
-    def search_videos(self, keyword: str, max_results: int = 50, sort_type: int = 1) -> list[dict]:
-        """Tìm mọi thời gian (publish_time = 0); mặc định xếp theo nhiều like = video hot."""
+    def search_videos(self, keyword: str, max_results: int = 50, sort_type: int = 1, offset: int = 0) -> list[dict]:
+        """Tìm mọi thời gian (publish_time = 0); mặc định xếp theo nhiều like = video hot. `offset` = bỏ qua N kết quả
+        đầu (con trỏ của Douyin tính theo số video) — lấy trang sau khi các video đầu đã có / đã xoá hết."""
         pages = max(1, -(-max_results // 10))
-        body = {"keyword": keyword, "pages": pages, "count": 10, "publish_time": 0, "sort_type": sort_type}
+        body = {"keyword": keyword, "pages": pages, "count": 10, "publish_time": 0, "sort_type": sort_type,
+                "offset": max(0, int(offset))}
         try:
             data = self._post("/douyin/search/video", body)
         except DouyinError:
