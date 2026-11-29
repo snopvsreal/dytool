@@ -1,8 +1,12 @@
-"""Từ khoá tìm Douyin: người dùng gõ tiếng Việt -> cụm từ tiếng Trung (giản thể) mà người Trung hay gõ để tìm.
+"""Từ khoá tìm Douyin: người dùng gõ tiếng Việt (hoặc tiếng Trung) -> cụm từ khoá tiếng Trung (giản thể) TỐI ƯU để ra
+nhiều video hot mà vẫn đúng ý (người dùng 2026-11-30): ngắn 2–4 từ, từ phổ biến / từ lóng người Douyin hay dùng, không
+câu dài, không dấu câu — Douyin xếp theo nhiều like nên cụm phổ biến ra nhiều video hot hơn cụm dài kiểu câu (nhật ký:
+câu dịch máy 15+ chữ chỉ ra 11–34 video, nửa bị lọc).
 
-AI (Claude / Codex / Gemini CLI, ai.py) viết cụm tìm kiếm tự nhiên + 2 gợi ý khác; chưa có AI / lỗi -> dịch máy Google, rồi MyMemory.
-Gõ sẵn tiếng Trung thì giữ nguyên làm từ khoá và dịch ngược sang tiếng Việt (`to_vi`) để hiện nghĩa. Nhớ kết quả trong bộ nhớ: xem trước lúc gõ và lúc bấm Thêm nguồn dùng chung 1 lần
-dịch (không gọi lại, kết quả không đổi giữa 2 lần)."""
+AI (Claude / Codex / Gemini CLI, ai.py) viết cụm chính + 2 gợi ý (1 cụm rộng hơn = nhiều video hơn, 1 cụm sát ý hơn);
+gõ sẵn tiếng Trung thì AI rút gọn / sửa cho phổ biến và GIỮ chữ người dùng gõ làm 1 gợi ý (bấm để dùng nguyên văn).
+Chưa có AI / lỗi -> dịch máy Google, rồi MyMemory; mọi cụm qua `tidy` (bỏ dấu câu, hashtag). Nghĩa tiếng Việt của cụm
+tiếng Trung: `to_vi`. Nhớ kết quả trong bộ nhớ: xem trước lúc gõ và lúc bấm Thêm nguồn dùng chung 1 lần."""
 
 import json
 import re
@@ -21,13 +25,19 @@ def _norm(text: str) -> str:
     return " ".join((text or "").split()).strip()[:120]
 
 
+def tidy(zh: str) -> str:
+    """Cụm tiếng Trung gọn để tìm: dấu câu / # / emoji -> khoảng trắng (chỉ giữ chữ, số), gộp khoảng trắng."""
+    return _norm("".join(ch if ch.isalnum() else " " for ch in (zh or "")))
+
+
 def translate(text: str, cfg: dict) -> dict:
-    """-> {"zh": "…", "alt": ["…", …], "by": "ai"|"google"|"mymemory"|"", "error": "…"}. Tiếng Trung sẵn -> giữ nguyên."""
+    """-> {"zh": "…", "alt": ["…", …], "by": "ai"|"google"|"mymemory"|"", "error": "…"}. Tiếng Trung sẵn -> AI tối ưu,
+    chữ gốc nằm trong alt (chưa có AI -> chỉ `tidy`)."""
     q = _norm(text)
     if not q:
         return {"zh": "", "alt": [], "by": "", "error": ""}
     if is_chinese(q):
-        return {"zh": q, "alt": [], "by": "", "error": ""}
+        return _optimize_zh(q, cfg)
     key = q.lower()
     with _lock:
         if key in _cache:
@@ -43,7 +53,7 @@ def translate(text: str, cfg: dict) -> dict:
         if out:
             break
         try:
-            zh = _norm(fn(q))
+            zh = tidy(fn(q))
             if is_chinese(zh):
                 out = {"zh": zh, "alt": [], "by": name, "error": ""}
         except Exception as e:
@@ -53,6 +63,29 @@ def translate(text: str, cfg: dict) -> dict:
     with _lock:
         if len(_cache) > 500:
             _cache.clear()
+        _cache[key] = out
+    return out
+
+
+def _optimize_zh(q: str, cfg: dict) -> dict:
+    """Từ khoá người dùng gõ sẵn bằng tiếng Trung: AI rút gọn thành cụm phổ biến; chữ gốc (đã bỏ dấu câu) luôn là 1
+    lựa chọn trong alt. Chưa có AI / lỗi -> chữ gốc đã `tidy`."""
+    own = tidy(q) or q
+    key = "zh:" + q
+    with _lock:
+        if key in _cache:
+            return _cache[key]
+    try:
+        out = _claude(q, cfg, zh_input=True)
+    except Exception:       # noqa: BLE001 — AI lỗi: dùng chữ người dùng gõ
+        out = None
+    if out and out["zh"] != own:
+        out = {**out, "alt": ([own] + [a for a in out["alt"] if a != own])[:3]}
+    elif out:
+        out = {**out, "alt": [a for a in out["alt"] if a != own][:2]}
+    else:
+        out = {"zh": own, "alt": [], "by": "", "error": ""}
+    with _lock:
         _cache[key] = out
     return out
 
@@ -128,23 +161,39 @@ def _mymemory(q: str, pair: str = "vi|zh-CN") -> str:
     return str(r.json()["responseData"]["translatedText"])
 
 
-def _claude(q: str, cfg: dict) -> dict | None:
+_RULES = (
+    "Mục tiêu: tìm kiếm Douyin xếp theo NHIỀU LIKE nhất phải ra THẬT NHIỀU video hot mà vẫn đúng chủ đề người dùng "
+    "muốn.\n"
+    "Quy tắc cho cụm từ khoá:\n"
+    "- Tiếng Trung giản thể, 2–4 từ (tối đa khoảng 8 chữ Hán), các từ cách nhau bằng dấu cách.\n"
+    "- Dùng từ phổ biến / từ lóng mà rất nhiều video hot trên Douyin dùng trong tiêu đề và hashtag "
+    "(vd. 萌宠, 猫咪, 搞笑, 日常, 治愈, 名场面, 沙雕, 学霸, 高考…), không dịch máy từng chữ.\n"
+    "- Giữ đúng chủ thể và ý chính; bỏ chi tiết phụ, từ thừa, hư từ (的、了、在、正在、们…) làm kết quả bị hẹp.\n"
+    "- Không phải câu văn, không dấu câu, không hashtag #, không emoji.\n"
+    "- alt: đúng 2 cụm khác — cụm 1 RỘNG hơn (nhiều video hơn, vẫn đúng chủ đề), cụm 2 SÁT ý người dùng hơn.\n"
+)
+
+
+def _claude(q: str, cfg: dict, zh_input: bool = False) -> dict | None:
     from . import ai
     if not ai.ready():                     # chưa cài / đăng nhập CLI AI nào -> dịch máy
         return None
     from .subtitles import _claude as ask
-    prompt = (
-        "Người dùng Việt muốn tìm video trên Douyin (TikTok Trung Quốc) theo ý sau:\n"
-        f"«{q}»\n\n"
-        "Viết cụm từ khoá tìm kiếm bằng TIẾNG TRUNG GIẢN THỂ mà người dùng Douyin thật sẽ gõ để ra đúng loại video đó "
-        "(2–6 từ, cách nhau bằng dấu cách, dùng từ lóng / từ phổ biến trên Douyin nếu hợp, không dịch máy từng chữ, "
-        "không dấu câu, không hashtag). Thêm 2 cụm khác cũng hợp (khác cách diễn đạt).\n"
-        'Chỉ trả về JSON: {"zh": "…", "alt": ["…", "…"]}'
-    )
+    if zh_input:
+        head = ("Người dùng Việt gõ từ khoá tiếng Trung này để tìm video trên Douyin (TikTok Trung Quốc):\n"
+                f"«{q}»\n\nTối ưu lại thành cụm tìm kiếm tốt hơn (đã tốt thì giữ nguyên).\n")
+    else:
+        head = ("Người dùng Việt muốn tìm video trên Douyin (TikTok Trung Quốc) theo ý sau:\n"
+                f"«{q}»\n\nViết cụm từ khoá tìm kiếm mà người dùng Douyin thật sẽ gõ.\n")
+    prompt = head + _RULES + 'Chỉ trả về JSON: {"zh": "…", "alt": ["…", "…"]}'
     text = ask(cfg, prompt)
     data = json.loads(text[text.find("{"): text.rfind("}") + 1])
-    zh = _norm(str(data.get("zh", "")))
+    zh = tidy(str(data.get("zh", "")))
     if not is_chinese(zh):
         return None
-    alt = [_norm(str(a)) for a in data.get("alt", []) if is_chinese(str(a)) and _norm(str(a)) != zh][:2]
-    return {"zh": zh, "alt": alt, "by": "ai", "error": ""}
+    alt = []
+    for a in data.get("alt", []):
+        a = tidy(str(a))
+        if is_chinese(a) and a != zh and a not in alt:
+            alt.append(a)
+    return {"zh": zh, "alt": alt[:2], "by": "ai", "error": ""}

@@ -2874,11 +2874,15 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         value = " ".join(value.split())
         params.pop("vi", None)
         if kind == "keyword" and keywords.is_chinese(value):
-            # gõ sẵn tiếng Trung: giữ làm từ khoá, lưu nghĩa tiếng Việt để hiện cạnh nguồn (dịch lỗi thì thôi, không chặn)
-            vi = keywords.to_vi(value, _sub_cfg())["vi"]
+            # gõ sẵn tiếng Trung: cụm tối ưu (AI) hoặc cụm người dùng chọn ở phần xem trước (gồm chữ gốc); lưu nghĩa
+            # tiếng Việt của cụm cuối cùng để hiện cạnh nguồn (dịch lỗi thì thôi, không chặn)
+            pick = " ".join((zh or "").split())
+            if not keywords.is_chinese(pick):
+                pick = keywords.translate(value, _sub_cfg())["zh"] or keywords.tidy(value) or value
+            vi = keywords.to_vi(pick, _sub_cfg())["vi"]
             if vi:
                 params["vi"] = vi[:120]
-            return value[:120], None
+            return pick[:120], None
         if kind != "keyword" or not value:
             return value, None
         pick = " ".join((zh or "").split())
@@ -2921,8 +2925,11 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         if len(todo) > 1:
             from concurrent.futures import ThreadPoolExecutor
             cfg = _sub_cfg()
-            # tiếng Trung -> nghĩa tiếng Việt (to_vi); tiếng Việt -> cụm tìm tiếng Trung (translate)
-            one = lambda x: keywords.to_vi(x, cfg) if keywords.is_chinese(x) else keywords.translate(x, cfg)
+            # tiếng Việt / tiếng Trung -> cụm tìm tối ưu (translate); tiếng Trung thêm nghĩa tiếng Việt (to_vi)
+            def one(x):
+                r = keywords.translate(x, cfg)
+                if keywords.is_chinese(x) and r["zh"]:
+                    keywords.to_vi(r["zh"], cfg)
             with ThreadPoolExecutor(4) as ex:
                 list(ex.map(one, todo))
 
@@ -2938,7 +2945,12 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             return HTMLResponse("")
         _warm_translate(kind, lines, {})
         cfg = _sub_cfg()
-        items = [(x, keywords.to_vi(x, cfg) if keywords.is_chinese(x) else keywords.translate(x, cfg)) for x in lines]
+        items = []
+        for x in lines:
+            r = dict(keywords.translate(x, cfg))
+            if keywords.is_chinese(x) and r["zh"]:
+                r["vi"] = keywords.to_vi(r["zh"], cfg)["vi"]     # gõ tiếng Trung: kèm nghĩa tiếng Việt của cụm chính
+            items.append((x, r))
         return render(request, "_kw_preview.html", items=items, uid=uid)
 
     @app.post("/pages/{pid}/sources")
