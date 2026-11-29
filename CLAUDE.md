@@ -80,7 +80,13 @@ Dịch vụ ngoài phải đang chạy:
   zip, `/generate` với `record=false` → không ghi Lịch sử), **Lồng tiếng video** (file bất kỳ theo Cài đặt kênh →
   `worker.edit_file`: giữ khoá `_busy`, tiến trình "Lồng tiếng file", Dừng = `progress.cancel`; không đăng, không thêm
   vào hàng video), **Giọng → chữ** (faster-whisper trong tiến trình app, small / medium → .txt + .srt, không cần máy
-  chủ giọng nói). **Tab Theo Voice ID** (`voice_ids.py`, `_vs_vid.html` + `_vs_vid_state.html`, 2026-11-29): dán
+  chủ giọng nói). **Giọng tiếng Việt có sẵn** (tab Giọng đã lưu, `voice_presets.py`, 2026-11-29): người dùng muốn
+  giọng ElevenLabs — **đã từ chối nhân bản giọng ElevenLabs theo voice ID / tool GitHub làm việc đó** (giọng người khác,
+  chỉ được dùng trên ElevenLabs; người dùng hỏi lại 3 lần), thay bằng 25 giọng preset VieNeu-TTS v3 Turbo (Apache-2.0,
+  thẻ model ghi người đọc đã đồng ý + dùng thương mại được): đoạn mẫu FLAC đọc sẵn 1 lần (`scripts/make_vieneu_voices.py`,
+  môi trường `uv run --isolated --with vieneu` — gói vieneu kéo gradio / librosa, KHÔNG thêm vào dytool) đóng gói ở
+  `assets/voices/vieneu/` (+ NOTICE.txt, voices.json = câu mẫu + nhãn); Thêm = POST `/profiles` nhân bản bằng OmniVoice,
+  tên "<giọng> (VieNeu)" (`/voicestudio/presets/import`, key = 2 số / picks / all). **Tab Theo Voice ID** (`voice_ids.py`, `_vs_vid.html` + `_vs_vid_state.html`, 2026-11-29): dán
   Voice ID (có thể là chuỗi ID ElevenLabs cho dễ nhớ — **không gọi ElevenLabs**, chỉ là khoá) + văn bản. ID đã có →
   `vs_api.generate(profile_id=…)` ngay; ID mới → tải audio mẫu + lời thoại (trống = Whisper `/transcribe`) →
   `vs_api.clone` (thành giọng đã lưu bình thường) rồi ghi `data/voice_ids.json` {ID: profile_id} (phân biệt hoa /

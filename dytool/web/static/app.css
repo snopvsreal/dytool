@@ -973,7 +973,10 @@ html.in-app .chip-link { app-region: no-drag; }
 .vs-job { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 0; }
 .vs-job:not(:empty) { margin-top: 10px; }
 .vs-job audio { height: 34px; max-width: 100%; flex: 1 1 260px; }
-.vs-voice h3 { margin: 0; font-size: 14px; }
+.vs-voice h3, .vs-preset h3 { margin: 0; font-size: 14px; }
+.vs-preset audio { width: 100%; height: 30px; margin: 8px 0 0; }
+.vs-presets > summary { cursor: default; list-style-position: outside; }
+.vs-presets > summary h2 { margin: 0; }
 .vs-voice audio { width: 100%; height: 34px; margin: 10px 0 8px; }
 .vs-rename[open] { flex-basis: 100%; order: 5; }
 .vs-rename > summary { list-style: none; }

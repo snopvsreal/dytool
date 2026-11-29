@@ -410,6 +410,9 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         if tab == "vid":
             from .. import voice_ids
             ctx["vids"] = voice_ids.listing(ctx.get("profiles") or [])
+        if tab == "voices":
+            from .. import voice_presets
+            ctx["presets"] = voice_presets.catalog()
         ctx.setdefault("profiles", [])
         ctx.setdefault("history", [])
         ctx["usage"] = _voice_usage()
@@ -1139,6 +1142,36 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         except vs_api.VSError as e:
             return PlainTextResponse(str(e), 400)
         return _vs_back(f"Giọng nói: đã xoá giọng '{prof.get('name')}'")
+
+    # ----- Giọng tiếng Việt có sẵn (VieNeu-TTS, Apache-2.0 — voice_presets.py) -----
+    @app.get("/voicestudio/presets/{key}/audio")
+    def vs_preset_audio(key: str):
+        from fastapi.responses import FileResponse
+        from .. import voice_presets
+        v = voice_presets.get(key)
+        if not v:
+            return PlainTextResponse("Không có giọng này", 404)
+        return FileResponse(v["file"], media_type="audio/flac", headers={"Cache-Control": "private, max-age=86400"})
+
+    @app.post("/voicestudio/presets/import")
+    async def vs_preset_import(request: Request):
+        from starlette.concurrency import run_in_threadpool
+        from .. import voice_presets, vs_api
+        if (bad := _vs_ready()):
+            return bad
+        form = await request.form()
+        which = str(form.get("key", ""))
+        cat = voice_presets.catalog()
+        keys = ([v["key"] for v in cat if v["pick"]] if which == "picks" else
+                [v["key"] for v in cat] if which == "all" else [which])
+        try:
+            added, skipped = await run_in_threadpool(voice_presets.import_voices, cfg, keys)
+        except vs_api.VSError as e:
+            return PlainTextResponse(str(e), 400)
+        if not added:
+            return _vs_back(tab="voices")
+        return _vs_back(f"Giọng nói: đã thêm {len(added)} giọng VieNeu vào Giọng đã lưu"
+                        + (f" ({', '.join(added)})" if len(added) <= 3 else ""))
 
     def _safe_profiles() -> list[dict]:
         from .. import vs_api

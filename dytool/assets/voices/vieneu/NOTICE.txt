@@ -1,0 +1,16 @@
+Đoạn giọng mẫu trong thư mục này được tạo bằng các giọng preset của VieNeu-TTS v3 Turbo
+(SDK vieneu 3.8.5) — scripts/make_vieneu_voices.py.
+
+  Mã nguồn : https://github.com/pnnbao97/VieNeu-TTS
+  Model    : https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo
+  Tác giả  : Pham Nguyen Ngoc Bao
+  License  : Apache License 2.0 — https://www.apache.org/licenses/LICENSE-2.0
+
+Theo mục "Usage Rights & Licensing FAQ" trên trang model (đọc 2026-11-29):
+- License Apache-2.0 áp dụng cho cả các giọng preset (speaker embedding + reference codes).
+- Audio tạo bằng các giọng preset được dùng cho nội dung thương mại / kiếm tiền, không cần thêm license hay phí.
+- Người đọc (hoặc chủ quyền) của các giọng preset đã đồng ý cho dùng giọng để huấn luyện AI và tạo giọng nói tổng hợp.
+- Sự đồng ý chỉ áp dụng cho các giọng preset; nhân bản giọng người khác thì phải có quyền dùng giọng đó.
+
+Voice samples in this folder were generated with the preset voices of VieNeu-TTS v3 Turbo,
+Copyright Pham Nguyen Ngoc Bao, licensed under the Apache License, Version 2.0.

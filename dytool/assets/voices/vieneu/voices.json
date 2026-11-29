@@ -1,0 +1,181 @@
+{
+ "source": "VieNeu-TTS v3 Turbo (SDK vieneu 3.8.5)",
+ "text": "Xin chào các bạn, hôm nay mình sẽ kể cho các bạn nghe một câu chuyện rất thú vị. Nhớ theo dõi đến cuối video nhé.",
+ "voices": [
+  {
+   "id": "Adam bựa",
+   "label": "Adam bựa — Nam · Bắc · Phong cách tự nhiên",
+   "pick": true,
+   "file": "00.flac",
+   "dur": 6.1
+  },
+  {
+   "id": "Trúc Ly",
+   "label": "Trúc Ly — Nữ · Bắc · Phong cách tự nhiên",
+   "pick": true,
+   "file": "01.flac",
+   "dur": 5.22
+  },
+  {
+   "id": "Thiện Minh",
+   "label": "Thiện Minh — Nam · Bắc · Phong cách kể chuyện",
+   "pick": true,
+   "file": "02.flac",
+   "dur": 6.14
+  },
+  {
+   "id": "Mai Anh",
+   "label": "Mai Anh — Nữ · Bắc · Phong cách tin tức",
+   "pick": true,
+   "file": "03.flac",
+   "dur": 6.77
+  },
+  {
+   "id": "Hải Đăng",
+   "label": "Hải Đăng — Nam · Bắc · Phong cách tự nhiên",
+   "pick": true,
+   "file": "04.flac",
+   "dur": 5.35
+  },
+  {
+   "id": "Thùy Dung",
+   "label": "Thùy Dung — Nữ · Nam · Phong cách tin tức",
+   "pick": true,
+   "file": "05.flac",
+   "dur": 5.64
+  },
+  {
+   "id": "Thiền Tâm Đức",
+   "label": "Thiền Tâm Đức — Nam · Bắc · Phong cách kể chuyện",
+   "pick": true,
+   "file": "06.flac",
+   "dur": 8.1
+  },
+  {
+   "id": "Ngọc Huyền",
+   "label": "Ngọc Huyền — Nữ · Bắc · Giọng đọc tự nhiên",
+   "pick": true,
+   "file": "07.flac",
+   "dur": 5.89
+  },
+  {
+   "id": "Quang Sơn",
+   "label": "Quang Sơn — Nam · Trung · Phong cách tự nhiên",
+   "pick": true,
+   "file": "08.flac",
+   "dur": 7.17
+  },
+  {
+   "id": "Ngọc Trân",
+   "label": "Ngọc Trân — Nữ · Trung · Phong cách tự nhiên",
+   "pick": true,
+   "file": "09.flac",
+   "dur": 6.62
+  },
+  {
+   "id": "Minh Đức",
+   "label": "Minh Đức — Nam · Bắc · Phong cách tin tức",
+   "pick": false,
+   "file": "10.flac",
+   "dur": 7.57
+  },
+  {
+   "id": "Phạm Tuyên",
+   "label": "Phạm Tuyên — Nam · Bắc · Phong cách tự nhiên",
+   "pick": false,
+   "file": "11.flac",
+   "dur": 6.06
+  },
+  {
+   "id": "Thái Sơn",
+   "label": "Thái Sơn — Nam · Nam · Phong cách kể chuyện",
+   "pick": false,
+   "file": "12.flac",
+   "dur": 7.28
+  },
+  {
+   "id": "Xuân Vĩnh",
+   "label": "Xuân Vĩnh — Nam · Bắc · Phong cách tự nhiên",
+   "pick": false,
+   "file": "13.flac",
+   "dur": 6.04
+  },
+  {
+   "id": "Thanh Bình",
+   "label": "Thanh Bình — Nam · Bắc · Phong cách kể chuyện",
+   "pick": false,
+   "file": "14.flac",
+   "dur": 6.05
+  },
+  {
+   "id": "Ngọc Linh",
+   "label": "Ngọc Linh — Nữ · Bắc · Phong cách kể chuyện",
+   "pick": false,
+   "file": "15.flac",
+   "dur": 6.41
+  },
+  {
+   "id": "Đoan Trang",
+   "label": "Đoan Trang — Nữ · Bắc · Phong cách tự nhiên",
+   "pick": false,
+   "file": "16.flac",
+   "dur": 6.61
+  },
+  {
+   "id": "Thục Đoan",
+   "label": "Thục Đoan — Nữ · Nam · Phong cách kể chuyện",
+   "pick": false,
+   "file": "17.flac",
+   "dur": 6.53
+  },
+  {
+   "id": "Minh Triết",
+   "label": "Minh Triết — Nam · Nam · Phong cách tin tức",
+   "pick": false,
+   "file": "18.flac",
+   "dur": 5.33
+  },
+  {
+   "id": "Mỹ Duyên",
+   "label": "Mỹ Duyên — Nữ · Nam · Phong cách đọc truyện",
+   "pick": false,
+   "file": "19.flac",
+   "dur": 7.74
+  },
+  {
+   "id": "Quỳnh Anh",
+   "label": "Quỳnh Anh — Nữ · Bắc · Phong cách đọc truyện",
+   "pick": false,
+   "file": "20.flac",
+   "dur": 6.72
+  },
+  {
+   "id": "Đức Trí",
+   "label": "Đức Trí — Nam · Nam · Phong cách đọc truyện",
+   "pick": false,
+   "file": "21.flac",
+   "dur": 8.47
+  },
+  {
+   "id": "Kim Thanh",
+   "label": "Kim Thanh — Nữ · Nam · Phong cách đọc truyện",
+   "pick": false,
+   "file": "22.flac",
+   "dur": 8.2
+  },
+  {
+   "id": "Adam",
+   "label": "Adam — Nam · Nam · Giọng đọc tự nhiên",
+   "pick": false,
+   "file": "23.flac",
+   "dur": 5.93
+  },
+  {
+   "id": "Quốc Tuấn",
+   "label": "Quốc Tuấn — Nam · Bắc · Phong cách tự nhiên",
+   "pick": false,
+   "file": "24.flac",
+   "dur": 6.09
+  }
+ ]
+}
