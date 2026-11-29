@@ -88,9 +88,25 @@
     {# khối duyệt (_review_form.html): duyệt ngay tại đây, hộp tự cập nhật, không rời trang #}
     {% if not done %}<div style="margin-top:14px">{{ review_form(v, slot, slot_label, suggest, mirror=mirror, auto_pub=auto_pub, seq=seq, nxt=nxt) }}</div>{% endif %}
     <details class="vv-src"><summary>Thông tin nguồn</summary>{{ kv }}</details>
+    {% elif v.status in ('new', 'downloaded', 'failed') and not v.caption %}
+    {# chưa edit: mô tả Douyin đã dịch sẵn (desc_vi.py) — sửa được, edit dùng đúng bản này cho {desc_vi} của caption #}
+    <form class="vv-desc" hx-post="/videos/{{ v.page_id }}/{{ v.id }}/desc-vi" hx-target="#vview" hx-swap="innerHTML"
+          hx-disabled-elt="find button">
+      <label class="cap-label" for="vv-dvi" style="margin:14px 0 4px">Mô tả dịch sang tiếng Việt
+        <span class="small muted" style="font-weight:400">· dùng làm caption khi edit</span></label>
+      {% if v.desc_vi is none and v.desc %}
+      <p class="small muted" style="margin:0 0 6px"><span class="spin" aria-hidden="true"></span> Đang dịch ở nền… (hoặc bấm Dịch ngay)</p>
+      {% endif %}
+      <textarea id="vv-dvi" name="desc_vi" rows="3" placeholder="{{ 'Video không có mô tả' if not v.desc else 'Chưa có bản dịch' }}">{{ v.desc_vi or '' }}</textarea>
+      <div class="row" style="gap:6px; margin-top:6px">
+        <button class="btn sm" name="act" value="save">Lưu bản dịch</button>
+        {% if v.desc %}<button class="btn sm ghost" name="act" value="redo" title="Dịch lại từ mô tả gốc tiếng Trung (bản đang sửa bị thay)">{{ 'Dịch lại' if v.desc_vi else 'Dịch ngay' }}</button>{% endif %}
+      </div>
+      {% if v.desc %}<details class="vv-src"><summary>Mô tả gốc (tiếng Trung)</summary><div class="vv-cap" lang="zh">{{ v.desc }}</div></details>{% endif %}
+    </form>
     {% else %}
     <p class="cap-label" style="margin:14px 0 4px">Caption</p>
-    <div class="vv-cap">{{ v.caption or v.desc or '—' }}</div>
+    <div class="vv-cap">{{ v.caption or v.desc_vi or v.desc or '—' }}</div>
     {% if v.status in ('review', 'approved', 'publish_now', 'schedule_pending') %}
     <p class="hint">Video chưa có bản edit trên máy nên chưa duyệt được ở đây.</p>
     {% endif %}

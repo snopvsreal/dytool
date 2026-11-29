@@ -187,7 +187,8 @@ def auto_place(store, page_settings, page_id: int | None = None) -> tuple[int, i
 # ---------------- Tổng quan 1 kênh ----------------
 
 def _title(r) -> str:
-    return ((r["caption"] or "").split("\n", 1)[0] or r["desc"] or r["id"])[:90]
+    # chưa edit (chưa có caption): mô tả đã dịch sẵn (desc_vi.py), chưa dịch xong thì mô tả gốc tiếng Trung
+    return ((r["caption"] or "").split("\n", 1)[0] or r["desc_vi"] or r["desc"] or r["id"])[:90]
 
 
 def channel_overview(store, page_settings, pid: int) -> dict:
@@ -297,7 +298,7 @@ def channel_videos(store, pid: int, st: str = "", q: str = "", pg: int = 1, per:
         conds.append("v.status NOT IN ('rejected','skipped')")
     if q.strip():
         like = f"%{q.strip()}%"
-        conds.append("(v.id LIKE ? OR v.desc LIKE ? OR v.caption LIKE ?)"); args += [like, like, like]
+        conds.append("(v.id LIKE ? OR v.desc LIKE ? OR v.caption LIKE ? OR v.desc_vi LIKE ?)"); args += [like] * 4
     where = " WHERE " + " AND ".join(conds)
     total = store.one("SELECT COUNT(*) n FROM videos v" + where, tuple(args))["n"]
     pages = max(1, -(-total // per))

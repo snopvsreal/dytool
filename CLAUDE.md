@@ -164,6 +164,13 @@ cài đặt Page Facebook `tiktok_mirror` = id kênh TikTok: đăng / lên lịc
 Luồng 1 video: `new` → tải → `downloaded` → edit → `review` (hoặc `approved` nếu Page bật tự đăng) →
 `approved` (+ tự lên lịch → `schedule_pending`) → worker đẩy lên FB → `scheduled` / `uploaded`. Lỗi → `failed` (nút Thử lại).
 
+**Dịch mô tả trước khi tải / edit** (người dùng 2026-11-30, `desc_vi.py`): cột `videos.desc_vi` (NULL = chưa dịch, "" =
+mô tả trống / chỉ hashtag). Luồng nền "desc-vi" (`desc_vi.kick` sau lượt quét có video mới + lúc mở app; KHÔNG giữ `_busy`)
+dịch lô ≤ 20 video `new / downloaded / failed` bằng `subtitles.translate` (translator của Cài đặt: AI hoặc Google), lỗi →
+Google gtx (`keywords._google`); lỗi hết → chờ 10 phút. `worker._edit` dùng `desc_vi` đã có cho `{desc_vi}` của caption
+(không dịch lại). Hộp xem video chưa edit: ô sửa bản dịch + Dịch lại (`POST /videos/<pid>/<vid>/desc-vi`, act=save|redo).
+Danh sách (`plan._title`, queue, Hôm nay, Tìm) hiện `caption > desc_vi > desc`; tìm khớp cả `desc_vi`.
+
 **Xoá / sắp xếp video** (người dùng 2026-11-30): trang Video + trang kênh có ô chọn đầu dòng (`[data-bulk]`, `.vsel`
 value `pid:vid`, thanh `_bulk_bar.html`, script ở base.html — đang chọn thì `data-live-hold`, Shift = chọn đoạn) + nút
 Xoá ở hộp xem → `POST /videos/delete` (form `v` lặp). Chỉ xoá `plan.DELETABLE` (new / downloaded / review / failed /

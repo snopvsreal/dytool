@@ -89,6 +89,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     store = Store(data / "app.db")
     worker = Worker(cfg, store)
     worker.start_sync()        # bài hẹn giờ qua giờ -> Đã đăng, rồi lấy link bài (chạy cả khi tắt Chạy tự động)
+    from .. import desc_vi as _desc_vi     # mô tả video chưa dịch (quét trước bản này) -> dịch ở nền
+    _desc_vi.kick(store, lambda: cfg["edit"].setdefault("subtitles", {}))
     from .. import avatars as _avatars
     _avatars.refresh_fb_background(store, data)        # ảnh Page Facebook chưa có (ảnh công khai, chạy nền)
     procs: dict[str, subprocess.Popen] = {}
@@ -1623,12 +1625,12 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                 items.append({"label": p["name"], "href": f"/pages/{p['id']}", "kind": "Kênh", "color": p["color"]})
         if len(ql) >= 2:
             like = f"%{q.strip()}%"
-            for v in store.q("SELECT v.id, v.page_id, v.desc, v.caption, v.status, p.name page_name, p.platform FROM videos v "
-                             "JOIN pages p ON p.id=v.page_id WHERE v.id LIKE ? OR v.desc LIKE ? OR v.caption LIKE ? "
-                             "ORDER BY v.updated_at DESC LIMIT 8", (like, like, like)):
+            for v in store.q("SELECT v.id, v.page_id, v.desc, v.desc_vi, v.caption, v.status, p.name page_name, p.platform "
+                             "FROM videos v JOIN pages p ON p.id=v.page_id WHERE v.id LIKE ? OR v.desc LIKE ? OR v.caption "
+                             "LIKE ? OR v.desc_vi LIKE ? ORDER BY v.updated_at DESC LIMIT 8", (like, like, like, like)):
                 href = (f"/?v={v['page_id']}:{v['id']}" if v["status"] in ("review",) + QUEUED
                         else f"/queue?q={v['id']}")
-                items.append({"label": (v["caption"] or v["desc"] or v["id"])[:80], "href": href,
+                items.append({"label": (v["caption"] or v["desc_vi"] or v["desc"] or v["id"])[:80], "href": href,
                               "kind": status_vi(v["status"], v["platform"]), "sub": v["page_name"]})
         return render(request, "_palette.html", items=items[:20], q=q)
 
@@ -3439,6 +3441,26 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         store.x("DELETE FROM crossposts WHERE video_id=? AND src_page_id=? AND status='pending'", (vid, pid))
         return HTMLResponse(f'<div class="done">Sẽ gửi lịch lên {where}: {vn_fmt(ts)}{note}</div>')
 
+    # mô tả đã dịch (desc_vi.py): sửa tay / dịch lại trong hộp xem — video chưa edit. Khai báo TRƯỚC route chung
+    # /videos/{pid}/{vid}/{action}
+    @app.post("/videos/{pid}/{vid}/desc-vi", response_class=HTMLResponse)
+    def video_desc_vi(request: Request, pid: int, vid: str, desc_vi: str = Form(""), act: str = Form("save")):
+        from .. import desc_vi as dv
+        row = store.one("SELECT status FROM videos WHERE id=? AND page_id=?", (vid, pid))
+        if not row:
+            return PlainTextResponse("Không còn video này", 404)
+        if row["status"] not in dv.TODO_STATUSES:
+            return PlainTextResponse("Video đã edit xong — sửa caption ở phần duyệt / Caption", 400)
+        if act == "redo":
+            try:
+                dv.translate_one(store, pid, vid, _sub_cfg())
+            except Exception as e:      # noqa: BLE001
+                return PlainTextResponse(f"Chưa dịch được: {str(e)[:200]} — thử lại sau, hoặc tự gõ bản dịch", 400)
+            return view_html(request, pid, vid, msg="Đã dịch lại mô tả")
+        text = "\n".join(" ".join(x.split()) for x in desc_vi.strip().splitlines())[:2000]
+        store.set_video(vid, pid, desc_vi=text)
+        return view_html(request, pid, vid, msg="Đã lưu bản dịch — edit sẽ dùng bản này cho caption")
+
     # khai báo TRƯỚC /videos/{pid}/{vid}/{action} (route chung đó cũng khớp ".../edit")
     @app.post("/videos/{pid}/{vid}/edit", response_class=HTMLResponse)
     def video_edit(request: Request, pid: int, vid: str):
@@ -3595,7 +3617,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             conds.append("v.page_id=?"); args.append(ch)
         if q.strip():
             like = f"%{q.strip()}%"
-            conds.append("(v.id LIKE ? OR v.desc LIKE ? OR v.caption LIKE ?)"); args += [like, like, like]
+            conds.append("(v.id LIKE ? OR v.desc LIKE ? OR v.caption LIKE ? OR v.desc_vi LIKE ?)"); args += [like] * 4
         where, args = (" WHERE " + " AND ".join(conds) if conds else ""), tuple(args)
         total = store.one("SELECT COUNT(*) n FROM videos v" + where, args)["n"]
         sql = ("SELECT v.*, p.name page_name FROM videos v JOIN pages p ON p.id=v.page_id" + where

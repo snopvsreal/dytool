@@ -809,6 +809,9 @@ class Worker:
             msg += (f" — Douyin đòi xác minh (captcha), dừng; {len(srcs) - stopped_at} nguồn còn lại quét đầu tiên "
                     f"khi giải xong")
         self.store.log(msg, "error" if stopped_at is not None else ("warn" if empty else "info"), page["id"])
+        if total:       # video mới -> dịch mô tả sang tiếng Việt ở nền (trước khi tải / edit)
+            from . import desc_vi
+            desc_vi.kick(self.store, lambda: self.cfg["edit"].setdefault("subtitles", {}))
 
     # ---------- Douyin đòi xác minh (captcha) ----------
     SEARCH_DEPTH_MAX = 500          # từ khoá: lấy thêm trang sau tới tối đa video thứ ~500 rồi quay lại trang 2
@@ -1001,8 +1004,13 @@ class Worker:
         try:
             ecfg = self.page_edit_cfg(page)
             edit(src, dst, self.data / "work", ecfg)
-            progress.step("Dịch caption")
-            desc_vi = subtitles.translate_desc(row["desc"] or "", ecfg.get("subtitles", {}))
+            # mô tả đã dịch sẵn sau khi quét (desc_vi.py) / người dùng sửa trong hộp xem -> dùng luôn, không dịch lại
+            fresh = self.store.one("SELECT desc_vi FROM videos WHERE id=? AND page_id=?", (row["id"], page["id"]))
+            if fresh and fresh["desc_vi"] is not None:
+                desc_vi = fresh["desc_vi"]
+            else:
+                progress.step("Dịch caption")
+                desc_vi = subtitles.translate_desc(row["desc"] or "", ecfg.get("subtitles", {}))
             progress.check()        # bấm Dừng lúc đang dịch (lỗi dịch có thể bị nuốt) -> không đẩy sang chờ đăng
             # chỉ thay đúng {desc_vi} / {desc}: dấu {} khác trong mẫu (hashtag, emoji…) không được làm lỗi .format()
             # — lỗi lúc này là sau khi đã tốn công lồng tiếng xong

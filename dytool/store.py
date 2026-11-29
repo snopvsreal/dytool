@@ -163,6 +163,7 @@ class Store:
         self.conn.executescript(SCHEMA)
         # nâng cấp CSDL cũ: thêm cột còn thiếu
         for table, col, decl in (("videos", "scheduled_at", "INTEGER"),
+                                 ("videos", "desc_vi", "TEXT"),     # mô tả Douyin đã dịch (desc_vi.py), trước khi tải / edit
                                  ("accounts", "platform", "TEXT DEFAULT 'facebook'"),   # facebook | tiktok
                                  ("pages", "platform", "TEXT DEFAULT 'facebook'")):
             if col not in {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}:

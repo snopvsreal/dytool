@@ -54,12 +54,12 @@
    Nhóm riêng: video đã duyệt nhưng chưa gửi lên nền tảng. #}
 {% macro rq_card(v, seq) %}
 <div class="rq-item" data-vview="{{ v.key }}" {% if seq %}data-vseq="{{ seq }}"{% endif %} tabindex="0" role="button"
-     aria-label="Xem và duyệt: {{ (v.caption or v.desc or v.id)[:80] }}">
+     aria-label="Xem và duyệt: {{ (v.caption or v.desc_vi or v.desc or v.id)[:80] }}">
   {# ảnh JPG (/media/thumb) thay <video>: trang tự vẽ lại không bắt WebView2 mở lại + giải mã từng mp4 #}
   <span class="rv-thumb">{% set tu = thumb_url(v.page_id, v.id) %}{% if tu %}<img src="{{ tu }}" alt="" loading="lazy" decoding="async">{% endif %}
     <span class="rv-dur num">{{ (v.duration or 0)|round|int }}s</span>
     <span class="rv-chan" style="--c: {{ colors.get(v.page_id, 'var(--primary)') }}">{{ v.page_name }}</span></span>
-  <span class="rv-meta"><b class="clamp2">{{ v.caption or v.desc or v.id }}</b>
+  <span class="rv-meta"><b class="clamp2">{{ v.caption or v.desc_vi or v.desc or v.id }}</b>
     <span class="small muted rv-plat">{{ plat_icon(v.platform == 'tiktok', 12) }}
       {%- if v.status != 'review' %} <span class="pill info rv-auto">Tự duyệt · {% if v.status == 'schedule_pending' and v.scheduled_at %}{{ vnt(v.scheduled_at, '%H:%M %d/%m') }}{% elif v.status == 'publish_now' %}đăng ngay{% else %}chờ lượt{% endif %}</span>
       {%- else %} ♥ {{ '{:,}'.format(v.likes or 0) }}{% endif %}</span></span>
@@ -134,9 +134,9 @@
       <div class="card edit-list">
         {% for v in edit_q %}
         <div class="ed-row" data-ed-page="{{ v.page_id }}" data-vview="{{ v.page_id }}:{{ v.id }}" tabindex="0" role="button"
-             aria-label="Xem video gốc của {{ v.page_name }}: {{ (v.caption or v.desc or v.id)[:80] }}">
+             aria-label="Xem video gốc của {{ v.page_name }}: {{ (v.caption or v.desc_vi or v.desc or v.id)[:80] }}">
           {{ chan_av(v.page_id, v.page_name, v.platform == 'tiktok', colors.get(v.page_id, 'var(--primary)'), size=28) }}
-          <span class="ed-main"><b class="trunc">{{ v.caption or v.desc or v.id }}</b>
+          <span class="ed-main"><b class="trunc">{{ v.caption or v.desc_vi or v.desc or v.id }}</b>
             <span class="small muted trunc"><span class="ed-ch">{{ v.page_name }}</span> · {{ (v.duration or 0)|round|int }}s · ♥ {{ '{:,}'.format(v.likes or 0) }}</span></span>
           {% with pid=v.page_id, vid=v.id %}{% include "_edit_btn.html" %}{% endwith %}
         </div>
