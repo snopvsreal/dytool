@@ -13,19 +13,23 @@
 </div>
 
 <nav class="filters" aria-label="Mục Giọng nói">
-  {% for k, label in (('', 'Tổng quan'), ('speak', 'Tạo giọng nói'), ('batch', 'Đọc hàng loạt'), ('dubfile', 'Lồng tiếng video'), ('stt', 'Giọng → chữ'), ('voices', 'Giọng đã lưu'), ('history', 'Lịch sử'), ('pron', 'Phát âm'), ('log', 'Nhật ký')) %}
+  {% for k, label in (('', 'Tổng quan'), ('speak', 'Tạo giọng nói'), ('vid', 'Theo Voice ID'), ('batch', 'Đọc hàng loạt'), ('dubfile', 'Lồng tiếng video'), ('stt', 'Giọng → chữ'), ('voices', 'Giọng đã lưu'), ('history', 'Lịch sử'), ('pron', 'Phát âm'), ('log', 'Nhật ký')) %}
     <a href="/voicestudio{{ '?tab=' ~ k if k }}" class="pill {{ 'on' if tab == k }}" {{ 'aria-current=page' if tab == k }}>{{ label }}</a>
   {% endfor %}
 </nav>
 
-{% if tab in ('speak', 'batch', 'voices', 'history', 'pron') and st != 'ok' %}
+{% if tab in ('speak', 'vid', 'batch', 'voices', 'history', 'pron') and st != 'ok' %}
   {% include "_vs_status.html" %}
   <div hx-get="/partials/vs-ready" hx-trigger="every 3s [!document.hidden]" hx-swap="none"></div>
   <p class="hint">Mục này cần máy chủ giọng nói đang chạy — bấm <b>Bật</b> rồi đợi chấm xanh (khoảng 30 giây), trang tự hiện.</p>
 
-{% elif tab in ('speak', 'batch', 'voices', 'history', 'pron') and err %}
+{% elif tab in ('speak', 'vid', 'batch', 'voices', 'history', 'pron') and err %}
   {% from "_macros.html" import empty %}
   {% call empty('box', 'Không lấy được dữ liệu giọng nói', act='<a class="btn sm" href="/voicestudio?tab=' ~ tab ~ '">Thử lại</a>') %}{{ err }}{% endcall %}
+
+{# ======================= Theo Voice ID ======================= #}
+{% elif tab == 'vid' %}
+  {% include "_vs_vid.html" %}
 
 {# ======================= Tạo giọng nói ======================= #}
 {% elif tab == 'speak' %}

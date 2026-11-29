@@ -346,7 +346,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
 
     # ---------------- Trang VoiceStudio: điều khiển + toàn bộ tính năng VoiceStudio bằng giao diện dytool ----------------
     # (không nhúng giao diện của VoiceStudio — mọi trang gọi API backend qua vs_api.py)
-    VS_TABS = ("speak", "batch", "dubfile", "stt", "voices", "history", "pron", "log")
+    VS_TABS = ("speak", "vid", "batch", "dubfile", "stt", "voices", "history", "pron", "log")
     # Whisper nhận được (mã của Whisper); "" = tự nhận
     STT_LANGS = (("", "Tự nhận ngôn ngữ"), ("vi", "Tiếng Việt"), ("zh", "Tiếng Trung"), ("en", "Tiếng Anh"),
                  ("yue", "Tiếng Quảng Đông"), ("ja", "Tiếng Nhật"), ("ko", "Tiếng Hàn"), ("th", "Tiếng Thái"),
@@ -386,7 +386,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             ctx["prog"] = progress.snapshot()
             ctx["channels"] = _channel_voices()
             ctx["stt_langs"] = STT_LANGS
-        if tab in ("speak", "voices", "history", "batch") and ctx["info"]["state"] == "ok":
+        if tab in ("speak", "vid", "voices", "history", "batch") and ctx["info"]["state"] == "ok":
             try:
                 ctx["profiles"] = vs_api.profiles(cfg)
                 if tab in ("speak", "history"):
@@ -407,6 +407,9 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             except vs_api.VSError as e:
                 ctx["err"] = str(e)
         ctx["star"] = bool(star)
+        if tab == "vid":
+            from .. import voice_ids
+            ctx["vids"] = voice_ids.listing(ctx.get("profiles") or [])
         ctx.setdefault("profiles", [])
         ctx.setdefault("history", [])
         ctx["usage"] = _voice_usage()
@@ -915,6 +918,70 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                   ref_text=g("ref_text"), advanced=adv, denoise=g("denoise") == "on",
                   postprocess=g("postprocess") == "on", pronounce=g("pronounce") == "on")
         return _start_job(request, "speak", "Bản đọc", lambda: vs_api.generate(cfg, text, **kw))
+
+    # ----- Theo Voice ID (voice_ids.py): dán ID + văn bản; ID mới thì nhân bản từ audio mẫu 1 lần rồi lưu theo ID -----
+    @app.post("/voicestudio/vid/check", response_class=HTMLResponse)
+    def vs_vid_check(request: Request, vid: str = Form("")):
+        from .. import voice_ids
+        vid = vid.strip()
+        ctx = {"vid": vid, "prof": None, "bad": ""}
+        if vid:
+            try:
+                voice_ids.clean(vid)
+                ctx["prof"] = voice_ids.find(_safe_profiles(), vid)
+            except ValueError as e:
+                ctx["bad"] = str(e)
+        return tpl.TemplateResponse(request, "_vs_vid_state.html", ctx)
+
+    @app.post("/voicestudio/vid/speak", response_class=HTMLResponse)
+    async def vs_vid_speak(request: Request):
+        """ID đã có -> đọc ngay bằng giọng đã lưu. ID mới -> cần audio mẫu (+ lời thoại, trống thì Whisper nghe):
+        nhân bản bằng OmniVoice, lưu theo ID, rồi đọc. Âm thanh chỉ do OmniVoice trên máy tạo."""
+        from .. import voice_ids, vs_api
+        if (bad := _vs_ready()):
+            return bad
+        form = await request.form()
+        g = lambda k, d="": str(form.get(k, d) or d)
+        try:
+            vid = voice_ids.clean(g("vid"))
+        except ValueError as e:
+            return PlainTextResponse(str(e), 400)
+        text = g("text").strip()
+        if not text:
+            return PlainTextResponse("Gõ văn bản cần đọc", 400)
+        language = g("language", "vi") if g("language", "vi") in vs_api.LANG_NAMES else "vi"
+        prof = voice_ids.find(_safe_profiles(), vid)
+        audio, fname = b"", ""
+        if not prof:
+            f = form.get("ref_file")
+            if not getattr(f, "filename", None):
+                return PlainTextResponse(f"Voice ID '{vid}' chưa có trong kho giọng — tải lên audio mẫu (5–30 giây, "
+                                         "1 người nói, không nhạc) để tạo giọng lần đầu", 400)
+            audio, fname = await f.read(), f.filename
+            if not audio:
+                return PlainTextResponse("File audio mẫu trống", 400)
+        name = (g("name").strip() or vid)[:40]
+        ref_text = g("ref_text")
+
+        def fn():
+            p = prof
+            if p is None:
+                p = vs_api.clone(cfg, name, audio, fname, ref_text, language)
+                voice_ids.register(vid, p["id"])
+                store.log(f"Giọng nói: đã tạo giọng cho Voice ID {vid} ('{p.get('name')}')")
+            else:
+                voice_ids.touch(vid, p["id"])
+            wav, meta = vs_api.generate(cfg, text, profile_id=p["id"], language=language)
+            meta["vid"], meta["voice"] = vid, p.get("name")
+            return wav, meta
+        return _start_job(request, "vid", f"Voice ID {vid}", fn)
+
+    @app.post("/voicestudio/vid/forget")
+    def vs_vid_forget(vid: str = Form("")):
+        from .. import voice_ids
+        if not voice_ids.forget(vid.strip()):
+            return PlainTextResponse("Không có Voice ID này", 404)
+        return _vs_back(f"Giọng nói: đã bỏ Voice ID {vid.strip()} (giọng vẫn còn trong Giọng đã lưu)", tab="vid")
 
     @app.post("/voicestudio/describe", response_class=HTMLResponse)
     def vs_describe(request: Request, describe: str = Form(""), prefix: str = Form("sp")):

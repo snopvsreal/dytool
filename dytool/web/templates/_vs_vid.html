@@ -1,0 +1,56 @@
+{# Trang Giọng nói › Theo Voice ID: dán ID + văn bản. ID đã có -> đọc ngay; ID mới -> tải audio mẫu 1 lần (voice_ids.py) #}
+<form class="vs-speak" id="vid-form" hx-post="/voicestudio/vid/speak" hx-encoding="multipart/form-data"
+      hx-target="#job-vid" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
+  <div class="vs-speak-main">
+    <div class="card">
+      <label for="vid-id">Voice ID</label>
+      <input id="vid-id" type="text" name="vid" maxlength="64" required autocomplete="off" spellcheck="false"
+             placeholder="Dán Voice ID, vd. 21m00Tcm4TlvDq8ikWAM — hoặc tự đặt mã dễ nhớ"
+             hx-post="/voicestudio/vid/check" hx-trigger="input changed delay:400ms, load" hx-target="#vid-state"
+             hx-include="this" hx-swap="innerHTML" style="width:100%; font-family:ui-monospace,Consolas,monospace">
+      <div id="vid-state" style="margin-top:8px">{% include "_vs_vid_state.html" %}</div>
+
+      <label for="vid-text" style="margin-top:12px">Văn bản cần đọc</label>
+      <textarea id="vid-text" name="text" rows="7" maxlength="20000" required
+                placeholder="Gõ hoặc dán văn bản tiếng Việt…"></textarea>
+      <div class="row" style="margin-top:10px; gap:10px; flex-wrap:wrap">
+        <button type="submit" class="btn primary">Tạo âm thanh</button>
+        <label for="vid-lang" class="sr-only">Ngôn ngữ</label>
+        <select id="vid-lang" name="language" style="width:auto">{% for k, l in va.LANGS %}<option value="{{ k }}" {{ 'selected' if k == 'vi' }}>{{ l }}</option>{% endfor %}</select>
+      </div>
+      {% with key = 'vid', t = jobs.get('vid'), fresh = false %}{% include "_vs_job.html" %}{% endwith %}
+    </div>
+  </div>
+
+  <aside class="card">
+    <h3 style="margin-top:0">Voice ID đã lưu <span class="count">{{ vids|length }}</span></h3>
+    {% if vids %}
+      <ul class="plain" style="list-style:none; margin:0; padding:0">
+        {% for r in vids %}
+          <li class="row" style="gap:6px; padding:6px 0; border-bottom:1px solid var(--line)">
+            <button type="button" class="btn sm ghost trunc" style="flex:1; justify-content:flex-start; font-family:ui-monospace,Consolas,monospace"
+                    title="Dùng ID này" data-vid="{{ r.vid }}">{{ r.vid }}</button>
+            {% if r.profile %}<span class="small muted trunc" style="max-width:110px" title="{{ r.profile.name }}">{{ r.profile.name }}</span>
+            {% else %}<span class="small" style="color:var(--warn-text)">giọng đã xoá</span>{% endif %}
+            <button type="button" class="btn sm ghost danger" hx-post="/voicestudio/vid/forget" hx-vals='{"vid": "{{ r.vid }}"}'
+                    hx-confirm="Bỏ Voice ID {{ r.vid }}? Giọng vẫn còn trong Giọng đã lưu." data-confirm-ok="Bỏ ID"
+                    title="Bỏ ID này" aria-label="Bỏ Voice ID {{ r.vid }}">✕</button>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}<p class="hint">Chưa có. Lần đầu dùng 1 ID, tải audio mẫu — dytool lưu giọng theo ID, lần sau chỉ cần ID + văn bản.</p>{% endif %}
+    <p class="hint" style="margin-top:10px">Âm thanh do model OmniVoice trên máy này tạo (nhân bản từ audio mẫu bạn tải lên) —
+      dytool không gọi ElevenLabs; Voice ID chỉ là mã để nhớ. Chỉ dùng audio giọng bạn có quyền sử dụng.</p>
+  </aside>
+</form>
+<script>
+  if (!window.__dyVid) {
+    window.__dyVid = true;
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-vid]');
+      if (!b) return;
+      const i = document.getElementById('vid-id');
+      if (i) { i.value = b.dataset.vid; htmx.trigger(i, 'input'); document.getElementById('vid-text')?.focus(); }
+    });
+  }
+</script>

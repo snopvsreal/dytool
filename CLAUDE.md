@@ -80,7 +80,12 @@ Dịch vụ ngoài phải đang chạy:
   zip, `/generate` với `record=false` → không ghi Lịch sử), **Lồng tiếng video** (file bất kỳ theo Cài đặt kênh →
   `worker.edit_file`: giữ khoá `_busy`, tiến trình "Lồng tiếng file", Dừng = `progress.cancel`; không đăng, không thêm
   vào hàng video), **Giọng → chữ** (faster-whisper trong tiến trình app, small / medium → .txt + .srt, không cần máy
-  chủ giọng nói). Chưa làm: đọc số kiểu Việt (`normalize_text` của OmniVoice cần `num2words` — chưa cài).
+  chủ giọng nói). **Tab Theo Voice ID** (`voice_ids.py`, `_vs_vid.html` + `_vs_vid_state.html`, 2026-11-29): dán
+  Voice ID (có thể là chuỗi ID ElevenLabs cho dễ nhớ — **không gọi ElevenLabs**, chỉ là khoá) + văn bản. ID đã có →
+  `vs_api.generate(profile_id=…)` ngay; ID mới → tải audio mẫu + lời thoại (trống = Whisper `/transcribe`) →
+  `vs_api.clone` (thành giọng đã lưu bình thường) rồi ghi `data/voice_ids.json` {ID: profile_id} (phân biệt hoa /
+  thường; giọng đã xoá = ID coi như chưa có; giọng đặt tên đúng bằng ID cũng nhận). Route `/voicestudio/vid/check|speak|
+  forget`, việc đọc = `_start_job("vid")`. Chưa làm: đọc số kiểu Việt (`normalize_text` của OmniVoice cần `num2words` — chưa cài).
 
 ## Kiến trúc (dytool/)
 
