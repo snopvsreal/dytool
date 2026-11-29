@@ -8,6 +8,15 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.5.16] — 2026-11-30
+
+**Bỏ qua video làm bằng AI**
+
+- ✨ **Nhận ra video AI**: video Douyin gắn nhãn "nội dung do AI tạo", hoặc mô tả / hashtag ghi AI (#AI, 即梦, 可灵, AI生成…) được bỏ qua ngay khi quét — không tải, không edit. Bật / tắt ở Cài đặt kênh › Lọc video › **Bỏ qua video làm bằng AI** (mặc định bật).
+- 🎨 **Tab "Video AI" riêng** ở trang kênh và trang Video, mỗi video có **nhãn AI** màu tím — rê chuột lên nhãn để xem vì sao bị nhận là AI. Tab "Đã bỏ / lọc" không còn lẫn video AI.
+- Video đã quét từ trước cũng được xét lại theo mô tả: video AI chưa tải / chưa edit tự chuyển sang tab Video AI.
+- Video AI mà người đăng không ghi gì và Douyin không gắn nhãn thì dytool chưa nhận ra được.
+
 ## [0.5.15] — 2026-11-30
 
 **Bảng video gọn hơn, thêm tài khoản không cần đặt tên**
