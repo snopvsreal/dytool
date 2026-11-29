@@ -1899,3 +1899,26 @@ tr:not(:hover) .row-del:not(:focus-visible) { opacity: .55; }
 .bulk-bar .bulk-del { background: var(--err-base); border-color: var(--err-base); color: #fff; gap: 6px; }
 .bulk-bar .bulk-del:hover { filter: brightness(1.08); }
 .bulk-bar .bulk-del svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+/* từ khoá nguồn: chữ Trung dòng trên, tiếng Việt dòng dưới (danh sách nguồn, cột Nguồn video, xem trước lúc gõ) */
+.kw2 { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.kw2-zh { font-size: 15px; font-weight: 600; color: var(--t1); line-height: 1.4; overflow-wrap: anywhere; }
+.kw2-vi { font-size: 13px; font-weight: 400; color: var(--t2); line-height: 1.4; overflow-wrap: anywhere; }
+.kw2-vi[hidden] { display: none; }
+.kw2-link { font-size: 13px; font-weight: 500; }
+.ov-src .kw2-zh { font-size: 14px; }
+.ov-src .kw2-vi { font-size: 12.5px; }
+.kw-prev { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.kw-prev .kw-prev-by { margin: 0; font-size: 12px; color: var(--t3); }
+.kw-prev .kw-alts { display: flex; margin-top: 2px; }
+.kw-prev + .kw-prev { margin-top: 6px; }
+
+/* bảng video: cột Like riêng + tiêu đề cột bấm để sắp xếp (trang kênh, trang Video) */
+th.th-sort a { display: inline-flex; align-items: center; gap: 4px; color: inherit; text-decoration: none; white-space: nowrap; }
+th.th-sort a:hover { color: var(--primary-text); }
+th.th-sort.on a { color: var(--primary-text); }
+th.th-sort .th-arrow { font-size: 11px; color: var(--t3); }
+th.th-sort.on .th-arrow { color: var(--primary-text); }
+th.num-c, td.num-c { text-align: right; }
+th.num-c a { justify-content: flex-end; }
+td.like-c { font-variant-numeric: tabular-nums; white-space: nowrap; }

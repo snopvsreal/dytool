@@ -1,7 +1,7 @@
 {# Cài đặt kênh — nội dung cửa sổ riêng /pages/<id>/settings (ch_settings.html). Tab đang mở ghi trên URL (#lich…
    hoặc ?tab=lich). Form tự lưu #settings. #}
 {% from "_ch_live.html" import summary %}
-{% from "_macros.html" import empty %}
+{% from "_macros.html" import empty, kw2 %}
 {% set tt = page.platform == 'tiktok' %}
 {% set gender_vi = {'auto': 'tự nhận nam / nữ', 'male': 'luôn giọng nam', 'female': 'luôn giọng nữ'} %}
 <div id="ch-settings">
@@ -64,7 +64,7 @@
     <div class="src-row {{ 'off' if not src.enabled }}">
       <span class="pill {{ 'info' if src.kind == 'keyword' }}">{{ 'Từ khoá' if src.kind == 'keyword' else 'Kênh' }}</span>
       <div style="min-width:0">
-        <b class="trunc" style="max-width:100%; display:block"><span lang="zh">{{ src.value }}</span>{% if prm.vi %} <span class="muted" style="font-weight:400">· {{ prm.vi }}</span>{% endif %}</b>
+        {{ kw2(src.value, prm.vi, src.kind) }}
         <div class="small muted">{% if src.kind == 'keyword' %}{{ prm.get('max_results', 50) }} video mỗi lần, mọi thời gian, xếp theo {{ {0:'tổng hợp',1:'nhiều like',2:'mới nhất'}.get(prm.get('sort_type', 1), 'nhiều like') }}{% else %}mọi video của kênh{% endif %}{% if not src.enabled %} · đang tắt{% endif %}</div>
         <details class="fold" style="margin-top:6px">
           <summary class="small" style="font-weight:500">Sửa</summary>
@@ -277,6 +277,10 @@
       const box = b.closest('.kw-prev'), cur = box.querySelector('.kw-zh'), hid = box.querySelector('input[name=zh]');
       const old = cur.textContent; cur.textContent = b.dataset.zh; hid.value = b.dataset.zh;
       b.dataset.zh = old; b.textContent = old;
+      // nghĩa tiếng Việt của cụm chính (dòng gõ tiếng Trung): đổi sang cụm khác thì nghĩa đó không còn đúng -> ẩn,
+      // đổi về cụm ban đầu thì hiện lại
+      const m = box.querySelector('[data-meaning-of]');
+      if (m) m.hidden = m.dataset.meaningOf !== cur.textContent;
     });
   }
   (() => {

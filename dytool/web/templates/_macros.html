@@ -62,3 +62,24 @@
   {%- if badge %}<span class="chan-av-badge {{ 'tt' if tt else 'fb' }}">{{ plat_icon(tt, (size * 0.44)|round|int) }}</span>{% endif -%}
 </span>
 {%- endmacro %}
+
+{# Từ khoá nguồn: chữ Trung (từ khoá tìm trên Douyin) dòng trên, tiếng Việt (câu gốc / nghĩa) dòng dưới — người dùng
+   2026-11-30. Dùng ở danh sách nguồn (Cài đặt kênh), cột Nguồn video (trang kênh). Nguồn Kênh: link ở dòng trên. #}
+{% macro kw2(value, vi='', kind='keyword') -%}
+<span class="kw2">
+  {%- if kind == 'keyword' %}<span class="kw2-zh" lang="zh">{{ value }}</span>{% else %}<span class="kw2-zh kw2-link">{{ value }}</span>{% endif -%}
+  {%- if vi %}<span class="kw2-vi">{{ vi }}</span>{% endif -%}
+</span>
+{%- endmacro %}
+
+{# Tiêu đề cột bấm để sắp xếp (bảng video — người dùng 2026-11-30): bấm lần 1 = giảm dần (nhiều / mới trước), bấm
+   lần 2 = tăng dần. base = URL trang hiện tại KHÔNG có sort / trang (đã có "?"), desc / asc = khoá plan.VIDEO_SORTS. #}
+{% macro sort_th(label, desc, asc, cur, base, width='', cls='') -%}
+{% set on = cur in (desc, asc) %}
+{% set nxt = asc if cur == desc else desc %}
+<th class="th-sort {{ cls }} {{ 'on' if on }}" {% if width %}style="width:{{ width }}"{% endif %}
+    aria-sort="{{ 'descending' if cur == desc else ('ascending' if cur == asc else 'none') }}">
+  <a href="{{ base }}{{ '' if base.endswith('?') else '&' }}sort={{ nxt }}"
+     title="{{ 'Xếp ngược lại' if on else 'Bấm để xếp theo ' ~ label|lower }}">{{ label }}<span class="th-arrow" aria-hidden="true">{{ '↓' if cur == desc else ('↑' if cur == asc else '↕') }}</span></a>
+</th>
+{%- endmacro %}

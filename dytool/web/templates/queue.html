@@ -2,7 +2,7 @@
 {% block title %}Video{% endblock %}
 {% block crumb %}Làm việc › <b>Video</b>{% endblock %}
 {% block body %}
-{% from "_macros.html" import empty %}
+{% from "_macros.html" import empty, sort_th %}
 {% set keep = ('&q=' ~ q|urlencode if q else '') ~ ('&ch=' ~ ch if ch else '') ~ ('&sort=' ~ sort if sort else '') %}
 <div class="head">
   <div><h1>Video</h1>
@@ -15,13 +15,10 @@
     <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
     <input type="text" id="vq" name="q" value="{{ q }}" placeholder="Tìm mã video, mô tả, caption…" autocomplete="off"></label>
   <label for="vch" class="sr-only">Kênh</label>
-  <select id="vch" name="ch" class="auto"><option value="">Mọi kênh</option>
+  {# chọn kênh là áp ngay; tìm = Enter; sắp xếp = bấm tiêu đề cột Like / Cập nhật (người dùng 2026-11-30: chỉ còn nút Bỏ lọc) #}
+  <select id="vch" name="ch" class="auto" onchange="this.form.requestSubmit()"><option value="">Mọi kênh</option>
     {% for c in chans %}<option value="{{ c.id }}" {{ 'selected' if ch == c.id }}>{{ c.name }}</option>{% endfor %}</select>
-  <label for="vsort" class="sr-only">Sắp xếp</label>
-  <select id="vsort" name="sort" class="auto" title="Sắp xếp danh sách video">
-    <option value="">Sắp xếp: mới cập nhật</option>
-    {% for k, s in VIDEO_SORTS.items() if k != 'updated' %}<option value="{{ k }}" {{ 'selected' if sort == k }}>Sắp xếp: {{ s[0]|lower }}</option>{% endfor %}</select>
-  <button class="btn">Lọc</button>
+  {% if sort %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
   {% if q or ch or sort %}<a class="btn ghost" href="/queue{{ '?status=' ~ cur if cur }}">Bỏ lọc</a>{% endif %}
 </form>
 
@@ -50,7 +47,12 @@
 {% include "_bulk_bar.html" %}
 <div class="card table-card">
 <table>
-  <tr><th class="vsel-c">{% if nd %}<input type="checkbox" class="vsel-all" aria-label="Chọn mọi video xoá được ở trang này" title="Chọn mọi video xoá được ở trang này">{% endif %}</th><th style="width:44%">Video</th><th style="width:14%">Kênh</th><th>Trạng thái</th><th style="width:110px">Cập nhật</th><th style="width:132px"></th></tr>
+  {% set sbase = '/queue?' ~ ('status=' ~ cur ~ '&' if cur else '') ~ ('q=' ~ q|urlencode ~ '&' if q else '') ~ ('ch=' ~ ch if ch else '') %}
+  <tr><th class="vsel-c">{% if nd %}<input type="checkbox" class="vsel-all" aria-label="Chọn mọi video xoá được ở trang này" title="Chọn mọi video xoá được ở trang này">{% endif %}</th><th style="width:40%">Video</th>
+    {{ sort_th('♥ Like', 'likes', 'likes_low', sort, sbase.rstrip('&'), '96px', 'num-c') }}
+    <th style="width:14%">Kênh</th><th>Trạng thái</th>
+    {{ sort_th('Cập nhật', 'updated', 'updated_old', sort or 'updated', sbase.rstrip('&'), '118px') }}
+    <th style="width:132px"></th></tr>
   {% for v in videos %}
   {% set cls = {'uploaded':'ok','scheduled':'ok','failed':'err','review':'warn','approved':'info','publish_now':'info','schedule_pending':'info','uploading':'info'}.get(v.status, '') %}
   <tr>
@@ -58,9 +60,10 @@
     <td><button type="button" class="vv-open" data-vview="{{ v.page_id }}:{{ v.id }}" title="Xem lại video, caption, giờ đăng">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l7-4.5z"/></svg>
         <span class="trunc" style="max-width:400px">{{ v.caption.splitlines()[0] if v.caption else (v.desc_vi or v.desc or v.id) }}</span></button>
-      <div class="small muted num">♥ {{ '{:,}'.format(v.likes or 0) }} · {{ (v.duration or 0)|round|int }}s ·
+      <div class="small muted num">{{ (v.duration or 0)|round|int }}s ·
         <a href="https://www.douyin.com/video/{{ v.id }}" target="_blank" rel="noopener">xem gốc</a>
         {% if v.source %}<span title="{{ v.source }}"> · {{ v.source.split(':', 1)[-1][:24] }}</span>{% endif %}</div></td>
+    <td class="num num-c like-c">{{ '{:,}'.format(v.likes or 0) }}</td>
     <td class="small nowrap">{{ v.page_name }}</td>
     <td style="max-width:300px"><span class="pill {{ cls }}">{{ status_vi(v.status, v.platform) }}</span>
       {% if v.error %}<div class="small err-text" style="margin-top:3px">{{ v.error[:160] }}</div>{% endif %}
@@ -75,7 +78,7 @@
     {% if v.status in DELETABLE %}{% with pid=v.page_id, vid=v.id %}{% include "_del_btn.html" %}{% endwith %}{% endif %}</div></td>
   </tr>
   {% else %}
-  <tr><td colspan="6">{% if cur or q or ch %}{% call empty('search', 'Không có video nào khớp bộ lọc', act='<a class="btn sm" href="/queue">Bỏ lọc</a>') %}Thử từ khoá khác hoặc chọn trạng thái khác.{% endcall %}
+  <tr><td colspan="7">{% if cur or q or ch %}{% call empty('search', 'Không có video nào khớp bộ lọc', act='<a class="btn sm" href="/queue">Bỏ lọc</a>') %}Thử từ khoá khác hoặc chọn trạng thái khác.{% endcall %}
     {% else %}{% call empty('video', 'Chưa có video') %}Bấm 1 kênh ở menu trái, thêm nguồn Douyin rồi bật kênh — video tìm thấy sẽ hiện ở đây.{% endcall %}{% endif %}</td></tr>
   {% endfor %}
 </table>

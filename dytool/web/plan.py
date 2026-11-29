@@ -279,6 +279,10 @@ VIDEO_SORTS = {
     "short": ("Ngắn nhất", "COALESCE(v.duration, 0)"),
     "long": ("Dài nhất", "COALESCE(v.duration, 0) DESC"),
     "updated": ("Mới cập nhật", "v.updated_at DESC"),
+    "updated_old": ("Cập nhật lâu nhất", "v.updated_at"),
+    # cột "Thời điểm" ở trang kênh: giờ đăng / giờ hẹn, chưa có thì lần cập nhật cuối
+    "time": ("Thời điểm mới nhất", "COALESCE(v.uploaded_at, v.scheduled_at, v.updated_at) DESC"),
+    "time_old": ("Thời điểm cũ nhất", "COALESCE(v.uploaded_at, v.scheduled_at, v.updated_at)"),
 }
 
 # trạng thái xoá được khỏi danh sách: video chưa gửi lên nền tảng và không nằm trong hàng chờ đăng (Chờ đăng /
