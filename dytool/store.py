@@ -100,6 +100,11 @@ DEFAULT_PAGE_SETTINGS = {
     "min_duration": 5,
     "max_duration": 180,
     "skip_ai": True,                # bỏ qua video làm bằng AI khi quét (douyin.ai_reason) — người dùng 2026-11-30
+    "max_age_days": 0,              # chỉ lấy video đăng trên Douyin trong N ngày gần đây (0 = mọi thời gian)
+    "skip_reup": True,              # bỏ video trùng nội dung (ảnh bìa gần giống + cùng độ dài) với video đã có của kênh
+    "block_authors": "",            # tác giả Douyin bị chặn: mỗi dòng 1 tên hiển thị / uid / sec_uid
+    "block_words": "",              # từ bị chặn trong mô tả: mỗi dòng 1 từ (không phân biệt hoa thường)
+    "caption_ai": False,            # AI viết caption + hashtag lúc edit (thay {desc_vi} trong mẫu caption) — ai_caption.py
     "hflip": True,
     "tint_color": "#0066FF",
     "tint_opacity": 0.12,
@@ -161,11 +166,17 @@ class Store:
         self.conn = sqlite3.connect(path, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys=ON")
+        self.migrate()
+
+    def migrate(self) -> None:
+        """Tạo bảng + nâng cấp CSDL cũ. Gọi lúc mở và sau khi khôi phục bản sao lưu (backup.restore — bản cũ thiếu cột)."""
         self.conn.executescript(SCHEMA)
         # nâng cấp CSDL cũ: thêm cột còn thiếu
         for table, col, decl in (("videos", "scheduled_at", "INTEGER"),
                                  ("videos", "desc_vi", "TEXT"),     # mô tả Douyin đã dịch (desc_vi.py), trước khi tải / edit
                                  ("videos", "ai", "TEXT"),          # lý do nhận là video AI (douyin.ai_reason); "" = không, NULL = chưa xét
+                                 ("videos", "phash", "TEXT"),       # dHash 64 bit ảnh bìa (hex) — chặn video reup (worker._reup_of)
+                                 ("videos", "stats", "TEXT"),       # số liệu bài đã đăng {"views","likes","comments","at"} (poststats.py)
                                  ("accounts", "platform", "TEXT DEFAULT 'facebook'"),   # facebook | tiktok
                                  ("pages", "platform", "TEXT DEFAULT 'facebook'")):
             if col not in {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}:

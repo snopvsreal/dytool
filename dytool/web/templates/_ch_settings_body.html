@@ -116,6 +116,9 @@
       <h2>Caption</h2>
       <label for="cap" style="margin-top:0">Mẫu caption — <code>{desc_vi}</code> là mô tả gốc đã dịch</label>
       <textarea autocomplete="off" id="cap" name="caption_template">{{ s.caption_template }}</textarea>
+      <label class="check" style="margin-top:12px"><input type="checkbox" name="caption_ai" {{ 'checked' if s.caption_ai }}>
+        <span>AI viết caption hấp dẫn + hashtag thay cho bản dịch thô (chỗ <code>{desc_vi}</code>) — cần cài AI ở Cài đặt › AI;
+          AI lỗi thì dùng bản dịch như cũ. Ở khối duyệt video cũng có nút <b>AI viết lại</b>.</span></label>
     </section>
 
     {% if not tt %}
@@ -161,9 +164,26 @@
         <div><label for="f-min_duration">Dài tối thiểu (giây)</label><input id="f-min_duration" type="number" name="min_duration" value="{{ s.min_duration }}"></div>
         <div><label for="f-max_duration">Dài tối đa (giây)</label><input id="f-max_duration" type="number" name="max_duration" value="{{ s.max_duration }}"></div>
       </div>
+      <div class="grid g3" style="gap:0 12px">
+        <div><label for="f-max_age_days">Chỉ lấy video đăng trong (ngày)</label>
+          <input id="f-max_age_days" type="number" min="0" name="max_age_days" value="{{ s.max_age_days|int }}">
+          <p class="hint" style="margin:2px 0 0">0 = mọi thời gian. Vd 180 = bỏ video Douyin cũ hơn nửa năm.</p></div>
+      </div>
+      <label class="check" style="margin-top:12px"><input type="checkbox" name="skip_reup" {{ 'checked' if s.skip_reup }}>
+        <span>Bỏ video reup — ảnh bìa gần giống và cùng độ dài với video đã có của kênh (cùng clip do tài khoản khác
+          đăng lại)</span></label>
       <label class="check" style="margin-top:12px"><input type="checkbox" name="skip_ai" {{ 'checked' if s.skip_ai }}>
         <span>Bỏ qua video làm bằng AI — Douyin gắn nhãn "nội dung do AI tạo", hoặc mô tả / hashtag ghi AI
           (#AI, 即梦, 可灵, AI生成…)</span></label>
+      <h3 style="margin:18px 0 4px">Danh sách chặn</h3>
+      <div class="grid g2" style="gap:0 12px">
+        <div><label for="f-block_authors">Tác giả Douyin bị chặn</label>
+          <textarea id="f-block_authors" name="block_authors" rows="3" placeholder="Mỗi dòng 1 tên tác giả (hoặc uid)">{{ s.block_authors }}</textarea>
+          <p class="hint" style="margin:2px 0 0">Hoặc bấm <b>Chặn tác giả này</b> trong hộp xem 1 video.</p></div>
+        <div><label for="f-block_words">Từ bị chặn trong mô tả</label>
+          <textarea id="f-block_words" name="block_words" rows="3" placeholder="Mỗi dòng 1 từ, vd: 广告&#10;带货&#10;链接">{{ s.block_words }}</textarea>
+          <p class="hint" style="margin:2px 0 0">Mô tả chứa từ này thì bỏ qua (không phân biệt hoa thường).</p></div>
+      </div>
     </section>
 
     <section class="card tabpanel" data-panel="edit" role="tabpanel" hidden>

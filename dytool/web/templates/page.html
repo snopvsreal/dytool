@@ -3,7 +3,7 @@
 {% block crumb %}Kênh › <b>{{ page.name }}</b>{% endblock %}
 {% block body %}
 {% from "_ch_live.html" import pill %}
-{% from "_macros.html" import empty, chan_av, kw2, sort_th, ai_tag %}
+{% from "_macros.html" import empty, chan_av, kw2, sort_th, ai_tag, like_th, per_day %}
 {% set tt = page.platform == 'tiktok' %}
 <div class="head ch-head">
   {{ chan_av(page.id, page.name, tt, color, size=48, cls='ch-head-av') }}
@@ -67,7 +67,7 @@
   <table class="ch-vtable">
     {% set sbase = '/pages/' ~ page.id ~ '?' ~ ('st=' ~ vids.st ~ '&' if vids.st else '') ~ ('q=' ~ vids.q|urlencode if vids.q else '') %}
     <tr><th class="vsel-c">{% if nd %}<input type="checkbox" class="vsel-all" aria-label="Chọn mọi video xoá được ở trang này" title="Chọn mọi video xoá được ở trang này">{% endif %}</th><th>Video</th>
-      {{ sort_th('♥ Like', 'likes', 'likes_low', vids.sort, sbase.rstrip('&'), '76px', 'num-c') }}
+      {{ like_th(vids.sort, sbase.rstrip('&'), '80px') }}
       <th style="width:132px">Trạng thái</th>
       {{ sort_th('Thời điểm', 'time', 'time_old', vids.sort, sbase.rstrip('&'), '100px') }}
       <th style="width:96px"></th></tr>
@@ -81,13 +81,15 @@
         <div class="small muted num">{{ (v.duration or 0)|round|int }}s ·
           <a href="https://www.douyin.com/video/{{ v.id }}" target="_blank" rel="noopener">xem gốc</a>
           {% if v.source %}<span title="{{ v.source }}"> · {{ v.source.split(':', 1)[-1][:24] }}</span>{% endif %}</div></td>
-      <td class="num num-c like-c">{{ '{:,}'.format(v.likes or 0) }}</td>
+      <td class="num num-c like-c">{{ '{:,}'.format(v.likes or 0) }}{{ per_day(v) }}</td>
       {# nhãn ngắn (trang kênh đã ghi nền tảng ở đầu trang) — "Đã lên lịch trên Facebook" tràn cột 170px #}
       <td><span class="pill {{ cls }}" title="{{ status_vi(v.status, page.platform) }}">{{ status_vi(v.status) }}</span>
         {% if v.error %}<div class="small err-text" style="margin-top:3px">{{ v.error[:140] }}</div>{% endif %}
         {% if v.status in ('new', 'downloaded') %}<div style="margin-top:6px">{% with pid=page.id, vid=v.id %}{% include "_edit_btn.html" %}{% endwith %}</div>{% endif %}</td>
       <td class="small num nowrap">
         {% if v.status == 'uploaded' %}đăng {{ vnt(v.uploaded_at or v.scheduled_at, '%H:%M %d/%m') }}
+          {% set st = v.stats|fromjson if v.stats else {} %}
+          {% if st %}<div class="muted" title="Số liệu trên nền tảng, cập nhật {{ (st.at or 0)|ago }}">{% if st.views is defined %}👁 {{ fmt_n(st.views) }}{% endif %}{% if st.likes is defined %} · ♥ {{ fmt_n(st.likes) }}{% endif %}{% if st.comments is defined %} · 💬 {{ fmt_n(st.comments) }}{% endif %}</div>{% endif %}
         {% elif v.scheduled_at and v.status in ('scheduled', 'schedule_pending', 'uploading') %}hẹn {{ vnt(v.scheduled_at, '%H:%M %d/%m') }}
         {% else %}<span class="muted">{{ v.updated_at|ago }}</span>{% endif %}</td>
       <td class="cell-end"><div class="row-act">
@@ -155,7 +157,7 @@
     {% for src in o.sources %}
     <div class="ov-src {{ 'off' if not src.enabled }}">
       {{ kw2(src.value, src.vi, src.kind) }}
-      <span class="small num">{{ src.n }} tìm · {{ src.up }} đăng</span>
+      <span class="small num">{{ src.n }} tìm · {{ src.up }} đăng{% if src.views is not none %}<br><span title="Tổng lượt xem các bài đã đăng từ nguồn này (trung bình {{ fmt_n(src.avg_views) }} / bài)">👁 {{ fmt_n(src.views) }}</span>{% endif %}</span>
       <span class="small muted">{{ 'Từ khoá' if src.kind == 'keyword' else 'Kênh' }}{% if src.skip %} · {{ src.skip }} bị lọc{% endif %}{% if not src.enabled %} · đang tắt{% endif %}</span>
       <span class="small muted">{% if src.last %}{{ src.last|ago }}{% endif %}</span>
     </div>

@@ -88,3 +88,23 @@
 {% macro ai_tag(v) -%}
 {% if v.ai %}<span class="ai-tag" title="Video AI — {{ v.ai }}">AI</span>{% endif %}
 {%- endmacro %}
+
+{# Like mỗi ngày kể từ lúc đăng trên Douyin ("đang lên") — dòng nhỏ dưới số like (bảng video) #}
+{% macro per_day(v) -%}
+{% set age = [1, ((time.time() - (v.create_ts or v.found_at or time.time())) / 86400)]|max %}
+{% set d = (v.likes or 0) / age %}
+<span class="per-day" title="Đăng trên Douyin {{ age|round|int }} ngày trước — trung bình {{ '{:,}'.format(d|round|int) }} like / ngày">
+  {%- if d >= 1000000 %}{{ '%.1f'|format(d / 1000000) }}M{% elif d >= 1000 %}{{ '%.1f'|format(d / 1000) }}k{% else %}{{ d|round|int }}{% endif %}/ngày</span>
+{%- endmacro %}
+
+{# Tiêu đề cột Like: "♥ Like" (tổng like) + "/ngày" (đang lên), mỗi chữ bấm để xếp, bấm lần 2 đảo chiều #}
+{% macro like_th(cur, base, width='86px') -%}
+{% set sep = '' if base.endswith('?') else '&' %}
+<th class="th-sort num-c {{ 'on' if cur in ('likes', 'likes_low', 'hot', 'hot_low') }}" style="width:{{ width }}"
+    aria-sort="{{ 'descending' if cur in ('likes', 'hot') else ('ascending' if cur in ('likes_low', 'hot_low') else 'none') }}">
+  <a href="{{ base }}{{ sep }}sort={{ 'likes_low' if cur == 'likes' else 'likes' }}" class="{{ 'on' if cur in ('likes', 'likes_low') }}"
+     title="Xếp theo tổng số like">♥ Like{% if cur in ('likes', 'likes_low') %}<span class="th-arrow">{{ '↓' if cur == 'likes' else '↑' }}</span>{% endif %}</a>
+  <a href="{{ base }}{{ sep }}sort={{ 'hot_low' if cur == 'hot' else 'hot' }}" class="th-sub {{ 'on' if cur in ('hot', 'hot_low') }}"
+     title="Xếp theo like mỗi ngày kể từ lúc đăng (video đang lên)">/ngày{% if cur in ('hot', 'hot_low') %}<span class="th-arrow">{{ '↓' if cur == 'hot' else '↑' }}</span>{% endif %}</a>
+</th>
+{%- endmacro %}

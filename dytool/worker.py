@@ -82,6 +82,7 @@ class Worker:
         # bài hẹn giờ qua giờ -> Đã đăng + lấy link bài (start_sync)
         self._sync_thread: threading.Thread | None = None
         self._link_tries: dict[tuple[int, str], int] = {}     # (page_id, video_id) -> số lần đọc chưa thấy bài
+        self._stats_at: dict[int, float] = {}       # page_id -> lần làm mới số liệu bài đã đăng gần nhất (refresh_stats)
         self._link_next: dict[tuple[int, str], float] = {}
 
     # ---------- điều khiển ----------
@@ -770,6 +771,10 @@ class Worker:
                             continue        # đã có, hoặc người dùng đã xoá
                         n_new += 1
                         why = self._filter_reason(v, s)
+                        if not why and s.get("skip_reup", True):
+                            dup = self._reup_of(page["id"], v)      # chỉ video qua lọc mới tốn 1 lần tải ảnh bìa
+                            if dup:
+                                why = f"trùng nội dung (reup) với video {dup}"
                         if why:
                             self.store.set_video(v["id"], page["id"], status="skipped", error=f"bị lọc: {why}")
                         else:
@@ -892,6 +897,9 @@ class Worker:
         self.captcha = {"since": now, "checked": now}
         self.store.log("Douyin đòi xác minh (captcha) — đã mở cửa sổ douyin.com, bạn giải xong thì dytool tự quét tiếp "
                        "(hướng dẫn tiếng Việt ở trang Hôm nay)", "error")
+        from . import notify
+        notify.event("captcha", "Douyin đang đòi xác minh — mở máy tính, giải trong cửa sổ douyin.com rồi bấm Đã giải "
+                                "xong. Tới lúc đó dytool không quét được video mới.")
         self.open_captcha_window()
         if self.on_captcha:         # app desktop: cửa sổ nổi hướng dẫn + câu hỏi đã dịch cạnh cửa sổ douyin.com
             try:
@@ -956,7 +964,44 @@ class Worker:
             why.append(f"quá dài ({v['duration']:.0f} s > {float(s['max_duration']):.0f} s)")
         if s.get("skip_ai", True) and v.get("ai"):         # douyin.ai_reason: nhãn AI của Douyin / mô tả ghi AI
             why.append(f"video AI ({v['ai']})")
+        age = int(float(s.get("max_age_days") or 0))
+        if age > 0 and v.get("create_ts") and time.time() - float(v["create_ts"]) > age * 86400:
+            why.append(f"video cũ (đăng {int((time.time() - float(v['create_ts'])) // 86400)} ngày trước > {age} ngày)")
+        blocked = Worker._blocked(v, s)
+        if blocked:
+            why.append(f"bị chặn: {blocked}")
         return ", ".join(why)
+
+    @staticmethod
+    def _lines(text: str) -> list[str]:
+        return [x.strip() for x in (text or "").replace(",", "\n").splitlines() if x.strip()]
+
+    @staticmethod
+    def _blocked(v: dict, s: dict) -> str:
+        """Danh sách chặn của kênh: tác giả (tên hiển thị / uid / sec_uid, so đúng cả chuỗi, không phân biệt hoa thường)
+        hoặc từ trong mô tả (chứa là chặn). '' = không chặn."""
+        meta = v.get("meta") or {}
+        who = {str(meta.get(k) or "").strip().lower() for k in ("nickname", "author_uid", "author_sec")} - {""}
+        for a in Worker._lines(s.get("block_authors", "")):
+            if a.lower() in who:
+                return f"tác giả “{meta.get('nickname') or a}”"
+        desc = (v.get("desc") or "").lower()
+        for w in Worker._lines(s.get("block_words", "")):
+            if w.lower() in desc:
+                return f"từ “{w}”"
+        return ""
+
+    def _reup_of(self, page_id: int, v: dict) -> str:
+        """Video vừa thêm trùng nội dung với video đã có của kênh (reup) -> mã video kia; lưu phash cho lần sau."""
+        from . import reup
+        h = reup.cover_hash((v.get("meta") or {}).get("cover", ""))
+        if not h:
+            return ""
+        self.store.set_video(v["id"], page_id, phash=h)
+        cands = self.store.q("SELECT id, duration, phash FROM videos WHERE page_id=? AND id<>? AND phash IS NOT NULL "
+                             "AND phash<>''", (page_id, v["id"]))
+        dup = reup.find_dup(h, v.get("duration") or 0, cands)
+        return dup["id"] if dup else ""
 
     def _download(self, page, row):
         self.current = f"Tải video {row['id']} ({page['name']})"
@@ -1032,6 +1077,12 @@ class Worker:
                 progress.step("Dịch caption")
                 desc_vi = subtitles.translate_desc(row["desc"] or "", ecfg.get("subtitles", {}))
             progress.check()        # bấm Dừng lúc đang dịch (lỗi dịch có thể bị nuốt) -> không đẩy sang chờ đăng
+            if s.get("caption_ai") and "{desc_vi}" in s["caption_template"]:
+                # AI viết caption hấp dẫn + hashtag thay cho bản dịch thô (ai_caption.py); AI lỗi -> bản dịch như cũ
+                progress.step("AI viết caption")
+                from . import ai_caption
+                desc_vi = ai_caption.write(row["desc"] or "", desc_vi, page["name"], ecfg.get("subtitles", {})) or desc_vi
+                progress.check()
             # chỉ thay đúng {desc_vi} / {desc}: dấu {} khác trong mẫu (hashtag, emoji…) không được làm lỗi .format()
             # — lỗi lúc này là sau khi đã tốn công lồng tiếng xong
             caption = (s["caption_template"].replace("{desc_vi}", desc_vi)
@@ -1044,6 +1095,9 @@ class Worker:
                                        error=None):
                 self.store.log(f"[{page['name']}] Edit xong {row['id']} -> "
                                f"{'chờ đăng' if s['auto_publish'] else 'chờ duyệt'}", page_id=page["id"])
+                if not s["auto_publish"]:
+                    from . import notify
+                    notify.review_ready(page["name"])      # Telegram: gộp, tối đa 1 tin / 15 phút
             else:
                 self.store.log(f"[{page['name']}] {row['id']} đã bị đổi trạng thái trong lúc edit -> bỏ kết quả edit",
                                page_id=page["id"])
@@ -1328,6 +1382,45 @@ class Worker:
                     self.store.log(f"[{v['page_name']}] {v['id']}: {msg}", "error", pid)
         return n
 
+    def _stats_due(self) -> list[int]:
+        """Kênh có video đã đăng 30 ngày qua có link bài thật, chưa làm mới số liệu trong poststats.REFRESH_S."""
+        from . import poststats
+        now = time.time()
+        rows = self.store.q("SELECT DISTINCT v.page_id FROM videos v WHERE v.status='uploaded' AND v.uploaded_at>=? "
+                            "AND v.fb_url LIKE 'https://%'", (now - 30 * 86400,))
+        return [r["page_id"] for r in rows if now - self._stats_at.get(r["page_id"], 0) > poststats.REFRESH_S]
+
+    def refresh_stats(self, page_id: int | None = None) -> int:
+        """CHỈ ĐỌC: lượt xem / like / bình luận của bài đã đăng (poststats.py) -> videos.stats. Trả số video cập nhật."""
+        from . import fb_browser, tt_browser
+        n = 0
+        for pid in ([page_id] if page_id else self._stats_due()):
+            self._stats_at[pid] = time.time()
+            vids = [v for v in self.store.q(
+                "SELECT v.id, v.fb_url, p.platform, p.asset_id, p.profile_id, p.name page_name, p.account_id "
+                "FROM videos v JOIN pages p ON p.id=v.page_id WHERE v.page_id=? AND v.status='uploaded' "
+                "AND v.uploaded_at>=?", (pid, time.time() - 30 * 86400)) if _real_link(v["fb_url"], v["platform"])]
+            if not vids or self._no_profile(vids[0]["account_id"]):
+                continue
+            v0 = vids[0]
+            acc_dir = self.store.account_dir(self.data, v0["account_id"])
+            try:
+                if v0["platform"] == "tiktok":
+                    posts = [{"url": p["url"], "stats": p.get("stats") or {}}
+                             for p in tt_browser.content_items(acc_dir, v0["profile_id"] or "")]
+                else:
+                    posts = fb_browser.read_tab(acc_dir, v0["asset_id"], v0["page_name"])["posts"]
+            except Exception as e:      # noqa: BLE001
+                self.store.log(f"[{v0['page_name']}] Không đọc được số liệu bài đã đăng: {e}", "warn", pid)
+                continue
+            by_url = {p.get("url"): p.get("stats") or {} for p in posts if p.get("url")}
+            for v in vids:
+                st = by_url.get(v["fb_url"])
+                if st:
+                    self.store.set_video(v["id"], pid, stats=json.dumps({**st, "at": int(time.time())}))
+                    n += 1
+        return n
+
     def _why_missing(self, v, tt: bool, acc_dir, rows: dict, tt_items: list) -> str:
         """Bài không có trong danh sách đã đăng: kiểm tra lại theo cách cũ (bài còn nằm ở mục hẹn giờ không) và lấy
         lý do đúng như nền tảng hiện (chữ trên dòng của bài)."""
@@ -1378,6 +1471,12 @@ class Worker:
                             self.fetch_links()
                         finally:
                             self._busy.release()
+                    # số liệu bài đã đăng (lượt xem / like): mỗi kênh ≤ 1 lần / 6 giờ, chỉ khi rảnh
+                    if self._stats_due() and self._claim_machine_lock() and self._busy.acquire(blocking=False):
+                        try:
+                            self.refresh_stats()
+                        finally:
+                            self._busy.release()
                 except Exception as e:
                     self.store.log(f"Cập nhật bài đã đăng lỗi: {e}", "error")
                     traceback.print_exc()
@@ -1396,7 +1495,9 @@ class Worker:
     def _upload_failed(self, page, row, e: Exception, where: str) -> None:
         """Đăng lỗi: có thể lỗi xảy ra SAU khi đã bấm Chia sẻ / Post (mạng chậm, không thấy xác nhận) -> không
         đánh "Lỗi" để bấm Thử lại (edit lại + đăng lại = trùng) mà trả về Chờ duyệt kèm lời nhắc kiểm tra."""
-        from . import progress
+        from . import notify, progress
+        if not isinstance(e, progress.Cancelled):       # Telegram (notify.py): báo đăng lỗi
+            notify.event("failed", f"[{page['name']}] video {row['id']} chưa đăng được lên {where}: {str(e)[:300]}")
         if isinstance(e, progress.Cancelled):
             # dừng TRƯỚC khi bấm nút đăng / lên lịch (sau đó progress không cho dừng) -> chắc chắn chưa đăng gì
             self.store.set_video(row["id"], page["id"], status="review", scheduled_at=None,

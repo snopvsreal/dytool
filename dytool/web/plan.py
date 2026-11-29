@@ -228,7 +228,10 @@ def channel_overview(store, page_settings, pid: int) -> dict:
 
     # nguồn: video.source = "<kind>:<value>" (worker._scan)
     by_src = {r["source"]: r for r in store.q(
-        "SELECT source, COUNT(*) n, SUM(status='uploaded') up, SUM(status='skipped') skip, MAX(found_at) last "
+        "SELECT source, COUNT(*) n, SUM(status='uploaded') up, SUM(status='skipped') skip, MAX(found_at) last, "
+        # lượt xem bài đã đăng (poststats.py, videos.stats JSON) — NULL khi chưa có số liệu
+        "SUM(CAST(json_extract(stats, '$.views') AS INTEGER)) views, "
+        "SUM(json_extract(stats, '$.views') IS NOT NULL) with_views "
         "FROM videos WHERE page_id=? GROUP BY source", (pid,))}
     sources = []
     for r in store.q("SELECT * FROM sources WHERE page_id=? ORDER BY enabled DESC, id", (pid,)):
@@ -239,7 +242,9 @@ def channel_overview(store, page_settings, pid: int) -> dict:
             vi = None
         sources.append({"kind": r["kind"], "value": r["value"], "vi": vi, "enabled": bool(r["enabled"]),
                         "n": st["n"] if st else 0, "up": (st["up"] or 0) if st else 0,
-                        "skip": (st["skip"] or 0) if st else 0, "last": st["last"] if st else None})
+                        "skip": (st["skip"] or 0) if st else 0, "last": st["last"] if st else None,
+                        "views": (st["views"] or 0) if st and st["with_views"] else None,
+                        "avg_views": round((st["views"] or 0) / st["with_views"]) if st and st["with_views"] else None})
 
     return {
         "counts": counts,
@@ -281,6 +286,11 @@ VIDEO_SORTS = {
     "posted": ("Mới đăng trên Douyin", "COALESCE(v.create_ts, 0) DESC"),
     "short": ("Ngắn nhất", "COALESCE(v.duration, 0)"),
     "long": ("Dài nhất", "COALESCE(v.duration, 0) DESC"),
+    # "đang lên" = like mỗi ngày kể từ lúc đăng trên Douyin (video mới mà nhiều like xếp trên video cũ tích like nhiều năm)
+    "hot": ("Đang lên", f"{'''COALESCE(v.likes, 0) * 86400.0 / MAX(86400.0, CAST(strftime('%s', 'now') AS REAL)
+                                  - COALESCE(v.create_ts, v.found_at, 0))'''} DESC"),
+    "hot_low": ("Ít lên nhất", '''COALESCE(v.likes, 0) * 86400.0 / MAX(86400.0, CAST(strftime('%s', 'now') AS REAL)
+                                  - COALESCE(v.create_ts, v.found_at, 0))'''),
     "updated": ("Mới cập nhật", "v.updated_at DESC"),
     "updated_old": ("Cập nhật lâu nhất", "v.updated_at"),
     # cột "Thời điểm" ở trang kênh: giờ đăng / giờ hẹn, chưa có thì lần cập nhật cuối

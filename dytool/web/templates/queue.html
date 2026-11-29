@@ -2,7 +2,7 @@
 {% block title %}Video{% endblock %}
 {% block crumb %}Làm việc › <b>Video</b>{% endblock %}
 {% block body %}
-{% from "_macros.html" import empty, sort_th, ai_tag %}
+{% from "_macros.html" import empty, sort_th, ai_tag, like_th, per_day %}
 {% set keep = ('&q=' ~ q|urlencode if q else '') ~ ('&ch=' ~ ch if ch else '') ~ ('&sort=' ~ sort if sort else '') %}
 <div class="head">
   <div><h1>Video</h1>
@@ -51,7 +51,7 @@
 <table>
   {% set sbase = '/queue?' ~ ('status=' ~ cur ~ '&' if cur else '') ~ ('q=' ~ q|urlencode ~ '&' if q else '') ~ ('ch=' ~ ch if ch else '') %}
   <tr><th class="vsel-c">{% if nd %}<input type="checkbox" class="vsel-all" aria-label="Chọn mọi video xoá được ở trang này" title="Chọn mọi video xoá được ở trang này">{% endif %}</th><th style="width:40%">Video</th>
-    {{ sort_th('♥ Like', 'likes', 'likes_low', sort, sbase.rstrip('&'), '96px', 'num-c') }}
+    {{ like_th(sort, sbase.rstrip('&'), '96px') }}
     <th style="width:14%">Kênh</th><th>Trạng thái</th>
     {{ sort_th('Cập nhật', 'updated', 'updated_old', sort or 'updated', sbase.rstrip('&'), '118px') }}
     <th style="width:132px"></th></tr>
@@ -65,7 +65,7 @@
       <div class="small muted num">{{ (v.duration or 0)|round|int }}s ·
         <a href="https://www.douyin.com/video/{{ v.id }}" target="_blank" rel="noopener">xem gốc</a>
         {% if v.source %}<span title="{{ v.source }}"> · {{ v.source.split(':', 1)[-1][:24] }}</span>{% endif %}</div></td>
-    <td class="num num-c like-c">{{ '{:,}'.format(v.likes or 0) }}</td>
+    <td class="num num-c like-c">{{ '{:,}'.format(v.likes or 0) }}{{ per_day(v) }}</td>
     <td class="small nowrap">{{ v.page_name }}</td>
     <td style="max-width:300px"><span class="pill {{ cls }}">{{ status_vi(v.status, v.platform) }}</span>
       {% if v.error %}<div class="small err-text" style="margin-top:3px">{{ v.error[:160] }}</div>{% endif %}

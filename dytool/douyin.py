@@ -121,6 +121,12 @@ def normalize(raw: dict) -> dict | None:
         "url": urls[0],
         "ai": ai_reason(a),
         "meta": {"nickname": (a.get("author") or {}).get("nickname"),
+                 # tác giả (danh sách chặn) + ảnh bìa (so ảnh để chặn video reup — worker._reup_of)
+                 "author_uid": str((a.get("author") or {}).get("uid") or ""),
+                 "author_sec": (a.get("author") or {}).get("sec_uid") or "",
+                 "cover": next((((v.get(k) or {}).get("url_list") or [""])[0] for k in ("cover", "origin_cover",
+                                                                                      "dynamic_cover")
+                                if ((v.get(k) or {}).get("url_list") or [""])[0]), ""),
                  "share_url": f"https://www.douyin.com/video/{a['aweme_id']}",
                  "width": best.get("width"), "height": best.get("height"), "url_h264": url_h264},
     }
