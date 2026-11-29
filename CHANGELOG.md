@@ -8,6 +8,14 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.5.13] — 2026-11-30
+
+**Mô tả video dịch sẵn sang tiếng Việt trước khi tải / edit**
+
+- ✨ **Dịch mô tả ngay sau khi quét**: video Douyin vừa tìm thấy được dịch mô tả sang tiếng Việt ở nền — danh sách video (trang kênh, trang Video, Hôm nay, hộp Tìm) hiện tiếng Việt để biết video nói gì trước khi tải / edit. Tìm video bằng tiếng Việt cũng được.
+- ✨ **Sửa bản dịch trước khi edit**: mở 1 video chưa edit → ô **Mô tả dịch sang tiếng Việt**, sửa rồi **Lưu bản dịch**, hoặc **Dịch lại**. Khi edit, caption đăng dùng đúng bản này (chỗ `{desc_vi}` trong mẫu caption) — không phải dịch lại.
+- Video đã quét từ trước mà chưa edit cũng được dịch dần ở nền sau khi cập nhật.
+
 ## [0.5.12] — 2026-11-30
 
 **Từ khoá tiếng Trung có nghĩa tiếng Việt**
