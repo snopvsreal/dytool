@@ -99,6 +99,7 @@ DEFAULT_PAGE_SETTINGS = {
     "min_likes": 1000,
     "min_duration": 5,
     "max_duration": 180,
+    "skip_ai": True,                # bỏ qua video làm bằng AI khi quét (douyin.ai_reason) — người dùng 2026-11-30
     "hflip": True,
     "tint_color": "#0066FF",
     "tint_opacity": 0.12,
@@ -164,12 +165,32 @@ class Store:
         # nâng cấp CSDL cũ: thêm cột còn thiếu
         for table, col, decl in (("videos", "scheduled_at", "INTEGER"),
                                  ("videos", "desc_vi", "TEXT"),     # mô tả Douyin đã dịch (desc_vi.py), trước khi tải / edit
+                                 ("videos", "ai", "TEXT"),          # lý do nhận là video AI (douyin.ai_reason); "" = không, NULL = chưa xét
                                  ("accounts", "platform", "TEXT DEFAULT 'facebook'"),   # facebook | tiktok
                                  ("pages", "platform", "TEXT DEFAULT 'facebook'")):
             if col not in {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}:
                 self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
         self._upgrade_sources()
+        self._mark_ai()
         self.conn.commit()
+
+    def _mark_ai(self) -> None:
+        """Video quét trước khi có dấu AI (cột ai NULL): xét lại theo mô tả (dữ liệu gốc Douyin không lưu nên chỉ xét
+        được mô tả / hashtag). Video AI chưa tải / chưa edit (new, downloaded) của kênh bật "Bỏ qua video AI" -> bị lọc
+        như lúc quét. Chỉ chạy khi còn dòng NULL (mỗi video 1 lần)."""
+        rows = self.conn.execute("SELECT id, page_id, desc, status FROM videos WHERE ai IS NULL").fetchall()
+        if not rows:
+            return
+        from .douyin import ai_reason
+        skip = {}
+        for p in self.conn.execute("SELECT * FROM pages").fetchall():
+            skip[p["id"]] = bool(self.page_settings(p).get("skip_ai", True))
+        for r in rows:
+            why = ai_reason({"desc": r["desc"] or ""})
+            self.conn.execute("UPDATE videos SET ai=? WHERE id=? AND page_id=?", (why, r["id"], r["page_id"]))
+            if why and r["status"] in ("new", "downloaded") and skip.get(r["page_id"], True):
+                self.conn.execute("UPDATE videos SET status='skipped', error=?, updated_at=? WHERE id=? AND page_id=?",
+                                  (f"bị lọc: video AI ({why})", int(time.time()), r["id"], r["page_id"]))
 
     def _upgrade_sources(self) -> None:
         """Nguồn từ khoá tạo ở bản cũ: max_results 5 (mỗi lần chỉ lấy 5 video) -> 50 như mặc định hiện nay; bỏ
@@ -256,10 +277,10 @@ class Store:
         if self.one("SELECT 1 FROM videos WHERE id=? AND page_id=?", (v["id"], page_id)):
             return False
         now = int(time.time())
-        self.x("INSERT INTO videos(id, page_id, source, desc, create_ts, likes, duration, url, meta, found_at, updated_at)"
-               " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        self.x("INSERT INTO videos(id, page_id, source, desc, create_ts, likes, duration, url, meta, found_at, updated_at, ai)"
+               " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                (v["id"], page_id, source, v.get("desc", ""), v.get("create_ts"), v.get("likes"), v.get("duration"),
-                v.get("url"), json.dumps(v.get("meta", {}), ensure_ascii=False), now, now))
+                v.get("url"), json.dumps(v.get("meta", {}), ensure_ascii=False), now, now, v.get("ai") or ""))
         return True
 
     def set_video(self, vid: str, page_id: int, **fields) -> None:

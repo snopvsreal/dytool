@@ -1922,3 +1922,13 @@ th.th-sort.on .th-arrow { color: var(--primary-text); }
 th.num-c, td.num-c { text-align: right; }
 th.num-c a { justify-content: flex-end; }
 td.like-c { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* nhãn "AI" cho video làm bằng AI (tab Video AI) */
+.ai-tag { display: inline-flex; align-items: center; margin-left: 6px; padding: 0 6px; height: 18px; font-size: 11px;
+  font-weight: 700; letter-spacing: .04em; color: #7c3aed; background: #7c3aed1a; border: 1px solid #7c3aed40;
+  vertical-align: middle; cursor: help; flex: none; }
+[data-theme=dark] .ai-tag { color: #c4b5fd; background: #a78bfa22; border-color: #a78bfa55; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) .ai-tag { color: #c4b5fd; background: #a78bfa22; border-color: #a78bfa55; } }
+.ch-vtable td > .ai-tag, table td > .ai-tag { margin-left: 4px; }
+.vv-open .trunc { min-width: 0; }
+.vv-open .ai-tag { margin-left: 2px; }

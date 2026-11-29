@@ -171,6 +171,16 @@ Google gtx (`keywords._google`); lỗi hết → chờ 10 phút. `worker._edit` 
 (không dịch lại). Hộp xem video chưa edit: ô sửa bản dịch + Dịch lại (`POST /videos/<pid>/<vid>/desc-vi`, act=save|redo).
 Danh sách (`plan._title`, queue, Hôm nay, Tìm) hiện `caption > desc_vi > desc`; tìm khớp cả `desc_vi`.
 
+**Bỏ qua video AI** (người dùng 2026-11-30: "không thích quét phải video AI"): `douyin.ai_reason` (gắn vào item quét
+`v["ai"]`) = mô tả / hashtag khớp `AI_DESC` (ai đứng riêng, 即梦, 可灵, OiiOii, RoboNeo, 数字人…; đo trên 395 video
+đã quét: 24 khớp, không thấy nhận nhầm) hoặc dữ liệu gốc có trường tên chứa aigc / created_by_ai / is_ai khác 0, hoặc chữ
+nhãn Douyin `AI_LABEL` ("由AI生成", "疑似…AI"…; KHÔNG khớp "aigc" vì trùng tên trường). **Tên trường nhãn AI của Douyin
+chưa kiểm chứng trên dữ liệu thật** (dữ liệu gốc không lưu). Cài đặt kênh `skip_ai` (mặc định bật, tab Lọc) →
+`_filter_reason` "video AI (…)" → skipped. Lý do lưu cột `videos.ai` ("" = không, NULL = chưa xét) → **tab "Video AI"
+riêng** (người dùng 2026-11-30: `plan.VIDEO_GROUPS` khoá `ai`, `AI_COND`, mọi trạng thái; "Đã bỏ / lọc" trừ video AI;
+trang Video `?status=ai`) + **nhãn AI** tím (`_macros.ai_tag`, trong nút tiêu đề dòng, hộp xem). Video quét trước bản
+này: `Store._mark_ai` xét theo mô tả 1 lần (cột NULL), video AI new / downloaded của kênh bật `skip_ai` → skipped.
+
 **Xoá / sắp xếp video** (người dùng 2026-11-30): trang Video + trang kênh có ô chọn đầu dòng (`[data-bulk]`, `.vsel`
 value `pid:vid`, thanh `_bulk_bar.html`, script ở base.html — đang chọn thì `data-live-hold`, Shift = chọn đoạn) + nút
 Xoá ở hộp xem → `POST /videos/delete` (form `v` lặp). Chỉ xoá `plan.DELETABLE` (new / downloaded / review / failed /

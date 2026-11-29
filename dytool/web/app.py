@@ -3643,7 +3643,10 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         per = 100       # chia trang thay vì vẽ 300 dòng một lúc
         page = max(1, page)
         conds, args = [], []
-        if status:
+        from .plan import AI_COND
+        if status == "ai":          # tab Video AI: mọi trạng thái
+            conds.append(AI_COND)
+        elif status:
             conds.append("v.status=?"); args.append(status)
         if ch:
             conds.append("v.page_id=?"); args.append(ch)
@@ -3657,7 +3660,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         from . import plan
         return render(request, "queue.html", videos=store.q(sql, (*args, per, (page - 1) * per)),
                       totals=store.counts(), cur=status, page=page, pages=max(1, -(-total // per)), total=total,
-                      q=q, ch=ch, sort=sort, chans=plan.nav_pages(store))
+                      q=q, ch=ch, sort=sort, chans=plan.nav_pages(store),
+                      ai_total=store.one(f"SELECT COUNT(*) n FROM videos v WHERE {AI_COND}")["n"])
 
     return app
 

@@ -3,7 +3,7 @@
 {% block crumb %}Kênh › <b>{{ page.name }}</b>{% endblock %}
 {% block body %}
 {% from "_ch_live.html" import pill %}
-{% from "_macros.html" import empty, chan_av, kw2, sort_th %}
+{% from "_macros.html" import empty, chan_av, kw2, sort_th, ai_tag %}
 {% set tt = page.platform == 'tiktok' %}
 <div class="head ch-head">
   {{ chan_av(page.id, page.name, tt, color, size=48, cls='ch-head-av') }}
@@ -55,7 +55,7 @@
   {# 1 dòng: tab gọn, số 0 không hiện; cửa sổ quá hẹp thì cuộn ngang (không xuống 2 dòng) #}
   <div class="filters ch-filters" role="navigation" aria-label="Lọc video theo trạng thái">
     <a class="pill {{ 'on' if not vids.st }}" {{ 'aria-current=page' if not vids.st }} href="/pages/{{ page.id }}?{{ keep[1:] }}">Tất cả<span class="count">{{ vids.all_n }}</span></a>
-    {% for g in vids.groups if g.n or g.key in ('review', 'queued', 'uploaded') %}
+    {% for g in vids.groups if g.n or g.key in ('review', 'queued', 'uploaded', 'ai') %}
       <a class="pill {{ 'on' if vids.st == g.key }}" {{ 'aria-current=page' if vids.st == g.key }} href="/pages/{{ page.id }}?st={{ g.key }}{{ keep }}">{{ g.label }}{% if g.n %}<span class="count{{ ' err' if g.key == 'failed' }}">{{ g.n }}</span>{% endif %}</a>
     {% endfor %}
   </div>
@@ -77,7 +77,7 @@
       <td class="vsel-c">{% if v.status in DELETABLE %}<input type="checkbox" class="vsel" name="v" value="{{ page.id }}:{{ v.id }}" aria-label="Chọn video {{ v.id }}">{% endif %}</td>
       <td><button type="button" class="vv-open" data-vview="{{ page.id }}:{{ v.id }}" title="Xem lại video, caption, giờ đăng">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l7-4.5z"/></svg>
-          <span class="trunc">{{ v.title }}</span></button>
+          <span class="trunc">{{ v.title }}</span>{{ ai_tag(v) }}</button>
         <div class="small muted num">{{ (v.duration or 0)|round|int }}s ·
           <a href="https://www.douyin.com/video/{{ v.id }}" target="_blank" rel="noopener">xem gốc</a>
           {% if v.source %}<span title="{{ v.source }}"> · {{ v.source.split(':', 1)[-1][:24] }}</span>{% endif %}</div></td>

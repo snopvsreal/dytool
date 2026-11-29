@@ -266,7 +266,10 @@ VIDEO_GROUPS = [
     ("uploaded", "Đã đăng", ("uploaded",), "v.uploaded_at DESC"),
     ("failed", "Lỗi", ("failed",), "v.updated_at DESC"),
     ("dropped", "Đã bỏ / lọc", ("rejected", "skipped"), "v.updated_at DESC"),
+    # video AI (douyin.ai_reason, cột v.ai) — tab riêng, mọi trạng thái (người dùng 2026-11-30); không tính vào "Đã bỏ / lọc"
+    ("ai", "Video AI", None, "v.updated_at DESC"),
 ]
+AI_COND = "COALESCE(v.ai, '') <> ''"
 
 
 # sắp xếp danh sách video (trang Video + trang kênh): khoá -> (nhãn, ORDER BY). "" = thứ tự mặc định của nhóm
@@ -293,11 +296,21 @@ DELETABLE = ("new", "downloaded", "review", "failed", "rejected", "skipped")
 def channel_videos(store, pid: int, st: str = "", q: str = "", pg: int = 1, per: int = 50, sort: str = "") -> dict:
     """Danh sách video của 1 kênh (phần chính của trang kênh): lọc theo nhóm trạng thái + tìm, chia trang."""
     counts = store.counts(pid)
-    groups = [{"key": k, "label": l, "n": sum(counts.get(x, 0) for x in sts)} for k, l, sts, _ in VIDEO_GROUPS]
+    ai_dropped = store.one(f"SELECT COUNT(*) n FROM videos v WHERE v.page_id=? AND {AI_COND} "
+                           "AND v.status IN ('rejected','skipped')", (pid,))["n"]
+    ai_n = store.one(f"SELECT COUNT(*) n FROM videos v WHERE v.page_id=? AND {AI_COND}", (pid,))["n"]
+    groups = []
+    for k, l, sts, _ in VIDEO_GROUPS:
+        n = ai_n if sts is None else sum(counts.get(x, 0) for x in sts)
+        groups.append({"key": k, "label": l, "n": n - (ai_dropped if k == "dropped" else 0)})
     g = next((x for x in VIDEO_GROUPS if x[0] == st), None)
     conds, args = ["v.page_id=?"], [pid]
-    if g:
+    if g and g[2] is None:
+        conds.append(AI_COND)
+    elif g:
         conds.append(f"v.status IN ({','.join('?' * len(g[2]))})"); args += list(g[2])
+        if g[0] == "dropped":       # video AI bị lọc nằm ở tab Video AI
+            conds.append(f"NOT ({AI_COND})")
     else:   # "Tất cả" = trừ video bị bỏ / lọc (thường rất nhiều, ít khi cần xem)
         conds.append("v.status NOT IN ('rejected','skipped')")
     if q.strip():

@@ -161,6 +161,9 @@
         <div><label for="f-min_duration">Dài tối thiểu (giây)</label><input id="f-min_duration" type="number" name="min_duration" value="{{ s.min_duration }}"></div>
         <div><label for="f-max_duration">Dài tối đa (giây)</label><input id="f-max_duration" type="number" name="max_duration" value="{{ s.max_duration }}"></div>
       </div>
+      <label class="check" style="margin-top:12px"><input type="checkbox" name="skip_ai" {{ 'checked' if s.skip_ai }}>
+        <span>Bỏ qua video làm bằng AI — Douyin gắn nhãn "nội dung do AI tạo", hoặc mô tả / hashtag ghi AI
+          (#AI, 即梦, 可灵, AI生成…)</span></label>
     </section>
 
     <section class="card tabpanel" data-panel="edit" role="tabpanel" hidden>

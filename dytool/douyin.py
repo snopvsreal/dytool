@@ -37,6 +37,59 @@ def _seconds(hms: str | int | float | None) -> float:
     return total
 
 
+# Video làm bằng AI (người dùng 2026-11-30: "không thích quét phải video AI"). 2 dấu hiệu:
+# 1) Douyin tự gắn nhãn (quy định ghi nhãn nội dung AI của Trung Quốc từ 9/2025: "作者声明：内容由AI生成", "疑似使用了AI生成
+#    技术"…) -> tìm chữ nhãn trong dữ liệu gốc + trường có tên aigc / created_by_ai khác 0. CHƯA kiểm chứng tên trường trên dữ
+#    liệu Douyin thật -> tìm rộng theo tên.
+# 2) Mô tả / hashtag người đăng tự ghi (đo trên 395 video đã quét của người dùng: 24 video kiểu "#即梦AI", "#ai猫咪剧情",
+#    "由OiiOii AI制作", "本作品由RoboNeo创作生成", "#抖音ai创作").
+# chữ của nhãn — KHÔNG gồm "aigc" (trùng tên trường aigc_info… kể cả khi giá trị = 0 = không phải AI)
+AI_LABEL = re.compile(r"由\s*AI\s*生成|AI\s*生成|疑似.{0,8}AI|使用了?\s*AI|人工智能生成", re.I)
+AI_DESC = re.compile(r"(?<![a-z])ai(?![a-z])|ＡＩ|aigc|人工智能|即梦|可灵|海螺视频|sora|数字人|虚拟人|oiioii|roboneo",
+                     re.I)
+_AI_KEYS = ("aigc", "created_by_ai", "ai_generated", "is_ai")
+
+
+def _ai_flag(o, depth: int = 0) -> str:
+    """Trường kiểu aigc_label_type / created_by_ai / is_aigc… có giá trị khác 0 / rỗng trong dữ liệu gốc -> tên trường."""
+    if depth > 4:
+        return ""
+    if isinstance(o, dict):
+        for k, v in o.items():
+            kl = str(k).lower()
+            if any(x in kl for x in _AI_KEYS) and not isinstance(v, (dict, list)) and v not in (0, "0", False, None, ""):
+                return kl
+            got = _ai_flag(v, depth + 1) if isinstance(v, (dict, list)) else ""
+            if got:
+                return got
+    elif isinstance(o, list):
+        for v in o[:20]:
+            got = _ai_flag(v, depth + 1)
+            if got:
+                return got
+    return ""
+
+
+def ai_reason(a: dict) -> str:
+    """'' = không thấy dấu hiệu AI; khác '' = lý do ngắn (hiện trong "bị lọc: video AI (…)")."""
+    import json as _json
+    desc = a.get("desc") or ""
+    m = AI_DESC.search(desc)
+    if m:
+        return f"mô tả có “{m.group(0).strip()}”"
+    flag = _ai_flag({k: v for k, v in a.items() if k not in ("video", "music", "author", "desc")})
+    if flag:
+        return f"Douyin gắn nhãn AI ({flag})"
+    try:
+        blob = _json.dumps({k: v for k, v in a.items() if k not in ("video", "music", "desc")}, ensure_ascii=False)
+    except (TypeError, ValueError):
+        blob = ""
+    m = AI_LABEL.search(blob)
+    if m:
+        return f"Douyin gắn nhãn “{m.group(0)}”"
+    return ""
+
+
 def normalize(raw: dict) -> dict | None:
     """Chuẩn hóa 1 item dữ liệu gốc của Douyin (source=True). Bỏ qua ảnh/album (chỉ lấy video).
     Tự phân tích vì bộ extractor của TikTokDownloader trả rỗng với kết quả tìm kiếm."""
@@ -66,6 +119,7 @@ def normalize(raw: dict) -> dict | None:
         "likes": stats.get("digg_count") or 0,
         "duration": duration,
         "url": urls[0],
+        "ai": ai_reason(a),
         "meta": {"nickname": (a.get("author") or {}).get("nickname"),
                  "share_url": f"https://www.douyin.com/video/{a['aweme_id']}",
                  "width": best.get("width"), "height": best.get("height"), "url_h264": url_h264},

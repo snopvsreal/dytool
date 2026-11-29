@@ -1,5 +1,6 @@
 {# Hộp xem lại 1 video (mọi trạng thái): mở từ trang Video, ô Lịch đăng, danh sách lịch. Nạp vào <dialog id="vview"> (base.html) #}
 {% from "_review_form.html" import review_form with context %}
+{% from "_macros.html" import ai_tag %}
 {% set tt = v.platform == 'tiktok' %}
 {% set cls = {'uploaded':'ok','scheduled':'ok','failed':'err','review':'warn','approved':'info','publish_now':'info','schedule_pending':'info','uploading':'info'}.get(v.status, '') %}
 <div class="vv">
@@ -46,7 +47,8 @@
     <div class="row" style="gap:8px; align-items:flex-start">
       <div style="flex:1; min-width:0">
         <h2 id="vv-title" style="margin:0 0 4px">{{ v.page_name }} <span class="tag {{ 'tt' if tt }}">{{ 'TikTok' if tt else 'Facebook' }}</span></h2>
-        <span class="pill {{ cls }}">{{ status_vi(v.status, v.platform) }}</span>
+        <span class="pill {{ cls }}">{{ status_vi(v.status, v.platform) }}</span>{{ ai_tag(v) }}
+        {% if v.ai %}<div class="small muted" style="margin-top:4px">Video AI: {{ v.ai }}</div>{% endif %}
       </div>
       <button type="button" class="btn icon ghost" data-vv-close aria-label="Đóng">
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>

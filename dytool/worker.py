@@ -954,6 +954,8 @@ class Worker:
             why.append(f"quá ngắn ({v['duration']:.0f} s < {float(s['min_duration']):.0f} s)")
         if v["duration"] > float(s["max_duration"]):
             why.append(f"quá dài ({v['duration']:.0f} s > {float(s['max_duration']):.0f} s)")
+        if s.get("skip_ai", True) and v.get("ai"):         # douyin.ai_reason: nhãn AI của Douyin / mô tả ghi AI
+            why.append(f"video AI ({v['ai']})")
         return ", ".join(why)
 
     def _download(self, page, row):
