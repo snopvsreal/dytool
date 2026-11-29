@@ -1293,8 +1293,11 @@ class Worker:
             res = fb_browser.publish(acc_dir, video, row["caption"] or "",
                                      {"asset_id": page["asset_id"], "page_name": page["name"],
                                       "groups": groups, "group_text": ps["group_text"],
+                                      # luôn hiện cửa sổ trình duyệt khi đăng (người dùng 2026-11-30) — config cũ ghi
+                                      # show_browser: false nên không đọc khoá đó nữa; muốn ẩn: facebook.hide_browser: true
+                                      "show_browser": not self.cfg.get("facebook", {}).get("hide_browser", False),
                                       **{k: v for k, v in self.cfg.get("facebook", {}).items()
-                                         if k in ("show_browser", "post_on_copyright_issue")}},
+                                         if k in ("post_on_copyright_issue",)}},
                                      schedule_at=when)
             note = None
             if res.get("group_error"):

@@ -662,8 +662,13 @@ def rename_profile(pid: str, name: str) -> None:
     write_meta(pid, name=name)
 
 
-def set_language(pid: str, english: bool) -> None:
-    """Ngôn ngữ giao diện: theo IP (như tạo mới) hoặc tiếng Anh (hồ sơ TikTok). Áp dụng từ lần mở sau."""
+VI_NAV = {"language": "vi-VN", "accept_language": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7",
+          "languages": ["vi-VN", "vi", "en-US", "en"]}
+
+
+def set_language(pid: str, english: bool, vietnamese: bool = False) -> None:
+    """Ngôn ngữ giao diện: theo IP (như tạo mới), tiếng Anh (hồ sơ TikTok) hoặc tiếng Việt cứng (hồ sơ Facebook —
+    bộ dò nút đăng bài viết theo chữ tiếng Việt). Áp dụng từ lần mở sau."""
     _profile_dir(pid)
     s = sdk()
     p = s.open_profile(pid)
@@ -671,10 +676,36 @@ def set_language(pid: str, english: bool) -> None:
     if english:
         nav.update(language="en-US", accept_language="en-US,en;q=0.9", languages=["en-US", "en"])
         p.config["icu_locale"] = "en-US"
+    elif vietnamese:
+        nav.update(VI_NAV)
+        p.config["icu_locale"] = "vi-VN"
     else:
         nav["language"] = "auto"
     with _quiet():
         s.save_profile(p)
+
+
+def ensure_vietnamese(acc_dir: Path) -> bool:
+    """Hồ sơ của tài khoản Facebook phải báo tiếng Việt (người dùng 2026-11-30: đăng lỗi timeout — hồ sơ tạo từ mẫu
+    dấu vân tay ngẫu nhiên giữ danh sách ngôn ngữ của mẫu, vd. pl-PL / en-US -> Business Suite có thể không hiện tiếng
+    Việt, dytool không thấy nút "Thêm video"). Đổi 1 lần nếu chưa đúng; hồ sơ đang mở thì áp dụng từ lần mở sau.
+    True = vừa đổi."""
+    ch = get_choice(acc_dir)
+    if not ch or ch.get("engine") != "sdk" or not ch.get("profile_id"):
+        return False
+    try:
+        cfg = json.loads((_profile_dir(ch["profile_id"]) / "profile.json").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError, BrowserError):
+        cfg = {}
+    nav = cfg.get("navigator") or {}
+    if nav.get("language") == "vi-VN" and (nav.get("languages") or [""])[0] == "vi-VN":
+        return False
+    try:
+        set_language(ch["profile_id"], english=False, vietnamese=True)
+    except Exception as e:      # noqa: BLE001 — không chặn việc đăng
+        print("Không đặt được tiếng Việt cho hồ sơ:", e, flush=True)
+        return False
+    return True
 
 
 # ---------------- mở hồ sơ ----------------

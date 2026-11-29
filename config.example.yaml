@@ -89,7 +89,7 @@ facebook:
   #       reels / video = đăng qua Graph API (cần page_id + page_token)
   page_name: "Meow Meow"      # tên Page — tool kiểm tra ô "Đăng lên" đúng Page này mới đăng
   asset_id: "1354310957773346"  # asset_id của Page trong Business Suite (xem trên URL business.facebook.com)
-  show_browser: false         # true = hiện cửa sổ trình duyệt khi đăng
+  hide_browser: false         # true = chạy ẩn khi đăng (mặc định hiện cửa sổ trình duyệt để thấy thao tác)
   post_on_copyright_issue: false  # Facebook báo vấn đề bản quyền -> không đăng
   page_id: ""
   page_token: ""              # Page Access Token có quyền pages_manage_posts, pages_read_engagement

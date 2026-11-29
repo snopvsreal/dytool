@@ -19,6 +19,9 @@ def _noop(pct: int, text: str) -> None:
 
 def _context(pw, data_dir: Path, headless: bool):
     from . import browsers
+    # hồ sơ Facebook phải báo tiếng Việt (mẫu dấu vân tay ngẫu nhiên có thể là pl-PL / en-US) — bộ dò nút viết theo
+    # chữ tiếng Việt (+ tiếng Anh dự phòng, xem _btn)
+    browsers.ensure_vietnamese(data_dir)
     return browsers.attach(pw, data_dir, headless)
 
 
@@ -101,9 +104,51 @@ def probe(data_dir: Path, url: str, out: Path) -> None:
         ctx.close()
 
 
-COMPOSER = "https://business.facebook.com/latest/reels_composer/?asset_id={asset_id}"
+COMPOSER = "https://business.facebook.com/latest/reels_composer/?asset_id={asset_id}&locale=vi_VN"
 SAFE_TEXT = "an toàn để đăng"            # "Video của bạn an toàn để đăng! Không phát hiện vấn đề nào về bản quyền."
+SAFE_TEXTS = (SAFE_TEXT, "safe to post", "no copyright issues", "không phát hiện vấn đề")
 COPYRIGHT_WARN = ("bản quyền", "copyright")
+
+# Chữ trên nút của Business Suite — tiếng Việt + tiếng Anh dự phòng (người dùng 2026-11-30: đăng lỗi "Timeout 60000ms"
+# = chờ 1 nút KHÔNG BAO GIỜ hiện vì giao diện khác ngôn ngữ / Facebook đổi bước -> dò cả 2 thứ tiếng)
+L_ADD_VIDEO = ("Thêm video", "Add video", "Upload video", "Tải video lên")
+L_NEXT = ("Tiếp", "Next")
+L_SHARE_NOW = ("Chia sẻ ngay", "Share now", "Publish now", "Đăng ngay")
+L_SCHEDULE = ("Lên lịch", "Schedule")
+L_SHARE = ("Chia sẻ", "Share", "Publish", "Đăng")
+L_DONE = ("Xong", "Done")
+L_DETAILS = ("Chi tiết về thước phim", "Reel details")
+DONE_PHRASES = ("đang xử lý thước phim", "đã được chia sẻ", "đã lên lịch", "your reel is processing",
+                "processing your reel", "reel is being processed", "has been shared", "was shared", "scheduled your",
+                "has been scheduled", "was scheduled")
+
+
+def _names(labels):
+    import re
+    return re.compile("^(" + "|".join(re.escape(x) for x in labels) + ")$", re.I)
+
+
+def _btn(page, labels):
+    """Nút có chữ đúng 1 trong các nhãn (không phân biệt hoa thường)."""
+    return page.get_by_role("button", name=_names(labels))
+
+
+def _ui_lang(page) -> str:
+    try:
+        return page.evaluate("() => document.documentElement.lang || navigator.language || ''") or "?"
+    except Exception:       # noqa: BLE001
+        return "?"
+
+
+def _stuck(page, log_dir: Path, stamp: str, step: str, hint: str = ""):
+    """Lỗi kẹt ở 1 bước: chụp ảnh, ghi tên bước + ngôn ngữ giao diện để biết vì sao (thay cho 'Timeout 60000ms')."""
+    shot = log_dir / f"{stamp}_stuck.png"
+    try:
+        page.screenshot(path=str(shot))
+    except Exception:       # noqa: BLE001
+        pass
+    return FBError(f"Kẹt ở bước '{step}' (giao diện: {_ui_lang(page)}, trang: {page.url[:90]}) — "
+                   f"{hint or 'Facebook không hiện nút cần bấm'}; ảnh: {shot}")
 
 
 FB_TZ_OK = ("Asia/Jakarta", "Asia/Ho_Chi_Minh", "Asia/Saigon", "Asia/Bangkok")   # cùng UTC+7 với giờ Việt Nam
@@ -112,7 +157,7 @@ FB_TZ_OK = ("Asia/Jakarta", "Asia/Ho_Chi_Minh", "Asia/Saigon", "Asia/Bangkok")  
 def _set_schedule(page, when) -> None:
     """Chọn tab Lên lịch rồi điền ngày/giờ (giờ Việt Nam). Kiểm tra múi giờ của Page là UTC+7."""
     import re
-    page.get_by_role("button", name="Lên lịch").first.click()
+    _btn(page, L_SCHEDULE).first.click()
     page.wait_for_timeout(1500)
     tz = page.get_by_text(re.compile(r"^[A-Z][a-z]+/[A-Za-z_]+$")).first.inner_text() \
         if page.get_by_text(re.compile(r"^[A-Z][a-z]+/[A-Za-z_]+$")).count() else ""
@@ -121,11 +166,11 @@ def _set_schedule(page, when) -> None:
     date = page.locator('input[placeholder="dd/mm/yyyy"]').first
     date.click(); page.keyboard.press("ControlOrMeta+A"); page.keyboard.type(when.strftime("%d/%m/%Y")); page.keyboard.press("Enter")
     page.wait_for_timeout(600)
-    hh = page.locator('input[aria-label="giờ"]').first
-    mm = page.locator('input[aria-label="phút"]').first
+    hh = page.locator('input[aria-label="giờ"], input[aria-label="hours" i], input[aria-label="hour" i]').first
+    mm = page.locator('input[aria-label="phút"], input[aria-label="minutes" i], input[aria-label="minute" i]').first
     hh.click(); page.keyboard.press("ControlOrMeta+A"); page.keyboard.type(when.strftime("%H"))
     mm.click(); page.keyboard.press("ControlOrMeta+A"); page.keyboard.type(when.strftime("%M"))
-    page.get_by_text("Chọn ngày và giờ trong tương lai").first.click()
+    page.get_by_text(re.compile(r"Chọn ngày và giờ trong tương lai|future date and time", re.I)).first.click()
     page.wait_for_timeout(800)
     # kiểm tra lại bằng chữ hiển thị (ô giờ/phút là ô có định dạng, không đọc được value)
     want_date = f"{when.day} Tháng {when.month}, {when.year}"
@@ -198,7 +243,8 @@ def publish(data_dir: Path, video: Path, caption: str, cfg: dict, dry_run: bool 
     log_dir.mkdir(exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M%S")
     with sync_playwright() as pw:
-        ctx = _context(pw, data_dir, headless=not cfg.get("show_browser", False))
+        # hiện cửa sổ trình duyệt khi đăng (người dùng 2026-11-30: "cho người dùng thấy thao tác") — show_browser=False để chạy ẩn
+        ctx = _context(pw, data_dir, headless=not cfg.get("show_browser", True))
         if not logged_in(ctx):
             ctx.close()
             raise FBError("Phiên Facebook hết hạn. Chạy `uv run dytool fb-login`.")
@@ -209,7 +255,12 @@ def publish(data_dir: Path, video: Path, caption: str, cfg: dict, dry_run: bool 
         try:
             progress.step("Mở Meta Business Suite")
             page.goto(COMPOSER.format(asset_id=asset_id), wait_until="domcontentloaded", timeout=NAV_MS)
-            page.get_by_role("button", name="Thêm video").first.wait_for(timeout=WAIT_MS)
+            try:
+                _btn(page, L_ADD_VIDEO).first.wait_for(timeout=WAIT_MS)
+            except Exception as e:
+                if any(w in page.url for w in ("/login", "checkpoint")):
+                    raise FBError("Facebook bắt đăng nhập lại / kiểm tra bảo mật — vào Tài khoản bấm Đăng nhập") from e
+                raise _stuck(page, log_dir, stamp, "Mở trình đăng thước phim", "không thấy nút Thêm video") from e
             page.wait_for_timeout(2000)
             # an toàn: Business Suite phải vẫn ở đúng Page (asset_id trên địa chỉ — tài khoản không quản lý Page đó thì
             # Business Suite tự chuyển sang Page khác) VÀ có tên Page trên trang
@@ -220,18 +271,19 @@ def publish(data_dir: Path, video: Path, caption: str, cfg: dict, dry_run: bool 
                 raise FBError(f"Ô 'Đăng lên' không phải Page '{page_name}' — dừng để tránh đăng nhầm")
 
             with page.expect_file_chooser(timeout=60_000) as fc:
-                page.get_by_role("button", name="Thêm video").first.click()
+                _btn(page, L_ADD_VIDEO).first.click()
             # gắn file chỉ xong khi Facebook xử lý xong sự kiện chọn file: video ~20 MB mất ~35 s (đo trên nhân
             # ShardX) — mặc định 30 s của Playwright làm lỗi "FileChooser.set_files: Timeout 30000ms exceeded"
             fc.value.set_files(str(video.resolve()), timeout=600_000)
             progress.step("Tải video lên Facebook")
             # chờ upload xong: nút Tiếp cuối trang bật lên
-            nxt = page.get_by_role("button", name="Tiếp", exact=True).last
+            nxt = _btn(page, L_NEXT).last
             deadline = time.time() + UPLOAD_S
-            while time.time() < deadline and nxt.is_disabled():
+            while time.time() < deadline and (not nxt.count() or nxt.is_disabled()):
                 page.wait_for_timeout(2000)
-            if nxt.is_disabled():
-                raise FBError("Upload video quá lâu / lỗi")
+            if not nxt.count() or nxt.is_disabled():
+                raise _stuck(page, log_dir, stamp, "Tải video lên Facebook",
+                             f"sau {UPLOAD_S // 60} phút nút Tiếp vẫn chưa bấm được")
 
             if caption:
                 progress.step("Điền mô tả")
@@ -244,14 +296,26 @@ def publish(data_dir: Path, video: Path, caption: str, cfg: dict, dry_run: bool 
                     raise FBError("Không điền được mô tả (caption)")
                 page.screenshot(path=str(log_dir / f"{stamp}_{video.stem}_caption.png"))
                 # đóng gợi ý hashtag đang mở bằng cách bấm ra ngoài
-                page.get_by_text("Chi tiết về thước phim").first.click()
+                det = page.get_by_text(_names(L_DETAILS)).first
+                if det.count():
+                    det.click()
                 page.wait_for_timeout(500)
 
-            nxt.click()                                           # -> Chỉnh sửa
-            page.get_by_role("button", name="Âm thanh").first.wait_for(timeout=WAIT_MS)
-            page.get_by_role("button", name="Tiếp", exact=True).last.click()   # -> Chia sẻ
-            page.get_by_role("button", name="Chia sẻ ngay").first.wait_for(timeout=WAIT_MS)
-            page.get_by_role("button", name="Chia sẻ ngay").first.click()
+            # Chi tiết -> (Chỉnh sửa) -> Chia sẻ: bấm Tiếp tới khi hiện lựa chọn "Chia sẻ ngay". Không chờ 1 nút cố định của
+            # bước giữa ("Âm thanh") — Facebook hay đổi / bỏ bước đó (trước: chờ "Âm thanh" 60 s rồi Timeout)
+            share_now = _btn(page, L_SHARE_NOW).first
+            deadline, clicks = time.time() + WAIT_MS / 1000, 0
+            while not share_now.is_visible():
+                n2 = _btn(page, L_NEXT).last
+                if clicks < 4 and n2.count() and n2.is_visible() and n2.is_enabled():
+                    n2.click()
+                    clicks += 1
+                    page.wait_for_timeout(2500)
+                    continue
+                if time.time() > deadline:
+                    raise _stuck(page, log_dir, stamp, "Sang bước Chia sẻ", "không thấy lựa chọn Chia sẻ ngay")
+                page.wait_for_timeout(1500)
+            share_now.click()
             if schedule_at:
                 _set_schedule(page, schedule_at)
             group_info = {}
@@ -265,8 +329,8 @@ def publish(data_dir: Path, video: Path, caption: str, cfg: dict, dry_run: bool 
             # chờ Facebook kiểm tra bản quyền
             verdict = "unknown"
             for _ in range(COPYRIGHT_TRIES):
-                body = page.inner_text("body")
-                if SAFE_TEXT in body:
+                body = page.inner_text("body").lower()
+                if any(t in body for t in SAFE_TEXTS):
                     verdict = "safe"
                     break
                 page.wait_for_timeout(2000)
@@ -280,13 +344,16 @@ def publish(data_dir: Path, video: Path, caption: str, cfg: dict, dry_run: bool 
                 return {"status": "dry_run", "copyright": verdict, **group_info}
 
             final = "Lên lịch" if schedule_at else "Chia sẻ"
+            final_btn = _btn(page, L_SCHEDULE if schedule_at else L_SHARE).last
+            if not final_btn.count():
+                raise _stuck(page, log_dir, stamp, "Bấm " + final, f"không thấy nút {final}")
             progress.step("Xác nhận " + ("lên lịch" if schedule_at else "đăng"))
             before = page.inner_text("body").lower()
             progress.no_return()       # từ đây không dừng được nữa: bấm rồi thì phải chờ biết bài đã lên chưa
-            page.get_by_role("button", name=final, exact=True).last.click()
+            final_btn.click()
             # thành công = HIỆN RA câu báo đã đăng / đã lên lịch mà trước khi bấm chưa có trên trang.
             # Không còn coi "rời trang composer" là thành công: bị đá sang trang đăng nhập / checkpoint cũng rời trang
-            done_phrases = ("đang xử lý thước phim", "đã được chia sẻ", "đã lên lịch")
+            done_phrases = DONE_PHRASES
             ok = False
             for _ in range(CONFIRM_TRIES):
                 page.wait_for_timeout(2000)
@@ -299,8 +366,8 @@ def publish(data_dir: Path, video: Path, caption: str, cfg: dict, dry_run: bool 
                     raise FBError("Facebook chuyển sang trang đăng nhập / kiểm tra bảo mật sau khi bấm "
                                   f"{final} — chưa chắc đã đăng, xem ảnh trong data/fb_logs")
             page.screenshot(path=str(log_dir / f"{stamp}_{video.stem}_done.png"))
-            if ok and page.get_by_role("button", name="Xong").count():
-                page.get_by_role("button", name="Xong").first.click()
+            if ok and _btn(page, L_DONE).count():
+                _btn(page, L_DONE).first.click()
                 page.wait_for_timeout(1500)
             if not ok:
                 raise FBError("Không xác nhận được đã đăng — xem ảnh trong data/fb_logs")
