@@ -1,0 +1,11 @@
+{# Cài đặt › Gỡ lỗi (debugmode.py). POST /settings/debug trả lại khối này #}
+<div id="dbg-box">
+  <form hx-post="/settings/debug" hx-target="#dbg-box" hx-swap="outerHTML" hx-trigger="change">
+    <label class="check" style="margin:0"><input type="checkbox" name="show_browser" {{ 'checked' if dbg_show }}>
+      <span><b>Hiện cửa sổ trình duyệt</b> mỗi khi dytool tự làm việc trên Facebook / TikTok (đăng, hẹn giờ, lấy link bài,
+        đọc số liệu)</span></label>
+  </form>
+  <p class="small" role="status" style="margin:6px 0 0">
+    {% if dbg_show %}<span class="pill warn">Đang bật</span> Lần đăng tới sẽ mở cửa sổ — xem nó dừng ở bước nào. Xong thì tắt.
+    {% else %}<span class="pill">Đang tắt</span> Mọi thứ chạy ẩn.{% endif %}</p>
+</div>

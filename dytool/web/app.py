@@ -91,6 +91,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     worker.start_sync()        # bài hẹn giờ qua giờ -> Đã đăng, rồi lấy link bài (chạy cả khi tắt Chạy tự động)
     from .. import desc_vi as _desc_vi     # mô tả video chưa dịch (quét trước bản này) -> dịch ở nền
     _desc_vi.kick(store, lambda: cfg["edit"].setdefault("subtitles", {}))
+    from .. import debugmode as _dbg       # Cài đặt › Gỡ lỗi: hiện trình duyệt khi đăng
     from .. import avatars as _avatars
     _avatars.refresh_fb_background(store, data)        # ảnh Page Facebook chưa có (ảnh công khai, chạy nền)
     procs: dict[str, subprocess.Popen] = {}
@@ -551,6 +552,16 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         from .. import eleven
         return {"el_src": eleven.key_source(cfg), "el_masked": eleven.masked(eleven.api_key(cfg))
                 if eleven.key_source(cfg) else ""}
+
+    @app.post("/settings/debug", response_class=HTMLResponse)
+    async def debug_set(request: Request):
+        """Cài đặt › Gỡ lỗi: hiện / ẩn trình duyệt khi dytool tự làm việc trên Facebook / TikTok (debugmode.py)."""
+        from .. import debugmode
+        form = await request.form()
+        on = form.get("show_browser") == "on"
+        debugmode.set_show_browser(on)
+        store.log(f"Gỡ lỗi: {'hiện' if on else 'ẩn'} cửa sổ trình duyệt khi đăng")
+        return tpl.TemplateResponse(request, "_debug.html", {"dbg_show": debugmode.show_browser()})
 
     def _tg_ctx() -> dict:
         from .. import notify
@@ -1960,7 +1971,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                       version=updates.installed("dytool"), root=str(ROOT), data_dir=str(data),
                       config_file=str(ROOT / config_path), accel=accel,
                       voice_mode=services.voice_device(), voice_devices=services.VOICE_DEVICES,
-                      **_el_ctx(), **_tg_ctx(), **app.state.remote_ctx())
+                      **_el_ctx(), **_tg_ctx(), **app.state.remote_ctx(),
+                      dbg_show=_dbg.show_browser())
 
     # tăng tốc AI: phiên bản torch (bản "+cu…" = có CUDA; không import torch -> không khởi động CUDA / tốn VRAM) và
     # tên card NVIDIA. nvidia-smi mất ~1.2 s -> đọc 1 lần ở luồng nền lúc mở app, trang Cài đặt chỉ đọc kết quả

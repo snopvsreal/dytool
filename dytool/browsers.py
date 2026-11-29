@@ -787,6 +787,9 @@ def attach(pw, acc_dir: Path, headless: bool):
     if not choice:
         raise BrowserError("Chưa có hồ sơ trình duyệt cho tài khoản này — vào Tài khoản & kênh, bấm Đăng nhập")
     pid = choice["profile_id"]
+    from . import debugmode
+    if debugmode.show_browser():
+        headless = False        # Cài đặt › Gỡ lỗi bật: mọi phiên tự động đều hiện cửa sổ để thấy kẹt ở đâu
     s = sdk()
     sess = None
     ws = _running_cdp(PROFILES_DIR / pid)

@@ -18,6 +18,12 @@ TT_MAX_AHEAD = 10 * 86400 - 3600   # TikTok chỉ hẹn giờ trong 10 ngày t�
 TT_MIN_AHEAD = 25 * 60             # TikTok cần >= 20 phút (chừa 5 phút cho thời gian tải lên)
 
 
+def _debug_show() -> bool:
+    """Cài đặt › Gỡ lỗi: hiện cửa sổ trình duyệt khi đăng (debugmode.py)."""
+    from . import debugmode
+    return debugmode.show_browser()
+
+
 def _real_link(url: str | None, platform: str) -> bool:
     return (url or "").startswith("https://www.tiktok.com/@" if platform == "tiktok" else "https://www.facebook.com/")
 
@@ -1190,8 +1196,10 @@ class Worker:
         self._upload_fb(page, row, when)
 
     def _tt_headless(self) -> bool:
-        # mặc định hiện cửa sổ: TikTok hay chặn trình duyệt chạy ẩn (đổi bằng tiktok.show_browser: false)
-        return not self.cfg.get("tiktok", {}).get("show_browser", True)
+        # chạy ẩn; Cài đặt › Gỡ lỗi bật thì hiện cửa sổ (người dùng 2026-11-30 — trước: luôn hiện vì TikTok hay chặn
+        # trình duyệt ẩn; ẩn mà TikTok chặn thì bật Gỡ lỗi để đăng)
+        from . import debugmode
+        return not debugmode.show_browser()
 
     def _upload_tiktok(self, page, row, when):
         """Kênh TikTok riêng: đăng / hẹn giờ video đã duyệt của chính kênh đó."""
@@ -1293,9 +1301,8 @@ class Worker:
             res = fb_browser.publish(acc_dir, video, row["caption"] or "",
                                      {"asset_id": page["asset_id"], "page_name": page["name"],
                                       "groups": groups, "group_text": ps["group_text"],
-                                      # luôn hiện cửa sổ trình duyệt khi đăng (người dùng 2026-11-30) — config cũ ghi
-                                      # show_browser: false nên không đọc khoá đó nữa; muốn ẩn: facebook.hide_browser: true
-                                      "show_browser": not self.cfg.get("facebook", {}).get("hide_browser", False),
+                                      # ẩn khi đăng; Cài đặt › Gỡ lỗi bật thì hiện (debugmode — người dùng 2026-11-30)
+                                      "show_browser": _debug_show(),
                                       **{k: v for k, v in self.cfg.get("facebook", {}).items()
                                          if k in ("post_on_copyright_issue",)}},
                                      schedule_at=when)
