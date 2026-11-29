@@ -8,6 +8,13 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.6.4] — 2026-11-30
+
+**Sửa lỗi đăng Facebook**
+
+- 🛠️ **Bấm Đăng ngay / đặt giờ mà Chạy tự động đang tắt thì không đăng**: giờ khoảng 8 giây sau khi duyệt, dytool tự đăng / gửi lịch lên Facebook / TikTok dù công tắc Chạy tự động tắt (kịp bấm Hoàn tác thì không đăng). Bài đăng kèm TikTok cũng tự đăng khi tới giờ.
+- 🛠️ **Đăng Facebook lỗi "Timeout 60000ms"**: dytool chờ Business Suite lâu hơn ở mọi bước (chờ nút 1 → 3 phút, mở trang / thao tác 30 giây → 2–3 phút, upload 10 → 20 phút, kiểm tra bản quyền 2 → 4 phút).
+
 ## [0.6.3] — 2026-11-30
 
 **Cài đặt kênh hiện ngay trên trang**
