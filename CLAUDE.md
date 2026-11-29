@@ -161,6 +161,15 @@ cài đặt Page Facebook `tiktok_mirror` = id kênh TikTok: đăng / lên lịc
 Luồng 1 video: `new` → tải → `downloaded` → edit → `review` (hoặc `approved` nếu Page bật tự đăng) →
 `approved` (+ tự lên lịch → `schedule_pending`) → worker đẩy lên FB → `scheduled` / `uploaded`. Lỗi → `failed` (nút Thử lại).
 
+**Xoá / sắp xếp video** (người dùng 2026-11-30): trang Video + trang kênh có ô chọn đầu dòng (`[data-bulk]`, `.vsel`
+value `pid:vid`, thanh `_bulk_bar.html`, script ở base.html — đang chọn thì `data-live-hold`, Shift = chọn đoạn) + nút
+Xoá ở hộp xem → `POST /videos/delete` (form `v` lặp). Chỉ xoá `plan.DELETABLE` (new / downloaded / review / failed /
+rejected / skipped — KHÔNG đụng video đã duyệt / đang đăng / đã đăng), bỏ qua video worker đang tải / edit
+(`edit_state == running`), gỡ khỏi hàng chờ Edit ngay; `store.delete_video_if` xoá dòng + ghi `deleted_videos` →
+`add_video` không thêm lại khi quét; xoá file edited / thumbs, file raw chỉ khi không kênh nào còn dùng. Xong trả
+`HX-Trigger: dy-deleted` → base.html hiện thông báo, đóng hộp xem, vẽ lại trang ngay (`window.__dyLiveNow`).
+Sắp xếp: `?sort=` theo `plan.VIDEO_SORTS` (chỉ đổi thứ tự hiển thị, worker vẫn chọn video nhiều like trước).
+
 ## Bài học — đừng lặp lại
 
 - **Không bao giờ để 1 video bị đăng 2 lần.** Worker nhận việc bằng `store.set_video_if(... expect=(trạng thái lúc

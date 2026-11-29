@@ -32,13 +32,18 @@
 <div id="ch-videos">
 <div class="ch-layout">
 <div style="min-width:0">
-  {% set keep = '&q=' ~ vids.q|urlencode if vids.q else '' %}
+  {% set keep = ('&q=' ~ vids.q|urlencode if vids.q else '') ~ ('&sort=' ~ vids.sort if vids.sort else '') %}
   <form method="get" action="/pages/{{ page.id }}" class="toolbar" role="search">
     {% if vids.st %}<input type="hidden" name="st" value="{{ vids.st }}">{% endif %}
     <label class="search-field"><span class="sr-only">Tìm video của kênh</span>
       <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
       <input type="text" id="chq" name="q" value="{{ vids.q }}" placeholder="Tìm mã, mô tả, caption…" autocomplete="off"></label>
-    {% if vids.q %}<a class="btn ghost" href="/pages/{{ page.id }}{{ '?st=' ~ vids.st if vids.st }}">Bỏ lọc</a>{% endif %}
+    {# đổi là áp ngay (form GET, hx-boost) — 1 ô chọn, không cần nút #}
+    <label for="chsort" class="sr-only">Sắp xếp</label>
+    <select id="chsort" name="sort" class="auto" onchange="this.form.requestSubmit()" title="Sắp xếp video của kênh">
+      <option value="">Sắp xếp: mặc định</option>
+      {% for k, so in VIDEO_SORTS.items() %}<option value="{{ k }}" {{ 'selected' if vids.sort == k }}>Sắp xếp: {{ so[0]|lower }}</option>{% endfor %}</select>
+    {% if vids.q or vids.sort %}<a class="btn ghost" href="/pages/{{ page.id }}{{ '?st=' ~ vids.st if vids.st }}">Bỏ lọc</a>{% endif %}
     <span class="spacer"></span>
     {% set first = vids.videos|selectattr('status', 'equalto', 'review')|first %}
     {% if vids.st == 'review' and first %}<button type="button" class="btn primary" data-vview="{{ page.id }}:{{ first.id }}" data-vseq="{{ page.id }}">Duyệt {{ vids.total }} video</button>{% endif %}
@@ -51,12 +56,16 @@
     {% endfor %}
   </div>
 
+  {% set nd = vids.videos|selectattr('status', 'in', DELETABLE)|list|length %}
+  <div data-bulk>
+  {% include "_bulk_bar.html" %}
   <div class="card table-card">
   <table class="ch-vtable">
-    <tr><th>Video</th><th style="width:170px">Trạng thái</th><th style="width:118px">Thời điểm</th><th style="width:86px"></th></tr>
+    <tr><th class="vsel-c">{% if nd %}<input type="checkbox" class="vsel-all" aria-label="Chọn mọi video xoá được ở trang này" title="Chọn mọi video xoá được ở trang này">{% endif %}</th><th>Video</th><th style="width:170px">Trạng thái</th><th style="width:118px">Thời điểm</th><th style="width:86px"></th></tr>
     {% for v in vids.videos %}
     {% set cls = {'uploaded':'ok','scheduled':'ok','failed':'err','review':'warn','approved':'info','publish_now':'info','schedule_pending':'info','uploading':'info'}.get(v.status, '') %}
     <tr>
+      <td class="vsel-c">{% if v.status in DELETABLE %}<input type="checkbox" class="vsel" name="v" value="{{ page.id }}:{{ v.id }}" aria-label="Chọn video {{ v.id }}">{% endif %}</td>
       <td><button type="button" class="vv-open" data-vview="{{ page.id }}:{{ v.id }}" title="Xem lại video, caption, giờ đăng">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l7-4.5z"/></svg>
           <span class="trunc">{{ v.title }}</span></button>
@@ -78,12 +87,13 @@
         {% elif v.status == 'review' %}<button type="button" class="btn sm" data-vview="{{ page.id }}:{{ v.id }}" data-vseq="{{ page.id }}" title="Xem video và duyệt ngay tại đây — xong tự mở video chờ duyệt kế tiếp của kênh">Duyệt</button>{% endif %}</td>
     </tr>
     {% else %}
-    <tr><td colspan="4">
+    <tr><td colspan="5">
       {% if vids.q or vids.st %}{% call empty('search', 'Không có video nào khớp bộ lọc', act='<a class="btn sm" href="/pages/' ~ page.id ~ '">Bỏ lọc</a>') %}Thử từ khoá hoặc trạng thái khác.{% endcall %}
       {% elif not o.sources %}{% call empty('video', 'Kênh chưa có video', act='<button type="button" class="btn sm primary" data-goto="nguon">Thêm nguồn Douyin</button>') %}Thêm từ khoá hoặc kênh Douyin rồi bật kênh — tool tự tìm, tải, edit video.{% endcall %}
       {% else %}{% call empty('video', 'Kênh chưa có video') %}Bấm <b>Quét nguồn ngay</b>, hoặc bật kênh để tool tự quét.{% endcall %}{% endif %}</td></tr>
     {% endfor %}
   </table>
+  </div>
   </div>
   {% if vids.pages > 1 %}
   {% set qq = ('&st=' ~ vids.st if vids.st else '') ~ keep %}

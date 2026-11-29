@@ -118,6 +118,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     # css_v(): đổi theo lần sửa app.css (đọc lại mỗi trang) để trình duyệt không dùng bản CSS cũ trong cache
     from ..store import vn_fmt
     from .. import updates as _updates
+    from .plan import DELETABLE, VIDEO_SORTS
+    tpl.env.globals.update(DELETABLE=DELETABLE, VIDEO_SORTS=VIDEO_SORTS)     # xoá / sắp xếp danh sách video
     tpl.env.globals.update(STATUS_VI=STATUS_VI, status_vi=status_vi, post_url=post_url, time=time, vnt=vn_fmt,     # vnt(ts, fmt): hiện giờ theo giờ VN
                            instance_name=__import__("dytool.instance", fromlist=["x"]).NAME,   # app beta: nhãn ở đầu menu
                            css_v=lambda: int((HERE / "static" / "app.css").stat().st_mtime),
@@ -2602,7 +2604,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
 
     # ---------------- Kênh: tổng quan + cài đặt kênh (1 trang, nhiều tab) ----------------
     @app.get("/pages/{pid}", response_class=HTMLResponse)
-    def page_view(request: Request, pid: int, st: str = "", q: str = "", pg: int = 1):
+    def page_view(request: Request, pid: int, st: str = "", q: str = "", pg: int = 1, sort: str = ""):
         """Bấm tên kênh ở menu: phần chính = video của kênh (lọc st / tìm q / trang pg) + cột phải nhịp đăng, hôm nay,
         nguồn, nhật ký. Cài đặt kênh ở cùng trang, mở bằng nút "Cài đặt kênh" (#nguon, #lich…)."""
         page = store.one("SELECT p.*, a.name acc_name FROM pages p JOIN accounts a ON a.id=p.account_id "
@@ -2624,7 +2626,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         mirrored_by = [r for r in store.q("SELECT * FROM pages WHERE platform<>'tiktok'")
                        if int(store.page_settings(r).get("tiktok_mirror") or 0) == pid]
         o = plan.channel_overview(store, store.page_settings, pid)
-        vids = plan.channel_videos(store, pid, st, q, pg)
+        vids = plan.channel_videos(store, pid, st, q, pg, sort=sort)
         return render(request, "page.html", page=page, s=s, sources=sources, o=o, vids=vids,
                       stats=o["counts"], json=json, tiktoks=store.tiktok_channels(), mirror=mirror,
                       others=others, week_n=week_n, month_n=o["month_n"], mirror_to=mirror_to,
@@ -3394,6 +3396,53 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             store.log(f"Huỷ Edit ngay {vid}", page_id=pid)
         return render(request, "_edit_btn.html", pid=pid, vid=vid)
 
+    @app.post("/videos/delete")
+    async def videos_delete(request: Request):
+        """Xoá video khỏi danh sách (1 video hoặc hàng loạt — ô chọn ở trang Video / trang kênh, nút Xoá ở hộp xem).
+        Form: `v` = "<page_id>:<video_id>" (lặp được). Chỉ xoá video ở trạng thái DELETABLE (chưa gửi lên nền tảng,
+        không trong hàng chờ đăng), bỏ qua video worker đang tải / edit. Video đã xoá được ghi dấu -> quét lại nguồn
+        không thêm lại. Xoá kèm file gốc / bản edit / ảnh nhỏ trên máy (file gốc giữ nếu kênh khác còn dùng)."""
+        from .plan import DELETABLE
+        form = await request.form()
+        items = []
+        for raw in form.getlist("v")[:2000]:
+            m = re.fullmatch(r"(\d{1,9}):([\w-]{1,64})", str(raw))
+            if m and (int(m[1]), m[2]) not in items:
+                items.append((int(m[1]), m[2]))
+        if not items:
+            return PlainTextResponse("Chưa chọn video nào", 400)
+        done, busy, kept = [], 0, 0
+        for pid, vid in items:
+            if worker.edit_state(pid, vid) == "running":
+                busy += 1           # đang tải / edit video này -> để yên (bấm Dừng trước nếu muốn xoá)
+                continue
+            worker.cancel_manual(pid, vid)
+            if not store.delete_video_if(vid, pid, DELETABLE):
+                kept += 1
+                continue
+            done.append((pid, vid))
+            for f in (data / "edited" / f"p{pid}_{vid}.mp4", data / "thumbs" / f"p{pid}_{vid}.jpg"):
+                f.unlink(missing_ok=True)
+            if not store.one("SELECT 1 FROM videos WHERE id=?", (vid,)):
+                (data / "raw" / f"{vid}.mp4").unlink(missing_ok=True)
+        for pid in sorted({p for p, _ in done}):
+            ids = [v for p, v in done if p == pid]
+            store.log(f"Xoá {len(ids)} video khỏi danh sách: {', '.join(ids[:10])}{' …' if len(ids) > 10 else ''}",
+                      page_id=pid)
+        if not done:
+            why = []
+            if busy:
+                why.append(f"{busy} video đang được tải / edit (bấm Dừng trước)")
+            if kept:
+                why.append(f"{kept} video đã duyệt / đang đăng / đã đăng — không xoá được")
+            return PlainTextResponse("Không xoá được video nào: " + "; ".join(why or ["video không còn"]), 400)
+        msg = f"Đã xoá {len(done)} video"
+        if busy or kept:
+            msg += f" — bỏ qua {busy + kept} video đang làm / đã duyệt / đã đăng"
+        # base.html bắt sự kiện dy-deleted: hiện thông báo, đóng hộp xem, bỏ chọn, vẽ lại trang ngay
+        # (header HTTP chỉ ASCII -> json.dumps mặc định thoát \uXXXX)
+        return PlainTextResponse(msg, headers={"HX-Trigger": json.dumps({"dy-deleted": msg})})
+
     @app.post("/videos/{pid}/{vid}/{action}")
     def video_action(pid: int, vid: str, action: str, caption: str = Form(None)):
         # mỗi thao tác chỉ hợp lệ từ vài trạng thái; đổi có điều kiện (nguyên tử) để trang mở lâu / bấm muộn không
@@ -3432,7 +3481,10 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
 
     # ---------------- Tiến trình ----------------
     @app.get("/queue", response_class=HTMLResponse)
-    def queue(request: Request, status: str | None = None, page: int = 1, q: str = "", ch: int | None = None):
+    def queue(request: Request, status: str | None = None, page: int = 1, q: str = "", ch: int | None = None,
+              sort: str = ""):
+        from .plan import VIDEO_SORTS
+        sort = sort if sort in VIDEO_SORTS else ""
         per = 100       # chia trang thay vì vẽ 300 dòng một lúc
         page = max(1, page)
         conds, args = [], []
@@ -3446,11 +3498,11 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         where, args = (" WHERE " + " AND ".join(conds) if conds else ""), tuple(args)
         total = store.one("SELECT COUNT(*) n FROM videos v" + where, args)["n"]
         sql = ("SELECT v.*, p.name page_name FROM videos v JOIN pages p ON p.id=v.page_id" + where
-               + " ORDER BY v.updated_at DESC LIMIT ? OFFSET ?")
+               + " ORDER BY " + (VIDEO_SORTS[sort][1] if sort else "v.updated_at DESC") + " LIMIT ? OFFSET ?")
         from . import plan
         return render(request, "queue.html", videos=store.q(sql, (*args, per, (page - 1) * per)),
                       totals=store.counts(), cur=status, page=page, pages=max(1, -(-total // per)), total=total,
-                      q=q, ch=ch, chans=plan.nav_pages(store))
+                      q=q, ch=ch, sort=sort, chans=plan.nav_pages(store))
 
     return app
 

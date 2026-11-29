@@ -3,7 +3,7 @@
 {% block crumb %}Làm việc › <b>Video</b>{% endblock %}
 {% block body %}
 {% from "_macros.html" import empty %}
-{% set keep = ('&q=' ~ q|urlencode if q else '') ~ ('&ch=' ~ ch if ch else '') %}
+{% set keep = ('&q=' ~ q|urlencode if q else '') ~ ('&ch=' ~ ch if ch else '') ~ ('&sort=' ~ sort if sort else '') %}
 <div class="head">
   <div><h1>Video</h1>
     <p class="sub">Mọi video và bước đang ở: tìm thấy, tải, edit, chờ duyệt, đăng.</p></div>
@@ -17,8 +17,12 @@
   <label for="vch" class="sr-only">Kênh</label>
   <select id="vch" name="ch" class="auto"><option value="">Mọi kênh</option>
     {% for c in chans %}<option value="{{ c.id }}" {{ 'selected' if ch == c.id }}>{{ c.name }}</option>{% endfor %}</select>
+  <label for="vsort" class="sr-only">Sắp xếp</label>
+  <select id="vsort" name="sort" class="auto" title="Sắp xếp danh sách video">
+    <option value="">Sắp xếp: mới cập nhật</option>
+    {% for k, s in VIDEO_SORTS.items() if k != 'updated' %}<option value="{{ k }}" {{ 'selected' if sort == k }}>Sắp xếp: {{ s[0]|lower }}</option>{% endfor %}</select>
   <button class="btn">Lọc</button>
-  {% if q or ch %}<a class="btn ghost" href="/queue{{ '?status=' ~ cur if cur }}">Bỏ lọc</a>{% endif %}
+  {% if q or ch or sort %}<a class="btn ghost" href="/queue{{ '?status=' ~ cur if cur }}">Bỏ lọc</a>{% endif %}
 </form>
 
 {% set main = ['review', 'failed', 'scheduled', 'uploaded'] %}
@@ -30,7 +34,7 @@
   {# không tự gửi khi đổi: dùng phím mũi tên trong ô chọn sẽ không nhảy trang liên tục #}
   <span class="spacer"></span>
   <form method="get" action="/queue" class="row" style="gap:6px">
-    {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}{% if ch %}<input type="hidden" name="ch" value="{{ ch }}">{% endif %}
+    {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}{% if ch %}<input type="hidden" name="ch" value="{{ ch }}">{% endif %}{% if sort %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
     <select name="status" class="auto" aria-label="Trạng thái khác">
       <option value="">Trạng thái khác…</option>
       {% for k, label in STATUS_VI.items() if k not in main %}
@@ -41,12 +45,16 @@
   </form>
 </div>
 
+{% set nd = videos|selectattr('status', 'in', DELETABLE)|list|length %}
+<div data-bulk>
+{% include "_bulk_bar.html" %}
 <div class="card table-card">
 <table>
-  <tr><th style="width:44%">Video</th><th style="width:14%">Kênh</th><th>Trạng thái</th><th style="width:110px">Cập nhật</th><th style="width:96px"></th></tr>
+  <tr><th class="vsel-c">{% if nd %}<input type="checkbox" class="vsel-all" aria-label="Chọn mọi video xoá được ở trang này" title="Chọn mọi video xoá được ở trang này">{% endif %}</th><th style="width:44%">Video</th><th style="width:14%">Kênh</th><th>Trạng thái</th><th style="width:110px">Cập nhật</th><th style="width:96px"></th></tr>
   {% for v in videos %}
   {% set cls = {'uploaded':'ok','scheduled':'ok','failed':'err','review':'warn','approved':'info','publish_now':'info','schedule_pending':'info','uploading':'info'}.get(v.status, '') %}
   <tr>
+    <td class="vsel-c">{% if v.status in DELETABLE %}<input type="checkbox" class="vsel" name="v" value="{{ v.page_id }}:{{ v.id }}" aria-label="Chọn video {{ v.id }}">{% endif %}</td>
     <td><button type="button" class="vv-open" data-vview="{{ v.page_id }}:{{ v.id }}" title="Xem lại video, caption, giờ đăng">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l7-4.5z"/></svg>
         <span class="trunc" style="max-width:400px">{{ v.caption.splitlines()[0] if v.caption else (v.desc or v.id) }}</span></button>
@@ -66,10 +74,11 @@
     {% endif %}</td>
   </tr>
   {% else %}
-  <tr><td colspan="5">{% if cur or q or ch %}{% call empty('search', 'Không có video nào khớp bộ lọc', act='<a class="btn sm" href="/queue">Bỏ lọc</a>') %}Thử từ khoá khác hoặc chọn trạng thái khác.{% endcall %}
+  <tr><td colspan="6">{% if cur or q or ch %}{% call empty('search', 'Không có video nào khớp bộ lọc', act='<a class="btn sm" href="/queue">Bỏ lọc</a>') %}Thử từ khoá khác hoặc chọn trạng thái khác.{% endcall %}
     {% else %}{% call empty('video', 'Chưa có video') %}Bấm 1 kênh ở menu trái, thêm nguồn Douyin rồi bật kênh — video tìm thấy sẽ hiện ở đây.{% endcall %}{% endif %}</td></tr>
   {% endfor %}
 </table>
+</div>
 </div>
 {% if pages > 1 %}
 {% set qq = ('&status=' ~ cur if cur else '') ~ keep %}

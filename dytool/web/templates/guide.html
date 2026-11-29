@@ -57,7 +57,13 @@
   </ol>
   <p>Video <b>Lỗi</b> có lý do ngay trong hộp xem — sửa xong bấm <b>Thử lại</b>. Bài đăng lỗi giữa chừng không bao giờ
     tự đăng lại (tránh trùng bài): nó về <b>Chờ duyệt</b> kèm lời nhắc kiểm tra trên nền tảng.</p>
-  <p>Xem mọi video và lọc theo trạng thái ở <a href="/queue">Video</a> hoặc trang của từng kênh.</p>
+  <p>Xem mọi video và lọc theo trạng thái ở <a href="/queue">Video</a> hoặc trang của từng kênh. Ô <b>Sắp xếp</b>
+    đổi thứ tự: mới tìm thấy, nhiều / ít like, mới đăng trên Douyin, ngắn / dài nhất…</p>
+  <p><b>Xoá video</b>: tick ô đầu dòng (ô ở tiêu đề bảng = chọn cả trang, giữ Shift để chọn cả đoạn) rồi bấm
+    <b>Xoá video đã chọn</b>, hoặc nút <b>Xoá</b> trong hộp xem 1 video. Xoá được video chưa duyệt (Tìm thấy, Đã tải,
+    Chờ duyệt, Lỗi, Đã bỏ / lọc) — video đã duyệt, đã hẹn giờ, đã đăng thì không. Video đã xoá mất khỏi danh sách,
+    file trên máy cũng bị xoá, và lần quét nguồn sau <b>không thêm lại</b>. Khác với <b>Bỏ</b>: video bị bỏ vẫn nằm ở
+    mục Đã bỏ / lọc.</p>
   {% endcall %}
 
   {% call topic('nguon', 'Thêm nguồn và lọc video', 'từ khoá tiếng Việt, kênh Douyin, video hot') %}
@@ -119,7 +125,7 @@
       điển phát âm, đọc hàng loạt, lồng tiếng 1 video bất kỳ trên máy, chuyển giọng → chữ (.srt).</li>
     <li><b>Theo Voice ID</b> (<a href="/voicestudio?tab=vid">Giọng nói › Theo Voice ID</a>): dán 1 Voice ID và văn bản,
       bấm <b>Tạo giọng</b>. ID đã có trong kho giọng thì đọc ngay. <b>Voice ID ElevenLabs</b> mới: dytool tra đúng ID đó
-      trên ElevenLabs (cần <code>elevenlabs: api_key:</code> trong config.yaml) và hiện tên giọng. Giọng nhân bản do chính
+      trên ElevenLabs (cần API key — nhập ở <a href="/settings#ai">Cài đặt › Dịch &amp; lồng tiếng</a>) và hiện tên giọng. Giọng nhân bản do chính
       tài khoản bạn tạo → dytool tải bản thu gốc bạn đã tải lên làm mẫu, tự tạo giọng. Giọng có sẵn / thư viện / người khác
       chia sẻ chỉ được dùng trên ElevenLabs → dytool hiện tên giọng và xin bản thu bạn có quyền dùng, không thay bằng giọng
       khác. ID tự đặt: tải lên 1 lần audio mẫu (5–30 giây, 1 người nói, không nhạc nền) kèm lời thoại — để trống thì dytool

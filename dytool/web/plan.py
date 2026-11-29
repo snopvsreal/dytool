@@ -268,7 +268,24 @@ VIDEO_GROUPS = [
 ]
 
 
-def channel_videos(store, pid: int, st: str = "", q: str = "", pg: int = 1, per: int = 50) -> dict:
+# sắp xếp danh sách video (trang Video + trang kênh): khoá -> (nhãn, ORDER BY). "" = thứ tự mặc định của nhóm
+VIDEO_SORTS = {
+    "found": ("Mới tìm thấy", "v.found_at DESC, v.rowid DESC"),
+    "found_old": ("Tìm thấy lâu nhất", "v.found_at, v.rowid"),
+    "likes": ("Nhiều like nhất", "COALESCE(v.likes, 0) DESC"),
+    "likes_low": ("Ít like nhất", "COALESCE(v.likes, 0)"),
+    "posted": ("Mới đăng trên Douyin", "COALESCE(v.create_ts, 0) DESC"),
+    "short": ("Ngắn nhất", "COALESCE(v.duration, 0)"),
+    "long": ("Dài nhất", "COALESCE(v.duration, 0) DESC"),
+    "updated": ("Mới cập nhật", "v.updated_at DESC"),
+}
+
+# trạng thái xoá được khỏi danh sách: video chưa gửi lên nền tảng và không nằm trong hàng chờ đăng (Chờ đăng /
+# đang đăng / đã hẹn giờ / đã đăng giữ lại để không đăng trùng và còn lịch sử)
+DELETABLE = ("new", "downloaded", "review", "failed", "rejected", "skipped")
+
+
+def channel_videos(store, pid: int, st: str = "", q: str = "", pg: int = 1, per: int = 50, sort: str = "") -> dict:
     """Danh sách video của 1 kênh (phần chính của trang kênh): lọc theo nhóm trạng thái + tìm, chia trang."""
     counts = store.counts(pid)
     groups = [{"key": k, "label": l, "n": sum(counts.get(x, 0) for x in sts)} for k, l, sts, _ in VIDEO_GROUPS]
@@ -285,8 +302,10 @@ def channel_videos(store, pid: int, st: str = "", q: str = "", pg: int = 1, per:
     total = store.one("SELECT COUNT(*) n FROM videos v" + where, tuple(args))["n"]
     pages = max(1, -(-total // per))
     pg = min(max(1, pg), pages)
-    rows = store.q("SELECT v.* FROM videos v" + where + " ORDER BY " + (g[3] if g else "v.updated_at DESC")
+    sort = sort if sort in VIDEO_SORTS else ""
+    order = VIDEO_SORTS[sort][1] if sort else (g[3] if g else "v.updated_at DESC")
+    rows = store.q("SELECT v.* FROM videos v" + where + " ORDER BY " + order
                    + " LIMIT ? OFFSET ?", (*args, per, (pg - 1) * per))
     return {"groups": groups, "all_n": sum(n for s, n in counts.items() if s not in ("rejected", "skipped")),
-            "st": g[0] if g else "", "q": q.strip(), "pg": pg, "pages": pages, "total": total,
+            "st": g[0] if g else "", "q": q.strip(), "pg": pg, "pages": pages, "total": total, "sort": sort,
             "videos": [{**dict(r), "title": _title(r)} for r in rows]}

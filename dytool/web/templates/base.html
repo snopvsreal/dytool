@@ -205,6 +205,7 @@
       if (ds.length === open.length) ds.forEach((d, i) => { d.open = open[i]; });
       const app = document.querySelector('.app'); if (app) app.dataset.rev = doc.querySelector('.app')?.dataset.rev || v;
     };
+    window.__dyLiveNow = () => { dirty = false; refresh(''); };    // vẽ lại ngay (vd. vừa xoá video)
     setInterval(async () => {
       if (document.hidden) return;
       try {
@@ -434,6 +435,46 @@
       t.textContent = msg; t.classList.toggle('ok', !!ok); t.classList.add('show');
       clearTimeout(window.__dyToastT); window.__dyToastT = setTimeout(() => t.classList.remove('show'), ok ? 3500 : 7000);
     };
+    // XOÁ HÀNG LOẠT (trang Video, trang kênh): ô .vsel trong khối [data-bulk], ô .vsel-all = chọn cả trang,
+    // Shift + bấm = chọn cả đoạn. Đang chọn -> data-live-hold (cập nhật trực tiếp không vẽ lại đè mất ô đã chọn).
+    let lastSel = null;
+    const bulkSync = (box) => {
+      const all = [...box.querySelectorAll('.vsel')], on = all.filter(c => c.checked);
+      const bar = box.querySelector('.bulk-bar');
+      if (bar) {
+        bar.hidden = !on.length;
+        bar.querySelector('.bulk-n b').textContent = on.length;
+        bar.setAttribute('hx-confirm', `Xoá ${on.length} video đã chọn khỏi danh sách? File trên máy cũng bị xoá, ` +
+          'quét lại nguồn sẽ không thêm lại các video này.');
+      }
+      const head = box.querySelector('.vsel-all');
+      if (head) { head.checked = on.length && on.length === all.length; head.indeterminate = on.length && on.length < all.length; }
+      box.toggleAttribute('data-live-hold', on.length > 0);
+      all.forEach(c => c.closest('tr')?.classList.toggle('sel', c.checked));
+    };
+    document.addEventListener('click', (e) => {
+      const c = e.target.closest?.('[data-bulk] .vsel');
+      if (c && e.shiftKey && lastSel && lastSel !== c && lastSel.isConnected) {
+        const all = [...c.closest('[data-bulk]').querySelectorAll('.vsel')];
+        const [a, b] = [all.indexOf(lastSel), all.indexOf(c)].sort((x, y) => x - y);
+        if (a >= 0) all.slice(a, b + 1).forEach(x => { x.checked = c.checked; });
+      }
+      if (c) lastSel = c;
+      const none = e.target.closest?.('[data-bulk-none]');
+      if (none) { const box = none.closest('[data-bulk]'); box.querySelectorAll('.vsel').forEach(x => { x.checked = false; }); bulkSync(box); }
+    });
+    document.addEventListener('change', (e) => {
+      const box = e.target.closest?.('[data-bulk]');
+      if (!box || !e.target.matches('.vsel, .vsel-all')) return;
+      if (e.target.matches('.vsel-all')) box.querySelectorAll('.vsel').forEach(x => { x.checked = e.target.checked; });
+      bulkSync(box);
+    });
+    document.addEventListener('dy-deleted', (e) => {
+      toast(e.detail.value || 'Đã xoá', true);
+      document.querySelectorAll('[data-bulk]').forEach(b => { b.querySelectorAll('.vsel').forEach(x => { x.checked = false; }); bulkSync(b); });
+      const vv = document.getElementById('vview'); if (vv?.open) vv.close();
+      setTimeout(() => window.__dyLiveNow?.(), 50);      // chờ htmx gỡ lớp htmx-request rồi vẽ lại
+    });
     document.addEventListener('htmx:responseError', (e) => {
       const x = e.detail.xhr, body = (x.responseText || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
       const poll = (e.detail.elt.getAttribute('hx-trigger') || '').includes('every');   // poll lỗi lẻ tẻ: bỏ qua

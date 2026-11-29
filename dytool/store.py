@@ -72,6 +72,13 @@ CREATE TABLE IF NOT EXISTS crossposts (
     updated_at INTEGER,
     PRIMARY KEY (video_id, src_page_id, dst_page_id)
 );
+-- video người dùng đã xoá khỏi danh sách: quét lại nguồn không thêm lại (add_video kiểm tra)
+CREATE TABLE IF NOT EXISTS deleted_videos (
+    id TEXT NOT NULL,
+    page_id INTEGER NOT NULL,
+    at INTEGER,
+    PRIMARY KEY (id, page_id)
+);
 CREATE TABLE IF NOT EXISTS logs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     ts INTEGER,
@@ -228,8 +235,9 @@ class Store:
 
     # ---- videos ----
     def add_video(self, page_id: int, v: dict, source: str) -> bool:
-        if self.one("SELECT 1 FROM videos WHERE id=? AND page_id=?", (v["id"], page_id)):
-            return False
+        if self.one("SELECT 1 FROM videos WHERE id=? AND page_id=?", (v["id"], page_id)) \
+                or self.one("SELECT 1 FROM deleted_videos WHERE id=? AND page_id=?", (v["id"], page_id)):
+            return False    # đã có, hoặc người dùng đã xoá video này -> không thêm lại
         now = int(time.time())
         self.x("INSERT INTO videos(id, page_id, source, desc, create_ts, likes, duration, url, meta, found_at, updated_at)"
                " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
@@ -251,6 +259,21 @@ class Store:
         with self.lock:
             cur = self.conn.execute(f"UPDATE videos SET {cols} WHERE id=? AND page_id=? AND status IN ({marks})",
                                     (*fields.values(), vid, page_id, *expect))
+            self.conn.commit()
+            return cur.rowcount > 0
+
+    def delete_video_if(self, vid: str, page_id: int, expect: tuple[str, ...]) -> bool:
+        """Xoá 1 video khỏi danh sách nếu còn ở 1 trong các trạng thái `expect` (nguyên tử, như set_video_if) và ghi
+        dấu vào deleted_videos để quét nguồn lần sau không thêm lại. False = video đã đổi trạng thái / không còn."""
+        marks = ",".join("?" * len(expect))
+        with self.lock:
+            cur = self.conn.execute(f"DELETE FROM videos WHERE id=? AND page_id=? AND status IN ({marks})",
+                                    (vid, page_id, *expect))
+            if cur.rowcount:
+                self.conn.execute("INSERT OR REPLACE INTO deleted_videos(id, page_id, at) VALUES (?,?,?)",
+                                  (vid, page_id, int(time.time())))
+                self.conn.execute("DELETE FROM crossposts WHERE video_id=? AND src_page_id=? AND status='pending'",
+                                  (vid, page_id))
             self.conn.commit()
             return cur.rowcount > 0
 
