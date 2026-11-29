@@ -217,11 +217,16 @@ class VoiceStudio:
         return name
 
     def speak(self, text: str, dest: Path, duration: float | None = None, voice: str | None = None) -> Path:
+        from . import voice_brief
         from .phrasing import with_pauses
+        # giọng có cấu hình "Tạo giọng theo mô tả" đã lưu -> cách ngắt nghỉ / xử lý chữ / tham số đọc đó (bản rút gọn
+        # cho lồng tiếng: thời lượng câu bị ép theo video)
+        style = voice_brief.style_for(voice or self.voice)
         body = {
             "model": self.cfg.get("model", "omnivoice"),
             "voice": voice or self.voice,
-            "input": with_pauses(text),          # nghỉ thật giữa các câu trong lượt nói
+            # nghỉ thật giữa các câu trong lượt nói
+            "input": voice_brief.prepare(text, voice_brief.for_dub(style)) if style else with_pauses(text),
             "language": self.cfg.get("language", "vi"),
             "seed": int(self.cfg.get("voice_seed", 42)),
             "response_format": "wav",
@@ -229,6 +234,8 @@ class VoiceStudio:
         # Truyền thời lượng mong muốn: không có thì OmniVoice ước lượng thiếu cho tiếng Việt -> CỤT CHỮ CUỐI.
         if duration:
             body["duration"] = round(duration, 2)
+        if style:
+            body.update(voice_brief.gen_params(style))
         if self.cfg.get("num_step"):
             body["num_step"] = int(self.cfg["num_step"])
         r = self._speech(body)

@@ -222,8 +222,13 @@ def design_preview(cfg: dict, instruct: str, seed: int, text: str = "", language
 
 def design_save(cfg: dict, name: str, instruct: str, seed: int, language: str = "vi") -> dict:
     """Lưu giọng thiết kế thành giọng cố định: đọc câu mẫu theo mô tả + seed rồi nhân bản đúng câu đó."""
+    return save_design_ref(cfg, name, design_preview(cfg, instruct, seed, REF_TEXT, language), instruct, seed,
+                           language)
+
+
+def save_design_ref(cfg: dict, name: str, wav: bytes, instruct: str, seed: int, language: str = "vi") -> dict:
+    """Lưu câu mẫu REF_TEXT đã đọc bằng giọng thiết kế (design_preview) thành giọng cố định (nhân bản)."""
     name = _unique(cfg, name)
-    wav = design_preview(cfg, instruct, seed, REF_TEXT, language)
     r = _call(cfg, "POST", "/profiles", timeout=120,
               data={"name": name, "ref_text": REF_TEXT, "language": language, "kind": "clone",
                     "instruct": instruct, "seed": str(int(seed))},

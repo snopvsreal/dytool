@@ -1,0 +1,19 @@
+{# Mô tả -> tham số (voice_brief.analyze). Tự cập nhật khi gõ mô tả #}
+{% set lv = {'ok': ('ok', 'Có tham số'), 'approx': ('warn', 'Gần đúng'), 'none': ('err', 'Không có')} %}
+<div class="card">
+  <h2 style="margin-top:0">dytool sẽ đọc thế nào</h2>
+  <p class="small" style="margin:0 0 8px">Thiết kế giọng (instruct):
+    {% if plan.instruct %}<code>{{ plan.instruct }}</code>{% else %}<span class="muted">chưa có giới tính / tuổi / cao độ — cần giọng nền đã lưu</span>{% endif %}</p>
+  <table class="small">
+    {% for r in plan.rows %}
+    <tr>
+      <td style="width:34%"><b>{{ r.item }}</b><div class="muted">{{ r.field }}</div></td>
+      <td><span class="pill {{ lv[r.level][0] }}">{{ lv[r.level][1] }}</span> {{ r.how }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <h3 style="margin:12px 0 4px">3 bản nghe thử</h3>
+  {% for v in vb.variants(plan) %}
+    <p class="small" style="margin:2px 0"><b>{{ v.label }}</b> — <span class="muted">{{ vb.summary(v) }}</span></p>
+  {% endfor %}
+</div>

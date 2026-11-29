@@ -1,0 +1,73 @@
+{# Tab Tạo theo mô tả (voice_brief.py): mô tả kiểu ElevenLabs -> tham số OmniVoice thật -> 3 bản nghe thử -> lưu cấu hình #}
+{% if st != 'ok' %}
+  {% include "_vs_status.html" %}
+  <div hx-get="/partials/vs-ready" hx-trigger="every 3s [!document.hidden]" hx-swap="none"></div>
+  <p class="hint">Xem được cách dytool hiểu mô tả ngay bây giờ; muốn tạo bản nghe thử thì bấm <b>Bật</b> máy chủ giọng nói rồi đợi chấm xanh.</p>
+{% endif %}
+
+<p class="hint" style="margin:0 0 12px">Giọng do <b>OmniVoice chạy trên máy này</b> tạo — không gọi dịch vụ ngoài, không cần
+  API key. OmniVoice chỉ thiết kế được theo giới tính, tuổi, cao độ (và thì thầm); những đặc điểm khác dytool làm gần
+  đúng bằng tốc độ, chỗ nghỉ, xử lý chữ, hiệu ứng — bảng bên phải ghi rõ đặc điểm nào có tham số thật.</p>
+
+<form id="brief-form" hx-post="/voicestudio/brief/render" hx-target="#task-brief" hx-swap="outerHTML"
+      hx-disabled-elt="find button[type=submit]">
+  <div class="grid g2" style="gap:16px; align-items:start">
+    <div class="card">
+      <h2 style="margin-top:0">Mô tả giọng</h2>
+      {% for k, label, d in vb.FIELDS %}
+        <label for="b-{{ k }}">{{ label }}</label>
+        <textarea id="b-{{ k }}" name="b_{{ k }}" rows="2" maxlength="300" class="brief-field">{{ d }}</textarea>
+      {% endfor %}
+      <label for="b-text">Đoạn văn để nghe thử <span class="muted">(đánh dấu chỗ cần nhấn bằng *dấu sao*)</span></label>
+      <textarea id="b-text" name="text" rows="5" maxlength="1500" required>{{ vb.SAMPLE_TEXT }}</textarea>
+      <div class="grid g2" style="gap:0 10px">
+        <div><label for="b-base">Giọng nền</label>
+          <select id="b-base" name="base">
+            <option value="">Thiết kế theo mô tả (giới tính / tuổi / cao độ)</option>
+            {% for pr in profiles %}<option value="{{ pr.id }}">Giọng đã lưu: {{ pr.name }}</option>{% endfor %}
+          </select></div>
+        <div><label for="b-seed">Seed <span class="muted">(trống = ngẫu nhiên)</span></label>
+          <div class="row" style="gap:4px"><input id="b-seed" type="number" name="seed" min="0" max="2147483647" value="7" style="flex:1; min-width:0">
+            <button type="button" class="btn sm ghost" title="Seed mới = giọng thiết kế khác"
+                    onclick="document.getElementById('b-seed').value=Math.floor(Math.random()*99999)+1">🎲</button></div></div>
+      </div>
+      <p class="hint" style="margin:4px 0 10px">Giọng thiết kế: cùng mô tả + cùng seed = cùng giọng. Nghe chưa ưng âm sắc thì
+        đổi seed. Muốn đúng giọng vùng miền (Bắc / Trung / Nam) thì chọn giọng nền là 1 giọng đã lưu nhân bản từ người đọc
+        vùng đó.</p>
+      <button type="submit" class="btn primary">Tạo 3 bản nghe thử</button>
+      <span class="small muted" style="margin-left:8px">Theo đúng mô tả · Đọc chậm hơn · Nhấn ý rõ hơn — cùng giọng, cùng seed</span>
+    </div>
+
+    <div id="brief-plan" hx-post="/voicestudio/brief/analyze" hx-include="#brief-form"
+         hx-trigger="input changed delay:600ms from:.brief-field" hx-swap="innerHTML">
+      {% include "_vs_brief_plan.html" %}
+    </div>
+  </div>
+</form>
+
+<section class="section" aria-labelledby="h-brief-res" style="margin-top:16px">
+  <h2 id="h-brief-res">Bản nghe thử</h2>
+  {% with key = 'brief', t = brief_task %}{% include "_vs_brief_result.html" %}{% endwith %}
+</section>
+
+<section class="section" aria-labelledby="h-styles" style="margin-top:16px">
+  <h2 id="h-styles">Cấu hình đã lưu <span class="count">{{ styles|length }}</span></h2>
+  {% if styles %}
+    <p class="hint" style="margin:0 0 8px">Dùng tự động khi đọc bằng giọng đó: Tạo giọng nói (ô "Dùng kiểu đọc đã lưu") và
+      lồng tiếng video (chọn giọng ở Cài đặt kênh › Edit &amp; lồng tiếng; lồng tiếng giữ nhịp video nên chỗ nghỉ ngắn hơn, tốc
+      độ theo "Tốc độ đọc" của kênh).</p>
+    <table>
+      {% for s in styles %}
+      <tr>
+        <td><b>{{ s.name }}</b> <span class="pill info">{{ s.label }}</span>
+          <div class="small muted">{{ vb.summary(s) }}{% if s.instruct %} · thiết kế: {{ s.instruct }}, seed {{ s.seed }}{% endif %}</div></td>
+        <td class="cell-end">
+          <a class="btn sm" href="/voicestudio?tab=speak&amp;v={{ s.profile_id }}">Đọc văn bản</a>
+          <form method="post" action="/voicestudio/brief/style/{{ s.id }}/delete" style="display:inline"
+                hx-confirm="Xoá cấu hình đọc của giọng '{{ s.name }}'? Giọng vẫn còn trong Giọng đã lưu." data-confirm-ok="Xoá">
+            <button class="btn sm ghost danger">Xoá</button></form></td>
+      </tr>
+      {% endfor %}
+    </table>
+  {% else %}<p class="hint">Chưa có — nghe 3 bản ở trên, chọn bản ưng ý rồi bấm Lưu.</p>{% endif %}
+</section>

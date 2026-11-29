@@ -346,7 +346,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
 
     # ---------------- Trang VoiceStudio: điều khiển + toàn bộ tính năng VoiceStudio bằng giao diện dytool ----------------
     # (không nhúng giao diện của VoiceStudio — mọi trang gọi API backend qua vs_api.py)
-    VS_TABS = ("speak", "vid", "batch", "dubfile", "stt", "voices", "history", "pron", "log")
+    VS_TABS = ("speak", "vid", "brief", "batch", "dubfile", "stt", "voices", "history", "pron", "log")
     # Whisper nhận được (mã của Whisper); "" = tự nhận
     STT_LANGS = (("", "Tự nhận ngôn ngữ"), ("vi", "Tiếng Việt"), ("zh", "Tiếng Trung"), ("en", "Tiếng Anh"),
                  ("yue", "Tiếng Quảng Đông"), ("ja", "Tiếng Nhật"), ("ko", "Tiếng Hàn"), ("th", "Tiếng Thái"),
@@ -386,7 +386,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             ctx["prog"] = progress.snapshot()
             ctx["channels"] = _channel_voices()
             ctx["stt_langs"] = STT_LANGS
-        if tab in ("speak", "vid", "voices", "history", "batch") and ctx["info"]["state"] == "ok":
+        if tab in ("speak", "vid", "brief", "voices", "history", "batch") and ctx["info"]["state"] == "ok":
             try:
                 ctx["profiles"] = vs_api.profiles(cfg)
                 if tab in ("speak", "history"):
@@ -410,6 +410,13 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         if tab == "vid":
             from .. import voice_ids
             ctx["vids"] = voice_ids.listing(ctx.get("profiles") or [])
+        if tab in ("brief", "speak"):
+            from .. import voice_brief
+            ctx["vb"] = voice_brief
+            ctx["styles"] = voice_brief.load_styles()
+        if tab == "brief":
+            ctx["plan"] = voice_brief.analyze(voice_brief.DEFAULT_BRIEF)
+            ctx["brief_task"] = _vs_tasks.get("brief")
         if tab == "voices":
             from .. import voice_presets
             ctx["presets"] = voice_presets.catalog()
@@ -591,7 +598,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     # khoá -> {"state": run|ok|err|stopped, "label", "at", "msg", "done", "total", "detail", "files": {tên: nhãn},
     #          "text", "stop"}
     _vs_tasks: dict = {}
-    TASK_KEYS = ("batch", "dubfile", "stt")
+    TASK_KEYS = ("batch", "dubfile", "stt", "brief")
     TASK_FILE_RE = __import__("re").compile(r"^[A-Za-z0-9_.-]{1,60}$")
 
     def _task_dir(key: str) -> Path:
@@ -644,11 +651,12 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
 
     @app.get("/partials/vs-task", response_class=HTMLResponse)
     def vs_task_partial(request: Request, key: str):
-        from .. import progress
+        from .. import progress, voice_brief
         if key not in TASK_KEYS:
             return PlainTextResponse("", 400)
-        return tpl.TemplateResponse(request, "_vs_task.html", {"key": key, "t": _vs_tasks.get(key),
-                                                               "prog": progress.snapshot()})
+        return tpl.TemplateResponse(request, "_vs_brief_result.html" if key == "brief" else "_vs_task.html",
+                                    {"key": key, "t": _vs_tasks.get(key), "prog": progress.snapshot(),
+                                     "vb": voice_brief})
 
     @app.post("/voicestudio/task/{key}/stop", response_class=HTMLResponse)
     def vs_task_stop(request: Request, key: str):
@@ -916,8 +924,19 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             speed = float(g("speed", "1"))
         except ValueError:
             speed = 1.0
+        effect = g("effect", "broadcast")
+        if src == "saved" and g("use_style") == "on":
+            from .. import voice_brief
+            st = voice_brief.style_for(prof)
+            if st:          # kiểu đọc đã lưu ở Tạo giọng theo mô tả: chỗ nghỉ + xử lý chữ; ô người dùng tự đổi thì giữ
+                text = voice_brief.prepare(text, st)
+                speed = st.get("speed") or speed if abs(speed - 1) < 0.01 else speed
+                effect = st.get("effect") or effect if effect == "broadcast" else effect
+                for k, val in voice_brief.gen_params(st).items():
+                    if not str(adv.get(k) or "").strip():
+                        adv[k] = val
         kw = dict(profile_id=prof, instruct=instruct, language=language, speed=speed, seed=sd,
-                  effect=g("effect", "broadcast"), duration=g("duration"), ref_audio=ref, ref_name=ref_name,
+                  effect=effect, duration=g("duration"), ref_audio=ref, ref_name=ref_name,
                   ref_text=g("ref_text"), advanced=adv, denoise=g("denoise") == "on",
                   postprocess=g("postprocess") == "on", pronounce=g("pronounce") == "on")
         return _start_job(request, "speak", "Bản đọc", lambda: vs_api.generate(cfg, text, **kw))
@@ -1098,6 +1117,121 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         seed = vs_api._num(form.get("seed"), -2**31, 2**31, as_int=True) or 7
         return _start_job(request, "design", f"Nghe thử · seed {seed}",
                           lambda: vs_api.design_preview(cfg, instruct, seed))
+    # ----- Tạo giọng theo mô tả (voice_brief.py): mô tả -> tham số thật -> 3 bản nghe thử -> lưu cấu hình -----
+    def _brief_of(form) -> dict:
+        from .. import voice_brief
+        return {k: str(form.get(f"b_{k}", "") or "")[:300] for k, *_ in voice_brief.FIELDS}
+
+    @app.post("/voicestudio/brief/analyze", response_class=HTMLResponse)
+    async def vs_brief_analyze(request: Request):
+        from .. import voice_brief
+        form = await request.form()
+        return tpl.TemplateResponse(request, "_vs_brief_plan.html",
+                                    {"plan": voice_brief.analyze(_brief_of(form)), "vb": voice_brief})
+
+    @app.post("/voicestudio/brief/render", response_class=HTMLResponse)
+    async def vs_brief_render(request: Request):
+        """3 bản nghe thử cùng 1 giọng + seed: đúng mô tả / chậm hơn / nhấn ý rõ hơn. Giọng thiết kế thì đọc câu mẫu làm
+        giọng nền trước rồi nhân bản nó (3 bản chắc chắn cùng giọng)."""
+        import random
+        from .. import voice_brief, vs_api
+        if (bad := _vs_ready()):
+            return bad
+        if _task_busy("brief"):
+            return PlainTextResponse("Đang tạo bản nghe thử — đợi xong hoặc bấm Dừng", 400)
+        form = await request.form()
+        brief = _brief_of(form)
+        text = " ".join(str(form.get("text", "") or "").split())[:1500]
+        if not text:
+            return PlainTextResponse("Gõ đoạn văn bản để nghe thử", 400)
+        plan = voice_brief.analyze(brief)
+        base = str(form.get("base", "") or "")
+        prof = None
+        if base:
+            prof = next((p for p in _safe_profiles() if p.get("id") == base), None)
+            if not prof:
+                return PlainTextResponse("Không còn giọng nền này — chọn lại", 400)
+        elif not plan["instruct"]:
+            return PlainTextResponse("Mô tả chưa có giới tính / tuổi / cao độ nào để thiết kế giọng — ghi thêm ở ô Âm "
+                                     "sắc (vd. nam trưởng thành, tông trầm) hoặc chọn 1 giọng nền đã lưu", 400)
+        sd = vs_api._num(form.get("seed"), 0, 2**31 - 1, as_int=True)
+        seed = sd if sd is not None else random.randint(1, 99999)
+        vs = voice_brief.variants(plan)
+        info = {"brief": brief, "plan": plan, "variants": vs, "text": text, "seed": seed, "language": plan["language"],
+                "profile_id": prof["id"] if prof else "", "profile_name": prof["name"] if prof else "",
+                "instruct": "" if prof else plan["instruct"]}
+
+        def fn(t):
+            from .. import services
+            d = _fresh_task_dir("brief")
+            t["brief"] = info
+            t["total"] = len(vs) + (0 if prof else 1)
+            ref = None
+            if not prof:
+                t["detail"] = f"Tạo giọng nền theo mô tả ({plan['instruct']}, seed {seed})"
+                ref = vs_api.design_preview(cfg, plan["instruct"], seed, vs_api.REF_TEXT, plan["language"])
+                (d / "giong-nen.wav").write_bytes(ref)
+                t["files"]["giong-nen.wav"] = "Giọng nền"
+                t["done"] += 1
+            for v in vs:
+                if t["stop"]:
+                    return
+                t["detail"] = f"Đọc bản “{v['label']}”"
+                v["input"] = voice_brief.prepare(text, v)
+                kw = dict(language=plan["language"], speed=v["speed"], seed=seed, effect=v["effect"],
+                          advanced=v["adv"], record=False, pronounce=True)
+                if prof:
+                    kw["profile_id"] = prof["id"]
+                else:
+                    kw.update(ref_audio=ref, ref_name="giong-nen.wav", ref_text=vs_api.REF_TEXT)
+                wav, meta = vs_api.generate(cfg, v["input"], **kw)
+                (d / f"{v['key']}.wav").write_bytes(wav)
+                v["dur"] = meta.get("duration")
+                t["files"][f"{v['key']}.wav"] = v["label"]
+                t["done"] += 1
+                services.vs_touch()
+            t["detail"] = ""
+        return _start_task(request, "brief", "3 bản nghe thử", fn)
+
+    @app.post("/voicestudio/brief/save")
+    async def vs_brief_save(request: Request):
+        """Lưu bản đã chọn: giọng thiết kế -> thành giọng đã lưu (nhân bản đúng giọng nền vừa nghe); + cấu hình đọc gắn
+        với giọng đó (data/voice_styles.json) cho các lần đọc sau."""
+        from starlette.concurrency import run_in_threadpool
+        from .. import voice_brief, vs_api
+        form = await request.form()
+        t = _vs_tasks.get("brief")
+        key = str(form.get("variant", ""))
+        b = (t or {}).get("brief") or {}
+        v = next((x for x in b.get("variants", []) if x["key"] == key and x.get("input")), None)
+        if not t or t["state"] != "ok" or not v:
+            return PlainTextResponse("Chưa có bản nghe thử này — bấm Tạo 3 bản nghe thử trước", 400)
+        if b["profile_id"]:
+            pid, name = b["profile_id"], b["profile_name"]
+        else:
+            if (bad := _vs_ready()):
+                return bad
+            ref = _task_dir("brief") / "giong-nen.wav"
+            if not ref.is_file():
+                return PlainTextResponse("Mất file giọng nền — tạo lại bản nghe thử", 400)
+            try:
+                prof = await run_in_threadpool(vs_api.save_design_ref, cfg, str(form.get("name", "")),
+                                               ref.read_bytes(), b["instruct"], b["seed"], b["language"])
+            except vs_api.VSError as e:
+                return PlainTextResponse(str(e), 400)
+            pid, name = prof.get("id", ""), prof.get("name", "")
+        voice_brief.save_style(dict(v, profile_id=pid, name=name, variant=key, brief=b["brief"],
+                                    instruct=b["instruct"], seed=b["seed"], region=b["plan"].get("region", ""),
+                                    language=b["language"], text=b["text"]))
+        return _vs_back(f"Giọng nói: đã lưu cấu hình “{v['label']}” cho giọng '{name}'", tab="brief")
+
+    @app.post("/voicestudio/brief/style/{sid}/delete")
+    def vs_brief_style_delete(sid: str):
+        from .. import voice_brief
+        if not voice_brief.ID_RE.match(sid) or not voice_brief.delete_style(sid):
+            return PlainTextResponse("Không có cấu hình này", 404)
+        return _vs_back("Giọng nói: đã xoá 1 cấu hình đọc (giọng vẫn giữ trong Giọng đã lưu)", tab="brief")
+
 
     @app.post("/voicestudio/voices/design-save")
     async def vs_design_save(request: Request):

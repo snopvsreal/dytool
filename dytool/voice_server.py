@@ -816,7 +816,11 @@ def build_app():
         prof = None if voice in ("", "default") else _find_profile(voice)
         if prof is None and voice not in ("", "default"):
             raise ApiError(404, f"Không có giọng '{voice}'")
+        # tham số nâng cao: cấu hình "Tạo giọng theo mô tả" đã lưu (voice_brief.gen_params) dùng cả khi lồng tiếng
         gen = {"num_step": _num(b.get("num_step"), True)}
+        for k in ("guidance_scale", "t_shift", "position_temperature", "class_temperature", "layer_penalty_factor"):
+            if b.get(k) is not None:
+                gen[k] = _num(b.get(k))
         audio, seed, gt = await run_in_threadpool(
             synthesize, text, language=b.get("language") or "vi", profile=prof,
             instruct="" if prof else str(b.get("instructions") or ""),

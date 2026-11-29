@@ -1,0 +1,52 @@
+{# Kết quả 3 bản nghe thử (task 'brief') — đang chạy thì tự hỏi lại 2 s / lần #}
+<div class="vs-job vs-task" id="task-{{ key }}" aria-live="polite"
+     {% if t and t.state == 'run' %}hx-get="/partials/vs-task?key={{ key }}" hx-trigger="every 2s [!document.hidden]" hx-swap="outerHTML"{% endif %}>
+  {% if t and t.state == 'run' %}
+    <div class="row" style="gap:8px; width:100%; flex-wrap:wrap">
+      <span class="spin" aria-hidden="true"></span>
+      <b class="small">{{ t.label }}</b>
+      <span class="small muted">{{ t.done }} / {{ t.total }} · {{ ((time.time() - t.at)|int) }} giây{% if t.detail %} · {{ t.detail }}{% endif %}</span>
+      <div class="spacer"></div>
+      {% if not t.stop %}
+        <button type="button" class="btn sm ghost danger" hx-post="/voicestudio/task/{{ key }}/stop" hx-target="#task-{{ key }}" hx-swap="outerHTML">Dừng</button>
+      {% else %}<span class="small muted">Đang dừng…</span>{% endif %}
+    </div>
+    {% if t.total %}<progress max="{{ t.total }}" value="{{ t.done }}" style="width:100%">{{ t.done }} / {{ t.total }}</progress>{% endif %}
+  {% elif t and t.state in ('ok', 'stopped') and t.brief %}
+    {% set b = t.brief %}
+    <div style="width:100%">
+      <p class="small" style="margin:0 0 8px">{% if t.state == 'stopped' %}<span class="muted">Đã dừng.</span>{% else %}<span class="muted">Xong trong {{ ((t.end or t.at) - t.at)|int }} giây.</span>{% endif %}
+        Giọng: {% if b.profile_id %}<b>{{ b.profile_name }}</b> (giọng đã lưu){% else %}thiết kế <code>{{ b.instruct }}</code>, seed {{ b.seed }}{% endif %}</p>
+      {% if 'giong-nen.wav' in t.files %}
+        <div class="row" style="gap:8px; margin-bottom:10px"><span class="small muted">Giọng nền (câu mẫu)</span>
+          <audio controls preload="none" src="/voicestudio/task/brief/file/giong-nen.wav?t={{ t.at|int }}" aria-label="Giọng nền"></audio></div>
+      {% endif %}
+      <div class="grid g3" style="gap:10px">
+        {% for v in b.variants %}{% set f = v.key ~ '.wav' %}
+          <div class="card">
+            <h3 style="margin:0 0 4px">{{ loop.index }}. {{ v.label }}</h3>
+            <p class="small muted" style="margin:0 0 6px">{{ vb.summary(v) if vb else '' }}</p>
+            {% if f in t.files %}
+              <audio controls preload="none" src="/voicestudio/task/brief/file/{{ f }}?t={{ t.at|int }}" aria-label="{{ v.label }}" style="width:100%"></audio>
+              <details style="margin:6px 0"><summary class="small">Văn bản gửi model</summary>
+                <p class="small muted" style="margin:4px 0 0">{{ v.input }}</p></details>
+              <form method="post" action="/voicestudio/brief/save" hx-disabled-elt="find button" class="row" style="gap:6px; flex-wrap:wrap">
+                <input type="hidden" name="variant" value="{{ v.key }}">
+                {% if not b.profile_id %}
+                  <label for="bs-{{ v.key }}" class="sr-only">Tên giọng</label>
+                  <input id="bs-{{ v.key }}" type="text" name="name" maxlength="40" required placeholder="Tên giọng mới" style="flex:1; min-width:0">
+                {% endif %}
+                <button class="btn sm primary">{{ 'Lưu giọng + cấu hình' if not b.profile_id else 'Lưu cấu hình này' }}</button>
+                <a class="btn sm ghost" href="/voicestudio/task/brief/file/{{ f }}?dl=1" download>Tải</a>
+              </form>
+            {% else %}<p class="small muted">Chưa đọc.</p>{% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  {% elif t and t.state == 'err' %}
+    <span class="hint" style="margin:0; color:var(--err-text)">Lỗi ({{ t.label }}): {{ t.msg }}</span>
+  {% else %}
+    <p class="hint" style="margin:0">Chưa có — bấm Tạo 3 bản nghe thử. Máy có GPU mất khoảng 30–60 giây, chỉ CPU có thể vài phút.</p>
+  {% endif %}
+</div>

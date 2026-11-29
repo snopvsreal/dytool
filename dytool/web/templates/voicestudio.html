@@ -13,7 +13,7 @@
 </div>
 
 <nav class="filters" aria-label="Mục Giọng nói">
-  {% for k, label in (('', 'Tổng quan'), ('speak', 'Tạo giọng nói'), ('vid', 'Theo Voice ID'), ('batch', 'Đọc hàng loạt'), ('dubfile', 'Lồng tiếng video'), ('stt', 'Giọng → chữ'), ('voices', 'Giọng đã lưu'), ('history', 'Lịch sử'), ('pron', 'Phát âm'), ('log', 'Nhật ký')) %}
+  {% for k, label in (('', 'Tổng quan'), ('speak', 'Tạo giọng nói'), ('vid', 'Theo Voice ID'), ('brief', 'Tạo theo mô tả'), ('batch', 'Đọc hàng loạt'), ('dubfile', 'Lồng tiếng video'), ('stt', 'Giọng → chữ'), ('voices', 'Giọng đã lưu'), ('history', 'Lịch sử'), ('pron', 'Phát âm'), ('log', 'Nhật ký')) %}
     <a href="/voicestudio{{ '?tab=' ~ k if k }}" class="pill {{ 'on' if tab == k }}" {{ 'aria-current=page' if tab == k }}>{{ label }}</a>
   {% endfor %}
 </nav>
@@ -30,6 +30,10 @@
 {# ======================= Theo Voice ID ======================= #}
 {% elif tab == 'vid' %}
   {% include "_vs_vid.html" %}
+
+{# ======================= Tạo giọng theo mô tả (voice_brief.py) ======================= #}
+{% elif tab == 'brief' %}
+  {% include "_vs_brief.html" %}
 
 {# ======================= Tạo giọng nói ======================= #}
 {% elif tab == 'speak' %}
@@ -83,6 +87,8 @@
               {% for pr in profiles %}<option value="{{ pr.id }}" {{ 'selected' if (v or rz.profile_id) == pr.id }}>{{ pr.name }}{{ ' · ' ~ va.LANG_NAMES.get(pr.language, pr.language) if pr.language and pr.language != 'vi' }}</option>{% endfor %}
             </select>
             <audio controls preload="none" id="sp-voice-audio" aria-label="Nghe giọng mẫu"></audio>
+            {% if styles %}<label class="check" title="Cấu hình lưu ở Tạo theo mô tả: chỗ nghỉ, tốc độ, hiệu ứng, tham số đọc"><input type="checkbox" name="use_style" checked>
+              Dùng kiểu đọc đã lưu của giọng này (nếu có — {{ styles|map(attribute='name')|join(', ') }})</label>{% endif %}
             <p class="hint" style="margin:0">Quản lý giọng ở <a href="/voicestudio?tab=voices">Giọng đã lưu</a>.</p>
           {% else %}<p class="hint">Chưa có giọng nào — tạo ở <a href="/voicestudio?tab=voices">Giọng đã lưu</a>.</p>{% endif %}
         </div>

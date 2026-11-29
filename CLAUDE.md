@@ -86,7 +86,16 @@ Dịch vụ ngoài phải đang chạy:
   thẻ model ghi người đọc đã đồng ý + dùng thương mại được): đoạn mẫu FLAC đọc sẵn 1 lần (`scripts/make_vieneu_voices.py`,
   môi trường `uv run --isolated --with vieneu` — gói vieneu kéo gradio / librosa, KHÔNG thêm vào dytool) đóng gói ở
   `assets/voices/vieneu/` (+ NOTICE.txt, voices.json = câu mẫu + nhãn); Thêm = POST `/profiles` nhân bản bằng OmniVoice,
-  tên "<giọng> (VieNeu)" (`/voicestudio/presets/import`, key = 2 số / picks / all). **Tab Theo Voice ID** (`voice_ids.py`, `_vs_vid.html` + `_vs_vid_state.html`, 2026-11-29): dán
+  tên "<giọng> (VieNeu)" (`/voicestudio/presets/import`, key = 2 số / picks / all). **Tạo theo mô tả** (tab `brief`, `voice_brief.py`,
+  `_vs_brief*.html`, 2026-11-29): mô tả kiểu ElevenLabs (4 ô: ngôn ngữ / vùng, âm sắc, cách đọc, cần tránh) →
+  `analyze` (luật tiếng Việt có dấu, mỗi ý 1 dòng: ok = tham số thật / approx / none) → instruct (chỉ giới tính, tuổi,
+  cao độ, thì thầm) + tốc độ + `[pause]` (sau câu, dấu phẩy, trước từ nối ý quan trọng `KEY_WORDS` / `*đánh dấu*`) +
+  `calm_text` (! → ., bỏ VIẾT HOA / emoji / chữ lặp) + hiệu ứng + `num_step` 40 khi "rõ chữ". **Vùng miền tiếng Việt
+  không có tham số** → đi theo giọng nền (giọng đã lưu). 3 bản (task `brief`: đúng mô tả / chậm hơn / nhấn ý) cùng 1
+  giọng: thiết kế thì đọc REF_TEXT làm giọng nền rồi nhân bản nó (`ref_audio`) — đọc từng đoạn [pause] bằng instruct
+  thì mỗi đoạn ra giọng hơi khác. Lưu = `vs_api.save_design_ref` (giọng nền thành profile) + `data/voice_styles.json`
+  gắn theo tên / mã giọng; dùng lại ở Tạo giọng nói (`use_style`) và lồng tiếng (`dub.speak` → `for_dub`: bớt nghỉ vì
+  thời lượng bị ép; `/v1/audio/speech` nhận thêm guidance_scale…). **Tab Theo Voice ID** (`voice_ids.py`, `_vs_vid.html` + `_vs_vid_state.html`, 2026-11-29): dán
   Voice ID (có thể là chuỗi ID ElevenLabs cho dễ nhớ — **không gọi ElevenLabs**, chỉ là khoá) + văn bản. ID đã có →
   `vs_api.generate(profile_id=…)` ngay; ID mới → tải audio mẫu + lời thoại (trống = Whisper `/transcribe`) →
   `vs_api.clone` (thành giọng đã lưu bình thường) rồi ghi `data/voice_ids.json` {ID: profile_id} (phân biệt hoa /
