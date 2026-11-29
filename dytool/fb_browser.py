@@ -223,8 +223,41 @@ def _stuck(page, log_dir: Path, stamp: str, step: str, hint: str = ""):
 FB_TZ_OK = ("Asia/Jakarta", "Asia/Ho_Chi_Minh", "Asia/Saigon", "Asia/Bangkok")   # cùng UTC+7 với giờ Việt Nam
 
 
-def _set_schedule(page, when) -> None:
-    """Chọn tab Lên lịch rồi điền ngày/giờ (giờ Việt Nam). Kiểm tra múi giờ của Page là UTC+7."""
+_MONTHS = {1: ("jan",), 2: ("feb",), 3: ("mar",), 4: ("apr",), 5: ("may",), 6: ("jun",), 7: ("jul",),
+           8: ("aug",), 9: ("sep",), 10: ("oct",), 11: ("nov",), 12: ("dec",)}
+
+
+def _date_ok(shown: str, when) -> bool:
+    """Ô ngày hiện đúng ngày cần hẹn chưa — chấp nhận mọi kiểu Facebook hiện (người dùng 2026-11-30: "không điền được
+    giờ lên lịch" — trước so đúng chữ "30 Tháng 11, 2026", đổi hồ sơ sang vi-VN thì Facebook hiện "30 thg 11, 2026" /
+    "30/11/2026" -> báo lỗi dù đã điền đúng): có ngày + năm, và có tháng (số hoặc tên tháng tiếng Anh)."""
+    import re
+    t = (shown or "").lower()
+    nums = [int(x) for x in re.findall(r"\d+", t)]
+    if when.day not in nums or when.year not in nums:
+        return False
+    return when.month in [n for n in nums if n != when.year] or any(m in t for m in _MONTHS[when.month])
+
+
+def _time_ok(shown: str, when) -> bool:
+    """Dòng giờ hiện đúng giờ:phút chưa — 24 giờ ("19:30") hoặc 12 giờ ("7:30 CH" / "7:30 PM")."""
+    import re
+    t = re.sub(r"\s+", "", (shown or "").lower())
+    h12 = when.hour % 12 or 12
+    pm = when.hour >= 12
+    for h, mm in re.findall(r"(\d{1,2}):?(\d{2})", t):
+        if int(mm) != when.minute:
+            continue
+        if int(h) == when.hour:
+            return True
+        if int(h) == h12 and (("ch" in t or "pm" in t) if pm else ("sa" in t or "am" in t)):
+            return True
+    return False
+
+
+def _set_schedule(page, when, log_dir: Path | None = None, stamp: str = "") -> None:
+    """Chọn tab Lên lịch rồi điền ngày/giờ (giờ Việt Nam). Kiểm tra múi giờ của Page là UTC+7.
+    Ô ngày gõ theo đúng thứ tự placeholder (dd/mm hay mm/dd); ô giờ 12 giờ (có ô SA/CH, AM/PM) thì gõ giờ 12 + buổi."""
     import re
     _btn(page, L_SCHEDULE).first.click()
     page.wait_for_timeout(1500)
@@ -232,20 +265,44 @@ def _set_schedule(page, when) -> None:
         if page.get_by_text(re.compile(r"^[A-Z][a-z]+/[A-Za-z_]+$")).count() else ""
     if tz and tz not in FB_TZ_OK:
         raise FBError(f"Múi giờ lên lịch của Page là {tz}, khác giờ Việt Nam — dừng để tránh đăng sai giờ")
-    date = page.locator('input[placeholder="dd/mm/yyyy"]').first
-    date.click(); page.keyboard.press("ControlOrMeta+A"); page.keyboard.type(when.strftime("%d/%m/%Y")); page.keyboard.press("Enter")
+    date = page.locator('input[placeholder*="yyyy" i], input[placeholder*="yy" i]').first
+    if not date.count():
+        date = page.locator('input[placeholder="dd/mm/yyyy"]').first
+    ph = (date.get_attribute("placeholder") or "dd/mm/yyyy").lower()
+    sep = "-" if "-" in ph else "." if "." in ph else "/"
+    fmt = sep.join(("%m", "%d", "%Y") if ph.startswith("mm") else ("%d", "%m", "%Y"))
+    date.click(); page.keyboard.press("ControlOrMeta+A"); page.keyboard.type(when.strftime(fmt)); page.keyboard.press("Enter")
     page.wait_for_timeout(600)
     hh = page.locator('input[aria-label="giờ"], input[aria-label="hours" i], input[aria-label="hour" i]').first
     mm = page.locator('input[aria-label="phút"], input[aria-label="minutes" i], input[aria-label="minute" i]').first
-    hh.click(); page.keyboard.press("ControlOrMeta+A"); page.keyboard.type(when.strftime("%H"))
+    ap = page.locator('input[aria-label*="SA/CH" i], input[aria-label*="AM/PM" i], input[aria-label*="meridiem" i], '
+                      'input[aria-label*="buổi" i]').first
+    twelve = ap.count() > 0
+    hh.click(); page.keyboard.press("ControlOrMeta+A")
+    page.keyboard.type(f"{(when.hour % 12 or 12):02d}" if twelve else when.strftime("%H"))
     mm.click(); page.keyboard.press("ControlOrMeta+A"); page.keyboard.type(when.strftime("%M"))
+    if twelve:                  # ô buổi: gõ chữ đầu (S/C hoặc A/P tuỳ ngôn ngữ ô đó đang hiện)
+        cur = (ap.input_value() or ap.get_attribute("aria-valuetext") or "").upper()
+        key = ("C" if when.hour >= 12 else "S") if cur[:1] in ("S", "C") else ("P" if when.hour >= 12 else "A")
+        ap.click(); page.keyboard.type(key)
     page.get_by_text(re.compile(r"Chọn ngày và giờ trong tương lai|future date and time", re.I)).first.click()
     page.wait_for_timeout(800)
     # kiểm tra lại bằng chữ hiển thị (ô giờ/phút là ô có định dạng, không đọc được value)
-    want_date = f"{when.day} Tháng {when.month}, {when.year}"
+    shown_date = date.input_value()
     row = hh.locator("xpath=ancestor::div[4]").text_content() or ""
-    if want_date not in date.input_value() or when.strftime("%H:%M") not in re.sub(r"\s+", "", row):
-        raise FBError(f"Không điền được giờ lên lịch (thấy '{date.input_value()}' / '{row.strip()[:40]}')")
+    try:                        # ô giờ thường (không phải ô có định dạng của Facebook) thì giá trị nằm trong value
+        hv, mv = hh.input_value(), mm.input_value()
+        if hv and mv:
+            row += f" {hv}:{mv}"
+    except Exception:       # noqa: BLE001
+        pass
+    if twelve:
+        row += " " + (ap.input_value() or ap.get_attribute("aria-valuetext") or "")
+    if not _date_ok(shown_date, when) or not _time_ok(row, when):
+        hint = (f"cần {when:%d/%m/%Y %H:%M}, ô ngày hiện '{shown_date}', ô giờ hiện '{re.sub(r'\s+', ' ', row).strip()[:40]}'")
+        if log_dir is not None:
+            raise _stuck(page, log_dir, stamp, "Điền giờ lên lịch", hint)
+        raise FBError(f"Không điền được giờ lên lịch ({hint})")
 
 
 def _set_groups(page, groups: list[str], text: str = "") -> list[str]:
@@ -312,8 +369,8 @@ def publish(data_dir: Path, video: Path, caption: str, cfg: dict, dry_run: bool 
     log_dir.mkdir(exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M%S")
     with sync_playwright() as pw:
-        # hiện cửa sổ trình duyệt khi đăng (người dùng 2026-11-30: "cho người dùng thấy thao tác") — show_browser=False để chạy ẩn
-        ctx = _context(pw, data_dir, headless=not cfg.get("show_browser", True))
+        # ẩn khi đăng, trừ khi Cài đặt › Gỡ lỗi bật (worker truyền show_browser = debugmode; browsers.attach cũng ép hiện)
+        ctx = _context(pw, data_dir, headless=not cfg.get("show_browser", False))
         if not logged_in(ctx):
             ctx.close()
             raise FBError("Phiên Facebook hết hạn. Chạy `uv run dytool fb-login`.")
@@ -380,7 +437,7 @@ def publish(data_dir: Path, video: Path, caption: str, cfg: dict, dry_run: bool 
                 page.wait_for_timeout(1500)
             share_now.click()
             if schedule_at:
-                _set_schedule(page, schedule_at)
+                _set_schedule(page, schedule_at, log_dir, stamp)
             group_info = {}
             if cfg.get("groups"):
                 try:
