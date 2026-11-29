@@ -8,6 +8,13 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.5.7] — 2026-11-29
+
+**Dùng lại giọng theo Voice ID**
+
+- ✨ **Theo Voice ID** (trang Giọng nói › Theo Voice ID): dán 1 Voice ID và văn bản, bấm **Tạo âm thanh**. ID đã có trong kho giọng thì đọc ngay bằng giọng đã lưu. ID mới thì tải lên 1 lần audio mẫu (5–30 giây, 1 người nói, giọng bạn có quyền dùng) kèm lời thoại trong audio đó (để trống thì dytool tự nghe) — dytool nhân bản giọng và lưu theo ID, lần sau mở app chỉ cần ID + văn bản.
+- Có thể dán chuỗi Voice ID của ElevenLabs làm mã cho dễ nhớ — dytool **không gọi ElevenLabs**, âm thanh do model OmniVoice trên máy tạo. Danh sách ID đã lưu ở cột bên phải: bấm để dùng lại, ✕ để bỏ ID (giọng vẫn còn trong Giọng đã lưu).
+
 ## [0.5.6] — 2026-11-27
 
 **Giọng lồng tiếng đọc thong thả, nghỉ rõ giữa câu + giữ tiếng mèo cả lúc đang đọc + tự giảm nhạc nền**
