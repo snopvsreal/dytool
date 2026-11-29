@@ -8,6 +8,13 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.6.7] — 2026-11-30
+
+**Sửa lỗi hẹn giờ Facebook, chế độ gỡ lỗi**
+
+- 🛠️ **"Không điền được giờ lên lịch"**: dytool kiểm tra ngày giờ đã điền theo mọi kiểu Facebook hiện (30 thg 11, 2026 / 30/11/2026 / 12 giờ SA-CH…) thay vì đòi đúng 1 kiểu chữ; điền theo đúng thứ tự ô ngày và ô buổi.
+- ✨ **Cài đặt › Gỡ lỗi › Xem trình duyệt khi đăng bài**: bình thường mọi việc trên Facebook / TikTok chạy ẩn; đăng bị lỗi thì bật mục này để thấy cửa sổ trình duyệt và biết kẹt ở bước nào.
+
 ## [0.6.6] — 2026-11-30
 
 **Sửa kẹt khi điền mô tả, trình duyệt không mở lại tab cũ**
