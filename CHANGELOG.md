@@ -8,6 +8,13 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.5.12] — 2026-11-30
+
+**Từ khoá tiếng Trung có nghĩa tiếng Việt**
+
+- ✨ **Gõ từ khoá tiếng Trung → dytool dịch ngược sang tiếng Việt** (giống chiều Việt → Trung): lúc gõ hiện hộp "Nghĩa tiếng Việt", thêm xong nghĩa hiện cạnh nguồn — vd. "萌宠 日常 · thú cưng dễ thương hằng ngày". Douyin vẫn được tìm bằng đúng chữ Trung bạn gõ.
+- Nguồn tiếng Trung đã thêm từ trước: mở Cài đặt kênh là dytool tự dịch nghĩa. Có AI (Cài đặt › AI) thì AI dịch theo ý, hiểu cả từ lóng mạng Trung; chưa có thì dùng dịch máy.
+
 ## [0.5.11] — 2026-11-30
 
 **Cài đặt kênh mở cửa sổ riêng, bật / tắt kênh 1 chạm, quét từ khoá ra video mới**
