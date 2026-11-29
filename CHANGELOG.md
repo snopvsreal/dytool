@@ -8,6 +8,14 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.5.15] — 2026-11-30
+
+**Bảng video gọn hơn, thêm tài khoản không cần đặt tên**
+
+- 🎨 **Cột ♥ Like riêng** ở trang kênh và trang Video. **Bấm tiêu đề cột** để xếp: "♥ Like" = nhiều like trước, "Thời điểm" / "Cập nhật" = mới nhất trước — bấm lần nữa để đảo chiều. Bỏ ô Sắp xếp, chỉ còn nút **Bỏ lọc**.
+- 🎨 **Từ khoá 2 dòng**: chữ Trung ở trên, tiếng Việt ở dưới — ở danh sách nguồn, cột Nguồn video và hộp xem trước lúc gõ.
+- ✨ **Thêm tài khoản không cần tên gợi nhớ**: bấm Thêm tài khoản Facebook / TikTok rồi Đăng nhập — tài khoản tự lấy tên tài khoản Facebook (hoặc tên kênh TikTok). Tài khoản Facebook đã đăng nhập: bấm Quét lại Page để lấy tên.
+
 ## [0.5.14] — 2026-11-30
 
 **Từ khoá tối ưu ra nhiều video hot, ít bị Douyin đòi xác minh hơn**
