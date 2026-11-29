@@ -1,7 +1,7 @@
 """Từ khoá tìm Douyin: người dùng gõ tiếng Việt -> cụm từ tiếng Trung (giản thể) mà người Trung hay gõ để tìm.
 
 AI (Claude / Codex / Gemini CLI, ai.py) viết cụm tìm kiếm tự nhiên + 2 gợi ý khác; chưa có AI / lỗi -> dịch máy Google, rồi MyMemory.
-Gõ sẵn tiếng Trung thì giữ nguyên. Nhớ kết quả trong bộ nhớ: xem trước lúc gõ và lúc bấm Thêm nguồn dùng chung 1 lần
+Gõ sẵn tiếng Trung thì giữ nguyên làm từ khoá và dịch ngược sang tiếng Việt (`to_vi`) để hiện nghĩa. Nhớ kết quả trong bộ nhớ: xem trước lúc gõ và lúc bấm Thêm nguồn dùng chung 1 lần
 dịch (không gọi lại, kết quả không đổi giữa 2 lần)."""
 
 import json
@@ -57,17 +57,73 @@ def translate(text: str, cfg: dict) -> dict:
     return out
 
 
-def _google(q: str) -> str:
+_vi_cache: dict[str, dict] = {}
+
+
+def to_vi(text: str, cfg: dict) -> dict:
+    """Chiều ngược lại (người dùng 2026-11-30): từ khoá tiếng Trung -> nghĩa tiếng Việt để hiện cạnh nguồn (giống câu
+    gốc tiếng Việt của nguồn gõ bằng tiếng Việt). Không đổi từ khoá tìm trên Douyin.
+    -> {"vi": "…", "by": "ai"|"google"|"mymemory"|"", "error": "…"}; không phải tiếng Trung -> vi rỗng."""
+    q = _norm(text)
+    if not q or not is_chinese(q):
+        return {"vi": "", "by": "", "error": ""}
+    with _lock:
+        if q in _vi_cache:
+            return _vi_cache[q]
+    out, err = None, ""
+    try:
+        out = _claude_vi(q, cfg)
+    except Exception as e:                      # AI lỗi / trả sai định dạng -> dịch máy
+        err = str(e)
+    for name, fn in (("google", lambda s: _google(s, "zh-CN", "vi")), ("mymemory", lambda s: _mymemory(s, "zh-CN|vi"))):
+        if out:
+            break
+        try:
+            vi = _norm(fn(q))
+            if vi and not is_chinese(vi):
+                out = {"vi": vi, "by": name, "error": ""}
+        except Exception as e:
+            err = err or f"{name}: {e}"
+    if not out:
+        return {"vi": "", "by": "", "error": err or "không dịch được"}
+    with _lock:
+        if len(_vi_cache) > 500:
+            _vi_cache.clear()
+        _vi_cache[q] = out
+    return out
+
+
+def _claude_vi(q: str, cfg: dict) -> dict | None:
+    from . import ai
+    if not ai.ready():
+        return None
+    from .subtitles import _claude as ask
+    prompt = (
+        "Đây là cụm từ khoá người dùng gõ để tìm video trên Douyin (TikTok Trung Quốc):\n"
+        f"«{q}»\n\n"
+        "Viết nghĩa của cụm đó bằng TIẾNG VIỆT tự nhiên, ngắn gọn (2–8 từ), như người Việt sẽ gõ để tìm loại video "
+        "này — dịch theo ý (từ lóng mạng Trung thì ghi nghĩa thật), không giải thích, không dấu ngoặc.\n"
+        'Chỉ trả về JSON: {"vi": "…"}'
+    )
+    text = ask(cfg, prompt)
+    data = json.loads(text[text.find("{"): text.rfind("}") + 1])
+    vi = _norm(str(data.get("vi", "")))
+    if not vi or is_chinese(vi):
+        return None
+    return {"vi": vi, "by": "ai", "error": ""}
+
+
+def _google(q: str, sl: str = "vi", tl: str = "zh-CN") -> str:
     import httpx
     r = httpx.get("https://translate.googleapis.com/translate_a/single",
-                  params={"client": "gtx", "sl": "vi", "tl": "zh-CN", "dt": "t", "q": q}, timeout=10)
+                  params={"client": "gtx", "sl": sl, "tl": tl, "dt": "t", "q": q}, timeout=10)
     r.raise_for_status()
     return "".join(part[0] for part in r.json()[0] if part and part[0])
 
 
-def _mymemory(q: str) -> str:
+def _mymemory(q: str, pair: str = "vi|zh-CN") -> str:
     import httpx
-    r = httpx.get("https://api.mymemory.translated.net/get", params={"q": q, "langpair": "vi|zh-CN"}, timeout=10)
+    r = httpx.get("https://api.mymemory.translated.net/get", params={"q": q, "langpair": pair}, timeout=10)
     r.raise_for_status()
     return str(r.json()["responseData"]["translatedText"])
 

@@ -2651,7 +2651,36 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         ctx = _page_ctx(pid)
         if not ctx:
             return PlainTextResponse("Không thấy kênh này (có thể đã bị xoá) — đóng cửa sổ này.", 404)
+        _backfill_vi(ctx["sources"])
         return render(request, "ch_settings.html", bare=True, **ctx)
+
+    _vi_tried: set[int] = set()
+
+    def _backfill_vi(sources) -> None:
+        """Nguồn từ khoá tiếng Trung chưa có nghĩa tiếng Việt (thêm trước 0.5.12 / gõ thẳng tiếng Trung) -> dịch ở luồng
+        nền rồi lưu params.vi (trang tự vẽ lại nhờ cập nhật trực tiếp). Mỗi nguồn thử 1 lần / lần chạy app."""
+        from .. import keywords
+        todo = []
+        for src in sources:
+            prm = json.loads(src["params"] or "{}")
+            if src["kind"] == "keyword" and not prm.get("vi") and keywords.is_chinese(src["value"])                     and src["id"] not in _vi_tried:
+                _vi_tried.add(src["id"])
+                todo.append((src["id"], src["value"]))
+        if not todo:
+            return
+
+        def run():
+            cfg = _sub_cfg()
+            for sid, val in todo:
+                vi = keywords.to_vi(val, cfg)["vi"]
+                row = store.one("SELECT value, params FROM sources WHERE id=?", (sid,))
+                if not vi or not row or row["value"] != val:
+                    continue
+                prm = json.loads(row["params"] or "{}")
+                if not prm.get("vi"):
+                    prm["vi"] = vi[:120]
+                    store.x("UPDATE sources SET params=? WHERE id=?", (json.dumps(prm, ensure_ascii=False), sid))
+        threading.Thread(target=run, daemon=True, name="kw-vi").start()
 
     @app.post("/pages/{pid}/settings/open")
     def page_settings_open(pid: int, tab: str = ""):
@@ -2842,7 +2871,13 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         from .. import keywords
         value = " ".join(value.split())
         params.pop("vi", None)
-        if kind != "keyword" or not value or keywords.is_chinese(value):
+        if kind == "keyword" and keywords.is_chinese(value):
+            # gõ sẵn tiếng Trung: giữ làm từ khoá, lưu nghĩa tiếng Việt để hiện cạnh nguồn (dịch lỗi thì thôi, không chặn)
+            vi = keywords.to_vi(value, _sub_cfg())["vi"]
+            if vi:
+                params["vi"] = vi[:120]
+            return value[:120], None
+        if kind != "keyword" or not value:
             return value, None
         pick = " ".join((zh or "").split())
         if not keywords.is_chinese(pick):
@@ -2878,26 +2913,31 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     def _warm_translate(kind: str, lines: list[str], picked: dict) -> None:
         """Dịch song song các dòng chưa có bản xem trước (keywords.translate nhớ kết quả) — 20 dòng không phải chờ nối tiếp."""
         from .. import keywords
-        todo = [x for x in lines if kind == "keyword" and not keywords.is_chinese(x)
-                and not keywords.is_chinese(picked.get(x, ""))]
+        if kind != "keyword":
+            return
+        todo = [x for x in lines if keywords.is_chinese(x) or not keywords.is_chinese(picked.get(x, ""))]
         if len(todo) > 1:
             from concurrent.futures import ThreadPoolExecutor
             cfg = _sub_cfg()
+            # tiếng Trung -> nghĩa tiếng Việt (to_vi); tiếng Việt -> cụm tìm tiếng Trung (translate)
+            one = lambda x: keywords.to_vi(x, cfg) if keywords.is_chinese(x) else keywords.translate(x, cfg)
             with ThreadPoolExecutor(4) as ex:
-                list(ex.map(lambda x: keywords.translate(x, cfg), todo))
+                list(ex.map(one, todo))
 
     @app.get("/partials/kw-translate", response_class=HTMLResponse)
     def kw_translate(request: Request, value: str = "", kind: str = "keyword", uid: str = "new"):
-        """Xem trước lúc gõ: từ khoá tiếng Việt sẽ được tìm trên Douyin bằng cụm tiếng Trung nào (mỗi dòng 1 hộp)."""
+        """Xem trước lúc gõ (mỗi dòng 1 hộp): từ khoá tiếng Việt sẽ được tìm trên Douyin bằng cụm tiếng Trung nào;
+        từ khoá tiếng Trung nghĩa tiếng Việt là gì (keywords.to_vi)."""
         from .. import keywords
         import re
         uid = uid if re.fullmatch(r"[\w-]{1,20}", uid) else "new"
-        lines = [x for x in _source_lines(value) if not keywords.is_chinese(x)]
+        lines = _source_lines(value)
         if kind != "keyword" or not lines:
             return HTMLResponse("")
         _warm_translate(kind, lines, {})
         cfg = _sub_cfg()
-        return render(request, "_kw_preview.html", items=[(x, keywords.translate(x, cfg)) for x in lines], uid=uid)
+        items = [(x, keywords.to_vi(x, cfg) if keywords.is_chinese(x) else keywords.translate(x, cfg)) for x in lines]
+        return render(request, "_kw_preview.html", items=items, uid=uid)
 
     @app.post("/pages/{pid}/sources")
     def add_source(pid: int, kind: str = Form(...), value: str = Form(...), max_results: int = Form(50),

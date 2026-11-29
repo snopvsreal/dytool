@@ -1,12 +1,25 @@
-{# Xem trước: từ khoá tiếng Việt sẽ được tìm trên Douyin bằng cụm tiếng Trung nào (bấm gợi ý khác để đổi).
-   items = [(dòng, kết quả keywords.translate)] — mỗi dòng 1 hộp; zh_src gửi kèm để máy chủ biết cụm nào của dòng nào #}
+{# Xem trước lúc gõ, mỗi dòng 1 hộp. items = [(dòng, kết quả)]:
+   - dòng tiếng Việt: keywords.translate -> tìm trên Douyin bằng cụm tiếng Trung nào (bấm gợi ý khác để đổi); zh_src gửi
+     kèm để máy chủ biết cụm nào của dòng nào
+   - dòng tiếng Trung: keywords.to_vi -> nghĩa tiếng Việt (chỉ để hiện, từ khoá tìm vẫn là chữ Trung bạn gõ) #}
 {% set many = items|length > 1 %}
+{% set by_vi = {'ai': '· AI viết', 'google': '· dịch máy (Google) — cài AI ở Cài đặt thì AI viết cụm tự nhiên hơn', 'mymemory': '· dịch máy (MyMemory) — cài AI ở Cài đặt thì AI viết cụm tự nhiên hơn'} %}
 {% for line, r in items %}
-{% if r.zh %}
+{% if r.vi is defined %}
+  {% if r.vi %}
+  <div class="kw-prev kw-prev-vi" role="status">
+    {% if many %}<span class="muted" lang="zh">{{ line }} →</span>{% else %}<span class="muted">Nghĩa tiếng Việt</span>{% endif %}
+    <b class="kw-vi">{{ r.vi }}</b>
+    {% if not many or loop.first %}<span class="small muted">{{ by_vi.get(r.by, '') }} · tìm trên Douyin bằng đúng chữ Trung bạn gõ</span>{% endif %}
+  </div>
+  {% else %}
+  <div class="kw-prev" role="status">{% if many %}<b lang="zh">{{ line }}</b>: {% endif %}<span class="muted">Chưa dịch được nghĩa tiếng Việt — vẫn thêm được, tìm bằng chữ Trung bạn gõ.</span></div>
+  {% endif %}
+{% elif r.zh %}
 <div class="kw-prev" role="status">
   {% if many %}<span class="muted">{{ line }} →</span>{% else %}<span class="muted">Tìm trên Douyin bằng</span>{% endif %}
   <b class="kw-zh" lang="zh">{{ r.zh }}</b>
-  {% if not many or loop.first %}<span class="small muted">{{ {'ai': '· AI viết', 'google': '· dịch máy (Google) — cài AI ở Cài đặt thì AI viết cụm tự nhiên hơn', 'mymemory': '· dịch máy (MyMemory) — cài AI ở Cài đặt thì AI viết cụm tự nhiên hơn'}.get(r.by, '') }}</span>{% endif %}
+  {% if not many or loop.first %}<span class="small muted">{{ by_vi.get(r.by, '') }}</span>{% endif %}
   <input type="hidden" name="zh" value="{{ r.zh }}">
   <input type="hidden" name="zh_src" value="{{ line }}">
   {% if r.alt %}
