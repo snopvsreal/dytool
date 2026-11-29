@@ -8,6 +8,15 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.5.14] — 2026-11-30
+
+**Từ khoá tối ưu ra nhiều video hot, ít bị Douyin đòi xác minh hơn**
+
+- ✨ **Từ khoá được AI tối ưu**: gõ tiếng Việt hay tiếng Trung, AI viết lại thành cụm ngắn 2–4 từ dùng từ phổ biến trên Douyin — ra nhiều video hot hơn mà vẫn đúng ý. Kèm 2 cụm khác (1 cụm rộng hơn, 1 cụm sát ý hơn), bấm để đổi. Gõ tiếng Trung thì chữ bạn gõ vẫn nằm trong "Cụm khác" để dùng nguyên văn, kèm nghĩa tiếng Việt. Nguồn đã có không đổi — bấm Sửa rồi lưu để tối ưu lại.
+- ⚡ **Ít bị Douyin đòi xác minh (captcha) hơn**: từ khoá không có video không còn tìm thêm lần 2; bộ tải Douyin không tự thử lại 5 lần mỗi lần gọi nữa; nguồn kênh Douyin chỉ lấy hết video ở lần quét đầu, các lần sau chỉ xem 54 video mới nhất.
+- 🛠️ **Nguồn tạo ở bản cũ chỉ lấy 5 video mỗi lần** → tự nâng lên 50.
+- 🛠️ **Lấy thêm trang sau**: nếu Douyin không trả trang sau cho 1 từ khoá, dytool tự thôi thử (đỡ tốn lượt tìm) và ghi vào nhật ký kênh.
+
 ## [0.5.13] — 2026-11-30
 
 **Mô tả video dịch sẵn sang tiếng Việt trước khi tải / edit**
