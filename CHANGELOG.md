@@ -8,6 +8,13 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.6.2] — 2026-11-30
+
+**Bảng video thoáng hơn**
+
+- 🎨 **Cột Thao tác và cột Xoá riêng**: nút Duyệt / Edit / Thử lại ở 1 cột, nút xoá ở 1 cột cuối — không còn dính sát cột thời gian. Trang Video cũng có nút Duyệt.
+- 🎨 **Thanh chọn video ở dưới bảng, luôn hiện**: dính ở đáy màn hình khi cuộn, có **Chọn cả trang**, **Bỏ chọn** và **Xoá N video** (mờ khi chưa chọn).
+
 ## [0.6.1] — 2026-11-30
 
 **Giao diện video dễ xem hơn**
