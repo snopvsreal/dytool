@@ -148,7 +148,7 @@ def _set_groups(page, groups: list[str], text: str = "") -> list[str]:
             combo.scroll_into_view_if_needed()
             combo.click()
             search = page.get_by_placeholder("Tìm kiếm nhóm").first
-            search.wait_for(timeout=10000)
+            search.wait_for(timeout=30_000)
             search.fill(g)
             page.wait_for_timeout(2500)
             if page.get_by_text("Không có kết quả phù hợp").count():
@@ -178,6 +178,16 @@ def _set_groups(page, groups: list[str], text: str = "") -> list[str]:
         raise
 
 
+# Thời gian chờ khi đăng (người dùng 2026-11-30: "lỗi đăng facebook time out 60000ms, tăng thời gian lên"). Mạng / máy
+# chậm, video nặng, Business Suite tải lâu: mọi bước chờ dài ra — chờ lâu hơn không hại gì (chỉ chậm khi thật sự lỗi).
+WAIT_MS = 180_000           # chờ 1 nút / màn hình của Business Suite hiện ra (trước: 60 s)
+NAV_MS = 180_000            # mở trang (trước: mặc định 30 s của Playwright)
+ACTION_MS = 120_000         # mặc định cho mọi thao tác khác (bấm, gõ…) — trước: 30 s
+UPLOAD_S = 1200             # chờ upload video xong (trước: 600 s)
+COPYRIGHT_TRIES = 120       # × 2 s = 4 phút chờ "an toàn để đăng" (trước: 2 phút)
+CONFIRM_TRIES = 150         # × 2 s = 5 phút chờ Facebook báo đã đăng / đã lên lịch (trước: 3 phút)
+
+
 def publish(data_dir: Path, video: Path, caption: str, cfg: dict, dry_run: bool = False, schedule_at=None) -> dict:
     """Đăng 1 Reels lên Page qua Meta Business Suite. dry_run=True: đi hết các bước nhưng KHÔNG bấm Chia sẻ.
     schedule_at (datetime giờ Việt Nam): dùng tính năng Lên lịch của Facebook — Facebook tự đăng đúng giờ.
@@ -194,10 +204,12 @@ def publish(data_dir: Path, video: Path, caption: str, cfg: dict, dry_run: bool 
             raise FBError("Phiên Facebook hết hạn. Chạy `uv run dytool fb-login`.")
         from . import progress
         page = ctx.new_page()
+        page.set_default_timeout(ACTION_MS)
+        page.set_default_navigation_timeout(NAV_MS)
         try:
             progress.step("Mở Meta Business Suite")
-            page.goto(COMPOSER.format(asset_id=asset_id), wait_until="domcontentloaded")
-            page.get_by_role("button", name="Thêm video").first.wait_for(timeout=60000)
+            page.goto(COMPOSER.format(asset_id=asset_id), wait_until="domcontentloaded", timeout=NAV_MS)
+            page.get_by_role("button", name="Thêm video").first.wait_for(timeout=WAIT_MS)
             page.wait_for_timeout(2000)
             # an toàn: Business Suite phải vẫn ở đúng Page (asset_id trên địa chỉ — tài khoản không quản lý Page đó thì
             # Business Suite tự chuyển sang Page khác) VÀ có tên Page trên trang
@@ -207,15 +219,15 @@ def publish(data_dir: Path, video: Path, caption: str, cfg: dict, dry_run: bool 
             if page.get_by_text(page_name, exact=True).count() == 0:
                 raise FBError(f"Ô 'Đăng lên' không phải Page '{page_name}' — dừng để tránh đăng nhầm")
 
-            with page.expect_file_chooser(timeout=20000) as fc:
+            with page.expect_file_chooser(timeout=60_000) as fc:
                 page.get_by_role("button", name="Thêm video").first.click()
             # gắn file chỉ xong khi Facebook xử lý xong sự kiện chọn file: video ~20 MB mất ~35 s (đo trên nhân
             # ShardX) — mặc định 30 s của Playwright làm lỗi "FileChooser.set_files: Timeout 30000ms exceeded"
-            fc.value.set_files(str(video.resolve()), timeout=300000)
+            fc.value.set_files(str(video.resolve()), timeout=600_000)
             progress.step("Tải video lên Facebook")
             # chờ upload xong: nút Tiếp cuối trang bật lên
             nxt = page.get_by_role("button", name="Tiếp", exact=True).last
-            deadline = time.time() + 600
+            deadline = time.time() + UPLOAD_S
             while time.time() < deadline and nxt.is_disabled():
                 page.wait_for_timeout(2000)
             if nxt.is_disabled():
@@ -236,9 +248,9 @@ def publish(data_dir: Path, video: Path, caption: str, cfg: dict, dry_run: bool 
                 page.wait_for_timeout(500)
 
             nxt.click()                                           # -> Chỉnh sửa
-            page.get_by_role("button", name="Âm thanh").first.wait_for(timeout=60000)
+            page.get_by_role("button", name="Âm thanh").first.wait_for(timeout=WAIT_MS)
             page.get_by_role("button", name="Tiếp", exact=True).last.click()   # -> Chia sẻ
-            page.get_by_role("button", name="Chia sẻ ngay").first.wait_for(timeout=60000)
+            page.get_by_role("button", name="Chia sẻ ngay").first.wait_for(timeout=WAIT_MS)
             page.get_by_role("button", name="Chia sẻ ngay").first.click()
             if schedule_at:
                 _set_schedule(page, schedule_at)
@@ -252,7 +264,7 @@ def publish(data_dir: Path, video: Path, caption: str, cfg: dict, dry_run: bool 
             progress.step("Facebook kiểm tra bản quyền")
             # chờ Facebook kiểm tra bản quyền
             verdict = "unknown"
-            for _ in range(60):
+            for _ in range(COPYRIGHT_TRIES):
                 body = page.inner_text("body")
                 if SAFE_TEXT in body:
                     verdict = "safe"
@@ -262,7 +274,7 @@ def publish(data_dir: Path, video: Path, caption: str, cfg: dict, dry_run: bool 
                 verdict = "copyright_issue"
             page.screenshot(path=str(log_dir / f"{stamp}_{video.stem}_share.png"))
             if verdict == "copyright_issue" and not cfg.get("post_on_copyright_issue", False):
-                raise FBError("Sau 2 phút Facebook chưa báo 'an toàn để đăng' (có thể vướng bản quyền, hoặc kiểm tra "
+                raise FBError("Sau 4 phút Facebook chưa báo 'an toàn để đăng' (có thể vướng bản quyền, hoặc kiểm tra "
                               "lâu) — chưa đăng; xem ảnh *_share.png trong data/fb_logs rồi duyệt lại nếu ổn")
             if dry_run:
                 return {"status": "dry_run", "copyright": verdict, **group_info}
@@ -276,7 +288,7 @@ def publish(data_dir: Path, video: Path, caption: str, cfg: dict, dry_run: bool 
             # Không còn coi "rời trang composer" là thành công: bị đá sang trang đăng nhập / checkpoint cũng rời trang
             done_phrases = ("đang xử lý thước phim", "đã được chia sẻ", "đã lên lịch")
             ok = False
-            for _ in range(90):
+            for _ in range(CONFIRM_TRIES):
                 page.wait_for_timeout(2000)
                 body = page.inner_text("body").lower()
                 # "Đang xử lý thước phim — Khi xử lý xong, hệ thống sẽ đăng thước phim..." = đã gửi đăng thành công
@@ -501,7 +513,7 @@ def read_tab(acc_dir: Path, asset_id: str, page_name: str = "", tab: str = "publ
                         pass
             page.on("response", on_resp)
             url = (SCHEDULED if tab == "scheduled" else PUBLISHED).format(asset_id=asset_id)
-            page.goto(url, wait_until="domcontentloaded", timeout=90000)
+            page.goto(url, wait_until="domcontentloaded", timeout=NAV_MS)
             if f"asset_id={asset_id}" not in page.url:
                 raise FBError(f"Business Suite không mở được Page {page_name or asset_id} (tài khoản còn quản lý Page?)")
             posts: list[dict] = []
