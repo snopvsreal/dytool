@@ -88,13 +88,14 @@
       <h2 id="h-fb" class="row" style="gap:8px">{{ plat_icon(false, 18) }}Facebook</h2>
       <p class="hint">Đăng nhập 1 lần, tool tự tìm các Page tài khoản đó quản lý.</p>
     </div>
+    {# không còn ô tên gợi nhớ: đăng nhập xong tài khoản tự mang tên tài khoản Facebook #}
     <form method="post" action="/accounts" class="add-bar">
       <input type="hidden" name="platform" value="facebook">
-      <input type="text" name="name" autocomplete="off" placeholder="Tên gợi nhớ, vd: Tài khoản chính" required aria-label="Tên tài khoản Facebook mới">
-      <button class="btn primary">{{ plus|safe }}Thêm tài khoản</button>
+      <button class="btn primary">{{ plus|safe }}Thêm tài khoản Facebook</button>
+      <span class="small muted">Đăng nhập xong, tài khoản tự lấy tên tài khoản Facebook.</span>
     </form>
     {% for a in accounts if a.platform != 'tiktok' %}{{ account_card(a, 'facebook') }}
-    {% else %}{% call empty('user', 'Chưa có tài khoản Facebook', sm=true) %}Nhập tên gợi nhớ ở trên rồi bấm Thêm tài khoản.{% endcall %}{% endfor %}
+    {% else %}{% call empty('user', 'Chưa có tài khoản Facebook', sm=true) %}Bấm Thêm tài khoản Facebook, rồi Đăng nhập.{% endcall %}{% endfor %}
   </section>
 
   <section class="platform" id="tiktok" aria-labelledby="h-tt">
@@ -104,11 +105,11 @@
     </div>
     <form method="post" action="/accounts" class="add-bar">
       <input type="hidden" name="platform" value="tiktok">
-      <input type="text" name="name" autocomplete="off" placeholder="Tên gợi nhớ, vd: TikTok mèo" required aria-label="Tên tài khoản TikTok mới">
-      <button class="btn primary">{{ plus|safe }}Thêm tài khoản</button>
+      <button class="btn primary">{{ plus|safe }}Thêm tài khoản TikTok</button>
+      <span class="small muted">Đăng nhập xong, tài khoản tự lấy tên kênh TikTok.</span>
     </form>
     {% for a in accounts if a.platform == 'tiktok' %}{{ account_card(a, 'tiktok') }}
-    {% else %}{% call empty('user', 'Chưa có tài khoản TikTok', sm=true) %}Nhập tên gợi nhớ ở trên rồi bấm Thêm tài khoản, sau đó Đăng nhập.{% endcall %}{% endfor %}
+    {% else %}{% call empty('user', 'Chưa có tài khoản TikTok', sm=true) %}Bấm Thêm tài khoản TikTok, rồi Đăng nhập.{% endcall %}{% endfor %}
   </section>
 </div>
 {% endblock %}

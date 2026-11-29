@@ -2387,6 +2387,18 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         plat = "TikTok" if acc["platform"] == "tiktok" else "Facebook"
         return f"dytool · {plat} · {acc['name']}"
 
+    def _rename_acc_profile(aid: int) -> None:
+        """Đăng nhập xong biết tên thật -> đổi tên hồ sơ trình duyệt của tài khoản theo (trang Trình duyệt dễ nhận ra).
+        Chỉ đổi hồ sơ nhúng (engine sdk); lỗi thì bỏ qua."""
+        from .. import browsers
+        acc = store.one("SELECT * FROM accounts WHERE id=?", (aid,))
+        try:
+            ch = browsers.get_choice(store.account_dir(data, aid))
+            if acc and ch and ch.get("engine") == "sdk" and ch.get("profile_id"):
+                browsers.rename_profile(ch["profile_id"], _acc_profile_name(acc))
+        except Exception as e:      # noqa: BLE001
+            print("Không đổi được tên hồ sơ trình duyệt:", e, flush=True)
+
     @app.post("/accounts/{aid}/browser/new")
     def new_account_profile(aid: int):
         """Tạo hồ sơ mới thay cho hồ sơ đang gắn (hồ sơ cũ vẫn giữ trong data/shardx/profiles, chọn lại được)."""
@@ -2431,10 +2443,14 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         return RedirectResponse("/settings#trinh-duyet", 303)
 
     @app.post("/accounts")
-    def add_account(name: str = Form(...), platform: str = Form("facebook")):
+    def add_account(name: str = Form(""), platform: str = Form("facebook")):
+        """Không còn ô "tên gợi nhớ" (người dùng 2026-11-30): tên tạm "Facebook #<id>" / "TikTok #<id>", đăng nhập xong
+        thì lấy tên tài khoản thật (Facebook: _save_discovery; TikTok: _save_tiktok = tên kênh)."""
         platform = "tiktok" if platform == "tiktok" else "facebook"
         aid = store.x("INSERT INTO accounts(name, created_at, platform) VALUES (?,?,?)",
-                      (name.strip(), int(time.time()), platform))
+                      (" ".join(name.split())[:80], int(time.time()), platform))
+        if not name.strip():
+            store.x("UPDATE accounts SET name=? WHERE id=?", (f"{'TikTok' if platform == 'tiktok' else 'Facebook'} #{aid}", aid))
         acc = store.one("SELECT * FROM accounts WHERE id=?", (aid,))
         # tạo sẵn hồ sơ trình duyệt (chỉ ghi file); không được thì để tới lúc bấm Đăng nhập
         _auto_profile(store.account_dir(data, aid), _acc_profile_name(acc), f"Tài khoản #{aid}", quiet=True,
@@ -2527,6 +2543,9 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         for p in res["pages"]:
             store.upsert_page(aid, p["name"], p["profile_id"], p["asset_id"])
         store.x("UPDATE accounts SET status='da_dang_nhap', fb_user=? WHERE id=?", (res.get("fb_user"), aid))
+        if res.get("fb_name"):      # tài khoản mang tên tài khoản Facebook thật (+ tên hồ sơ trình duyệt của nó)
+            store.x("UPDATE accounts SET name=? WHERE id=?", (res["fb_name"], aid))
+            _rename_acc_profile(aid)
         store.log(f"Tài khoản #{aid}: tìm thấy {len(res['pages'])} Page")
         from .. import avatars
         avatars.refresh_fb_background(store, data, only_missing=False, max_age_days=0)
@@ -2552,6 +2571,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             pid = store.one("SELECT id FROM pages WHERE account_id=? AND platform='tiktok'", (aid,))["id"]
         if user or nick:    # 1 tài khoản TikTok = 1 kênh: tài khoản mang luôn tên kênh
             store.x("UPDATE accounts SET name=? WHERE id=?", (name, aid))
+            _rename_acc_profile(aid)
         if login:
             store.x("UPDATE accounts SET status='da_dang_nhap', fb_user=? WHERE id=?", (user, aid))
         av = store.account_dir(data, aid) / "tt_avatar.img"

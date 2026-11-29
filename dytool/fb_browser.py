@@ -314,6 +314,26 @@ def _page_links(page) -> dict[str, str]:
     return found
 
 
+def account_name(html: str) -> str:
+    """Tên hiển thị của tài khoản Facebook đang đăng nhập, đọc từ dữ liệu trang (khối CurrentUserInitialData:
+    "USER_ID":"…","ACCOUNT_ID":"…","NAME":"Tên đầy đủ","SHORT_NAME":"…"). Không thấy -> "". Dùng làm tên tài khoản
+    trong dytool (người dùng 2026-11-30: bỏ ô "tên gợi nhớ" lúc thêm tài khoản)."""
+    import json
+    import re
+    for pat in (r'"CurrentUserInitialData",\[\],\{[^{}]*?"NAME":"((?:[^"\\]|\\.)*)"',
+                r'"USER_ID":"\d+"[^{}]{0,200}?"NAME":"((?:[^"\\]|\\.)*)"'):
+        m = re.search(pat, html or "")
+        if m:
+            try:
+                name = json.loads(f'"{m.group(1)}"')
+            except ValueError:
+                continue
+            name = " ".join(str(name).split())[:80]
+            if name:
+                return name
+    return ""
+
+
 def discover_pages(acc_dir: Path, on_step=_noop) -> dict:
     """Quét các Page mà tài khoản quản lý. Trả về {"fb_user": tên, "pages": [{name, profile_id, asset_id}]}.
     asset_id (Page ID trong Business Suite) đọc từ trường delegate_page_id trong trang Page."""
@@ -327,9 +347,11 @@ def discover_pages(acc_dir: Path, on_step=_noop) -> dict:
                 raise FBError("Tài khoản chưa đăng nhập")
             page = ctx.new_page()
             found: dict[str, str] = {}
+            fb_name = ""
             # ngay sau khi đăng nhập, danh sách Page tải chậm -> chờ tới khi số Page đứng yên (tối đa ~30s, thử 2 lần)
             for attempt in range(2):
                 page.goto("https://www.facebook.com/pages/?category=your_pages", wait_until="domcontentloaded")
+                fb_name = fb_name or account_name(page.content())
                 prev, stable = -1, 0
                 for _ in range(15):
                     page.wait_for_timeout(2000)
@@ -358,7 +380,7 @@ def discover_pages(acc_dir: Path, on_step=_noop) -> dict:
                     pages.append({"name": name, "profile_id": pid, "asset_id": m.group(1)})
             user = next((c["value"] for c in ctx.cookies("https://www.facebook.com") if c["name"] == "c_user"), "")
             on_step(100, f"Xong — tìm thấy {len(pages)} Page")
-            return {"fb_user": user, "pages": pages}
+            return {"fb_user": user, "fb_name": fb_name, "pages": pages}
         finally:
             ctx.close()
 
