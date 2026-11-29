@@ -1,0 +1,22 @@
+{# Cài đặt › Điện thoại (remote.py). POST /settings/remote trả lại khối này #}
+<div id="rm-box">
+  <form hx-post="/settings/remote" hx-target="#rm-box" hx-swap="outerHTML" hx-disabled-elt="find button">
+    <label class="check" style="margin:0 0 8px"><input type="checkbox" name="on" {{ 'checked' if rm.on }}>
+      Cho mở dytool trên điện thoại / máy khác cùng wifi</label>
+    <div class="row" style="gap:8px; flex-wrap:wrap; align-items:flex-end">
+      <div><label for="rm-pw" style="margin-top:0">{{ 'Đổi mật khẩu' if rm.password else 'Mật khẩu' }}</label>
+        <input id="rm-pw" type="password" name="password" autocomplete="new-password" minlength="6" style="width:220px"
+               placeholder="{{ 'Để trống = giữ mật khẩu cũ' if rm.password else 'Ít nhất 6 ký tự' }}"></div>
+      <div><label for="rm-port" style="margin-top:0">Cổng</label>
+        <input id="rm-port" type="number" name="port" min="1024" max="65535" value="{{ rm_port }}" style="width:110px"></div>
+      <button class="btn primary">Lưu</button>
+    </div>
+  </form>
+  {% if rm_running %}
+  <p class="small" style="margin:10px 0 2px"><span class="pill ok">Đang mở</span> Trên điện thoại (cùng wifi với máy này), mở:</p>
+  {% for u in rm_urls %}<p style="margin:2px 0"><code class="sel-all">{{ u }}</code></p>
+  {% else %}<p class="small muted">Không tìm thấy địa chỉ mạng nhà của máy — máy có đang nối wifi / mạng dây không?</p>{% endfor %}
+  {% elif rm.on %}<p class="small" style="margin:10px 0 0; color:var(--err-text)">Đã bật nhưng chưa mở được cổng {{ rm_port }} — cổng có thể đang bị chương trình khác dùng.</p>
+  {% endif %}
+  {% if msg %}<p class="small" role="status" style="margin:6px 0 0{% if err %}; color:var(--err-text){% endif %}">{{ msg }}</p>{% endif %}
+</div>

@@ -171,6 +171,26 @@ Google gtx (`keywords._google`); lỗi hết → chờ 10 phút. `worker._edit` 
 (không dịch lại). Hộp xem video chưa edit: ô sửa bản dịch + Dịch lại (`POST /videos/<pid>/<vid>/desc-vi`, act=save|redo).
 Danh sách (`plan._title`, queue, Hôm nay, Tìm) hiện `caption > desc_vi > desc`; tìm khớp cả `desc_vi`.
 
+**8 tính năng gợi ý (người dùng 2026-11-30 "làm hết đi")**: (1) **đang lên** — `plan.VIDEO_SORTS` `hot` / `hot_low`
+(like / ngày từ `create_ts`), macro `_macros.per_day` + `like_th` (tiêu đề cột Like có thêm "/ngày"); cài đặt kênh
+`max_age_days` (0 = mọi thời gian) → "video cũ". (2) **reup** — `reup.py` dHash 64 bit ảnh bìa (`meta.cover`, tải thẳng
+CDN, không qua API tìm kiếm) + độ dài lệch ≤ 1 s, khác ≤ 6 bit = trùng; cột `videos.phash`; `skip_reup` (mặc định bật);
+chỉ video qua lọc mới tải ảnh bìa; video quét trước bản này không có phash. (3) **chặn** — `block_authors` (tên / uid /
+sec_uid, `meta.author_uid` / `author_sec`) + `block_words` (chứa trong mô tả); nút "Chặn tác giả" ở hộp xem
+(`/videos/<pid>/<vid>/block-author`). (4) **số liệu bài đã đăng** — `poststats.metrics` tìm rộng theo tên trường (CHƯA
+kiểm chứng trên dữ liệu thật) trong nút FB_PAGE_POST (`fb_browser._walk_posts`) / item TikTok Studio; `worker.refresh_stats`
+mỗi kênh ≤ 6 giờ / lần khi rảnh (luồng post-sync, CHỈ ĐỌC) → `videos.stats` JSON; hiện dưới giờ đăng + tổng theo nguồn
+(`json_extract`). (5) **AI caption** — `ai_caption.write` (caption + 3–5 hashtag, không bịa / không nhắc Douyin);
+`caption_ai` thay `{desc_vi}` lúc edit; nút "AI viết lại" ở khối duyệt (`/ai-caption` trả lại `<textarea id=vv-cap>`, chưa
+lưu). (6) **Telegram** — `notify.py`, `data/telegram.json` (token @BotFather + chat_id lấy bằng getUpdates), báo video chờ
+duyệt (gộp ≤ 1 tin / 15 phút), captcha, đăng lỗi; Cài đặt › Thông báo (`_telegram.html`). (7) **điện thoại** — `remote.py`
+máy chủ thứ 2 `0.0.0.0:8010` bọc `Gate`: chỉ IP mạng riêng, mật khẩu PBKDF2 (`data/remote.json`), cookie phiên trong bộ
+nhớ, chống CSRF, rồi đổi Host / Origin về 127.0.0.1 cho `_request_guard`; máy chủ chính vẫn chỉ 127.0.0.1; bật lại lúc
+mở app (Timer 5 s). (8) **sao lưu** — `backup.py` .zip (app.db qua sqlite backup + voice / templates / avatars / vài json;
+KHÔNG phiên đăng nhập / token / mật khẩu / video), khôi phục chép đè DB vào kết nối đang mở + `Store.migrate()`, tự sao
+lưu trước vào `data/backups/`, chặn khi worker đang chạy. Chưa thử với Facebook / TikTok / Telegram thật.
+**Lưu video đã edit về máy** (người dùng 2026-11-30): nút "Lưu video về máy…" ở hộp xem (`data-save-video`, script base.html) → POST `/videos/<pid>/<vid>/save-file` (KHÔNG đặt `/save`: trùng thao tác lưu caption của route chung `/{action}`) → app desktop `app.state.save_dialog` = `window.create_file_dialog(SAVE)` của pywebview, nhớ thư mục ở `data/save_dir.json`, tên gợi ý = đầu caption + mã video; trình duyệt / điện thoại → 404 → GET `.../file` (tải xuống). Hộp Lưu thành của pywebview chưa thử trong app thật.
+
 **Bỏ qua video AI** (người dùng 2026-11-30: "không thích quét phải video AI"): `douyin.ai_reason` (gắn vào item quét
 `v["ai"]`) = mô tả / hashtag khớp `AI_DESC` (ai đứng riêng, 即梦, 可灵, OiiOii, RoboNeo, 数字人…; đo trên 395 video
 đã quét: 24 khớp, không thấy nhận nhầm) hoặc dữ liệu gốc có trường tên chứa aigc / created_by_ai / is_ai khác 0, hoặc chữ

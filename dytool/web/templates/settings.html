@@ -64,6 +64,25 @@
   </div>
 </section>
 
+{# Thông báo qua Telegram (notify.py) #}
+<section class="section" id="thong-bao" aria-labelledby="h-noti">
+  <h2 id="h-noti">Thông báo</h2>
+  <div class="card">
+    <div class="set-row">
+      <div class="set-label"><b>Telegram</b>
+        <p class="hint">Báo lên điện thoại khi có video mới chờ duyệt (gộp, tối đa 1 tin / 15 phút), Douyin đòi xác minh,
+          hoặc đăng lỗi — không cần mở dytool để biết.</p></div>
+      {% include '_telegram.html' %}
+    </div>
+    <div class="set-row" id="dien-thoai">
+      <div class="set-label"><b>Mở trên điện thoại</b>
+        <p class="hint">Duyệt video, xem Hôm nay ngay trên điện thoại khi cùng wifi với máy này. Bắt nhập mật khẩu; chỉ
+          máy trong mạng nhà mở được (không ra Internet). Lần đầu bật Windows sẽ hỏi tường lửa — bấm <b>Cho phép</b>.</p></div>
+      {% include '_remote.html' %}
+    </div>
+  </div>
+</section>
+
 {# 3. Trình duyệt nhúng (nhân ShardX qua SDK shardx) #}
 <section class="section" id="trinh-duyet" aria-labelledby="h-br">
   <h2 id="h-br">Trình duyệt</h2>
@@ -122,6 +141,34 @@
       <div>
         <button class="btn" hx-post="/captcha/float/demo" hx-target="#cf-demo-msg" hx-disabled-elt="this">Xem thử cửa sổ hướng dẫn</button>
         <div id="cf-demo-msg" role="status" style="margin-top:6px"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+{# Sao lưu / khôi phục (backup.py) #}
+<section class="section" id="sao-luu" aria-labelledby="h-bak">
+  <h2 id="h-bak">Sao lưu</h2>
+  <div class="card">
+    <div class="set-row">
+      <div class="set-label"><b>Sao lưu dữ liệu</b>
+        <p class="hint">1 file .zip gồm kênh + cài đặt kênh, nguồn, danh sách video, lịch, giọng đã lưu, từ điển phát âm,
+          mẫu edit. <b>Không gồm</b> phiên đăng nhập Facebook / TikTok / Douyin, token, mật khẩu, video đã tải — khôi phục
+          xong phải đăng nhập lại.</p></div>
+      <div><a class="btn primary" href="/settings/backup" hx-boost="false" download>Tải bản sao lưu</a></div>
+    </div>
+    <div class="set-row">
+      <div class="set-label"><b>Khôi phục</b>
+        <p class="hint">Chép đè dữ liệu hiện tại bằng bản sao lưu (dữ liệu hiện tại tự được sao lưu vào
+          <code>data\backups</code> trước). Tắt Chạy tự động trước khi khôi phục.</p></div>
+      <div id="restore-box">
+        <form hx-post="/settings/restore" hx-encoding="multipart/form-data" hx-target="#restore-msg" hx-swap="innerHTML"
+              hx-disabled-elt="find button" data-confirm-ok="Khôi phục"
+              hx-confirm="Khôi phục từ bản sao lưu? Kênh, nguồn, video, lịch hiện tại sẽ bị thay bằng dữ liệu trong file (dữ liệu hiện tại được sao lưu tự động trước).">
+          <input type="file" name="file" accept=".zip" required aria-label="File .zip sao lưu">
+          <button class="btn">Khôi phục</button>
+        </form>
+        <div id="restore-msg" style="margin-top:8px"></div>
       </div>
     </div>
   </div>

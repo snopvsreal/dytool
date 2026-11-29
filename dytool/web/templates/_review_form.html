@@ -27,7 +27,12 @@
   </div>
   {% endif %}
   <div>
-    <label for="vv-cap" style="margin-top:0">Caption</label>
+    <div class="row" style="align-items:baseline; gap:8px"><label for="vv-cap" style="margin-top:0">Caption</label>
+      <span class="spacer"></span>
+      <button type="button" class="linkbtn small" hx-post="/videos/{{ v.page_id }}/{{ v.id }}/ai-caption" hx-target="#vv-cap"
+              hx-swap="outerHTML" hx-disabled-elt="this" hx-indicator="#vv-ai-busy"
+              title="AI viết caption hấp dẫn + hashtag từ mô tả video (cần cài AI ở Cài đặt › AI) — chỉ điền vào ô, chưa lưu">AI viết lại</button>
+      <span id="vv-ai-busy" class="htmx-indicator small muted"><span class="spin" aria-hidden="true"></span> đang viết…</span></div>
     <textarea id="vv-cap" name="caption" rows="5" autocomplete="off" data-count="vv-cnt">{{ v.caption or '' }}</textarea>
     <div class="small muted ta-r"><span id="vv-cnt">{{ (v.caption or '')|length }}</span> ký tự</div>
   </div>

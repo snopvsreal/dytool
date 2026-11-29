@@ -411,7 +411,17 @@ def main() -> None:
             own["app"].state.open_float = open_float
             own["app"].state.close_float = close_float
             own["app"].state.open_window = open_window
+            own["app"].state.save_dialog = save_dialog
         _frameless(window, url)
+
+    def save_dialog(filename: str, directory: str = "") -> str | None:
+        """Hộp "Lưu thành…" của Windows (nút Lưu video về máy — web/app.py video_save). None = bấm Huỷ."""
+        kind = webview.FileDialog.SAVE if hasattr(webview, "FileDialog") else webview.SAVE_DIALOG
+        got = window.create_file_dialog(kind, directory=directory or "", save_filename=filename,
+                                        file_types=("Video MP4 (*.mp4)", "Mọi file (*.*)"))
+        if not got:
+            return None
+        return got[0] if isinstance(got, (list, tuple)) else str(got)
 
     # Cửa sổ nổi (luôn trên cùng, có thanh tiêu đề Windows để kéo / đóng): hướng dẫn captcha Douyin đặt sát mép phải
     # màn hình, cạnh cửa sổ douyin.com. Chỉ 1 cái: mở lại = đưa cái cũ lên + tải lại trang.

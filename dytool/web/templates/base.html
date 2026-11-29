@@ -457,6 +457,21 @@
       const b = e.target.closest?.('[data-ch-set]'); if (!b) return;
       e.preventDefault(); openChSet(b.dataset.chSet, b.dataset.tab || '');
     });
+    // Lưu video đã edit về máy: app desktop -> hộp "Lưu thành…" của Windows (máy chủ mở, 204 = bấm Huỷ);
+    // trình duyệt thường / điện thoại (404) -> tải file, trình duyệt hỏi chỗ lưu theo cài đặt của nó
+    document.addEventListener('click', async (e) => {
+      const b = e.target.closest?.('[data-save-video]'); if (!b) return;
+      const key = b.dataset.saveVideo;
+      b.disabled = true;
+      try {
+        const r = await fetch(`/videos/${key}/save-file`, { method: 'POST' });
+        if (r.status === 404) { location.href = `/videos/${key}/file`; return; }
+        if (r.status === 204) return;
+        const t = await r.text();
+        toast(t, r.ok);
+      } catch (err) { toast('Không kết nối được dytool — app có đang chạy không?'); }
+      finally { b.disabled = false; }
+    });
     // XOÁ HÀNG LOẠT (trang Video, trang kênh): ô .vsel trong khối [data-bulk], ô .vsel-all = chọn cả trang,
     // Shift + bấm = chọn cả đoạn. Đang chọn -> data-live-hold (cập nhật trực tiếp không vẽ lại đè mất ô đã chọn).
     let lastSel = null;

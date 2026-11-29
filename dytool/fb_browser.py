@@ -405,6 +405,11 @@ def login_and_discover(acc_dir: Path) -> dict:
 PUBLISHED = "https://business.facebook.com/latest/posts/published_posts?asset_id={asset_id}"
 
 
+def _metrics(o) -> dict:
+    from .poststats import metrics
+    return metrics(o)
+
+
 def _walk_posts(o, out: dict) -> None:
     """Tìm các bài trong dữ liệu GraphQL của Business Suite (bảng Nội dung): nút có entity_id + title + post_type."""
     if isinstance(o, dict):
@@ -419,6 +424,7 @@ def _walk_posts(o, out: dict) -> None:
                 "created_at": int(o.get("created_at") or 0), "state": state,
                 "url": (f"https://www.facebook.com/reel/{vid}" if vid else
                         f"https://www.facebook.com/{owner}/posts/{pid}" if owner else ""),
+                "stats": _metrics(o),       # lượt xem / like / bình luận nếu Business Suite gửi kèm (poststats.py)
             }
         for v in o.values():
             _walk_posts(v, out)

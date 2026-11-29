@@ -130,6 +130,9 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                            edit_state=worker.edit_state,      # nút Edit ngay (_edit_btn.html)
                            avatar_url=lambda pid: _avatars.url(data, pid))   # ảnh kênh (_macros.chan_av)
     tpl.env.filters["ago"] = lambda ts: _ago(ts)
+    tpl.env.filters["fromjson"] = lambda t: (json.loads(t) if t else {})     # meta video trong template
+    from ..poststats import fmt as _fmt_n
+    tpl.env.globals["fmt_n"] = _fmt_n       # 12.3k / 1.2M (số liệu bài đã đăng)
 
     def _setup_failed() -> str | None:
         """Lần cài / cập nhật thư viện gần nhất chưa xong (setup_app.ps1 ghi data/setup_failed.txt) -> nội dung lỗi."""
@@ -538,6 +541,45 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         from .. import eleven
         return {"el_src": eleven.key_source(cfg), "el_masked": eleven.masked(eleven.api_key(cfg))
                 if eleven.key_source(cfg) else ""}
+
+    def _tg_ctx() -> dict:
+        from .. import notify
+        tg = notify.load()
+        return {"tg": tg, "tg_masked": notify.masked(tg.get("token", "")), "tg_events": notify.EVENTS}
+
+    @app.post("/settings/telegram", response_class=HTMLResponse)
+    async def telegram_set(request: Request):
+        """Cài đặt › Thông báo › Telegram: lưu token / tìm chat (getUpdates) / gửi thử / bật tắt từng loại / xoá."""
+        from .. import notify
+        form = await request.form()
+        act = str(form.get("act") or "save")
+        d = notify.load()
+        msg, err = "", False
+        try:
+            if act == "clear":
+                notify.FILE.unlink(missing_ok=True)
+                msg = "Đã xoá — dytool thôi gửi thông báo"
+            elif act == "save":
+                token = str(form.get("token") or "").strip()
+                if not notify.TOKEN_RE.match(token):
+                    raise notify.NotifyError("Token không đúng dạng — chép nguyên token @BotFather gửi (dạng 123456:ABC…)")
+                notify._call(token, "getMe")
+                notify.save({**d, "token": token, "chat_id": d.get("chat_id", "") if d.get("token") == token else ""})
+                msg = "Đã lưu token. Mở bot trong Telegram, bấm Start rồi bấm Tìm chat"
+            elif act == "find":
+                cid, name = notify.find_chat(d.get("token", ""))
+                notify.save({**d, "chat_id": cid, "chat_name": name})
+                msg = f"Đã tìm thấy chat “{name}” — bấm Gửi thử"
+            elif act == "test":
+                notify.send("dytool · Gửi thử: thông báo Telegram đã chạy ✅")
+                msg = "Đã gửi tin thử — xem Telegram"
+            elif act == "prefs":
+                notify.save({**d, "on": form.get("on") == "on",
+                             "events": {k: form.get(f"ev_{k}") == "on" for k in notify.EVENTS}})
+                msg = "Đã lưu lựa chọn"
+        except notify.NotifyError as e:
+            msg, err = str(e), True
+        return tpl.TemplateResponse(request, "_telegram.html", {**_tg_ctx(), "msg": msg, "err": err})
 
     @app.post("/settings/elevenlabs")
     def eleven_key_set(request: Request, act: str = Form("save"), api_key: str = Form("")):
@@ -1908,7 +1950,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                       version=updates.installed("dytool"), root=str(ROOT), data_dir=str(data),
                       config_file=str(ROOT / config_path), accel=accel,
                       voice_mode=services.voice_device(), voice_devices=services.VOICE_DEVICES,
-                      **_el_ctx())
+                      **_el_ctx(), **_tg_ctx(), **app.state.remote_ctx())
 
     # tăng tốc AI: phiên bản torch (bản "+cu…" = có CUDA; không import torch -> không khởi động CUDA / tốn VRAM) và
     # tên card NVIDIA. nvidia-smi mất ~1.2 s -> đọc 1 lần ở luồng nền lúc mở app, trang Cài đặt chỉ đọc kết quả
@@ -3493,6 +3535,114 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         store.set_video(vid, pid, desc_vi=text)
         return view_html(request, pid, vid, msg="Đã lưu bản dịch — edit sẽ dùng bản này cho caption")
 
+    # ---- Lưu video đã edit về máy, chọn chỗ lưu (người dùng 2026-11-30) ----
+    def _edited_file(pid: int, vid: str) -> Path | None:
+        if not re.fullmatch(r"\d{1,30}", vid):
+            return None
+        f = data / "edited" / f"p{pid}_{vid}.mp4"
+        return f if f.is_file() else None
+
+    def _save_name(pid: int, vid: str) -> str:
+        """Tên file gợi ý: đầu caption / mô tả dịch + mã video (bỏ ký tự Windows cấm)."""
+        row = store.one("SELECT caption, desc_vi, desc FROM videos WHERE id=? AND page_id=?", (vid, pid)) or {}
+        head = ((row["caption"] or "").split("\n", 1)[0] or row["desc_vi"] or "") if row else ""
+        head = re.sub(r'[<>:"/\\|?*\x00-\x1f#]+', " ", head)
+        head = " ".join(head.split())[:50].strip(" .")
+        return f"{head} - {vid}.mp4" if head else f"dytool {vid}.mp4"
+
+    @app.post("/videos/{pid}/{vid}/save-file")
+    def video_save(pid: int, vid: str):
+        """Nút "Lưu video về máy…": app desktop -> hộp "Lưu thành…" của Windows (nhớ thư mục lần trước,
+        data/save_dir.json), chép bản edit tới đó. Trình duyệt thường -> 404, trang tự tải GET .../file."""
+        import shutil
+        f = _edited_file(pid, vid)
+        if not f:
+            return PlainTextResponse("Không còn bản edit của video này trên máy (đã bị dọn sau khi đăng?)", 400)
+        dlg = getattr(app.state, "save_dialog", None)
+        if not dlg:
+            return Response(status_code=404)
+        conf = data / "save_dir.json"
+        try:
+            last = json.loads(conf.read_text(encoding="utf-8")).get("dir", "")
+        except (OSError, ValueError):
+            last = ""
+        if not last or not Path(last).is_dir():
+            last = str(Path.home() / "Videos") if (Path.home() / "Videos").is_dir() else str(Path.home())
+        try:
+            dest = dlg(_save_name(pid, vid), last)
+        except Exception as e:      # noqa: BLE001
+            return PlainTextResponse(f"Không mở được hộp chọn chỗ lưu: {e}", 400)
+        if not dest:
+            return Response(status_code=204)        # bấm Huỷ
+        dest = Path(dest)
+        if dest.suffix.lower() != ".mp4":
+            dest = dest.with_suffix(dest.suffix + ".mp4") if dest.suffix else dest.with_suffix(".mp4")
+        try:
+            shutil.copy2(f, dest)
+        except OSError as e:
+            return PlainTextResponse(f"Không lưu được vào {dest}: {e}", 400)
+        conf.write_text(json.dumps({"dir": str(dest.parent)}, ensure_ascii=False), encoding="utf-8")
+        store.log(f"Lưu video {vid} về máy: {dest}", page_id=pid)
+        return PlainTextResponse(f"Đã lưu: {dest}")
+
+    @app.get("/videos/{pid}/{vid}/file")
+    def video_file(pid: int, vid: str):
+        """Tải bản edit (trình duyệt thường / điện thoại): trình duyệt hỏi chỗ lưu theo cài đặt của nó."""
+        f = _edited_file(pid, vid)
+        if not f:
+            return PlainTextResponse("Không còn bản edit của video này trên máy", 404)
+        return FileResponse(f, media_type="video/mp4", filename=_save_name(pid, vid))
+
+    @app.post("/videos/{pid}/{vid}/ai-caption", response_class=HTMLResponse)
+    def video_ai_caption(pid: int, vid: str):
+        """Nút "AI viết lại" ở khối duyệt: trả lại ô Caption mới (mẫu caption của kênh, {desc_vi} = caption AI). Chưa
+        lưu — người dùng sửa rồi bấm Duyệt / Lưu như thường."""
+        from html import escape
+        from .. import ai, ai_caption, subtitles
+        row = store.one("SELECT v.desc, v.desc_vi, p.* FROM videos v JOIN pages p ON p.id=v.page_id "
+                        "WHERE v.id=? AND v.page_id=?", (vid, pid))
+        if not row:
+            return PlainTextResponse("Không còn video này", 404)
+        if not ai.ready():
+            return PlainTextResponse("Chưa có AI — cài và đăng nhập ở Cài đặt › AI", 400)
+        vi = row["desc_vi"]
+        if vi is None:
+            try:
+                vi = subtitles.translate_desc(row["desc"] or "", _sub_cfg())
+            except Exception:       # noqa: BLE001
+                vi = ""
+        cap = ai_caption.write(row["desc"] or "", vi or "", row["name"], _sub_cfg())
+        if not cap:
+            return PlainTextResponse("AI chưa viết được caption — thử lại sau", 400)
+        s = store.page_settings(row)
+        tpl = s["caption_template"] if "{desc_vi}" in s["caption_template"] else "{desc_vi}"
+        text = tpl.replace("{desc_vi}", cap).replace("{desc}", row["desc"] or "").strip()
+        return HTMLResponse(f'<textarea id="vv-cap" name="caption" rows="6" autocomplete="off" data-count="vv-cnt">'
+                            f'{escape(text)}</textarea>')
+
+    @app.post("/videos/{pid}/{vid}/block-author", response_class=HTMLResponse)
+    def video_block_author(request: Request, pid: int, vid: str):
+        """Nút "Chặn tác giả này" (hộp xem): thêm tác giả Douyin của video vào danh sách chặn của kênh (block_authors);
+        video còn chưa tải / chưa edit thì bị lọc luôn. Các lượt quét sau bỏ mọi video của tác giả đó."""
+        row = store.one("SELECT v.meta, v.status, p.* FROM videos v JOIN pages p ON p.id=v.page_id "
+                        "WHERE v.id=? AND v.page_id=?", (vid, pid))
+        if not row:
+            return PlainTextResponse("Không còn video này", 404)
+        meta = json.loads(row["meta"] or "{}")
+        who = (meta.get("nickname") or meta.get("author_uid") or "").strip()
+        if not who:
+            return PlainTextResponse("Video quét ở bản cũ chưa lưu tên tác giả — gõ tên tác giả vào Cài đặt kênh › Lọc "
+                                     "video › Tác giả bị chặn", 400)
+        s = store.page_settings(row)
+        have = [x.strip() for x in (s.get("block_authors") or "").splitlines() if x.strip()]
+        if who.lower() not in {x.lower() for x in have}:
+            s["block_authors"] = "\n".join(have + [who])
+            store.save_page_settings(pid, s)
+        store.set_video_if(vid, pid, ("new", "downloaded"), status="skipped", error=f"bị lọc: bị chặn: tác giả “{who}”")
+        store.log(f"Chặn tác giả Douyin “{who}”", page_id=pid)
+        return view_html(request, pid, vid, msg=f"Đã chặn tác giả “{who}” — lần quét sau bỏ qua mọi video của tác giả này "
+                                                "(bỏ chặn ở Cài đặt kênh › Lọc video)")
+
     # khai báo TRƯỚC /videos/{pid}/{vid}/{action} (route chung đó cũng khớp ".../edit")
     @app.post("/videos/{pid}/{vid}/edit", response_class=HTMLResponse)
     def video_edit(request: Request, pid: int, vid: str):
@@ -3662,6 +3812,94 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                       totals=store.counts(), cur=status, page=page, pages=max(1, -(-total // per)), total=total,
                       q=q, ch=ch, sort=sort, chans=plan.nav_pages(store),
                       ai_total=store.one(f"SELECT COUNT(*) n FROM videos v WHERE {AI_COND}")["n"])
+
+    # ---------------- Mở trên điện thoại (remote.py): máy chủ thứ 2 cho mạng nhà, bắt mật khẩu ----------------
+    from .. import remote as _remote
+    from ..instance import PORT as _LOCAL_PORT
+
+    def _remote_ctx() -> dict:
+        d = _remote.load()
+        port = int(d.get("port") or _remote.DEFAULT_PORT)
+        return {"rm": d, "rm_port": port, "rm_running": _remote.running(),
+                "rm_urls": [f"http://{ip}:{port}" for ip in _remote.lan_ips()]}
+
+    @app.post("/settings/remote", response_class=HTMLResponse)
+    async def remote_set(request: Request):
+        """Cài đặt › Điện thoại: bật / tắt máy chủ mạng nhà, đặt mật khẩu (≥ 6 ký tự), cổng."""
+        form = await request.form()
+        d = _remote.load()
+        msg, err = "", False
+        pw = str(form.get("password") or "")
+        on = form.get("on") == "on"
+        try:
+            port = int(form.get("port") or d.get("port") or _remote.DEFAULT_PORT)
+        except ValueError:
+            port = _remote.DEFAULT_PORT
+        if not 1024 <= port <= 65535 or port == _LOCAL_PORT:
+            msg, err = "Cổng phải từ 1024 tới 65535 và khác cổng của app", True
+        elif pw and len(pw) < 6:
+            msg, err = "Mật khẩu cần ít nhất 6 ký tự", True
+        elif on and not (pw or d.get("password")):
+            msg, err = "Đặt mật khẩu trước khi bật", True
+        else:
+            if pw:
+                d["password"] = _remote.hash_pw(pw)
+                _remote._sessions.clear()       # đổi mật khẩu -> điện thoại đang đăng nhập phải đăng nhập lại
+            changed = port != int(d.get("port") or _remote.DEFAULT_PORT)
+            d.update(on=on, port=port)
+            _remote.save(d)
+            if not on or changed:
+                _remote.stop()
+            if on:
+                _remote.start(app, _LOCAL_PORT)
+                msg = "Đã bật — mở link bên dưới trên điện thoại (cùng wifi). Windows hỏi tường lửa thì bấm Cho phép"
+            else:
+                msg = "Đã tắt"
+            store.log(f"Mở trên điện thoại: {'bật, cổng ' + str(port) if on else 'tắt'}")
+        return tpl.TemplateResponse(request, "_remote.html", {**_remote_ctx(), "msg": msg, "err": err})
+
+    app.state.remote_ctx = _remote_ctx
+
+    # ---------------- Sao lưu / khôi phục (backup.py) ----------------
+    @app.get("/settings/backup")
+    def backup_download():
+        """Tải file .zip sao lưu (không gồm phiên đăng nhập / mật khẩu / video). Thư mục tạm xoá sau khi gửi xong."""
+        import shutil
+        from starlette.background import BackgroundTask
+        from .. import backup, updates
+        out = backup.export(store, data, updates.installed("dytool") or "")
+        store.log("Tạo bản sao lưu dữ liệu")
+        return FileResponse(out, filename=out.name, media_type="application/zip",
+                            background=BackgroundTask(shutil.rmtree, out.parent, ignore_errors=True))
+
+    @app.post("/settings/restore", response_class=HTMLResponse)
+    async def backup_restore(request: Request):
+        """Khôi phục từ file .zip sao lưu. Chặn khi chạy tự động đang bật / đang có việc (đổi CSDL giữa lúc worker ghi)."""
+        import shutil
+        import tempfile
+        from starlette.concurrency import run_in_threadpool
+        from .. import backup, updates
+        if worker._loop_alive() or worker._busy.locked():
+            return PlainTextResponse("Tắt Chạy tự động và chờ việc đang làm xong rồi mới khôi phục", 400)
+        form = await request.form()
+        f = form.get("file")
+        if not f or not getattr(f, "filename", ""):
+            return PlainTextResponse("Chọn file .zip sao lưu", 400)
+        tmp = Path(tempfile.mkdtemp(prefix="dytool-up-"))
+        try:
+            await _save_upload(f, tmp / "b.zip", 4096)
+            r = await run_in_threadpool(backup.restore, store, data, tmp / "b.zip", updates.installed("dytool") or "")
+        except (ValueError, backup.BackupError) as e:
+            return PlainTextResponse(str(e), 400)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        store.log(f"Khôi phục dữ liệu từ bản sao lưu (bản {r['from_version'] or '?'}, {r['files']} file) — dữ liệu cũ "
+                  f"đã sao lưu ở {r['auto_backup']}")
+        return HTMLResponse(f'<div class="notice" role="status">Đã khôi phục ({r["files"]} file kèm theo). Dữ liệu trước '
+                            f'đó đã được sao lưu ở <code>{r["auto_backup"]}</code>. Đăng nhập lại các tài khoản ở trang '
+                            f'Tài khoản.</div>')
+    # bật lại máy chủ mạng nhà lúc mở app (nếu đã bật) — đợi máy chủ chính lên trước
+    threading.Timer(5, lambda: _remote.start(app, _LOCAL_PORT)).start()
 
     return app
 

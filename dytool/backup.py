@@ -1,0 +1,115 @@
+"""Sao lưu / khôi phục dữ liệu dytool (người dùng 2026-11-30, gợi ý tính năng số 8): chuyển máy, phòng hỏng ổ.
+
+File sao lưu = .zip gồm:
+- app.db (chép bằng sqlite backup — an toàn khi app đang chạy): kênh + cài đặt kênh, nguồn, danh sách video, lịch,
+  tài khoản (chỉ tên / trạng thái), nhật ký;
+- giọng đã lưu + từ điển phát âm (data/voice/), cấu hình đọc (voice_styles.json), Voice ID (voice_ids.json),
+  danh sách giọng (vs_profiles.json), mẫu edit (data/templates/), ảnh kênh (data/avatars/), AI đang chọn (ai.json);
+- manifest.json (phiên bản, giờ tạo).
+KHÔNG gồm (bí mật / quá nặng): phiên đăng nhập Facebook / TikTok / Douyin (data/accounts, hồ sơ trình duyệt, cookie
+trong config.yaml), token Telegram, mật khẩu điện thoại, API key, video tải / đã edit, model giọng nói. Khôi phục xong
+phải đăng nhập lại các tài khoản.
+
+Khôi phục: chỉ khi worker rảnh; tự sao lưu dữ liệu hiện tại vào data/backups/ trước; app.db chép đè bằng sqlite
+backup vào kết nối đang mở (không cần khởi động lại); file khác chỉ giải nén đúng danh sách cho phép (chặn ../)."""
+from __future__ import annotations
+
+import json
+import sqlite3
+import tempfile
+import time
+import zipfile
+from pathlib import Path
+
+DIRS = ("voice", "templates", "avatars")
+FILES = ("voice_styles.json", "voice_ids.json", "vs_profiles.json", "ai.json")
+SKIP_IN_DIRS = ("settings.json",)       # data/voice/settings.json: cài đặt máy (offload, cpu_fallback) — giữ của máy mới
+
+
+class BackupError(RuntimeError):
+    pass
+
+
+def export(store, data: Path, version: str = "") -> Path:
+    """Tạo file .zip sao lưu trong thư mục tạm. Trả đường dẫn (nơi gọi xoá sau khi gửi)."""
+    tmp = Path(tempfile.mkdtemp(prefix="dytool-backup-"))
+    db_copy = tmp / "app.db"
+    dst = sqlite3.connect(db_copy)
+    with store.lock:
+        store.conn.backup(dst)
+    dst.close()
+    out = tmp / f"dytool-backup-{time.strftime('%Y%m%d-%H%M')}.zip"
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("manifest.json", json.dumps({"app": "dytool", "version": version, "created": int(time.time())}))
+        z.write(db_copy, "app.db")
+        for name in FILES:
+            f = data / name
+            if f.is_file():
+                z.write(f, name)
+        for d in DIRS:
+            base = data / d
+            if not base.is_dir():
+                continue
+            for f in base.rglob("*"):
+                if f.is_file() and f.name not in SKIP_IN_DIRS and f.stat().st_size < 200_000_000:
+                    z.write(f, f"{d}/{f.relative_to(base).as_posix()}")
+    db_copy.unlink(missing_ok=True)
+    return out
+
+
+def _allowed(name: str) -> bool:
+    if name.startswith("/") or "\\" in name or ".." in Path(name).parts or ":" in name:
+        return False
+    return name in FILES or any(name.startswith(d + "/") for d in DIRS)
+
+
+def restore(store, data: Path, zip_path: Path, version: str = "") -> dict:
+    """Khôi phục từ file .zip. Trả {"auto_backup": đường dẫn bản sao lưu tự động, "files": số file}."""
+    try:
+        z = zipfile.ZipFile(zip_path)
+    except zipfile.BadZipFile as e:
+        raise BackupError("File không phải bản sao lưu dytool (.zip)") from e
+    with z:
+        names = set(z.namelist())
+        if "manifest.json" not in names or "app.db" not in names:
+            raise BackupError("File .zip không phải bản sao lưu dytool (thiếu manifest.json / app.db)")
+        try:
+            man = json.loads(z.read("manifest.json"))
+        except ValueError as e:
+            raise BackupError("manifest.json hỏng") from e
+        if man.get("app") != "dytool":
+            raise BackupError("File .zip không phải bản sao lưu dytool")
+        tmp = Path(tempfile.mkdtemp(prefix="dytool-restore-"))
+        db_new = tmp / "app.db"
+        db_new.write_bytes(z.read("app.db"))
+        try:
+            src = sqlite3.connect(f"file:{db_new.as_posix()}?mode=ro", uri=True)
+            ok = src.execute("PRAGMA integrity_check").fetchone()[0] == "ok" and \
+                src.execute("SELECT 1 FROM sqlite_master WHERE name='videos'").fetchone()
+        except sqlite3.Error as e:
+            raise BackupError(f"app.db trong bản sao lưu hỏng: {e}") from e
+        if not ok:
+            src.close()
+            raise BackupError("app.db trong bản sao lưu hỏng")
+        # sao lưu dữ liệu hiện tại trước khi chép đè
+        auto_dir = data / "backups"
+        auto_dir.mkdir(parents=True, exist_ok=True)
+        auto = export(store, data, version)
+        kept = auto_dir / ("auto-before-restore-" + auto.name.split("dytool-backup-", 1)[-1])
+        auto.replace(kept)
+        with store.lock:
+            src.backup(store.conn)
+            store.migrate()         # bản sao lưu từ bản dytool cũ: thêm cột còn thiếu
+        src.close()
+        n = 0
+        for name in names:
+            if name.endswith("/") or not _allowed(name):
+                continue
+            target = (data / name).resolve()
+            if data.resolve() not in target.parents:
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(z.read(name))
+            n += 1
+    db_new.unlink(missing_ok=True)
+    return {"auto_backup": str(kept), "files": n, "from_version": man.get("version", ""), "created": man.get("created")}

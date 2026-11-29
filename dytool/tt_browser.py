@@ -524,6 +524,7 @@ def content_items(acc_dir: Path, username: str = "", find: list[str] | None = No
                 rows.update(page.evaluate(ROW_JS, [c for c in find if c]))
         finally:
             ctx.close()
+    from .poststats import metrics
     items: dict[str, dict] = {}
     for b in bodies:
         try:
@@ -541,5 +542,6 @@ def content_items(acc_dir: Path, username: str = "", find: list[str] | None = No
                 "scheduled": "Scheduled post" in perms, "in_review": bool(it.get("in_review")),
                 "public": it.get("visibility") == 1,
                 "url": f"https://www.tiktok.com/@{username}/video/{iid}" if username else "",
+                "stats": metrics(it),      # lượt xem / like / bình luận (poststats.py — tên trường chưa kiểm chứng)
             }
     return sorted(items.values(), key=lambda x: -x["post_time"])

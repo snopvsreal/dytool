@@ -90,6 +90,13 @@
       ghi AI (#AI, 即梦, 可灵, AI生成…) bị bỏ qua ngay khi quét. Video AI có nhãn <b>AI</b> màu tím và nằm ở tab riêng
       <b>Video AI</b> (trang kênh và trang Video) — rê chuột lên nhãn để xem vì sao bị nhận là AI. Video AI không ghi gì thì
       không nhận ra được.</li>
+    <li><b>Video đang lên</b>: cột Like có thêm dòng <b>/ngày</b> = like trung bình mỗi ngày kể từ lúc đăng trên Douyin —
+      bấm chữ "/ngày" ở tiêu đề cột để xếp video mới mà nhiều like lên trước. Tab Lọc có ô <b>Chỉ lấy video đăng trong
+      (ngày)</b> để bỏ video Douyin quá cũ.</li>
+    <li><b>Bỏ video reup</b> (tab Lọc, mặc định bật): cùng 1 clip do tài khoản khác đăng lại (ảnh bìa gần giống, cùng độ
+      dài) với video kênh đã có thì bỏ qua, lý do "trùng nội dung (reup)".</li>
+    <li><b>Danh sách chặn</b> (tab Lọc): tác giả Douyin hoặc từ trong mô tả — mỗi dòng 1 mục. Hoặc bấm <b>Chặn tác giả</b>
+      trong hộp xem 1 video.</li>
     <li><b>Quét nguồn ngay</b> ở đầu trang kênh — chạy được cả khi đang tắt Chạy tự động.</li>
     <li>Từ khoá mà các video hot nhất đã có hết (hoặc bạn đã xoá) thì mỗi lần quét dytool lấy thêm <b>trang sau</b>
       (video thứ 51–100, 101–150…) để vẫn có video mới.</li>
@@ -104,6 +111,15 @@
     <li>Trang <a href="/">Hôm nay</a> → bấm 1 video trong <b>Chờ duyệt</b>. Duyệt / bỏ xong hộp tự mở video kế.</li>
     <li><b>Đăng lúc</b>: khung giờ trống tiếp theo, theo cài đặt kênh, đăng ngay, hoặc tự chọn giờ.</li>
     <li><b>Để sau</b> — chưa quyết, xem video kế. <b>Bỏ</b> — không đăng; bấm nhầm thì <b>Hoàn tác</b>.</li>
+    <li><b>Lưu video về máy…</b> (hộp xem video đã edit): chọn thư mục / tên file để lưu bản đã edit thành .mp4 — lần sau
+      mở sẵn thư mục lần trước.</li>
+    <li><b>AI viết lại</b> (cạnh ô Caption): AI viết caption hấp dẫn + hashtag từ mô tả video. Muốn mọi video tự có caption
+      AI: Cài đặt kênh › Caption › bật <b>AI viết caption</b>.</li>
+    <li><b>Duyệt trên điện thoại</b>: <a href="/settings#dien-thoai">Cài đặt › Thông báo › Mở trên điện thoại</a> — đặt mật
+      khẩu, bật, rồi mở link hiện ra trên điện thoại cùng wifi. Muốn được báo khi có video chờ duyệt: cùng mục đó, phần
+      <b>Telegram</b>.</li>
+    <li><b>Số liệu bài đã đăng</b>: dytool tự đọc lượt xem / like của bài đã đăng (6 giờ / lần) — hiện dưới giờ đăng ở
+      trang kênh, và tổng lượt xem theo từng nguồn ở cột Nguồn video, để biết từ khoá nào ra video được xem nhiều.</li>
     <li>Kênh bật <i>Tự đăng, không duyệt</i>: video có nhãn <b>Tự duyệt</b> — vẫn đổi giờ / <b>Giữ lại</b> / bỏ được
       trước khi gửi lên nền tảng.</li>
   </ul>
@@ -206,7 +222,9 @@
   {% call topic('cap-nhat', 'Cập nhật, sao lưu và sửa lỗi', 'giữ dữ liệu an toàn') %}
   <ul>
     <li>Có bản mới, thanh trên cùng hiện chip cập nhật — hoặc vào <a href="/settings#cap-nhat">Cài đặt › Cập nhật</a>.</li>
-    <li>Sao lưu: chép thư mục <code>C:\dytool\data</code> và file <code>config.yaml</code>. Cài đè / gỡ cài đều giữ 2 mục này.</li>
+    <li>Sao lưu: <a href="/settings#sao-luu">Cài đặt › Sao lưu</a> › <b>Tải bản sao lưu</b> (1 file .zip: kênh, nguồn,
+      video, lịch, giọng đã lưu, mẫu edit — không gồm phiên đăng nhập). Khôi phục ở cùng chỗ. Cài đè / gỡ cài đều giữ
+      thư mục <code>C:\dytool\data</code> và <code>config.yaml</code>.</li>
     <li>Thư viện hỏng: Start Menu → <b>dytool - Cài đặt lại thư viện</b>.</li>
     <li>Thanh dưới đáy cửa sổ cho biết Douyin, bộ tải và giọng nói có đang chạy; mục <b>Cần bạn xử lý</b> ở trang Hôm
       nay gom mọi việc cần bạn làm.</li>
