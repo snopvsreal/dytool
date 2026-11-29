@@ -8,6 +8,14 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.5.10] — 2026-11-30
+
+**Xoá video quét được, xoá hàng loạt, sắp xếp video**
+
+- ✨ **Xoá video**: ở trang Video và trang kênh, tick ô đầu dòng (ô ở tiêu đề bảng = chọn cả trang, giữ Shift để chọn cả đoạn) rồi bấm **Xoá video đã chọn**; hộp xem 1 video cũng có nút **Xoá**. Xoá được video chưa duyệt (Tìm thấy, Đã tải, Chờ duyệt, Lỗi, Đã bỏ / lọc) — video đã duyệt, đã hẹn giờ, đã đăng thì không. Video đã xoá **không bị thêm lại** khi quét nguồn lần sau, file trên máy cũng được dọn.
+- ✨ **Sắp xếp video**: ô **Sắp xếp** ở trang Video và trang kênh — mới tìm thấy, nhiều / ít like, mới đăng trên Douyin, ngắn / dài nhất…
+- ✨ **API key ElevenLabs nhập ngay trong app** (Cài đặt › Dịch & lồng tiếng) cho tab Theo Voice ID — không phải sửa config.yaml nữa; có nút Thử key.
+
 ## [0.5.9] — 2026-11-29
 
 **Sửa lỗi cài trên máy Windows mới + tạo giọng theo mô tả**
