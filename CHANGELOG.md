@@ -8,6 +8,14 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.6.5] — 2026-11-30
+
+**Sửa lỗi đăng Facebook, thấy được trình duyệt khi đăng**
+
+- 🛠️ **Đăng Facebook bị "Timeout"**: hồ sơ trình duyệt của tài khoản Facebook có thể báo ngôn ngữ khác tiếng Việt (lấy từ mẫu dấu vân tay ngẫu nhiên), làm Business Suite không hiện đúng nút dytool tìm. Giờ hồ sơ Facebook tự đặt tiếng Việt; dytool tìm nút theo cả tiếng Việt lẫn tiếng Anh và đi qua các bước linh hoạt hơn khi Facebook đổi giao diện.
+- 🛠️ **Lỗi dễ hiểu hơn**: nếu vẫn kẹt, lỗi ghi rõ kẹt ở bước nào kèm ảnh chụp màn hình lúc kẹt.
+- ✨ **Hiện cửa sổ trình duyệt khi đăng** Facebook / TikTok để bạn thấy từng thao tác — đừng đóng cửa sổ đó cho tới khi đăng xong.
+
 ## [0.6.4] — 2026-11-30
 
 **Sửa lỗi đăng Facebook**
