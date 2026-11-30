@@ -62,6 +62,24 @@
   </aside>
 </form>
 <script>
+  if (!window.__dyPlay) {
+    // nút "▶ Nghe …" (data-play = link âm thanh): 1 trình phát chung, bấm lại = dừng, bấm nút khác = chuyển sang file đó
+    window.__dyPlay = true;
+    const au = new Audio();
+    let cur = null;
+    const reset = () => { if (cur) { cur.classList.remove('playing'); cur.textContent = cur.dataset.label; } cur = null; };
+    au.addEventListener('ended', reset);
+    au.addEventListener('error', () => { if (cur) cur.textContent = 'Không phát được'; cur = null; });
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-play]');
+      if (!b) return;
+      b.dataset.label = b.dataset.label || b.textContent;
+      if (cur === b) { au.pause(); reset(); return; }
+      reset();
+      au.src = b.dataset.play; au.play().catch(() => {});
+      cur = b; b.classList.add('playing'); b.textContent = '■ Dừng — ' + b.dataset.label.replace(/^▶\s*/, '');
+    });
+  }
   if (!window.__dyVid) {
     window.__dyVid = true;
     document.addEventListener('click', (e) => {

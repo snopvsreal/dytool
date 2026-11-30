@@ -1,15 +1,46 @@
 {# Tạo giọng local cùng phong cách (voice_style.py): mô tả tiếng Việt từ thuộc tính công khai của giọng ElevenLabs.
-   Preview chỉ để nghe đối chiếu — không làm mẫu. #}
+   Preview chỉ để nghe đối chiếu — không làm mẫu. Mô tả có vùng giọng tiếng Việt -> OmniVoice không điều khiển được
+   -> KHÔNG cho tạo theo mô tả, chọn bản thu tham chiếu đúng vùng (VieNeu, tên người đọc + nghe bản gốc). #}
 <div class="card" style="margin:10px 0 0; padding:12px 14px">
   <div class="row" style="gap:10px; flex-wrap:wrap; align-items:center">
     <b>Giọng local cùng phong cách · {{ it.name }}</b>
     <code class="small">{{ it.id }}</code>
-    {% if it.preview_url %}<audio controls preload="none" src="{{ it.preview_url }}" aria-label="Nghe đối chiếu {{ it.name }}" style="height:30px"></audio>{% endif %}
+    {% if it.preview_url %}<button type="button" class="btn sm" data-play="{{ it.preview_url }}">▶ Nghe preview ElevenLabs</button>{% endif %}
     <button type="button" class="btn sm ghost" style="margin-left:auto" onclick="document.getElementById('el-style').innerHTML=''" aria-label="Đóng">✕</button>
   </div>
+  {% if entry and entry.review == 'rejected' %}
+    <p class="small" style="margin:6px 0 0"><span class="pill err">Đã nghe – chưa đạt</span> Giọng local đang gắn với ID này: <b>{{ entry.name or entry.profile_id }}</b> — sẽ không được dùng cho tới khi bạn chọn giọng khác.</p>
+  {% endif %}
   {% if missing %}<p class="small" style="margin:6px 0 0; color:var(--warn-text)">ElevenLabs không ghi: {{ missing|join(', ') }} — bổ sung vào ô bên dưới nếu cần.</p>{% endif %}
   <input type="hidden" name="st_vid" value="{{ it.id }}">
   <input type="hidden" name="st_el_name" value="{{ it.name }}">
+
+  {% if region %}
+    <div class="card" style="margin:10px 0 0; padding:10px 12px; border-color:var(--warn-text)">
+      <p class="small" style="margin:0"><b>OmniVoice không điều khiển được vùng giọng tiếng Việt bằng mô tả.</b>
+        Tạo theo mô tả sẽ ra giọng khác giọng {{ region }} (đã thử: 3 phương án đều ra giọng Bắc) nên không tạo theo cách đó.
+        Chọn bản thu tham chiếu giọng {{ region }} — OmniVoice nhân bản cách phát âm từ bản thu.</p>
+    </div>
+    <h4 style="margin:12px 0 4px">Bản thu tham chiếu giọng {{ region }} có sẵn</h4>
+    {% macro ref_row(v) %}
+      <div class="row" style="gap:10px; align-items:center; padding:6px 0; border-bottom:1px solid var(--line); flex-wrap:wrap">
+        <span style="min-width:200px"><b>{{ v.id }}</b> <span class="small muted">· {{ 'Nữ' if v.gender == 'female' else 'Nam' }} · {{ v.region }} · {{ v.style }}</span></span>
+        <button type="button" class="btn sm" data-play="/voicestudio/presets/{{ v.key }}/audio">▶ Nghe bản thu gốc</button>
+        <button type="button" class="btn sm primary" hx-post="/voicestudio/vid/style/try" hx-vals='{"st_ref": "{{ v.key }}"}'
+                hx-include="#el-style [name=st_vid], #el-style [name=st_el_name]" hx-target="#el-style-try" hx-swap="innerHTML"
+                hx-disabled-elt="this" hx-indicator="#el-try-ind">Thử mẫu này</button>
+      </div>
+    {% endmacro %}
+    {% for v in refs %}{{ ref_row(v) }}{% else %}<p class="small muted">Chưa có bản thu giọng {{ region }} phù hợp giới tính.</p>{% endfor %}
+    {% if refs_other %}
+      <details style="margin-top:6px"><summary class="small">Giọng {{ region }} khác giới tính ({{ refs_other|length }})</summary>
+        {% for v in refs_other %}{{ ref_row(v) }}{% endfor %}
+      </details>
+    {% endif %}
+    <p class="small muted" style="margin:6px 0 0">Bản thu VieNeu-TTS (Apache-2.0, người đọc đã đồng ý). <span id="el-try-ind" class="htmx-indicator">OmniVoice đang đọc câu thử…</span></p>
+    <div id="el-style-try" style="margin-top:10px"></div>
+    <details style="margin-top:10px"><summary class="small">Mô tả từ ElevenLabs</summary>
+  {% endif %}
   <div class="grid2" style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px 12px; margin-top:8px">
     {% for k, label, d in vb.FIELDS %}
       <div>
@@ -18,11 +49,15 @@
       </div>
     {% endfor %}
   </div>
-  <div class="row" style="gap:8px; margin-top:10px; align-items:center">
-    <button type="button" class="btn primary" hx-post="/voicestudio/vid/style/render"
-            hx-include="#el-style [name=st_vid], #el-style [name=st_el_name], #el-style textarea"
-            hx-target="#el-style-opts" hx-swap="innerHTML" hx-disabled-elt="this" hx-indicator="#el-style-ind">Tạo 3 phương án</button>
-    <span id="el-style-ind" class="small muted htmx-indicator">OmniVoice đang tạo 3 giọng…</span>
-  </div>
-  <div id="el-style-opts" style="margin-top:10px"></div>
+  {% if region %}
+    </details>
+  {% else %}
+    <div class="row" style="gap:8px; margin-top:10px; align-items:center">
+      <button type="button" class="btn primary" hx-post="/voicestudio/vid/style/render"
+              hx-include="#el-style [name=st_vid], #el-style [name=st_el_name], #el-style textarea"
+              hx-target="#el-style-opts" hx-swap="innerHTML" hx-disabled-elt="this" hx-indicator="#el-style-ind">Tạo 3 phương án</button>
+      <span id="el-style-ind" class="small muted htmx-indicator">OmniVoice đang tạo 3 giọng…</span>
+    </div>
+    <div id="el-style-opts" style="margin-top:10px"></div>
+  {% endif %}
 </div>

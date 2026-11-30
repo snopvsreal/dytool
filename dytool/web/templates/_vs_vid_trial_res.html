@@ -1,0 +1,27 @@
+{# Kết quả lượt thử mẫu: bước 1 nghe đúng file sẽ vào ref_audio; bước 2 hai nút nghe cạnh nhau; chọn mới lưu #}
+<input type="hidden" name="tr_vid" value="{{ vid }}">
+<div class="row" style="gap:8px; align-items:center; flex-wrap:wrap">
+  <span class="pill warn">Chờ nghe duyệt</span>
+  <span class="small muted">Mẫu sau chuẩn hoá: {{ meta.dur }} giây · wav mono 24 kHz · {{ meta.src }}</span>
+</div>
+<p class="small" style="margin:6px 0">Câu mới: “{{ try_text }}”</p>
+<div class="row" style="gap:8px; flex-wrap:wrap; align-items:center">
+  <button type="button" class="btn" data-play="/voicestudio/vid/trial/audio/{{ vid }}/ref?t={{ t }}">▶ Nghe mẫu đầu vào</button>
+  {% if has_out %}
+    <button type="button" class="btn" data-play="/voicestudio/vid/trial/audio/{{ vid }}/out?t={{ t }}">▶ Nghe câu mới</button>
+  {% endif %}
+  <button type="button" class="btn {{ 'ghost' if has_out else 'primary' }}" hx-post="/voicestudio/vid/trial/speak"
+          hx-include="#vid-trial-res [name=tr_vid]" hx-target="#vid-trial-res" hx-swap="innerHTML" hx-disabled-elt="this"
+          hx-indicator="#tr-ind">{{ 'Đọc lại câu mới' if has_out else 'OmniVoice đọc câu mới bằng mẫu này' }}</button>
+  <span id="tr-ind" class="small muted htmx-indicator">OmniVoice đang nhân bản và đọc…</span>
+</div>
+{% if has_out %}
+  {% if meta.ref_text_by == 'whisper' %}<p class="small muted" style="margin:6px 0 0">Lời mẫu (Whisper nghe): “{{ meta.ref_text }}”</p>{% endif %}
+  <div class="row" style="gap:8px; margin-top:10px; flex-wrap:wrap; align-items:center">
+    <label for="tr-name" class="sr-only">Tên giọng</label>
+    <input id="tr-name" type="text" name="tr_name" maxlength="40" style="flex:1; min-width:200px" placeholder="Tên giọng — vd. {{ (el_name or vid)[:30] }}">
+    <button type="button" class="btn primary" hx-post="/voicestudio/vid/trial/adopt"
+            hx-include="#vid-trial-res [name=tr_vid], #vid-trial-res [name=tr_name]" hx-target="#vid-state" hx-swap="innerHTML"
+            hx-disabled-elt="this"{% if cur_name %} hx-confirm="Dùng mẫu này làm giọng của {{ vid }}, thay cho “{{ cur_name }}”?" data-confirm-ok="Thay giọng"{% endif %}>Chọn làm giọng chính thức{% if cur_name %} (thay “{{ cur_name }}”){% endif %}</button>
+  </div>
+{% endif %}

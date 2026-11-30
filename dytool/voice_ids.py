@@ -78,6 +78,24 @@ def touch(vid: str, profile_id: str) -> None:
         _save(d)
 
 
+REVIEWS = ("", "rejected")
+
+
+def set_review(vid: str, status: str, note: str = "") -> bool:
+    """Đánh dấu giọng local đang gắn với ID: "rejected" = Đã nghe – chưa đạt (Tạo bị chặn tới khi gắn giọng khác hoặc
+    bỏ đánh dấu); "" = bỏ đánh dấu."""
+    if status not in REVIEWS:
+        raise ValueError("Trạng thái không hợp lệ")
+    with _lock:
+        d = _load()
+        e = d.get(vid)
+        if not e:
+            return False
+        e["review"], e["review_note"], e["review_at"] = status, note[:200], time.time()
+        _save(d)
+        return True
+
+
 def forget(vid: str) -> bool:
     with _lock:
         d = _load()

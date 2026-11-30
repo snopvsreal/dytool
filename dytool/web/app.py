@@ -1193,6 +1193,9 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         prof = voice_ids.find(_safe_profiles(), vid)
         audio, fname, el = b"", "", None
         saved = voice_ids.all_ids().get(vid) or {}
+        if prof and saved.get("review") == "rejected":
+            return PlainTextResponse(f"Giọng local đang gắn với {vid} ('{prof.get('name')}') đã nghe – chưa đạt. "
+                                     "Chọn bản thu tham chiếu khác (Tạo giọng local cùng phong cách) hoặc bỏ đánh dấu", 400)
         if not prof and saved.get("sample_url") and not getattr(form.get("ref_file"), "filename", None):
             try:
                 audio, fname = await run_in_threadpool(
@@ -1321,8 +1324,162 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             return PlainTextResponse(f"Không tìm thấy giọng {vid}", 400)
         it = items[0]
         brief, missing = voice_style.brief_from(it)
+        region = voice_style.region_of(brief)
+        refs, refs_other = voice_style.references(region, it.get("gender") if it.get("gender") in ("male", "female") else "")
+        from .. import voice_ids
+        entry = voice_ids.all_ids().get(vid) or {}
         return tpl.TemplateResponse(request, "_vs_vid_style.html",
-                                    {"it": it, "brief": brief, "missing": missing, "vb": voice_brief, "meta": None})
+                                    {"it": it, "brief": brief, "missing": missing, "vb": voice_brief, "meta": None,
+                                     "region": region, "refs": refs, "refs_other": refs_other, "entry": entry,
+                                     "try_text": voice_style.TRY_TEXT})
+
+    @app.post("/voicestudio/vid/style/try", response_class=HTMLResponse)
+    async def vs_vid_style_try(request: Request):
+        """OmniVoice đọc câu thử bằng bản thu tham chiếu đã chọn — Chờ nghe duyệt, CHƯA lưu."""
+        from starlette.concurrency import run_in_threadpool
+        from .. import eleven, voice_presets, voice_style, vs_api
+        if (bad := _vs_ready()):
+            return bad
+        form = await request.form()
+        vid = eleven.parse_ref(str(form.get("st_vid", "")))[0]
+        key = str(form.get("st_ref", ""))
+        v = voice_presets.get(key)
+        if not vid or not v:
+            return PlainTextResponse("Chọn 1 bản thu tham chiếu", 400)
+        try:
+            await run_in_threadpool(voice_style.try_reference, cfg, vid, key)
+        except vs_api.VSError as e:
+            return PlainTextResponse(str(e), 400)
+        return tpl.TemplateResponse(request, "_vs_vid_style_try.html",
+                                    {"vid": vid, "v": v, "el_name": str(form.get("st_el_name", ""))[:120],
+                                     "try_text": voice_style.TRY_TEXT, "t": int(time.time())})
+
+    @app.get("/voicestudio/vid/style/try/{vid}/{key}")
+    def vs_vid_style_try_audio(vid: str, key: str):
+        from .. import voice_style
+        try:
+            f = voice_style.try_file(vid, key)
+        except ValueError:
+            f = None
+        if not f:
+            return PlainTextResponse("Không có", 404)
+        return FileResponse(f, media_type="audio/wav", headers={"Cache-Control": "no-store"})
+
+    @app.post("/voicestudio/vid/style/adopt", response_class=HTMLResponse)
+    async def vs_vid_style_adopt(request: Request):
+        """Người dùng đã nghe duyệt và bấm chọn: bản thu tham chiếu -> giọng dùng chính thức của Voice ID."""
+        from starlette.concurrency import run_in_threadpool
+        from .. import eleven, voice_ids, voice_style, vs_api
+        if (bad := _vs_ready()):
+            return bad
+        form = await request.form()
+        vid = eleven.parse_ref(str(form.get("st_vid", "")))[0]
+        key = str(form.get("st_ref", ""))
+        if not vid or not voice_style.try_file(vid, key):
+            return PlainTextResponse("Nghe thử OmniVoice đọc câu mới bằng mẫu này trước khi chọn", 400)
+        try:
+            prof = await run_in_threadpool(voice_style.adopt_reference, cfg, vid, key, str(form.get("st_el_name", "")))
+        except vs_api.VSError as e:
+            return PlainTextResponse(str(e), 400)
+        store.log(f"Giọng nói: Voice ID {vid} dùng giọng '{prof.get('name')}' (bản thu tham chiếu, đã nghe duyệt)")
+        ctx = {"vid": vid, "prof": voice_ids.find(_safe_profiles(), vid) or prof, "bad": "", "el": None,
+               "el_err": "", "entry": voice_ids.all_ids().get(vid) or {}, "attached": True, "fill_vid": True}
+        return tpl.TemplateResponse(request, "_vs_vid_state.html", ctx)
+
+    # ----- Lượt thử mẫu (voice_style.trial_*): chuẩn hoá -> nghe mẫu -> OmniVoice đọc câu mới -> chọn mới lưu -----
+    def _trial_ctx(vid: str, **kw) -> dict:
+        from .. import voice_ids, voice_style
+        e = voice_ids.all_ids().get(vid) or {}
+        return {"vid": vid, "meta": voice_style.trial_meta(vid), "has_out": bool(voice_style.trial_file(vid, "out")),
+                "try_text": voice_style.TRY_TEXT, "t": int(time.time()), "cur_name": e.get("name") or "",
+                "el_name": e.get("el_name") or "", **kw}
+
+    @app.post("/voicestudio/vid/trial/prepare", response_class=HTMLResponse)
+    async def vs_vid_trial_prepare(request: Request):
+        from starlette.concurrency import run_in_threadpool
+        from .. import eleven, voice_style
+        form = await request.form()
+        vid = eleven.parse_ref(str(form.get("vid", "")))[0]
+        if not vid:
+            return PlainTextResponse("Lượt thử mẫu cần Voice ID ElevenLabs (20 ký tự)", 400)
+        f, url = form.get("tr_file"), str(form.get("tr_url", "") or "").strip()
+        try:
+            if getattr(f, "filename", None):
+                raw, src = await f.read(), f"file {f.filename}"
+                if not raw:
+                    return PlainTextResponse("File mẫu trống", 400)
+            elif url:
+                raw, src = await run_in_threadpool(eleven.fetch_url, url), url
+            else:
+                return PlainTextResponse("Chọn file hoặc dán URL bản thu chủ giọng gửi", 400)
+            await run_in_threadpool(voice_style.trial_prepare, vid, raw, str(form.get("tr_text", "") or ""), src)
+        except (eleven.ELError, ValueError) as e:
+            return PlainTextResponse(str(e), 400)
+        return tpl.TemplateResponse(request, "_vs_vid_trial_res.html", _trial_ctx(vid))
+
+    @app.post("/voicestudio/vid/trial/speak", response_class=HTMLResponse)
+    async def vs_vid_trial_speak(request: Request, tr_vid: str = Form("")):
+        from starlette.concurrency import run_in_threadpool
+        from .. import eleven, voice_style, vs_api
+        if (bad := _vs_ready()):
+            return bad
+        vid = eleven.parse_ref(tr_vid)[0]
+        if not vid:
+            return PlainTextResponse("Voice ID không hợp lệ", 400)
+        try:
+            await run_in_threadpool(voice_style.trial_speak, cfg, vid)
+        except vs_api.VSError as e:
+            return PlainTextResponse(str(e), 400)
+        return tpl.TemplateResponse(request, "_vs_vid_trial_res.html", _trial_ctx(vid))
+
+    @app.get("/voicestudio/vid/trial/audio/{vid}/{which}")
+    def vs_vid_trial_audio(vid: str, which: str):
+        from .. import voice_style
+        try:
+            f = voice_style.trial_file(vid, which)
+        except ValueError:
+            f = None
+        if not f:
+            return PlainTextResponse("Không có", 404)
+        return FileResponse(f, media_type="audio/wav", headers={"Cache-Control": "no-store"})
+
+    @app.post("/voicestudio/vid/trial/adopt", response_class=HTMLResponse)
+    async def vs_vid_trial_adopt(request: Request, tr_vid: str = Form(""), tr_name: str = Form("")):
+        from starlette.concurrency import run_in_threadpool
+        from .. import eleven, voice_ids, voice_style, vs_api
+        if (bad := _vs_ready()):
+            return bad
+        vid = eleven.parse_ref(tr_vid)[0]
+        if not vid:
+            return PlainTextResponse("Voice ID không hợp lệ", 400)
+        el_name = (voice_ids.all_ids().get(vid) or {}).get("el_name", "")
+        if not el_name:
+            try:
+                el_name = (await run_in_threadpool(eleven.lookup, cfg, vid))["name"]
+            except eleven.ELError:
+                el_name = ""
+        try:
+            prof = await run_in_threadpool(voice_style.trial_adopt, cfg, vid, tr_name, el_name)
+        except vs_api.VSError as e:
+            return PlainTextResponse(str(e), 400)
+        store.log(f"Giọng nói: Voice ID {vid} dùng giọng '{prof.get('name')}' (mẫu người dùng đưa, đã nghe duyệt)")
+        ctx = {"vid": vid, "prof": voice_ids.find(_safe_profiles(), vid) or prof, "bad": "", "el": None,
+               "el_err": "", "entry": voice_ids.all_ids().get(vid) or {}, "attached": True}
+        return tpl.TemplateResponse(request, "_vs_vid_state.html", ctx)
+
+    @app.post("/voicestudio/vid/review", response_class=HTMLResponse)
+    def vs_vid_review(request: Request, vid: str = Form(""), status: str = Form("")):
+        from .. import voice_ids
+        vid = vid.strip()
+        try:
+            if not voice_ids.set_review(vid, status, "Đã nghe – chưa đạt" if status else ""):
+                return PlainTextResponse("Voice ID này chưa gắn giọng", 404)
+        except ValueError as e:
+            return PlainTextResponse(str(e), 400)
+        store.log(f"Giọng nói: Voice ID {vid} — " + ("đánh dấu Đã nghe – chưa đạt" if status else "bỏ đánh dấu chưa đạt"))
+        ctx = {"vid": vid, "prof": voice_ids.find(_safe_profiles(), vid), "bad": "", "el": None, "el_err": "",
+               "entry": voice_ids.all_ids().get(vid) or {}}
+        return tpl.TemplateResponse(request, "_vs_vid_state.html", ctx)
 
     @app.post("/voicestudio/vid/style/render", response_class=HTMLResponse)
     async def vs_vid_style_render(request: Request):

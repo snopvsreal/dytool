@@ -4,15 +4,27 @@
 {% if bad %}
   <p class="small" style="margin:0; color:var(--err-text)">{{ bad }}</p>
 {% elif not vid %}
+{% elif prof and entry.review == 'rejected' %}
+  <div class="row" style="gap:8px; flex-wrap:wrap; align-items:center">
+    <span class="pill err">Đã nghe – chưa đạt</span>
+    <span class="small">Giọng local <b>{{ prof.name }}</b>{% if entry.el_name %} · ElevenLabs: <b>{{ entry.el_name }}</b>{% endif %} · <code style="user-select:all">{{ vid }}</code> — không dùng để đọc</span>
+  </div>
+  <p class="small" style="margin:6px 0 0">Chọn giọng khác ở <b>Tạo giọng local cùng phong cách</b> trên kết quả tìm của ID này.
+    <button type="button" class="btn sm ghost" hx-post="/voicestudio/vid/review" hx-vals='{"vid": {{ vid|tojson }}, "status": ""}'
+            hx-target="#vid-state" hx-swap="innerHTML">Bỏ đánh dấu</button></p>
+  {% set trial_open = true %}{% if vid|length == 20 %}{% include "_vs_vid_trial.html" %}{% endif %}
 {% elif prof %}
   <div class="row" style="gap:8px; flex-wrap:wrap; align-items:center">
     <span class="pill ok">Sẵn sàng với OmniVoice</span>
     <span class="small">Giọng <b>{{ prof.name }}</b>{% if entry.el_name %} · ElevenLabs: <b>{{ entry.el_name }}</b>{% endif %} · <code style="user-select:all">{{ vid }}</code>{% if entry.sample_url %} · <span class="muted" title="{{ entry.sample_url }}">mẫu từ URL</span>{% endif %}</span>
     <audio controls preload="none" src="/voicestudio/voices/{{ prof.id }}/audio" aria-label="Nghe mẫu tham chiếu của {{ prof.name }}" style="height:30px"></audio>
+    {% if entry.profile_id %}<button type="button" class="btn sm ghost" hx-post="/voicestudio/vid/review" hx-vals='{"vid": {{ vid|tojson }}, "status": "rejected"}'
+            hx-target="#vid-state" hx-swap="innerHTML" title="Không dùng giọng này cho {{ vid }} nữa">Đã nghe – chưa đạt</button>{% endif %}
   </div>
   {% if attached %}<p class="small" style="margin:6px 0 0; color:var(--ok-text)">Đã gắn giọng vào Voice ID {{ vid }}.</p>{% endif %}
   {% if fill_vid %}<script>(() => { const i = document.getElementById('vid-id'); if (i) { i.value = {{ vid|tojson }};
     i.scrollIntoView({block: 'center', behavior: 'smooth'}); document.getElementById('vid-text')?.focus({preventScroll: true}); } })();</script>{% endif %}
+  {% set trial_open = false %}{% if vid|length == 20 %}{% include "_vs_vid_trial.html" %}{% endif %}
 {% elif entry and entry.sample_url %}
   <div class="row" style="gap:8px; flex-wrap:wrap; align-items:center">
     <span class="pill ok">Sẵn sàng với OmniVoice</span>
@@ -60,4 +72,5 @@
       <span id="vid-attach-ind" class="small muted htmx-indicator">Đang tạo giọng từ mẫu…</span>
     </div>
   </fieldset>
+  {% set trial_open = false %}{% if vid|length == 20 %}{% include "_vs_vid_trial.html" %}{% endif %}
 {% endif %}
