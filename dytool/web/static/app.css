@@ -2034,3 +2034,11 @@ main { max-width: 1760px; }
 .warn-text { color: var(--warn-text); }
 a.card.upd-link { display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; }
 a.card.upd-link:hover { border-color: var(--primary); }
+/* hộp Cập nhật (#updpop, mở ở Cài đặt / chip cập nhật) */
+dialog.chset.updpop { width: min(1040px, 94vw); height: fit-content; max-height: min(88vh, 900px); }
+#updpop-body { flex: 1; overflow: auto; padding: 18px 24px 24px; }
+#updpop-body .upd-head { position: sticky; top: -18px; z-index: 5; background: var(--surface); margin: -18px -24px 14px;
+  padding: 16px 24px 12px; border-bottom: 1px solid var(--line); align-items: center; gap: 8px; }
+#updpop-body .upd-head h2 { margin: 0; font-size: 18px; }
+#updpop-body .upd-head .sub { margin: 2px 0 0; }
+dialog.chset.updpop:focus { outline: none; }

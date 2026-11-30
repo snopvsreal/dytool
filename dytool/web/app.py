@@ -1746,7 +1746,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                 ("Proxy", "/browsers/proxies", "Trang"), ("Cài đặt", "/settings", "Trang"),
                 ("Hướng dẫn sử dụng", "/guide", "Trang"), ("Bắt đầu · thiết lập lần đầu", "/guide#bat-dau", "Trang"),
                 ("Đăng nhập Douyin", "/settings#douyin", "Lệnh"), ("Thêm tài khoản / kênh", "/accounts", "Lệnh"),
-                ("Cài / đăng nhập AI (Claude, Codex, Gemini)", "/settings#ai", "Lệnh"), ("Cập nhật dytool, backend tải, trình duyệt…", "/updates", "Trang")]
+                ("Cài / đăng nhập AI (Claude, Codex, Gemini)", "/settings#ai", "Lệnh"), ("Cập nhật dytool, backend tải, trình duyệt…", "/settings?upd=1", "Lệnh")]
         items = [{"label": l, "href": h, "kind": k} for l, h, k in cmds if not ql or ql in l.lower()]
         for p in plan.nav_pages(store):
             if not ql or ql in p["name"].lower():
@@ -1784,9 +1784,9 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                 "busy": not updates.checked_at() or updates.busy()
                 or any(r["job"] and r["job"]["state"] in ("downloading", "installing") for r in rows)}
 
-    @app.get("/updates", response_class=HTMLResponse)
-    def updates_page(request: Request):
-        return render(request, "updates.html", **_upd_ctx())
+    @app.get("/updates")
+    def updates_page():
+        return RedirectResponse("/settings?upd=1", 303)      # trang riêng đã thành hộp nổi ở Cài đặt
 
     @app.get("/partials/updates", response_class=HTMLResponse)
     def updates_partial(request: Request, msg: str = ""):

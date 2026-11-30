@@ -372,7 +372,16 @@ def main() -> None:
         except Exception:
             pass
 
-    def quit_app(icon=None, item=None, force: bool = False):
+    def quit_app(icon=None, item=None):
+        # pystray kiểm tra số tham số của hàm ở menu (≤ 2) -> KHÔNG thêm tham số ở đây (0.6.8: thêm `force` -> app
+        # chết ngay lúc mở: ValueError trong pystray.MenuItem)
+        _quit(force=False)
+
+    def quit_now():
+        """Cập nhật nhanh (updates.py): thoát không hỏi lại."""
+        _quit(force=True)
+
+    def _quit(force: bool):
         app = _app()
         w = app.state.worker if app else None
         busy = w is not None and w.running and w.current not in ("Đang chờ việc mới", "Đang dừng")
@@ -422,7 +431,7 @@ def main() -> None:
             own["app"].state.open_window = open_window
             own["app"].state.save_dialog = save_dialog
             # cập nhật trực tiếp (updates.py): đã tải + kiểm tra xong bản mới -> app tự thoát, script áp bản mới rồi mở lại
-            own["app"].state.quit_app = lambda: quit_app(force=True)
+            own["app"].state.quit_app = quit_now
         _frameless(window, url)
 
     def save_dialog(filename: str, directory: str = "") -> str | None:

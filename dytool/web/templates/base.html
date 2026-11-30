@@ -75,8 +75,6 @@
            '<path d="M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3z"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>') }}
     {{ nav('/settings', 'Cài đặt', p.startswith('/settings'), 6,
            '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>') }}
-    {{ nav('/updates', 'Cập nhật', p.startswith('/updates'), None,
-           '<path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/><path d="M12 8v4.5l3 1.8"/>') }}
     {{ nav('/guide', 'Hướng dẫn', p.startswith('/guide'), None,
            '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.7"/><circle cx="12" cy="16.9" r=".6"/>') }}
 
@@ -157,6 +155,10 @@
    hx-target về hộp nên ở lại trong hộp. Đóng = vẽ lại trang phía sau. #}
 <dialog class="chset" id="chset" aria-labelledby="chset-title"><div id="chset-body"></div></dialog>
 
+{# Cập nhật: hộp nổi (người dùng 2026-11-30: "đưa vào Cài đặt, mở popup thay vì tab mới"). Mở bằng [data-upd-open]
+   (thẻ Cập nhật ở Cài đặt, chip "N bản cập nhật") hoặc link ?upd=1; nạp /partials/updates (_updates.html tự làm mới) #}
+<dialog class="chset updpop" id="updpop" aria-labelledby="upd-title"><div id="updpop-body"></div></dialog>
+
 {# Hộp hỏi lại cho mọi hx-confirm (thay confirm() gốc: trong cửa sổ app bấm Huỷ ở hộp gốc thì nút Dừng mất) #}
 <dialog class="dy-confirm" id="dy-confirm" aria-labelledby="dc-msg">
   <form method="dialog">
@@ -195,6 +197,7 @@
       !['checkbox', 'radio', 'button', 'submit', 'range', 'color', 'file', 'hidden'].includes(a.type);
     const busy = () => typing(document.activeElement) || dirty || document.getElementById('palette')?.open ||
       document.getElementById('dy-confirm')?.open || document.getElementById('chset')?.open ||
+      document.getElementById('updpop')?.open ||
       !!document.querySelector('main dialog[open]') ||
       [...document.querySelectorAll('main video')].some(v => !v.paused) ||
       !!document.querySelector('.dragging, .drop-on, main .htmx-request, main form.htmx-request, main [data-live-hold]');
@@ -478,6 +481,31 @@
       if (e.target?.id !== 'chset') return;
       e.target.querySelector('#chset-body').innerHTML = '';
       setTimeout(() => window.__dyLiveNow?.(), 50);           // vẽ lại trang phía sau theo cài đặt mới
+    }, true);
+    // hộp Cập nhật
+    const updpop = () => document.getElementById('updpop');
+    const openUpd = window.__dyOpenUpd = () => {
+      const d = updpop(); if (!d) return;
+      if (!d.open) {
+        d.querySelector('#updpop-body').innerHTML = '<div class="chset-wait"><span class="spin" aria-hidden="true"></span> Đang kiểm tra bản mới…</div>';
+        d.showModal();
+      }
+      htmx.ajax('GET', '/partials/updates', { target: '#updpop-body', swap: 'innerHTML' });
+    };
+    const updFromUrl = () => {
+      const u = new URL(location.href);
+      if (u.searchParams.get('upd') !== '1') return;
+      u.searchParams.delete('upd'); history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+      openUpd();
+    };
+    updFromUrl();
+    document.addEventListener('htmx:afterSettle', (e) => { if (e.detail.boosted) updFromUrl(); });
+    document.addEventListener('click', (e) => {
+      if (e.target.closest?.('[data-upd-open]')) { e.preventDefault(); openUpd(); }
+      else if (e.target.closest?.('[data-upd-close]') || e.target === updpop()) updpop()?.close();
+    });
+    document.addEventListener('close', (e) => {
+      if (e.target?.id === 'updpop') e.target.querySelector('#updpop-body').innerHTML = '';   // thôi tự làm mới
     }, true);
     document.addEventListener('click', (e) => {
       const b = e.target.closest?.('[data-ch-set]'); if (!b) return;

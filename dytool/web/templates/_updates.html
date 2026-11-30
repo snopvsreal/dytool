@@ -1,8 +1,8 @@
-{# Trang Cập nhật: mỗi thành phần 1 dòng (updates.status). Tự làm mới 2 s khi đang tải / cài, 60 s lúc bình thường #}
+{# Hộp Cập nhật (#updpop, base.html): mỗi thành phần 1 dòng (updates.status). Tự làm mới 2 s khi đang tải / cài, 60 s lúc bình thường #}
 <section id="upd" hx-get="/partials/updates" hx-trigger="every {{ '2s' if busy else '60s' }} [!document.hidden]"
          hx-swap="outerHTML">
-  <div class="head">
-    <div><h1>Cập nhật</h1>
+  <div class="head upd-head">
+    <div><h2 id="upd-title">Cập nhật</h2>
       <p class="sub">{% if beta %}App beta không tự cập nhật
         {% elif checked_at %}Kiểm tra lúc {{ vnt(checked_at, '%H:%M') }}{% if n_new %} · {{ n_new }} bản mới{% endif %}
         {% else %}Đang kiểm tra…{% endif %}</p></div>
@@ -15,6 +15,8 @@
             hx-confirm="Cập nhật {{ n_new }} thành phần có bản mới?{% if rows|selectattr('key', 'equalto', 'dytool')|selectattr('has_update')|list %} dytool cập nhật sau cùng: app sẽ đóng rồi tự mở lại.{% endif %}"
             data-confirm-ok="Cập nhật">{% if all_busy %}Đang cập nhật…{% else %}Cập nhật tất cả ({{ n_new }}){% endif %}</button>
     {% endif %}
+    <button type="button" class="btn icon ghost" data-upd-close aria-label="Đóng" title="Đóng (Esc)">
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
   </div>
 
   {% if msg %}<div class="upd-msg" role="alert">{{ msg }}</div>{% endif %}

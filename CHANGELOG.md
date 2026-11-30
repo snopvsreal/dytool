@@ -2,11 +2,19 @@
 
 Mọi thay đổi đáng chú ý của dytool. Tải bản cài ở trang
 [Releases](https://github.com/snopvsreal/dytool/releases) — từ 0.3.2 trở đi app tự báo và tự cài bản mới
-(Hệ thống › Cập nhật).
+(Cài đặt › Cập nhật).
 
 Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh hơn
 
 ---
+
+## [0.6.9] — 2026-11-30
+
+**Sửa lỗi 0.6.8 không mở được app, Cập nhật thành hộp nổi**
+
+- 🛠️ **0.6.8 không mở được app** (tắt ngay khi mở): đã sửa. Máy đang ở 0.6.8 cần tải trình cài 0.6.9 ở trang Releases để cài đè (dữ liệu giữ nguyên).
+- 🎨 **Cập nhật nằm trong Cài đặt**: bấm thẻ Cập nhật ở Cài đặt hoặc chip "N bản cập nhật" trên thanh trên cùng — mở hộp nổi ngay trên trang đang xem, không còn mục menu riêng.
+- ⚡ Từ 0.6.9, bản sau cập nhật nhanh ngay trong app (gói nhỏ, tự mở lại).
 
 ## [0.6.8] — 2026-11-30
 

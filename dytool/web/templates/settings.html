@@ -10,10 +10,10 @@
 </div>
 
 {# 1. Cập nhật — trang riêng /updates (2026-11-30) #}
-<a class="card updates upd-link" id="cap-nhat" href="/updates" style="margin-top:0">
+<a class="card updates upd-link" id="cap-nhat" href="/settings?upd=1" data-upd-open style="margin-top:0">
   <b>Cập nhật</b>
   <span class="muted small">Phiên bản {{ version }}{% if n_updates %} · <span class="warn-text">{{ n_updates }} bản mới</span>{% endif %}</span>
-  <span class="spacer"></span><span class="btn sm">Mở trang Cập nhật</span></a>
+  <span class="spacer"></span><span class="btn sm">Xem cập nhật</span></a>
 
 {# Giao diện: sáng / tối / theo Windows (script trong base.html bắt [data-theme-set], lưu localStorage dy-theme) #}
 <section class="section" id="giao-dien" aria-labelledby="h-theme">
