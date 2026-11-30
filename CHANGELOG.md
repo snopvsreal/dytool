@@ -8,6 +8,12 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.6.11] — 2026-11-30
+
+**Tự dọn file cập nhật cũ**
+
+- ✨ Mỗi lần mở, dytool tự xoá trình cài và gói cập nhật đã dùng xong trong `data\updates` (trước đây nằm lại, có máy tới gần 100 MB). Vẫn giữ bản sao lưu để quay về bản trước và nhật ký cập nhật.
+
 ## [0.6.10] — 2026-11-30
 
 **Cập nhật nhanh chạy chắc hơn, không còn bị GitHub giới hạn**
