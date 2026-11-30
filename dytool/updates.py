@@ -81,8 +81,31 @@ def _ver(s: str | None) -> tuple:
     return tuple(int(n) for n in nums[:4])
 
 
+class RateLimited(RuntimeError):
+    """GitHub giới hạn 60 lần hỏi / giờ cho máy chưa đăng nhập (tính chung cả nhân trình duyệt hỏi lúc mở app)."""
+
+    def __init__(self, until: float):
+        super().__init__("rate limit")
+        self.until = until
+
+
+_limited = {"until": 0.0}
+MIN_FORCE_GAP = 60            # "Kiểm tra lại" bấm dồn: tối đa 1 lần hỏi thật / phút
+
+
 def _gh(url: str, **kw) -> httpx.Response:
+    if time.time() < _limited["until"]:
+        raise RateLimited(_limited["until"])
     r = httpx.get(url, headers=UA, timeout=httpx.Timeout(20, connect=10), follow_redirects=True, **kw)
+    if r.status_code in (403, 429) and (r.headers.get("x-ratelimit-remaining") == "0" or "rate limit" in r.text.lower()):
+        try:
+            until = float(r.headers.get("x-ratelimit-reset") or 0)
+        except ValueError:
+            until = 0
+        if until <= time.time():
+            until = time.time() + float(r.headers.get("retry-after") or 600)
+        _limited["until"] = until
+        raise RateLimited(until)
     r.raise_for_status()
     return r
 
@@ -241,6 +264,8 @@ def check(force: bool = False) -> None:
     """Hỏi bản mới của mọi thành phần (tối đa 1 lần / 6 giờ trừ khi force), song song. Lỗi mạng -> giữ kết quả cũ."""
     if not force and time.time() - _checked["at"] < CHECK_EVERY:
         return
+    if force and time.time() - _checked["at"] < MIN_FORCE_GAP:
+        return
     jobs = {"dytool": _fetch_dytool, "tdl": _fetch_tdl, "shardx": _fetch_shardx, "ffmpeg": _fetch_ffmpeg}
     for p in ("claude", "codex", "gemini"):
         if _ai_pkg_version(p):
@@ -253,6 +278,8 @@ def check(force: bool = False) -> None:
             with _lock:
                 if info:
                     _latest[key] = info
+        except RateLimited:
+            pass
         except Exception as e:
             errs.append(f"{PARTS[key]['name']}: {str(e)[:120]}")
     ts = [threading.Thread(target=one, args=kv, daemon=True) for kv in jobs.items()]
@@ -261,6 +288,20 @@ def check(force: bool = False) -> None:
     for t in ts:
         t.join(40)
     _checked["at"] = time.time()
+    if _limited["until"] > time.time():
+        from .store import vn_fmt
+        errs.insert(0, "GitHub tạm giới hạn lượt hỏi (60 lần / giờ) — tự hỏi lại sau "
+                    + vn_fmt(_limited["until"], "%H:%M"))
+        if not _limited.get("timer"):
+            _limited["timer"] = True
+
+            def again():
+                _limited["timer"] = False
+                _checked["at"] = 0
+                check(force=True)
+            t = threading.Timer(_limited["until"] - time.time() + 5, again)
+            t.daemon = True
+            t.start()
     _checked["error"] = "; ".join(errs) or None
 
 
