@@ -1242,7 +1242,14 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                           f"{', mẫu = bản thu gốc trên ElevenLabs' if src == 'elevenlabs' else ''})")
             else:
                 voice_ids.touch(vid, p["id"])
-            wav, meta = vs_api.generate(cfg, text, profile_id=p["id"], language=language)
+            from .. import voice_brief
+            st = voice_brief.style_for(p["id"])
+            if st:
+                wav, meta = vs_api.generate(cfg, voice_brief.prepare(text, st), profile_id=p["id"], language=language,
+                                            speed=st.get("speed") or 1.0, effect=st.get("effect") or "broadcast",
+                                            advanced=voice_brief.gen_params(st))
+            else:
+                wav, meta = vs_api.generate(cfg, text, profile_id=p["id"], language=language)
             meta["vid"], meta["voice"] = vid, p.get("name")
             meta["el_name"] = (voice_ids.all_ids().get(vid) or {}).get("el_name", "")
             return wav, meta
@@ -1297,6 +1304,74 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                   f"{', ElevenLabs: ' + el['name'] if el else ''})")
         ctx = {"vid": vid, "prof": voice_ids.find(_safe_profiles(), vid) or p, "bad": "", "el": el, "el_err": "",
                "entry": voice_ids.all_ids().get(vid) or {}, "attached": True}
+        return tpl.TemplateResponse(request, "_vs_vid_state.html", ctx)
+
+    # ----- Tạo giọng local cùng phong cách (voice_style.py): thuộc tính công khai -> mô tả -> 3 phương án OmniVoice -----
+    @app.post("/voicestudio/vid/style/open", response_class=HTMLResponse)
+    def vs_vid_style_open(request: Request, vid: str = Form("")):
+        from .. import eleven, voice_brief, voice_style
+        vid = eleven.parse_ref(vid)[0]
+        if not vid:
+            return PlainTextResponse("Voice ID ElevenLabs không hợp lệ", 400)
+        try:
+            items = eleven.find_id(cfg, vid)["items"]
+        except eleven.ELError as e:
+            return PlainTextResponse(str(e), 400)
+        if not items:
+            return PlainTextResponse(f"Không tìm thấy giọng {vid}", 400)
+        it = items[0]
+        brief, missing = voice_style.brief_from(it)
+        return tpl.TemplateResponse(request, "_vs_vid_style.html",
+                                    {"it": it, "brief": brief, "missing": missing, "vb": voice_brief, "meta": None})
+
+    @app.post("/voicestudio/vid/style/render", response_class=HTMLResponse)
+    async def vs_vid_style_render(request: Request):
+        from starlette.concurrency import run_in_threadpool
+        from .. import eleven, voice_brief, voice_style, vs_api
+        if (bad := _vs_ready()):
+            return bad
+        form = await request.form()
+        vid = eleven.parse_ref(str(form.get("st_vid", "")))[0]
+        if not vid:
+            return PlainTextResponse("Voice ID ElevenLabs không hợp lệ", 400)
+        el_name = str(form.get("st_el_name", "") or vid)[:120]
+        brief = _brief_of(form)
+        try:
+            meta = await run_in_threadpool(voice_style.render, cfg, vid, el_name, brief)
+        except vs_api.VSError as e:
+            return PlainTextResponse(str(e), 400)
+        store.log(f"Giọng nói: tạo 3 phương án local cho {vid} ('{el_name}') — instruct '{meta['instruct']}'")
+        return tpl.TemplateResponse(request, "_vs_vid_style_opts.html", {"meta": meta, "vb": voice_brief})
+
+    @app.get("/voicestudio/vid/style/audio/{vid}/{seed}")
+    def vs_vid_style_audio(vid: str, seed: str):
+        from .. import voice_style
+        try:
+            f = voice_style.option_file(vid, seed)
+        except ValueError:
+            f = None
+        if not f:
+            return PlainTextResponse("Không có", 404)
+        return FileResponse(f, media_type="audio/wav")
+
+    @app.post("/voicestudio/vid/style/save", response_class=HTMLResponse)
+    async def vs_vid_style_save(request: Request):
+        from starlette.concurrency import run_in_threadpool
+        from .. import eleven, voice_ids, voice_style, vs_api
+        if (bad := _vs_ready()):
+            return bad
+        form = await request.form()
+        vid = eleven.parse_ref(str(form.get("st_vid", "")))[0]
+        seed = str(form.get("st_seed", ""))
+        if not vid or not seed:
+            return PlainTextResponse("Chọn 1 phương án trước khi lưu", 400)
+        try:
+            prof = await run_in_threadpool(voice_style.save, cfg, vid, seed, str(form.get("st_name", "")))
+        except (vs_api.VSError, ValueError) as e:
+            return PlainTextResponse(str(e), 400)
+        store.log(f"Giọng nói: đã lưu giọng local '{prof.get('name')}' (seed {seed}) cho Voice ID {vid}")
+        ctx = {"vid": vid, "prof": voice_ids.find(_safe_profiles(), vid) or prof, "bad": "", "el": None,
+               "el_err": "", "entry": voice_ids.all_ids().get(vid) or {}, "attached": True, "fill_vid": True}
         return tpl.TemplateResponse(request, "_vs_vid_state.html", ctx)
 
     @app.post("/voicestudio/vid/forget")

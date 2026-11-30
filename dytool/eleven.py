@@ -189,7 +189,7 @@ def _item(v: dict, source: str) -> dict:
     return {"id": str(v.get("voice_id") or ""), "name": str(v.get("name") or v.get("voice_id") or ""),
             "source": source, "category": cat, "language": g("language"), "accent": g("accent"),
             "gender": g("gender"), "age": g("age"), "use_case": g("use_case"),
-            "desc": str(v.get("description") or "")[:240], "preview_url": _preview(v.get("preview_url")),
+            "desc": str(v.get("description") or "")[:800], "preview_url": _preview(v.get("preview_url")),
             "is_owner": v.get("is_owner") is True,
             "added": bool(v.get("is_added_by_user")) if source == "library" else True,
             "own_clone": source == "mine" and cat in OWN_KINDS and v.get("is_owner") is not False}

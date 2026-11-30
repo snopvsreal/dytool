@@ -1,0 +1,28 @@
+{# Tạo giọng local cùng phong cách (voice_style.py): mô tả tiếng Việt từ thuộc tính công khai của giọng ElevenLabs.
+   Preview chỉ để nghe đối chiếu — không làm mẫu. #}
+<div class="card" style="margin:10px 0 0; padding:12px 14px">
+  <div class="row" style="gap:10px; flex-wrap:wrap; align-items:center">
+    <b>Giọng local cùng phong cách · {{ it.name }}</b>
+    <code class="small">{{ it.id }}</code>
+    {% if it.preview_url %}<audio controls preload="none" src="{{ it.preview_url }}" aria-label="Nghe đối chiếu {{ it.name }}" style="height:30px"></audio>{% endif %}
+    <button type="button" class="btn sm ghost" style="margin-left:auto" onclick="document.getElementById('el-style').innerHTML=''" aria-label="Đóng">✕</button>
+  </div>
+  {% if missing %}<p class="small" style="margin:6px 0 0; color:var(--warn-text)">ElevenLabs không ghi: {{ missing|join(', ') }} — bổ sung vào ô bên dưới nếu cần.</p>{% endif %}
+  <input type="hidden" name="st_vid" value="{{ it.id }}">
+  <input type="hidden" name="st_el_name" value="{{ it.name }}">
+  <div class="grid2" style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px 12px; margin-top:8px">
+    {% for k, label, d in vb.FIELDS %}
+      <div>
+        <label for="st-{{ k }}">{{ label }}</label>
+        <textarea id="st-{{ k }}" name="b_{{ k }}" rows="2" maxlength="300" placeholder="{{ d }}">{{ brief[k] }}</textarea>
+      </div>
+    {% endfor %}
+  </div>
+  <div class="row" style="gap:8px; margin-top:10px; align-items:center">
+    <button type="button" class="btn primary" hx-post="/voicestudio/vid/style/render"
+            hx-include="#el-style [name=st_vid], #el-style [name=st_el_name], #el-style textarea"
+            hx-target="#el-style-opts" hx-swap="innerHTML" hx-disabled-elt="this" hx-indicator="#el-style-ind">Tạo 3 phương án</button>
+    <span id="el-style-ind" class="small muted htmx-indicator">OmniVoice đang tạo 3 giọng…</span>
+  </div>
+  <div id="el-style-opts" style="margin-top:10px"></div>
+</div>

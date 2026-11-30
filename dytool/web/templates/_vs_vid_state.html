@@ -10,7 +10,9 @@
     <span class="small">Giọng <b>{{ prof.name }}</b>{% if entry.el_name %} · ElevenLabs: <b>{{ entry.el_name }}</b>{% endif %} · <code style="user-select:all">{{ vid }}</code>{% if entry.sample_url %} · <span class="muted" title="{{ entry.sample_url }}">mẫu từ URL</span>{% endif %}</span>
     <audio controls preload="none" src="/voicestudio/voices/{{ prof.id }}/audio" aria-label="Nghe mẫu tham chiếu của {{ prof.name }}" style="height:30px"></audio>
   </div>
-  {% if attached %}<p class="small" style="margin:6px 0 0; color:var(--ok-text)">Đã gắn mẫu cho {{ vid }}.</p>{% endif %}
+  {% if attached %}<p class="small" style="margin:6px 0 0; color:var(--ok-text)">Đã gắn giọng vào Voice ID {{ vid }}.</p>{% endif %}
+  {% if fill_vid %}<script>(() => { const i = document.getElementById('vid-id'); if (i) { i.value = {{ vid|tojson }};
+    i.scrollIntoView({block: 'center', behavior: 'smooth'}); document.getElementById('vid-text')?.focus({preventScroll: true}); } })();</script>{% endif %}
 {% elif entry and entry.sample_url %}
   <div class="row" style="gap:8px; flex-wrap:wrap; align-items:center">
     <span class="pill ok">Sẵn sàng với OmniVoice</span>

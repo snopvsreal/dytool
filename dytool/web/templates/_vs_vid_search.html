@@ -31,6 +31,8 @@
             <audio controls preload="none" src="{{ v.preview_url }}" aria-label="Nghe thử {{ v.name }}" style="height:30px; max-width:240px"></audio>
           {% else %}<span class="small muted">không có bản nghe thử</span>{% endif %}
           <button type="button" class="btn sm" data-vid="{{ v.id }}" title="Dùng Voice ID {{ v.id }}">Chọn</button>
+          <button type="button" class="btn sm ghost" hx-post="/voicestudio/vid/style/open" hx-vals='{"vid": "{{ v.id }}"}'
+                  hx-target="#el-style" hx-swap="innerHTML" title="Thiết kế giọng OmniVoice theo thuộc tính của {{ v.name }}">Tạo giọng local cùng phong cách</button>
         </li>
       {% endfor %}
     </ul>

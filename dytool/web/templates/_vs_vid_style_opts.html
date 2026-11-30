@@ -1,0 +1,27 @@
+{# 3 phương án local (cùng mô tả, khác seed) — chọn, đặt tên, lưu gắn theo Voice ID #}
+{% set lv = {'ok': ('ok', 'Có tham số'), 'approx': ('warn', 'Gần đúng'), 'none': ('err', 'Không có')} %}
+<p class="small" style="margin:0 0 6px">Thiết kế giọng OmniVoice: <code>{{ meta.instruct }}</code></p>
+<details class="small" style="margin:0 0 8px"><summary>Mô tả được dùng thế nào</summary>
+  <table class="small">
+    {% for r in meta.rows %}
+      <tr><td style="width:34%"><b>{{ r.item }}</b></td><td><span class="pill {{ lv[r.level][0] }}">{{ lv[r.level][1] }}</span> {{ r.how }}</td></tr>
+    {% endfor %}
+  </table>
+</details>
+<p class="small muted" style="margin:0 0 6px">“{{ meta.text }}”</p>
+<div role="radiogroup" aria-label="Phương án">
+  {% for o in meta.options %}
+    <label class="row" style="gap:10px; align-items:center; padding:6px 0; border-bottom:1px solid var(--line)">
+      <input type="radio" name="st_seed" value="{{ o.seed }}" {{ 'checked' if loop.first }}>
+      <span style="min-width:110px"><b>Phương án {{ loop.index }}</b> <span class="small muted">seed {{ o.seed }}</span></span>
+      <audio controls preload="none" src="/voicestudio/vid/style/audio/{{ meta.vid }}/{{ o.seed }}" aria-label="Nghe phương án {{ loop.index }}" style="height:30px"></audio>
+    </label>
+  {% endfor %}
+</div>
+<div class="row" style="gap:8px; margin-top:10px; align-items:center; flex-wrap:wrap">
+  <label for="st-name" class="sr-only">Tên giọng</label>
+  <input id="st-name" type="text" name="st_name" maxlength="40" style="flex:1; min-width:200px" placeholder="Tên giọng — vd. {{ meta.el_name[:24] }} (local)">
+  <button type="button" class="btn primary" hx-post="/voicestudio/vid/style/save"
+          hx-include="#el-style [name=st_vid], #el-style-opts [name=st_seed]:checked, #el-style-opts [name=st_name]"
+          hx-target="#vid-state" hx-swap="innerHTML" hx-disabled-elt="this">Lưu và gắn vào {{ meta.vid }}</button>
+</div>
