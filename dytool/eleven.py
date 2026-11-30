@@ -304,18 +304,36 @@ def _key_from(resps: list, page) -> str:
     return m.group(0) if m else ""
 
 
+# Hộp Create API Key (ElevenLabs 2026-11): mặc định "Restrict Key", mọi quyền "No Access" -> bấm Create thì hỏi
+# "No Permissions Selected" và key tạo ra không dùng được. dytool chỉ gọi /v1/voices… -> chọn đúng 1 quyền Voices: Read.
+_VOICES_READ = ("xpath=.//*[normalize-space(text())='Voices']"
+                "/ancestor::*[.//button[normalize-space()='Read']][1]//button[normalize-space()='Read']")
+
+
 def _auto_create(page) -> bool:
-    """Bấm Create API Key -> đặt tên -> Create. Trả True nếu đã bấm được nút Create cuối."""
+    """Bấm Create API Key -> đặt tên -> quyền Voices: Read -> Create Key. Trả True nếu đã bấm được nút Create cuối."""
     try:
         btn = page.get_by_role("button", name=re.compile(r"create\s+(an\s+)?(api\s+)?key", re.I)).first
         btn.wait_for(state="visible", timeout=25_000)
         btn.click()
-        dlg = page.get_by_role("dialog").last
+        dlg = page.get_by_role("dialog").filter(has_text=re.compile(r"create\s+api\s+key", re.I)).last
         dlg.wait_for(state="visible", timeout=10_000)
         box = dlg.get_by_role("textbox").first
         if box.count():
             box.fill(f"dytool {time.strftime('%d-%m-%Y %H:%M')}")
+        read = dlg.locator(_VOICES_READ).first
+        if read.count():
+            read.scroll_into_view_if_needed(timeout=5_000)
+            read.click(timeout=5_000)       # bấm chuột thật: nút của ElevenLabs không nhận .click() bằng JS
+            page.wait_for_timeout(400)
         dlg.get_by_role("button", name=re.compile(r"^\s*create", re.I)).last.click(timeout=10_000)
+        page.wait_for_timeout(1200)
+        warn = page.get_by_role("dialog").filter(has_text=re.compile(r"no permissions selected", re.I))
+        if warn.count() and warn.last.is_visible():
+            # vẫn chưa chọn được quyền -> không tạo key vô dụng, để người dùng tự chọn Voices: Read
+            warn.last.get_by_role("button", name=re.compile(r"^\s*cancel", re.I)).click(timeout=5_000)
+            print("ElevenLabs báo key chưa có quyền — chọn Voices: Read trong hộp rồi bấm Create Key", flush=True)
+            return False
         print("Đã bấm Create API Key", flush=True)
         return True
     except Exception as e:
