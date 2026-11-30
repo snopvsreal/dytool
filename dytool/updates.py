@@ -324,10 +324,28 @@ def check(force: bool = False) -> None:
     _checked["error"] = "; ".join(errs) or None
 
 
+def _cleanup() -> None:
+    """Mở app: xoá file tải về đã dùng xong trong data/updates (người dùng 2026-11-30: 13 trình cài cũ = 87 MB nằm lại).
+    Trình cài / gói cập nhật bản <= bản đang chạy = đã cài xong (hoặc đã cũ), file tải dở (.part) và zip tạm của backend
+    tải / FFmpeg. Giữ backup/ (quay về bản trước) và nhật ký. File đang mở (trình cài còn chạy) thì bỏ qua."""
+    cur = _ver(installed())
+    if not cur or not UPD_DIR.is_dir():
+        return
+    for f in UPD_DIR.iterdir():
+        m = re.fullmatch(r"dytool-(?:Setup|app)-([\d.]+)\.(?:exe|zip)", f.name)
+        old = bool(m) and _ver(m.group(1)) <= cur
+        if old or f.suffix == ".part" or f.name in ("tdl.zip", "ffmpeg.zip"):
+            try:
+                f.unlink()
+            except OSError:
+                pass
+
+
 def start_background_checks() -> None:
     if _beta():
         return          # app beta: không tự cập nhật (dùng chung .venv / vendor / tools với app chính)
     _pick_up_result()
+    _cleanup()
     if _checked.get("loop"):
         return
     _checked["loop"] = True
