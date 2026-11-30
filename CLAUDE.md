@@ -103,7 +103,7 @@ Dịch vụ ngoài phải đang chạy:
   forget`, việc đọc = `_start_job("vid")`. **Voice ID ElevenLabs thật** (`eleven.py`, 2026-11-29): ID mới dạng 20 chữ + số → GET `/v1/voices/{id}`
   (key nhập ở Cài đặt › Dịch & lồng tiếng → `data/elevenlabs.json` (`_eleven_key.html`, `/settings/elevenlabs`: Lưu = lưu + thử GET `/v1/voices`, Thử key, Xoá; đổi key xoá bộ nhớ tra cứu) > config `elevenlabs.api_key` > env `ELEVENLABS_API_KEY`, `api_base` để thử bằng máy chủ giả), hiện tên giọng; mẫu CHỈ lấy
   khi `is_owner` + loại cloned / professional = **bản thu gốc người dùng tự tải lên** (`/samples/{id}/audio`, cắt ở chỗ lặng
-  6–12 s — mẫu 22 s làm card 4 GB tràn VRAM, rơi sang CPU) → `vs_api.clone`, `voice_ids.register(source="elevenlabs", el_name=…)`. Premade / thư viện / generated: **không
+  6–12 s — mẫu 22 s làm card 4 GB tràn VRAM, rơi sang CPU) → `vs_api.clone`, `voice_ids.register(source="elevenlabs", el_name=…)`. ID không có trong tài khoản (400 not found) → tìm `/v1/shared-voices?search=<id>` (`eleven._library`): là giọng Voice Library người khác chia sẻ thì hiện tên + lý do, không báo lỗi. Premade / thư viện / generated: **không
   lấy `preview_url`** (giọng người lồng tiếng, chỉ dùng trên ElevenLabs — vẫn giữ lần từ chối trước) → hiện tên + xin bản thu
   được phép, không thay giọng khác. Không bao giờ gửi văn bản / gọi TTS ElevenLabs. Chưa làm: đọc số kiểu Việt (`normalize_text` của OmniVoice cần `num2words` — chưa cài).
 

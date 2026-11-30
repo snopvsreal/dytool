@@ -36,6 +36,10 @@ class ELError(Exception):
     pass
 
 
+class NotFound(ELError):
+    """Voice ID không có trong tài khoản của key (có thể là giọng thư viện của người khác)."""
+
+
 def looks_like_id(vid: str) -> bool:
     return bool(EL_ID_RE.match(vid or ""))
 
@@ -126,11 +130,27 @@ def _get(cfg: dict, path: str, timeout: float = 15.0) -> httpx.Response:
             msg = d.get("message") if isinstance(d, dict) else str(d or "")
         except ValueError:
             pass
-        raise ELError(f"ElevenLabs không tìm thấy Voice ID này với API key hiện tại ({r.status_code}"
+        raise NotFound(f"ElevenLabs không tìm thấy Voice ID này với API key hiện tại ({r.status_code}"
                       f"{': ' + msg if msg else ''})")
     if r.status_code >= 400:
         raise ELError(f"ElevenLabs lỗi {r.status_code}: {r.text[:200]}")
     return r
+
+
+def _library(cfg: dict, vid: str) -> dict | None:
+    """Tìm Voice ID trong Voice Library (giọng người khác chia sẻ). Chỉ lấy tên để hiện — KHÔNG lấy mẫu / preview."""
+    try:
+        d = _get(cfg, f"/v1/shared-voices?search={vid}&page_size=10").json()
+    except ELError:
+        return None
+    for v in (d.get("voices") or []) if isinstance(d, dict) else []:
+        if isinstance(v, dict) and v.get("voice_id") == vid:
+            return {"id": vid, "name": str(v.get("name") or vid), "category": "thư viện ElevenLabs",
+                    "is_owner": False, "samples": [], "usable": False,
+                    "reason": ("Giọng trong Voice Library do người khác chia sẻ, không thuộc tài khoản của bạn — "
+                               "giấy phép chỉ cho dùng trên ElevenLabs, dytool không lấy mẫu (kể cả preview) "
+                               "sang model khác")}
+    return None
 
 
 def lookup(cfg: dict, vid: str, fresh: bool = False) -> dict:
@@ -139,7 +159,15 @@ def lookup(cfg: dict, vid: str, fresh: bool = False) -> dict:
         hit = _cache.get(vid)
     if hit and not fresh and time.time() - hit[0] < 600:
         return hit[1]
-    d = _get(cfg, f"/v1/voices/{vid}").json()
+    try:
+        d = _get(cfg, f"/v1/voices/{vid}").json()
+    except NotFound:
+        info = _library(cfg, vid)       # không có trong tài khoản -> có phải giọng thư viện chia sẻ?
+        if not info:
+            raise
+        with _lock:
+            _cache[vid] = (time.time(), info)
+        return info
     if not isinstance(d, dict) or d.get("voice_id") not in (None, vid):
         raise ELError("ElevenLabs trả về giọng khác ID đã hỏi — không dùng")
     cat = str(d.get("category") or "")
