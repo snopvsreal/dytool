@@ -3,24 +3,24 @@
 {% block title %}Cài đặt{% endblock %}
 {% block crumb %}Hệ thống › <b>Cài đặt</b>{% endblock %}
 {% block body %}
-<div class="settings-page">
+<div class="set-wrap"><div class="settings-page">
 <div class="head">
   <div><h1>Cài đặt</h1>
-    <p class="sub">Cài đặt chung của dytool. Cài đặt riêng từng Page / kênh (nguồn, mẫu edit, giọng, lịch đăng) nằm ở
-      trang của kênh đó (bấm tên kênh ở menu trái).</p></div>
+</div>
 </div>
 
-{# 1. Cập nhật — khung tự làm mới (_updates.html) #}
-<div hx-get="/partials/updates" hx-trigger="load" hx-swap="outerHTML" class="card updates" style="margin-top:0">
-  <h2 style="margin:0">Cập nhật</h2><p class="hint">Đang kiểm tra…</p></div>
+{# 1. Cập nhật — trang riêng /updates (2026-11-30) #}
+<a class="card updates upd-link" id="cap-nhat" href="/updates" style="margin-top:0">
+  <b>Cập nhật</b>
+  <span class="muted small">Phiên bản {{ version }}{% if n_updates %} · <span class="warn-text">{{ n_updates }} bản mới</span>{% endif %}</span>
+  <span class="spacer"></span><span class="btn sm">Mở trang Cập nhật</span></a>
 
 {# Giao diện: sáng / tối / theo Windows (script trong base.html bắt [data-theme-set], lưu localStorage dy-theme) #}
 <section class="section" id="giao-dien" aria-labelledby="h-theme">
   <h2 id="h-theme">Giao diện</h2>
   <div class="card">
     <div class="set-row">
-      <div class="set-label"><b>Màu giao diện</b>
-        <p class="hint">Tự động = theo cài đặt sáng / tối của Windows, tự đổi khi Windows đổi.</p></div>
+      <div class="set-label"><b>Màu giao diện</b></div>
       <div class="theme-seg theme-seg-lg" role="group" aria-label="Màu giao diện">
         <button type="button" data-theme-set="light"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></svg><span>Sáng</span></button>
         <button type="button" data-theme-set="dark"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M13.5 9.6A5.6 5.6 0 0 1 6.4 2.5a5.6 5.6 0 1 0 7.1 7.1z"/></svg><span>Tối</span></button>
@@ -35,31 +35,22 @@
   <h2 id="h-ai">Dịch & lồng tiếng</h2>
   <div class="card">
     <div class="set-row">
-      <div class="set-label"><b>AI</b>
-        <p class="hint">Dịch phụ đề, viết lời lồng tiếng, viết từ khoá tìm Douyin. Chọn 1 trong 3 CLI, đăng nhập bằng tài khoản
-          của bạn — không cần API key.</p></div>
+      <div class="set-label"><b>AI</b></div>
       <div hx-get="/partials/ai" hx-trigger="load" hx-swap="outerHTML"><p class="hint">Đang kiểm tra…</p></div>
     </div>
     <div class="set-row">
-      <div class="set-label"><b>Giọng nói</b>
-        <p class="hint">Đọc lời lồng tiếng Việt bằng model OmniVoice chạy ngay trong dytool (không cần cài VoiceStudio).
-          Tự bật khi có video cần lồng tiếng, rảnh 20 phút thì tắt để trả RAM / VRAM.</p></div>
+      <div class="set-label"><b>Giọng nói</b></div>
       <div><button class="btn" hx-post="/services/voicestudio" hx-swap="none" hx-disabled-elt="this">Bật ngay</button>
         <a class="btn" href="/voicestudio">Mở trang Giọng nói</a>
-        <p class="hint">Trạng thái, tải model lần đầu (3,3 GB), giọng đã lưu: trang Giọng nói / chip Giọng nói trên cùng.</p></div>
+</div>
     </div>
     <div class="set-row">
-      <div class="set-label"><b>Chạy lồng tiếng bằng</b>
-        <p class="hint">Đọc giọng (OmniVoice) trên card đồ hoạ NVIDIA nhanh hơn CPU nhiều lần. Đổi lúc giọng nói đang bật
-          thì máy chủ giọng nói tự khởi động lại.</p></div>
+      <div class="set-label"><b>Chạy lồng tiếng bằng</b></div>
       {% with mode = voice_mode, devices = voice_devices, msg = '' %}{% include '_voice_device.html' %}{% endwith %}
     </div>
     <div class="set-row">
-      <div class="set-label"><b>ElevenLabs (tra Voice ID)</b>
-        <p class="hint">Chỉ dùng ở trang Giọng nói › Theo Voice ID để tra tên giọng và lấy bản thu gốc của giọng bạn tự nhân bản.
-          Văn bản không bao giờ gửi sang ElevenLabs — đọc bằng OmniVoice trên máy. Lấy key ở elevenlabs.io › Developers ›
-          API Keys, cần quyền <b>Voices: Read</b>.</p></div>
-      {% with src = el_src, masked = el_masked, msg = '', err = False %}{% include '_eleven_key.html' %}{% endwith %}
+      <div class="set-label"><b>ElevenLabs (tra Voice ID)</b></div>
+      {% with src = el_src, masked = el_masked, account = el_account, msg = '', err = False %}{% include '_eleven_key.html' %}{% endwith %}
     </div>
   </div>
 </section>
@@ -69,15 +60,11 @@
   <h2 id="h-noti">Thông báo</h2>
   <div class="card">
     <div class="set-row">
-      <div class="set-label"><b>Telegram</b>
-        <p class="hint">Báo lên điện thoại khi có video mới chờ duyệt (gộp, tối đa 1 tin / 15 phút), Douyin đòi xác minh,
-          hoặc đăng lỗi — không cần mở dytool để biết.</p></div>
+      <div class="set-label"><b>Telegram</b></div>
       {% include '_telegram.html' %}
     </div>
     <div class="set-row" id="dien-thoai">
-      <div class="set-label"><b>Mở trên điện thoại</b>
-        <p class="hint">Duyệt video, xem Hôm nay ngay trên điện thoại khi cùng wifi với máy này. Bắt nhập mật khẩu; chỉ
-          máy trong mạng nhà mở được (không ra Internet). Lần đầu bật Windows sẽ hỏi tường lửa — bấm <b>Cho phép</b>.</p></div>
+      <div class="set-label"><b>Mở trên điện thoại</b></div>
       {% include '_remote.html' %}
     </div>
   </div>
@@ -88,19 +75,15 @@
   <h2 id="h-br">Trình duyệt</h2>
   <div class="card">
     <div class="set-row">
-      <div class="set-label"><b>Trình duyệt chống phát hiện</b>
-        <p class="hint">Nhân ShardX của ShardBrowser, chạy ngay trong dytool — không cần cài app ShardBrowser. Mỗi
-          tài khoản 1 hồ sơ riêng (dấu vân tay + cookie), dytool tự tạo khi bấm Đăng nhập.</p></div>
+      <div class="set-label"><b>Trình duyệt chống phát hiện</b></div>
       <div>
         {% if shard.engine %}
           <p class="small" style="margin:0"><span class="pill ok">Sẵn sàng</span>
             <span class="muted">{{ shard.profiles|length }} hồ sơ</span></p>
         {% else %}
           <p class="small" style="margin:0"><span class="pill warn">Đang tải nhân trình duyệt…</span></p>
-          <p class="hint">Lần đầu tải khoảng 200 MB, tự chạy nền. Bấm Đăng nhập lúc này thì chờ tải xong mới mở.</p>
         {% endif %}
-        <p class="hint" style="margin-top:6px">Lưu ở <code>{{ shard.dir }}</code> ·
-          <a href="/browsers">Quản lý hồ sơ trình duyệt</a></p>
+        <p style="margin:6px 0 0"><a href="/browsers">Quản lý hồ sơ trình duyệt</a></p>
       </div>
     </div>
   </div>
@@ -113,8 +96,7 @@
     <div class="lp-slot" hx-get="/partials/login/douyin" hx-trigger="load, every 1s [!document.hidden]" hx-swap="innerHTML"
          style="margin-bottom:8px"></div>
     <div class="set-row">
-      <div class="set-label"><b>Đăng nhập Douyin</b>
-        <p class="hint">Cookie đăng nhập douyin.com để tìm và tải video. Hết hạn thì đăng nhập lại (quét mã QR).</p></div>
+      <div class="set-label"><b>Đăng nhập Douyin</b></div>
       <div>
         {% if dy_logging_in %}
           <p class="small" style="margin:0 0 8px"><span class="pill warn">Đang đăng nhập…</span></p>
@@ -128,16 +110,13 @@
         <form method="post" action="/services/douyin-login">
           <button class="btn {{ '' if douyin.logged_in else 'primary' }}" {{ 'disabled' if dy_logging_in }}>
             {{ 'Đăng nhập lại' if douyin.logged_in else 'Đăng nhập Douyin' }}</button></form>
-        {% if shard.douyin_old %}<p class="hint" role="status">dytool đã chuyển sang trình duyệt nhúng: đăng nhập
-          Douyin lại 1 lần (cookie đang dùng vẫn chạy tới khi hết hạn).</p>{% endif %}
+        {% if shard.douyin_old %}<p class="hint" role="status">Cần đăng nhập Douyin lại 1 lần.</p>{% endif %}
         {{ profile_line('/settings/douyin-browser', '/settings/douyin-browser/new', shard.douyin, 'br-douyin',
                         'tự tạo khi bấm Đăng nhập Douyin') }}
       </div>
     </div>
     <div class="set-row">
-      <div class="set-label"><b>Hướng dẫn captcha</b>
-        <p class="hint">Khi Douyin đòi xác minh, app mở cửa sổ nổi cạnh cửa sổ douyin.com: câu hỏi đã dịch sang tiếng
-          Việt + cách giải. Xem thử với câu hỏi mẫu.</p></div>
+      <div class="set-label"><b>Hướng dẫn captcha</b></div>
       <div>
         <button class="btn" hx-post="/captcha/float/demo" hx-target="#cf-demo-msg" hx-disabled-elt="this">Xem thử cửa sổ hướng dẫn</button>
         <div id="cf-demo-msg" role="status" style="margin-top:6px"></div>
@@ -151,16 +130,11 @@
   <h2 id="h-bak">Sao lưu</h2>
   <div class="card">
     <div class="set-row">
-      <div class="set-label"><b>Sao lưu dữ liệu</b>
-        <p class="hint">1 file .zip gồm kênh + cài đặt kênh, nguồn, danh sách video, lịch, giọng đã lưu, từ điển phát âm,
-          mẫu edit. <b>Không gồm</b> phiên đăng nhập Facebook / TikTok / Douyin, token, mật khẩu, video đã tải — khôi phục
-          xong phải đăng nhập lại.</p></div>
+      <div class="set-label"><b>Sao lưu dữ liệu</b></div>
       <div><a class="btn primary" href="/settings/backup" hx-boost="false" download>Tải bản sao lưu</a></div>
     </div>
     <div class="set-row">
-      <div class="set-label"><b>Khôi phục</b>
-        <p class="hint">Chép đè dữ liệu hiện tại bằng bản sao lưu (dữ liệu hiện tại tự được sao lưu vào
-          <code>data\backups</code> trước). Tắt Chạy tự động trước khi khôi phục.</p></div>
+      <div class="set-label"><b>Khôi phục</b></div>
       <div id="restore-box">
         <form hx-post="/settings/restore" hx-encoding="multipart/form-data" hx-target="#restore-msg" hx-swap="innerHTML"
               hx-disabled-elt="find button" data-confirm-ok="Khôi phục"
@@ -179,10 +153,7 @@
   <h2 id="h-dbg">Gỡ lỗi</h2>
   <div class="card">
     <div class="set-row">
-      <div class="set-label"><b>Xem trình duyệt khi đăng bài</b>
-        <p class="hint">Bình thường dytool làm mọi thứ ẩn. Đăng bị lỗi / kẹt thì bật mục này: lần sau cửa sổ trình duyệt
-          hiện lên, bạn thấy rõ dytool dừng ở bước nào (ảnh chụp lúc kẹt vẫn lưu trong <code>fb_logs</code>). TikTok đôi
-          khi chặn trình duyệt chạy ẩn — đăng TikTok lỗi thì cũng bật mục này.</p></div>
+      <div class="set-label"><b>Xem trình duyệt khi đăng bài</b></div>
       {% include '_debug.html' %}
     </div>
   </div>
@@ -197,21 +168,19 @@
       <div>dytool {{ version or '?' }} · <a href="https://github.com/snopvsreal/dytool/releases" target="_blank" rel="noopener">Các bản phát hành</a></div>
     </div>
     <div class="set-row">
-      <div class="set-label"><b>Tăng tốc AI</b>
-        <p class="hint">Tách giọng (Demucs) chạy trên card NVIDIA nhanh khoảng 3 lần so với CPU.</p></div>
+      <div class="set-label"><b>Tăng tốc AI</b></div>
       <div>
         {% if accel.gpu %}
           <span class="pill ok">GPU</span> <span class="small">{{ accel.card or 'card NVIDIA' }}</span>
           <span class="small muted">· torch {{ accel.torch }}</span>
         {% else %}
           <span class="pill">CPU</span> <span class="small muted">torch {{ accel.torch or '?' }}</span>
-          <p class="hint">Máy có card NVIDIA: bấm Cài lại thư viện (Start Menu › dytool - Cài đặt lại thư viện) để cài bản GPU.</p>
+          <p class="hint">Có card NVIDIA: Start Menu › dytool - Cài đặt lại thư viện để dùng GPU.</p>
         {% endif %}
       </div>
     </div>
     <div class="set-row">
-      <div class="set-label"><b>Dữ liệu</b>
-        <p class="hint">Tài khoản, cookie, video, nhật ký. Cài bản mới hay gỡ cài đặt đều giữ nguyên.</p></div>
+      <div class="set-label"><b>Dữ liệu</b></div>
       <div><code class="path">{{ data_dir }}</code>
         <form method="post" action="/settings/open-folder" style="margin-top:8px">
           <button class="btn sm" name="which" value="data">Mở thư mục dữ liệu</button>
@@ -223,5 +192,18 @@
     </div>
   </div>
 </section>
+</div>
+<aside class="g-toc" aria-label="Mục lục cài đặt">
+  <p class="small muted">Mục lục</p>
+  <a href="#giao-dien">Giao diện</a>
+  <a href="#ai">Dịch &amp; lồng tiếng</a>
+  <a href="#thong-bao">Thông báo</a>
+  <a href="#dien-thoai">Điện thoại</a>
+  <a href="#trinh-duyet">Trình duyệt</a>
+  <a href="#douyin">Douyin</a>
+  <a href="#sao-luu">Sao lưu</a>
+  <a href="#go-loi">Gỡ lỗi</a>
+  <a href="#thong-tin">Thông tin</a>
+</aside>
 </div>
 {% endblock %}

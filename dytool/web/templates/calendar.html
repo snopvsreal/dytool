@@ -6,8 +6,7 @@
 {% set pq = ('&page=' ~ cur_page) if cur_page else '' %}
 <div class="head">
   <div><h1>Lịch đăng</h1>
-    <p class="sub">{% if view == 'list' %}Mọi bài đã hẹn giờ, sắp xếp theo giờ đăng (giờ Việt Nam).
-      {% else %}Khung giờ đăng của các kênh trong 7 ngày (giờ Việt Nam). Kéo bài vào ô khác để đổi giờ.{% endif %}</p></div>
+</div>
   <div class="spacer"></div>
   <div class="seg" role="group" aria-label="Kiểu xem">
     <a href="/calendar?week={{ start }}{{ pq }}" aria-pressed="{{ 'true' if view != 'list' else 'false' }}">7 ngày</a>
@@ -62,11 +61,10 @@
       </td>
     </tr>
     {% else %}
-    <tr><td colspan="5">{% call empty('clock', 'Chưa có bài nào hẹn giờ', act='<a class="btn sm" href="/#cho-duyet">Duyệt video</a>') %}Duyệt video và chọn giờ đăng — bài sẽ hiện ở đây.{% endcall %}</td></tr>
+    <tr><td colspan="5">{% call empty('clock', 'Chưa có bài nào hẹn giờ', act='<a class="btn sm" href="/#cho-duyet">Duyệt video</a>') %}{% endcall %}</td></tr>
     {% endfor %}
   </table>
 </div>
-<p class="hint">Lịch đã gửi lên Facebook / TikTok sẽ tự đăng, máy không cần bật. Muốn đổi giờ bài đó thì sửa trên nền tảng.</p>
 
 {% else %}
 {# ---- lưới tuần ---- #}
@@ -75,8 +73,7 @@
     {% if not w.rows %}
       {% set first = chans[0] if chans else none %}
       {% call empty('calendar', 'Chưa có khung giờ đăng nào',
-                    act=((('<a class="btn sm" href="/pages/' ~ first.id ~ '?tab=lich">Đặt khung giờ cho ')|safe) ~ first.name ~ ('</a>'|safe)) if first else '') %}
-        Đặt khung giờ ở trang kênh (Cài đặt kênh › Đăng &amp; lịch), vd 07:00, 11:30, 19:30, 21:00.{% endcall %}
+                    act=((('<a class="btn sm" href="/pages/' ~ first.id ~ '?tab=lich">Đặt khung giờ cho ')|safe) ~ first.name ~ ('</a>'|safe)) if first else '') %}{% endcall %}
     {% else %}
     <div class="cal-grid" role="table" aria-label="Lịch đăng tuần {{ w.label }}">
       <div class="cal-hd" role="columnheader"></div>
@@ -98,8 +95,6 @@
         {% endfor %}
       {% endfor %}
     </div>
-    <p class="hint">Hàng = khung giờ đăng của các kênh (giờ Việt Nam), viền màu = kênh. Kéo bài <b>chờ gửi lịch</b> hoặc video
-      ở cột phải vào ô khác để đổi giờ. Bài đã hẹn trên Facebook / TikTok thì đổi giờ ngay trên nền tảng.</p>
     {% endif %}
   </div>
 
@@ -110,13 +105,12 @@
            data-vview="{{ v.page_id }}:{{ v.id }}" tabindex="0" role="button">
         <b class="trunc">{{ v.title }}</b><span>{{ v.page }}</span></div>
     {% else %}
-      {% call empty('ok', 'Đã xếp hết', tone='ok', sm=true) %}Video duyệt xong mà chưa có giờ đăng sẽ nằm ở đây.{% endcall %}
+      {% call empty('ok', 'Đã xếp hết', tone='ok', sm=true) %}{% endcall %}
     {% endfor %}
     {% if pending %}
     <form method="post" action="/calendar/auto" hx-disabled-elt="find button">
       <input type="hidden" name="week" value="{{ start }}"><input type="hidden" name="page" value="{{ cur_page or '' }}">
       <button class="btn primary" style="width:100%">Tự xếp {{ pending|length }} video</button></form>
-    <p class="hint">Điền vào khung giờ trống gần nhất của từng kênh, theo giới hạn bài/ngày.</p>
     {% endif %}
   </aside>
 </div>

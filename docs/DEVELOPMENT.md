@@ -76,5 +76,7 @@ kênh thật) xem đầu file `scripts/readme_demo.py`.
 ## Phát hành bản mới
 
 1. Tăng `version` trong `pyproject.toml`, ghi mục mới ở đầu [CHANGELOG.md](../CHANGELOG.md).
-2. Build trình cài, tạo release `v<ver>` trên GitHub kèm `dytool-Setup-<ver>.exe` — app đang cài tự thấy bản mới
-   (bắt buộc khớp `asset.digest` SHA256).
+2. Build (`installeruild.ps1` ra `dist\dytool-Setup-<ver>.exe` + `dist\dytool-app-<ver>.zip`), tạo release `v<ver>`
+   trên GitHub kèm **cả 2 file** (`gh release create v<ver> dist\dytool-Setup-<ver>.exe dist\dytool-app-<ver>.zip`).
+   App đang cài thấy bản mới ở trang Cập nhật: có gói zip thì cập nhật nhanh (thay mã nguồn + `uv sync`, tự mở lại,
+   lỗi thì quay về bản cũ), không có thì chạy trình cài. Cả 2 bắt buộc khớp `asset.digest` SHA256.

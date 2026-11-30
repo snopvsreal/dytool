@@ -43,11 +43,11 @@
       <span><b>Khung giờ trống tiếp theo</b><span class="small muted">{{ slot_label }}</span></span></label>
     {% endif %}
     <label class="opt"><input type="radio" name="mode" value="approve" {{ 'checked' if not slot }} data-go="{{ verb }} · theo cài đặt kênh">
-      <span><b>Theo cài đặt kênh</b><span class="small muted">Đăng khi kênh còn lượt trong ngày (hoặc tự xếp lịch nếu kênh bật)</span></span></label>
+      <span><b>Theo cài đặt kênh</b></span></label>
     <label class="opt"><input type="radio" name="mode" value="now" data-go="{{ verb }} · đăng ngay">
-      <span><b>Đăng ngay</b><span class="small muted">Bỏ qua giới hạn giờ đăng — tool đăng ngay khi đang chạy tự động</span></span></label>
+      <span><b>Đăng ngay</b></span></label>
     <label class="opt"><input type="radio" name="mode" value="at" data-go="{{ verb }} · lên lịch giờ đã chọn">
-      <span><b>Chọn giờ…</b><span class="small muted when-tz">Giờ Việt Nam, sau ít nhất 20 phút nữa</span><input type="datetime-local" name="when" value="{{ suggest }}" aria-label="Giờ đăng" style="margin-top:6px" data-pick-at></span></label>
+      <span><b>Chọn giờ…</b><input type="datetime-local" name="when" value="{{ suggest }}" aria-label="Giờ đăng" style="margin-top:6px" data-pick-at></span></label>
   </fieldset>
   <div class="rv-actions">
     <button class="btn primary lg" type="submit" name="go" value="1" data-vv-key="a"><span data-go-label>{{ go_slot or (verb ~ ' · theo cài đặt kênh') }}</span> <kbd>A</kbd></button>

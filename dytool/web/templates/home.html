@@ -102,14 +102,13 @@
 
     <section id="cho-duyet" aria-labelledby="h-rq" class="today-sec rq-sec">
       <div class="sec-h"><h2 id="h-rq">Chờ duyệt{% if rq %} <span class="count">{{ rq|length }}</span>{% endif %}</h2>
-        {% if rq %}<span class="small muted">bấm 1 video để xem và duyệt — xong tự mở video kế</span>{% endif %}
         {% if rq_auto %}<span class="small muted rq-auto-note" title="Kênh bật tự đăng: video edit xong được tự duyệt — vẫn đổi giờ, giữ lại hoặc bỏ được trước khi tool đăng">+ {{ rq_auto|length }} tự duyệt, chưa gửi</span>{% endif %}</div>
       {% if rq or rq_auto %}
         <div class="rq-row">{% for v in rq[:40] %}{{ rq_card(v, '0') }}{% endfor %}{% for v in rq_auto[:24] %}{{ rq_card(v, '') }}{% endfor %}
-          {% if rq|length > 40 %}<p class="small muted rq-more">Còn {{ rq|length - 40 }} video nữa — bấm <b>Duyệt {{ rq|length }} video</b> để duyệt lần lượt hết.</p>{% endif %}</div>
+          {% if rq|length > 40 %}<p class="small muted rq-more">Còn {{ rq|length - 40 }} video nữa.</p>{% endif %}</div>
       {% else %}
         <div class="today-empty {{ 'is-compact' if edit_q }}">
-          {% call empty('ok', 'Không còn video nào chờ duyệt', tone='ok', sm=true) %}Video edit xong sẽ hiện ở đây{% if t.get('downloaded') and not edit_q %} — đang có {{ t.downloaded }} video chờ edit{% endif %}.{% endcall %}
+          {% call empty('ok', 'Không còn video nào chờ duyệt', tone='ok', sm=true) %}{% if t.get('downloaded') and not edit_q %}Đang có {{ t.downloaded }} video chờ edit.{% endif %}{% endcall %}
         </div>
       {% endif %}
     </section>
@@ -120,7 +119,6 @@
     {% if edit_q %}
     <section class="today-sec edit-sec" aria-labelledby="h-edit">
       <div class="sec-h"><h2 id="h-edit">Chờ edit <span class="count">{{ t.get('downloaded', edit_q|length) }}</span></h2>
-        <span class="small muted">edit xong sẽ lên Chờ duyệt — <b>Edit ngay</b> để làm trước</span>
         <a class="small edit-all" href="/queue?status=downloaded">Xem tất cả</a></div>
       {% if edit_by|length > 1 %}
       <div class="ed-chips" role="group" aria-label="Lọc video chờ edit theo kênh">
@@ -208,7 +206,7 @@
    tự làm mới hoãn lại khi hộp mở #}
 <dialog class="runpop logpop" id="logpop" aria-labelledby="lp-title" onclick="if (event.target === this) this.close()">
   <header class="rp-head">
-    <div class="rp-title"><h2 id="lp-title">Nhật ký</h2><span class="small muted">mọi việc tool đã làm, mới nhất ở trên</span></div>
+    <div class="rp-title"><h2 id="lp-title">Nhật ký</h2></div>
     <button type="button" class="rp-x" aria-label="Đóng" title="Đóng (Esc)" onclick="this.closest('dialog').close()">
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m3.5 3.5 9 9m0-9-9 9"/></svg></button>
   </header>

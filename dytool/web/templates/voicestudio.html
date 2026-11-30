@@ -8,8 +8,7 @@
 {% set names = {} %}{% for pr in profiles %}{% set _ = names.update({pr.id: pr.name}) %}{% endfor %}
 <div class="head">
   <div><h1>Giọng nói</h1>
-    <p class="sub">Đọc văn bản, nhân bản / thiết kế giọng, quản lý giọng và lịch sử — ngay trong dytool — model OmniVoice
-      chạy trên máy này, không cần cài app nào khác. Tự bật khi cần (không mở cửa sổ).</p></div>
+</div>
 </div>
 
 <nav class="filters" aria-label="Mục Giọng nói">
@@ -21,7 +20,7 @@
 {% if tab in ('speak', 'vid', 'batch', 'voices', 'history', 'pron') and st != 'ok' %}
   {% include "_vs_status.html" %}
   <div hx-get="/partials/vs-ready" hx-trigger="every 3s [!document.hidden]" hx-swap="none"></div>
-  <p class="hint">Mục này cần máy chủ giọng nói đang chạy — bấm <b>Bật</b> rồi đợi chấm xanh (khoảng 30 giây), trang tự hiện.</p>
+  <p class="hint">Bật máy chủ giọng nói để dùng mục này.</p>
 
 {% elif tab in ('speak', 'vid', 'batch', 'voices', 'history', 'pron') and err %}
   {% from "_macros.html" import empty %}
@@ -89,17 +88,15 @@
             <audio controls preload="none" id="sp-voice-audio" aria-label="Nghe giọng mẫu"></audio>
             {% if styles %}<label class="check" title="Cấu hình lưu ở Tạo theo mô tả: chỗ nghỉ, tốc độ, hiệu ứng, tham số đọc"><input type="checkbox" name="use_style" checked>
               Dùng kiểu đọc đã lưu của giọng này (nếu có — {{ styles|map(attribute='name')|join(', ') }})</label>{% endif %}
-            <p class="hint" style="margin:0">Quản lý giọng ở <a href="/voicestudio?tab=voices">Giọng đã lưu</a>.</p>
           {% else %}<p class="hint">Chưa có giọng nào — tạo ở <a href="/voicestudio?tab=voices">Giọng đã lưu</a>.</p>{% endif %}
         </div>
         <div class="vs-src-panel" data-src="file">
-          <label for="sp-ref">File giọng mẫu <span class="muted">(5–15 giây, 1 người nói rõ)</span></label>
+          <label for="sp-ref">File giọng mẫu</label>
           <input id="sp-ref" type="file" name="ref_file" accept="audio/*,video/mp4">
-          <label for="sp-reftext">Lời trong file <span class="muted">(trống = tự nghe)</span></label>
-          <textarea id="sp-reftext" name="ref_text" rows="2" maxlength="1000"></textarea>
-          <label for="sp-style">Kiểu nói <span class="muted">(tuỳ chọn, tiếng Anh — vd. whisper)</span></label>
-          <input id="sp-style" type="text" name="style_extra" maxlength="120" autocomplete="off">
-          <p class="hint" style="margin:4px 0 0">Ưng giọng thì bấm “Lưu thành giọng” ở bản đọc. Chỉ dùng giọng của bạn hoặc người đã đồng ý.</p>
+          <label for="sp-reftext">Lời trong file</label>
+          <textarea id="sp-reftext" name="ref_text" rows="2" maxlength="1000" placeholder="Để trống = tự nghe ra chữ"></textarea>
+          <label for="sp-style">Kiểu nói</label>
+          <input id="sp-style" type="text" name="style_extra" placeholder="Tiếng Anh, vd. whisper" maxlength="120" autocomplete="off">
         </div>
         <div class="vs-src-panel" data-src="design">
           {% with prefix = 'sp', vd = reuse_vd or {}, describe = '', tags = '' %}{% include "_vs_design.html" %}{% endwith %}
@@ -121,7 +118,6 @@
         <div><label for="sp-dur">Độ dài (giây)</label>
           <input id="sp-dur" type="number" name="duration" min="0.3" max="600" step="0.1" placeholder="tự động"></div>
       </div>
-      <p class="hint" style="margin:4px 0 0">Seed trống = mỗi lần đọc khác nhau. Độ dài: ép đọc vừa đúng số giây (lồng tiếng khớp hình).</p>
 
       <details class="vs-adv">
         <summary>Tinh chỉnh giọng</summary>
@@ -154,8 +150,6 @@
         hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
     <div class="vs-speak-main">
       <div class="card">
-        <p class="hint" style="margin-top:0">Mỗi dòng đọc thành 1 file riêng (<code>001.wav</code>, <code>002.wav</code>…) — hợp
-          cho lời thoại, câu quảng cáo, từng cảnh. Xong có thêm 1 file ghép tất cả và 1 file .zip. Không ghi vào Lịch sử.</p>
         <label for="bt-text" class="sr-only">Các dòng cần đọc</label>
         <textarea id="bt-text" name="text" rows="14" maxlength="200000" required placeholder="Dòng 1…&#10;Dòng 2…&#10;Dòng 3…"></textarea>
         <div class="row" style="margin-top:10px; gap:10px; flex-wrap:wrap">
@@ -183,7 +177,6 @@
         </div>
         <div class="vs-src-panel" data-src="design">
           {% with prefix = 'bt', vd = {}, describe = '', tags = '' %}{% include "_vs_design.html" %}{% endwith %}
-          <p class="hint" style="margin:4px 0 0">Seed giữ cố định cho cả loạt để mọi dòng cùng 1 giọng.</p>
         </div>
       </fieldset>
       <div class="grid g2" style="gap:0 10px">
@@ -208,9 +201,6 @@
     <form class="card" hx-post="/voicestudio/dubfile" hx-encoding="multipart/form-data" hx-target="#task-dubfile"
           hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
       <h3 style="margin:0 0 4px">Lồng tiếng 1 video có sẵn</h3>
-      <p class="hint" style="margin-top:0">Video tiếng Trung bất kỳ trên máy → phụ đề + lồng tiếng Việt, làm đúng như video Douyin
-        của kênh (che sub Trung, lật, phủ màu, giọng nam / nữ của kênh). Chỉ tạo file để tải về — không đăng, không thêm vào
-        hàng video.</p>
       <label for="df-file">File video</label>
       <input id="df-file" type="file" name="file" accept="video/*,.mkv,.flv" required>
       <label for="df-pid">Dùng cài đặt của kênh</label>
@@ -218,7 +208,6 @@
         <select id="df-pid" name="pid">
           {% for ch in channels %}<option value="{{ ch.id }}">{{ ch.name }}{{ '' if ch.dub else ' — tắt lồng tiếng (chỉ edit / phụ đề)' }}</option>{% endfor %}
         </select>
-        <p class="hint">Đổi cách edit / giọng ở trang kênh › Cài đặt kênh › Edit &amp; lồng tiếng.</p>
       {% else %}<p class="hint">Chưa có kênh nào — tạo kênh ở Tài khoản trước.</p>{% endif %}
       <button type="submit" class="btn primary" style="margin-top:8px" {{ 'disabled' if not channels or (tasks.dubfile or {}).state == 'run' }}>Lồng tiếng</button>
       <span class="hint htmx-indicator" style="margin-left:8px">Đang tải file lên…</span>
@@ -226,8 +215,7 @@
     <div class="card">
       <h3 style="margin:0 0 4px">Kết quả</h3>
       {% with key = 'dubfile', t = tasks.get('dubfile') %}{% include "_vs_task.html" %}{% endwith %}
-      {% if not tasks.get('dubfile') %}<p class="hint">Video 1 phút mất khoảng 3–8 phút (tách giọng, nghe, dịch, đọc, ghép).
-        Cùng lúc chỉ làm 1 việc nặng: đang edit video của kênh thì việc này chờ tới lượt.</p>{% endif %}
+      {% if not tasks.get('dubfile') %}{% endif %}
     </div>
   </div>
 
@@ -237,8 +225,6 @@
     <form class="card" hx-post="/voicestudio/stt" hx-encoding="multipart/form-data" hx-target="#task-stt"
           hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
       <h3 style="margin:0 0 4px">Chuyển giọng nói thành chữ</h3>
-      <p class="hint" style="margin-top:0">File ghi âm hoặc video → lời (.txt) và phụ đề có thời gian (.srt). Chạy ngay trên máy
-        (Whisper), không cần bật máy chủ giọng nói.</p>
       <label for="st-file">File âm thanh / video</label>
       <input id="st-file" type="file" name="file" accept="audio/*,video/*,.mkv,.flv" required>
       <div class="grid g2" style="gap:0 10px">
@@ -256,7 +242,7 @@
     <div class="card">
       <h3 style="margin:0 0 4px">Kết quả</h3>
       {% with key = 'stt', t = tasks.get('stt') %}{% include "_vs_task.html" %}{% endwith %}
-      {% if not tasks.get('stt') %}<p class="hint">Nhanh khoảng 3–5 lần thời lượng file trên CPU này.</p>{% endif %}
+      {% if not tasks.get('stt') %}{% endif %}
     </div>
   </div>
 
@@ -268,7 +254,6 @@
       <form class="card" method="post" action="/voicestudio/voices/clone" enctype="multipart/form-data" hx-encoding="multipart/form-data"
             hx-disabled-elt="find button">
         <h3 style="margin:0 0 4px">Nhân bản từ file ghi âm</h3>
-        <p class="hint" style="margin-top:0">5–30 giây, 1 người nói rõ, không nhạc nền. Dùng giọng của bạn hoặc người đã đồng ý.</p>
         <label for="cl-name">Tên giọng</label>
         <input id="cl-name" type="text" name="name" maxlength="40" required autocomplete="off" placeholder="vd. Giọng kể chuyện">
         <label for="cl-file">File ghi âm (wav, mp3, m4a…)</label>
@@ -277,8 +262,8 @@
           <div><label for="cl-lang">Ngôn ngữ</label>
             <select id="cl-lang" name="language">{{ lang_opts('vi') }}</select></div>
         </div>
-        <label for="cl-text">Lời nói trong file <span class="muted">(để trống = tự nghe ra chữ)</span></label>
-        <textarea id="cl-text" name="ref_text" rows="2" maxlength="1000"></textarea>
+        <label for="cl-text">Lời nói trong file</label>
+        <textarea id="cl-text" name="ref_text" rows="2" maxlength="1000" placeholder="Để trống = tự nghe ra chữ"></textarea>
         <label class="check"><input type="checkbox" name="consent" required> Tôi có quyền dùng giọng này</label>
         <button class="btn primary" style="margin-top:8px">Nhân bản giọng</button>
         <span class="hint htmx-indicator" style="margin-left:8px">Đang nhân bản (10–60 giây)…</span>
@@ -286,11 +271,10 @@
 
       <form class="card" method="post" action="/voicestudio/voices/design-save" hx-disabled-elt="find button">
         <h3 style="margin:0 0 4px">Thiết kế theo mô tả</h3>
-        <p class="hint" style="margin-top:0">Chọn đặc điểm, nghe thử, đổi seed tới khi ưng rồi lưu thành giọng cố định.</p>
         <label for="ds-name">Tên giọng</label>
         <input id="ds-name" type="text" name="name" maxlength="40" required autocomplete="off" placeholder="vd. Nữ trẻ trong trẻo">
         {% with prefix = 'ds', vd = {'gender': 'female', 'age': 'young adult', 'pitch': 'moderate pitch'}, describe = '', tags = '' %}{% include "_vs_design.html" %}{% endwith %}
-        <label for="ds-seed">Seed <span class="muted">(seed khác = giọng khác)</span></label>
+        <label for="ds-seed">Seed</label>
         <div class="row" style="gap:6px"><input id="ds-seed" type="number" name="seed" value="7" required style="flex:1">
           <button type="button" class="btn sm ghost" title="Seed ngẫu nhiên"
                   onclick="document.getElementById('ds-seed').value=Math.floor(Math.random()*99999)">🎲 Đổi</button></div>
@@ -311,9 +295,6 @@
     <details class="vs-presets" {{ 'open' if n_have < 10 }}>
       <summary><h2 id="h-presets" style="display:inline">Giọng tiếng Việt có sẵn <span class="count">{{ presets|length }}</span></h2>
         <span class="hint" style="margin-left:8px">{{ n_have }} / {{ presets|length }} đã thêm vào thư viện</span></summary>
-      <p class="hint" style="margin:6px 0 10px">Giọng preset của <a href="https://github.com/pnnbao97/VieNeu-TTS" target="_blank" rel="noopener">VieNeu-TTS</a>
-        (Apache-2.0): người đọc đã đồng ý cho dùng làm giọng AI, dùng được cho video kiếm tiền. Nghe thử, bấm Thêm →
-        giọng vào Giọng đã lưu bên dưới, chọn được ở Cài đặt kênh › Edit &amp; lồng tiếng.</p>
       <div class="row" style="gap:6px; flex-wrap:wrap; margin-bottom:10px">
         <div class="row" style="gap:6px; flex-wrap:wrap" role="group" aria-label="Lọc giọng">
           {% for g, lb in (('', 'Tất cả'), ('male', 'Nam'), ('female', 'Nữ'), ('pick', 'Gợi ý')) %}
@@ -346,7 +327,6 @@
           </div>
         {% endfor %}
       </div>
-      <p class="hint" style="margin-top:8px">Giọng thêm vào được dytool nhân bản bằng OmniVoice nên nghe gần giống, không giống hệt bản gốc của VieNeu.</p>
     </details>
   </section>
   {% endif %}
@@ -354,7 +334,7 @@
   <section class="section" aria-labelledby="h-saved">
     <h2 id="h-saved">Giọng đã lưu <span class="count">{{ profiles|length }}</span></h2>
     {% if not profiles %}
-      <p class="hint">Chưa có giọng nào — tạo ở trên, hoặc dytool tự tạo khi lồng tiếng video đầu tiên.</p>
+      <p class="hint">Chưa có giọng nào.</p>
     {% endif %}
     <div class="grid g2">
       {% for pr in profiles %}
@@ -400,7 +380,6 @@
       <a href="/voicestudio?tab=history" class="fchip {{ 'on' if not star }}">Tất cả <span class="count">{{ history|length }}</span></a>
       <a href="/voicestudio?tab=history&amp;star=1" class="fchip {{ 'on' if star }}">Đã đánh dấu <span class="count">{{ history|selectattr('starred')|list|length }}</span></a>
     </div>
-    <span class="small muted">Bản dytool lồng tiếng video không lưu ở đây.</span>
     <div class="spacer"></div>
     {% if history %}<form method="post" action="/voicestudio/history/clear" hx-confirm="Xoá toàn bộ lịch sử (cả file âm thanh)? Không khôi phục được.">
       <button class="btn sm ghost danger">Xoá hết</button></form>{% endif %}
@@ -408,10 +387,10 @@
   {% if shown %}
     <div class="card" style="padding:0">{% for h in shown %}{% include "_vs_hist_row.html" %}{% endfor %}</div>
   {% elif star and history %}
-    <p class="hint">Chưa đánh dấu bản đọc nào — bấm ngôi sao ở bản đọc để giữ lại dễ tìm.</p>
+    <p class="hint">Chưa đánh dấu bản đọc nào.</p>
   {% else %}
     {% from "_macros.html" import empty %}
-    {% call empty('clock', 'Chưa có bản đọc nào', act='<a class="btn sm primary" href="/voicestudio?tab=speak">Tạo giọng nói</a>') %}Văn bản bạn cho đọc sẽ lưu ở đây để nghe lại / tải về.{% endcall %}
+    {% call empty('clock', 'Chưa có bản đọc nào', act='<a class="btn sm primary" href="/voicestudio?tab=speak">Tạo giọng nói</a>') %}{% endcall %}
   {% endif %}
 
 {# ======================= Từ điển phát âm ======================= #}
@@ -419,8 +398,6 @@
   <div class="grid g2" style="align-items:start">
     <form class="card" method="post" action="/voicestudio/pron/add" hx-disabled-elt="find button">
       <h3 style="margin:0 0 4px">Thêm từ</h3>
-      <p class="hint" style="margin-top:0">Thay từ bằng cách đọc trước khi đọc — áp dụng cho mọi giọng, cả lồng
-        tiếng video. Hợp với tên riêng, từ viết tắt, tiếng Anh (vd. <code>TikTok</code> → <code>tích tốc</code>).</p>
       <div class="grid g2" style="gap:0 10px">
         <div><label for="pr-term">Từ / cụm từ</label><input id="pr-term" type="text" name="term" maxlength="100" required autocomplete="off"></div>
         <div><label for="pr-rep">Đọc thành</label><input id="pr-rep" type="text" name="replacement" maxlength="200" required autocomplete="off"></div>
@@ -437,7 +414,6 @@
       <input type="hidden" name="language" value="vi">
       <button class="btn" style="margin-top:8px">Xem sẽ đọc thành</button>
       <div id="pr-out" aria-live="polite"></div>
-      <p class="hint">Sửa 1 chỗ ngay trong văn bản: <code>[[từ|cách đọc]]</code> (nút “Sửa cách đọc” ở Tạo giọng nói).</p>
     </form>
   </div>
   <section class="section">
@@ -466,7 +442,6 @@
     <div hx-get="/partials/vs-log" hx-trigger="load, every 4s [!document.hidden]" hx-swap="innerHTML" class="vs-log-wrap">
       <pre class="vs-log">Đang tải…</pre></div>
   </div>
-  <p class="hint">Nhật ký máy chủ giọng nói (OmniVoice) do dytool bật (<code>data/voicestudio.log</code>), 120 dòng cuối, tự cập nhật.</p>
 
 {# ======================= Tổng quan ======================= #}
 {% else %}
@@ -496,8 +471,6 @@
         <p class="hint" style="padding:14px 18px; margin:0">Chưa có kênh nào.</p>
       {% endfor %}
     </div>
-    <p class="hint">Đổi giọng của kênh ở trang kênh › Cài đặt kênh › Edit &amp; lồng tiếng: chọn 1 giọng trong
-      <a href="/voicestudio?tab=voices">Giọng đã lưu</a> hoặc mô tả giọng.</p>
   </section>
 
   <section class="section" aria-labelledby="h-vs-set">
@@ -505,8 +478,7 @@
     <div class="card">
       <div class="set-row">
         <div class="set-label"><b>Tự tắt khi rảnh</b>
-          <p class="hint">Không có video cần lồng tiếng trong khoảng này thì tắt để trả RAM / VRAM. Cần lại thì tool tự bật
-            (mất khoảng 30 giây).</p></div>
+</div>
         <form hx-post="/voicestudio/idle" hx-trigger="change" hx-swap="none">
           <label for="vs-idle" class="sr-only">Tự tắt sau</label>
           <select id="vs-idle" name="minutes" class="auto">
@@ -519,8 +491,7 @@
       {% if st == 'ok' %}
       <div class="set-row">
         <div class="set-label"><b>Chuyển model sang RAM sau mỗi lần đọc</b>
-          <p class="hint">Trả VRAM ngay sau khi đọc — nên bật nếu card ≤ 4 GB (dùng chung với tách giọng Demucs).
-            Lần đọc sau chậm hơn vài giây.</p></div>
+</div>
         <form hx-post="/voicestudio/offload" hx-trigger="change" hx-swap="none">
           <label class="check" style="margin:0"><input type="checkbox" name="on" {{ 'checked' if (info.offload or {}).get('enabled') }}> Bật</label>
         </form>
@@ -536,8 +507,7 @@
       {% endif %}
       <div class="set-row">
         <div class="set-label"><b>Model</b>
-          <p class="hint">OmniVoice (k2-fsa, giấy phép Apache-2.0). Giọng mẫu, lịch sử, từ điển phát âm lưu trong
-            <code>data/voice</code>.</p></div>
+</div>
         <dl class="kv" style="margin:0"><dt>Thư mục</dt><dd><code>data/models/omnivoice</code></dd>
           <dt>Địa chỉ</dt><dd><code>{{ info.api }}</code></dd></dl>
       </div>

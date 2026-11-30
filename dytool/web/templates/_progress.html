@@ -43,9 +43,9 @@
     {% endfor %}
   </ol>
   {% elif worker.running %}
-    {% call empty("clock", "Đang chờ việc mới", sm=true) %}Tool quét lại nguồn theo chu kỳ của từng kênh.{% endcall %}
+    {% call empty("clock", "Đang chờ việc mới", sm=true) %}{% endcall %}
   {% else %}
-    {% call empty("clock", "Chạy tự động đang tạm dừng", sm=true) %}Bấm <b>Bật chạy tự động</b> để tool tự quét, edit và đăng.{% endcall %}
+    {% call empty("clock", "Chạy tự động đang tạm dừng", sm=true) %}{% endcall %}
   {% endif %}
 </section>
 

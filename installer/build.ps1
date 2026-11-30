@@ -63,3 +63,27 @@ New-Item -ItemType Directory -Force -Path dist | Out-Null
 & $csc @uiArgs "/resource:build\dytool-core-$ver.exe,core.exe" "/resource:$vcExe,vcredist.exe" "/out:dist\dytool-Setup-$ver.exe" installer\setup_ui.cs build\version.cs
 if ($LASTEXITCODE -ne 0) { throw "Build dytool-Setup.exe that bai" }
 Get-Item "dist\dytool-Setup-$ver.exe" | Select-Object Name, @{n = "MB"; e = { [math]::Round($_.Length / 1MB, 1) } }
+
+# 5) goi cap nhat nhanh dist\dytool-app-<ver>.zip (dytool/updates.py): app dang cai tai goi nay thay vi trinh cai,
+#    thay dytool\ scripts\ pyproject.toml uv.lock dytool.exe... roi uv sync (scripts\apply_update.ps1).
+#    Ten file trong zip dung "/" (Compress-Archive cua PS 5.1 ghi "\"). Dang len release cung trinh cai.
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$zipPath = Join-Path $Root "dist\dytool-app-$ver.zip"
+if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+$entries = @()
+foreach ($d in @("dytool", "scripts")) {
+    Get-ChildItem $d -Recurse -File | Where-Object { $_.FullName -notmatch '__pycache__' -and $_.Extension -ne ".pyc" } |
+        ForEach-Object { $entries += , @($_.FullName, $_.FullName.Substring($Root.Length + 1).Replace('\', '/')) }
+}
+foreach ($f in @("pyproject.toml", "uv.lock", "config.example.yaml", "README.md")) { $entries += , @((Join-Path $Root $f), $f) }
+$entries += , @((Join-Path $Root "installer\dytool.ico"), "installer/dytool.ico")
+$entries += , @((Join-Path $Root "build\dytool.exe"), "dytool.exe")
+$entries += , @((Join-Path $Root "build\dytool-setup.exe"), "dytool-setup.exe")
+$zip = [System.IO.Compression.ZipFile]::Open($zipPath, [System.IO.Compression.ZipArchiveMode]::Create)
+try {
+    foreach ($e in $entries) {
+        [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $e[0], $e[1], [System.IO.Compression.CompressionLevel]::Optimal)
+    }
+} finally { $zip.Dispose() }
+Get-Item $zipPath | Select-Object Name, @{n = "MB"; e = { [math]::Round($_.Length / 1MB, 1) } }
+Write-Host "Release: gh release create v$ver dist\dytool-Setup-$ver.exe dist\dytool-app-$ver.zip"

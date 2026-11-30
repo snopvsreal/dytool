@@ -2,11 +2,20 @@
 
 Mọi thay đổi đáng chú ý của dytool. Tải bản cài ở trang
 [Releases](https://github.com/snopvsreal/dytool/releases) — từ 0.3.2 trở đi app tự báo và tự cài bản mới
-(Cài đặt › Cập nhật).
+(Hệ thống › Cập nhật).
 
 Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh hơn
 
 ---
+
+## [0.6.8] — 2026-11-30
+
+**Cập nhật ngay trong app, không cần trình cài**
+
+- ✨ **Trang Cập nhật riêng** (Hệ thống › Cập nhật): xem và cập nhật từng thành phần — dytool, backend tải Douyin, nhân trình duyệt, FFmpeg, Claude / Codex / Gemini CLI; nút **Cập nhật tất cả**. Có tiến độ tải (MB, tốc độ) và ghi chú "Có gì mới".
+- ⚡ **Cập nhật dytool nhanh**: từ bản sau 0.6.8, dytool chỉ tải gói nhỏ (~6 MB thay vì cả trình cài), tự đóng, áp bản mới rồi tự mở lại trong khoảng 1 phút. Lỗi giữa chừng thì tự quay về bản cũ. Mọi file vẫn phải khớp mã SHA256 GitHub công bố.
+- 🛠️ Backend tải Douyin / FFmpeg / nhân trình duyệt cập nhật lúc không có việc tải, edit, đăng; lỗi thì giữ bản đang dùng.
+- 🎨 Giao diện gọn hơn: bỏ các dòng chú thích dưới tiêu đề / ô nhập ở mọi trang; màn hình khởi động mới (thanh tiến độ chạy đều, "còn khoảng N giây").
 
 ## [0.6.7] — 2026-11-30
 

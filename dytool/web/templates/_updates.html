@@ -1,46 +1,71 @@
-{# Khung "Cập nhật" ở Tổng quan: tự làm mới 2s khi đang tải / cài, 60s lúc bình thường #}
-<section class="card updates" id="cap-nhat" aria-labelledby="h-upd"
-         hx-get="/partials/updates" hx-trigger="every {{ '2s' if busy else '60s' }} [!document.hidden]" hx-swap="outerHTML">
-  <div class="card-h">
-    <h2 id="h-upd">Cập nhật</h2>
+{# Trang Cập nhật: mỗi thành phần 1 dòng (updates.status). Tự làm mới 2 s khi đang tải / cài, 60 s lúc bình thường #}
+<section id="upd" hx-get="/partials/updates" hx-trigger="every {{ '2s' if busy else '60s' }} [!document.hidden]"
+         hx-swap="outerHTML">
+  <div class="head">
+    <div><h1>Cập nhật</h1>
+      <p class="sub">{% if beta %}App beta không tự cập nhật
+        {% elif checked_at %}Kiểm tra lúc {{ vnt(checked_at, '%H:%M') }}{% if n_new %} · {{ n_new }} bản mới{% endif %}
+        {% else %}Đang kiểm tra…{% endif %}</p></div>
     <div class="spacer"></div>
-    <span class="small muted">{% if checked_at %}Kiểm tra lúc {{ vnt(checked_at, '%H:%M') }}{% else %}Đang kiểm tra…{% endif %}</span>
-    <button class="btn sm ghost" hx-post="/updates/check" hx-target="closest section" hx-swap="outerHTML"
-            hx-disabled-elt="this">Kiểm tra lại</button>
+    <button class="btn" hx-post="/updates/check" hx-target="#upd" hx-swap="outerHTML" hx-disabled-elt="this"
+            {% if beta %}disabled{% endif %}>Kiểm tra lại</button>
+    {% if n_new and not beta %}
+    <button class="btn primary" hx-post="/updates/all" hx-target="#upd" hx-swap="outerHTML" hx-disabled-elt="this"
+            {% if all_busy %}disabled{% endif %}
+            hx-confirm="Cập nhật {{ n_new }} thành phần có bản mới?{% if rows|selectattr('key', 'equalto', 'dytool')|selectattr('has_update')|list %} dytool cập nhật sau cùng: app sẽ đóng rồi tự mở lại.{% endif %}"
+            data-confirm-ok="Cập nhật">{% if all_busy %}Đang cập nhật…{% else %}Cập nhật tất cả ({{ n_new }}){% endif %}</button>
+    {% endif %}
   </div>
-  {% if msg %}<p class="hint" role="alert" style="color:var(--warn); margin:8px 0 0">{{ msg }}</p>{% endif %}
-  {% if check_error %}<p class="hint" style="margin:6px 0 0">Không hỏi được GitHub ({{ check_error[:120] }}) — kiểm tra mạng.</p>{% endif %}
-  <table class="upd-table">
+
+  {% if msg %}<div class="upd-msg" role="alert">{{ msg }}</div>{% endif %}
+  {% if check_error %}<div class="upd-msg muted">Không hỏi được bản mới: {{ check_error[:200] }}</div>{% endif %}
+  {% if last and last.version %}
+    {% if last.ok %}<div class="upd-msg ok">Đã cập nhật dytool {{ last.from }} → {{ last.version }}</div>
+    {% else %}<div class="upd-msg err" role="alert">Cập nhật dytool lên {{ last.version }} không thành công ({{ last.text }}) — đang dùng lại bản {{ last.from }}. Nhật ký: data\updates\apply.log</div>{% endif %}
+  {% endif %}
+
+  <div class="card table-card">
+  <table class="upd-list">
+    <tr><th>Thành phần</th><th style="width:22%">Đang dùng</th><th style="width:22%">Mới nhất</th><th style="width:190px"></th></tr>
     {% for r in rows %}
     {% set j = r.job %}
-    <tr>
-      <td><b>{{ r.name }}</b>
-        <div class="small muted">{% if r.missing %}Chưa cài trên máy này{% else %}Đang dùng {{ r.installed }}{% endif %}
-          {% if r.latest and (r.has_update or r.missing) %} · Bản mới: <a href="{{ r.page }}" target="_blank" rel="noopener">{{ r.latest }}</a>{% endif %}</div>
-        {% if j and j.state in ('downloading', 'installing') %}
+    {% set running = j and j.state in ('downloading', 'installing') %}
+    <tr class="{{ 'has-new' if r.has_update else '' }}">
+      <td><b>{{ r.name }}</b> <span class="muted small">{{ r.desc }}</span>
+        {% if r.note and not running %}<div class="small {{ 'muted' if not r.has_update else '' }}">{{ r.note }}</div>{% endif %}
+        {% if running %}
           <div class="upd-progress" role="status">
-            <progress max="100" {% if j.pct is not none %}value="{{ j.pct }}"{% endif %} aria-label="Tiến độ cập nhật {{ r.name }}"></progress>
+            <progress max="100" {% if j.pct is not none %}value="{{ j.pct }}"{% endif %} aria-label="Tiến độ {{ r.name }}"></progress>
             <span class="small">{{ j.msg }}</span></div>
         {% elif j and j.state == 'error' %}
-          <div class="small err-text" role="alert">Cập nhật lỗi: {{ j.msg }}</div>
+          <div class="small err-text" role="alert">Lỗi: {{ j.msg }}</div>
         {% elif j and j.state == 'done' %}
-          <div class="small" style="color:var(--ok)">{{ j.msg }}</div>
+          <div class="small ok-text">{{ j.msg }}</div>
+        {% endif %}
+        {% if r.key == 'dytool' and r.has_update and r.notes %}
+          <details class="upd-notes"><summary class="small">Có gì mới ở bản {{ r.new }}</summary>
+            <pre>{{ r.notes }}</pre></details>
         {% endif %}
       </td>
+      <td class="mono small">{{ r.cur or '—' }}</td>
+      <td class="mono small">{% if r.new %}{% if r.page %}<a href="{{ r.page }}" target="_blank" rel="noopener">{{ r.new }}</a>{% else %}{{ r.new }}{% endif %}{% else %}—{% endif %}</td>
       <td class="cell-end">
-        {% if j and j.state in ('downloading', 'installing') %}
-          <span class="pill warn">Đang cập nhật</span>
+        {% if running %}
+          <span class="pill warn"><span class="dot warn"></span>Đang cập nhật</span>
+        {% elif r.can and not beta %}
+          <button class="btn sm {{ 'primary' if r.has_update else 'ghost' }}" hx-post="/updates/{{ r.key }}"
+                  hx-target="#upd" hx-swap="outerHTML" hx-disabled-elt="this"
+                  {% if r.confirm %}hx-confirm="{{ r.confirm }}" data-confirm-ok="{{ r.action }}"{% endif %}>
+            {%- if r.key == 'dytool' %}Cập nhật lên {{ r.new }}{% if r.size_mb %} · {{ r.size_mb }} MB{% endif %}{% else %}{{ r.action }}{% endif -%}
+          </button>
         {% elif r.has_update %}
-          <button class="btn sm primary" hx-post="/updates/{{ r.app }}" hx-target="closest section" hx-swap="outerHTML"
-                  hx-disabled-elt="this"
-                  hx-confirm="{% if r.app == 'dytool' %}dytool sẽ tự đóng trong lúc cài bản {{ r.latest }} ({{ r.size_mb }} MB) rồi tự mở lại. Việc đang làm dở sẽ làm lại sau. Cập nhật ngay?{% else %}VoiceStudio sẽ được đóng trong lúc cài bản {{ r.latest }} ({{ r.size_mb }} MB) rồi mở lại. Cập nhật ngay?{% endif %}">Cập nhật lên {{ r.latest }}</button>
-        {% elif r.missing %}
-          <span class="pill">Chưa cài</span>
-        {% elif r.latest %}
+          <span class="pill warn">Có bản mới</span>
+        {% elif r.cur and r.new %}
           <span class="pill ok">Mới nhất</span>
         {% endif %}
       </td>
     </tr>
     {% endfor %}
   </table>
+  </div>
 </section>

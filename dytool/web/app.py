@@ -113,6 +113,10 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     app.state.open_float = None        # desktop.py: mở / đưa lên cửa sổ nổi (luôn trên cùng) — hướng dẫn captcha Douyin
     app.state.close_float = None
     app.state.open_window = None       # desktop.py: mở cửa sổ riêng (trình Mẫu edit của kênh)
+    app.state.quit_app = None          # desktop.py: thoát app (cập nhật nhanh dytool: script áp bản mới rồi mở lại)
+    from .. import updates as _upd
+    _upd.log_hook = store.log
+    _upd.quit_hook = lambda: app.state.quit_app and app.state.quit_app()
     worker.on_captcha = lambda: _open_float()
     if autostart:
         worker.start()          # tự bật chạy tự động khi mở giao diện
@@ -222,8 +226,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     # khi vào app") rồi mới vào màn hình chính — chạy song song, chờ tới khi dùng được. Nút "Vào luôn" không phải chờ.
     # KHÔNG tự bật chạy tự động. Máy chủ giọng nói vẫn tự tắt khi rảnh theo cài đặt ở trang Giọng nói (cả khi chạy
     # tự động đang tắt — _idle_watch).
-    STARTUP_STEPS = [("ui", "Giao diện"), ("tdl", "Bộ tải video Douyin"), ("vs", "Giọng nói (lồng tiếng)"),
-                     ("browser", "Trình duyệt (nhân ShardX)"), ("douyin", "Đăng nhập Douyin"), ("ai", "AI dịch / viết lời")]
+    STARTUP_STEPS = [("ui", "Giao diện"), ("tdl", "Tải video Douyin"), ("vs", "Giọng nói"),
+                     ("browser", "Trình duyệt"), ("douyin", "Đăng nhập Douyin"), ("ai", "AI dịch")]
     startup: dict = {"begun": False, "done": False, "at": 0.0,
                      "steps": {k: {"name": n, "state": "wait", "detail": ""} for k, n in STARTUP_STEPS}}
 
@@ -236,14 +240,14 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
 
     def _step_tdl():
         from .. import services
-        _st("tdl", "run", "đang bật (cổng 5555)…")
+        _st("tdl", "run", "đang bật…")
         if services.tdl_alive(cfg):
             _st("tdl", "ok", "đang chạy")
             return
         if services.ensure_tdl(cfg, wait=120):
             _st("tdl", "ok", "đã bật")
         else:
-            _st("tdl", "err", "bật chưa được — xem data/tdl_server.log (tool tự thử lại khi cần tải)")
+            _st("tdl", "err", "chưa bật được — tự thử lại khi cần tải")
 
     def _step_vs():
         from .. import services
@@ -254,12 +258,12 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         if not services.vs_model_ready():
             from .. import voice_model
             voice_model.ensure_background()      # lấy từ VoiceStudio cũ (nếu có) hoặc tải 3,3 GB ở nền, không chờ
-            _st("vs", "warn", "chưa có model — đang tải ở nền (3,3 GB), xem tiến độ ở trang Giọng nói")
+            _st("vs", "warn", "đang tải model ở nền")
             return
-        _st("vs", "run", "đang bật máy chủ giọng nói…")
+        _st("vs", "run", "đang bật…")
         r = services.start_voicestudio(cfg)
         if r == "crashed":
-            _st("vs", "err", "bật lên rồi tắt ngay — xem Nhật ký ở trang Giọng nói")
+            _st("vs", "err", "lỗi khi bật — xem trang Giọng nói")
             return
         deadline = time.time() + 180
         while time.time() < deadline:
@@ -268,17 +272,17 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             except (httpx.HTTPError, ValueError):
                 m = None
             if m and m.get("loaded"):
-                _st("vs", "ok", f"sẵn sàng ({m.get('device') == 'cuda' and 'card đồ hoạ' or 'CPU'})")
+                _st("vs", "ok", m.get('device') == 'cuda' and 'GPU' or 'CPU')
                 return
             if m and m.get("error"):
                 _st("vs", "err", m["error"][:200])
                 return
             _st("vs", "run", (m or {}).get("detail") or "đang khởi động…")
             if not services.vs_ours_running() and services.vs_state(cfg) == "off":
-                _st("vs", "err", "máy chủ giọng nói đã tắt — xem Nhật ký ở trang Giọng nói")
+                _st("vs", "err", "đã tắt — xem trang Giọng nói")
                 return
             time.sleep(1.5)
-        _st("vs", "warn", "nạp model lâu hơn thường lệ — vẫn đang nạp ở nền")
+        _st("vs", "warn", "vẫn đang nạp ở nền")
 
     def _step_browser():
         from .. import browsers
@@ -286,19 +290,19 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         if browsers.engine_installed():
             _st("browser", "ok", "")         # kiểm tra bản mới tiếp ở nền
             return
-        _st("browser", "run", "tải nhân lần đầu (~440 MB)…")
+        _st("browser", "run", "tải lần đầu (~440 MB)…")
         t.join(900)
         _st("browser", "ok" if browsers.engine_installed() else "err",
-            "" if browsers.engine_installed() else "chưa tải được — xem Cài đặt › Trình duyệt")
+            "" if browsers.engine_installed() else "chưa tải được")
 
     def _step_douyin():
         from ..cookies import cookie_status
         _st("douyin", "run", "")
         dy = cookie_status(cfg["douyin"].get("cookie", ""))
         if not dy["logged_in"]:
-            _st("douyin", "warn", "hết hạn — đăng nhập lại" if dy.get("expired") else "chưa đăng nhập")
+            _st("douyin", "warn", "hết hạn" if dy.get("expired") else "chưa đăng nhập")
         elif dy["days_left"] is not None and dy["days_left"] < 7:
-            _st("douyin", "warn", f"còn {dy['days_left']} ngày — nên gia hạn")
+            _st("douyin", "warn", f"còn {dy['days_left']} ngày")
         else:
             _st("douyin", "ok", f"còn {dy['days_left']} ngày" if dy["days_left"] is not None else "")
 
@@ -309,7 +313,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         if p and ai.ready():
             _st("ai", "ok", ai.PROVIDERS[p]["name"])
         else:
-            _st("ai", "warn", "chưa cài / chưa đăng nhập — dùng dịch máy (Cài đặt › AI)")
+            _st("ai", "warn", "chưa đăng nhập — dùng dịch máy")
 
     def _idle_watch():
         """Máy chủ giọng nói bật lúc mở app: rảnh lâu thì tắt (theo trang Giọng nói) cả khi chạy tự động đang tắt —
@@ -550,8 +554,9 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
 
     def _el_ctx() -> dict:
         from .. import eleven
-        return {"el_src": eleven.key_source(cfg), "el_masked": eleven.masked(eleven.api_key(cfg))
-                if eleven.key_source(cfg) else ""}
+        src = eleven.key_source(cfg)
+        return {"el_src": src, "el_masked": eleven.masked(eleven.api_key(cfg)) if src else "",
+                "el_account": eleven.saved_account() if src == "app" else ""}
 
     @app.post("/settings/debug", response_class=HTMLResponse)
     async def debug_set(request: Request):
@@ -622,9 +627,69 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                     msg, err = f"Đã lưu, nhưng thử key lỗi: {e}", True
         except eleven.ELError as e:
             msg, err = str(e), True
+        return _el_block(request, msg, err)
+
+    def _el_block(request: Request, msg: str = "", err: bool = False, part: str = ""):
         c = _el_ctx()
-        return tpl.TemplateResponse(request, "_eleven_key.html",
-                                    {"src": c["el_src"], "masked": c["el_masked"], "msg": msg, "err": err})
+        return tpl.TemplateResponse(request, "_el_key_state.html" if part == "st" else "_eleven_key.html",
+                                    {"src": c["el_src"], "masked": c["el_masked"], "account": c["el_account"],
+                                     "msg": msg, "err": err})
+
+    @app.get("/settings/elevenlabs", response_class=HTMLResponse)
+    def eleven_key_get(request: Request, part: str = ""):
+        return _el_block(request, part=part)
+
+    @app.post("/settings/elevenlabs/login")
+    def eleven_login(request: Request):
+        """Mở cửa sổ ElevenLabs (hồ sơ trình duyệt riêng) — người dùng tự đăng nhập, tool tự tạo + lưu API key."""
+        from .. import loginstate
+        if not _auto_profile(data / "elevenlabs", "dytool · ElevenLabs", "Đăng nhập ElevenLabs", english=True):
+            return _el_block(request, "Không tạo được hồ sơ trình duyệt — xem Nhật ký", True)
+        p = procs.get("elevenlabs")
+        if not p or p.poll() is not None:
+            st = data / "elevenlabs_login.json"
+            loginstate.write(st, loginstate.EL_STEPS, "Mở trình duyệt")
+            log = open(data / "elevenlabs_login.log", "w", encoding="utf-8")
+            env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+            procs["elevenlabs"] = p = subprocess.Popen(
+                [sys.executable, "-m", "dytool.cli", "-c", str(ROOT / config_path), "elevenlabs-login"],
+                cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, env=env)
+            store.log("Mở cửa sổ đăng nhập ElevenLabs — đăng nhập xong tool tự tạo và lưu API key")
+
+            def report():
+                from .. import eleven
+                p.wait()
+                log.close()
+                with eleven._lock:
+                    eleven._cache.clear()       # key mới (có thể khác tài khoản) -> tra cứu lại
+                lines = [ln for ln in (data / "elevenlabs_login.log").read_text("utf-8", "replace").splitlines()
+                         if ln.strip()]
+                if p.returncode == 0:
+                    store.log("Đăng nhập ElevenLabs xong, đã lưu API key")
+                else:
+                    err = lines[-1][:200] if lines else f"mã {p.returncode}"
+                    loginstate.fail(st, err)
+                    store.log(f"Đăng nhập ElevenLabs lỗi: {err} (chi tiết: data/elevenlabs_login.log)", "error")
+            import threading
+            threading.Thread(target=report, daemon=True).start()
+        return _el_block(request)
+
+    el_done: set = set()     # lần đăng nhập ElevenLabs đã báo khối key vẽ lại (theo giờ ghi trạng thái)
+
+    @app.get("/partials/login/elevenlabs", response_class=HTMLResponse)
+    def eleven_login_partial(request: Request):
+        from .. import loginstate
+        path = data / "elevenlabs_login.json"
+        r = _login_view(request, "Đăng nhập ElevenLabs", path, _alive("elevenlabs"), "/partials/login/elevenlabs")
+        d = loginstate.read(path) or {}
+        if d.get("state") in ("done", "error") and d.get("ts") not in el_done:
+            el_done.add(d.get("ts"))
+            r.headers["HX-Trigger"] = "el-key-refresh"   # key vừa lưu -> khối trạng thái key vẽ lại
+        return r
+
+    @app.post("/partials/login/elevenlabs/dismiss", response_class=HTMLResponse)
+    def eleven_login_dismiss():
+        return _dismiss(data / "elevenlabs_login.json", _alive("elevenlabs"))
 
     @app.post("/settings/voice-device")
     def voice_device_set(request: Request, mode: str = Form(...)):
@@ -1681,7 +1746,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                 ("Proxy", "/browsers/proxies", "Trang"), ("Cài đặt", "/settings", "Trang"),
                 ("Hướng dẫn sử dụng", "/guide", "Trang"), ("Bắt đầu · thiết lập lần đầu", "/guide#bat-dau", "Trang"),
                 ("Đăng nhập Douyin", "/settings#douyin", "Lệnh"), ("Thêm tài khoản / kênh", "/accounts", "Lệnh"),
-                ("Cài / đăng nhập AI (Claude, Codex, Gemini)", "/settings#ai", "Lệnh"), ("Cập nhật dytool", "/settings#cap-nhat", "Lệnh")]
+                ("Cài / đăng nhập AI (Claude, Codex, Gemini)", "/settings#ai", "Lệnh"), ("Cập nhật dytool, backend tải, trình duyệt…", "/updates", "Trang")]
         items = [{"label": l, "href": h, "kind": k} for l, h, k in cmds if not ql or ql in l.lower()]
         for p in plan.nav_pages(store):
             if not ql or ql in p["name"].lower():
@@ -1707,16 +1772,25 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                       douyin=cookie_status(cfg["douyin"].get("cookie", "")), dy_logging_in=_alive("douyin"),
                       part="bar" if part == "bar" else "")
 
-    # ---------------- Cập nhật (dytool / VoiceStudio) ----------------
-    @app.get("/partials/updates", response_class=HTMLResponse)
-    def updates_partial(request: Request, msg: str = ""):
+    # ---------------- Cập nhật: dytool + backend tải + nhân trình duyệt + FFmpeg + AI CLI… (updates.py) ----------
+    def _upd_ctx(msg: str = "") -> dict:
         from .. import updates
+        from ..instance import IS_BETA
         updates.check_soon()
         rows = updates.status()
-        return render(request, "_updates.html", rows=rows, msg=msg, checked_at=updates.checked_at(),
-                      check_error=updates.check_error(),
-                      busy=not updates.checked_at() or
-                      any(r["job"] and r["job"]["state"] in ("downloading", "installing") for r in rows))
+        return {"rows": rows, "msg": msg, "checked_at": updates.checked_at(), "check_error": updates.check_error(),
+                "last": updates.last_result(), "beta": IS_BETA, "all_busy": updates.busy(),
+                "n_new": sum(1 for r in rows if r["has_update"] and r["can"]),
+                "busy": not updates.checked_at() or updates.busy()
+                or any(r["job"] and r["job"]["state"] in ("downloading", "installing") for r in rows)}
+
+    @app.get("/updates", response_class=HTMLResponse)
+    def updates_page(request: Request):
+        return render(request, "updates.html", **_upd_ctx())
+
+    @app.get("/partials/updates", response_class=HTMLResponse)
+    def updates_partial(request: Request, msg: str = ""):
+        return render(request, "_updates.html", **_upd_ctx(msg))
 
     @app.post("/updates/check", response_class=HTMLResponse)
     def updates_check(request: Request):
@@ -1724,13 +1798,24 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         updates.check(force=True)
         return updates_partial(request)
 
+    @app.post("/updates/all", response_class=HTMLResponse)
+    def updates_all(request: Request):
+        from .. import updates
+        why = updates.start_all(app.state.worker)
+        store.log(f"Chưa cập nhật: {why}" if why else "Đang cập nhật mọi thành phần có bản mới…",
+                  "warn" if why else "info")
+        return updates_partial(request, msg=why or "")
+
     @app.post("/updates/{name}", response_class=HTMLResponse)
     def updates_start(request: Request, name: str):
         from .. import updates
-        why = updates.start(name)
-        label = updates.APPS.get(name, {}).get("name", name)
+        if name == "libs":
+            reinstall_libs()
+            return updates_partial(request, msg="Đã mở cửa sổ cài lại thư viện")
+        why = updates.start(name, app.state.worker)
+        label = updates.PARTS.get(name, {}).get("name", name)
         if why:
-            store.log(f"Chưa cập nhật {label}: {why}", "error")
+            store.log(f"Chưa cập nhật {label}: {why}", "warn")
         else:
             store.log(f"Đang cập nhật {label}…")
         return updates_partial(request, msg=f"{label}: {why}" if why else "")
@@ -1972,7 +2057,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                       config_file=str(ROOT / config_path), accel=accel,
                       voice_mode=services.voice_device(), voice_devices=services.VOICE_DEVICES,
                       **_el_ctx(), **_tg_ctx(), **app.state.remote_ctx(),
-                      dbg_show=_dbg.show_browser())
+                      dbg_show=_dbg.show_browser(), n_updates=updates.pending())
 
     # tăng tốc AI: phiên bản torch (bản "+cu…" = có CUDA; không import torch -> không khởi động CUDA / tốn VRAM) và
     # tên card NVIDIA. nvidia-smi mất ~1.2 s -> đọc 1 lần ở luồng nền lúc mở app, trang Cài đặt chỉ đọc kết quả

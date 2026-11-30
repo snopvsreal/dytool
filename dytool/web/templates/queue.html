@@ -6,7 +6,7 @@
 {% set keep = ('&q=' ~ q|urlencode if q else '') ~ ('&ch=' ~ ch if ch else '') ~ ('&sort=' ~ sort if sort else '') %}
 <div class="head">
   <div><h1>Video</h1>
-    <p class="sub">Mọi video và bước đang ở: tìm thấy, tải, edit, chờ duyệt, đăng.</p></div>
+</div>
 </div>
 
 <form method="get" action="/queue" class="toolbar" role="search">
@@ -47,11 +47,11 @@
 {% set nd = videos|selectattr('status', 'in', DELETABLE)|list|length %}
 <div data-bulk>
 <div class="card table-card">
-<table>
+<table class="ch-vtable">
   {% set sbase = '/queue?' ~ ('status=' ~ cur ~ '&' if cur else '') ~ ('q=' ~ q|urlencode ~ '&' if q else '') ~ ('ch=' ~ ch if ch else '') %}
-  <tr><th class="vsel-c">{% if nd %}<input type="checkbox" class="vsel-all" aria-label="Chọn mọi video xoá được ở trang này" title="Chọn mọi video xoá được ở trang này">{% endif %}</th><th style="width:40%">Video</th>
+  <tr><th class="vsel-c">{% if nd %}<input type="checkbox" class="vsel-all" aria-label="Chọn mọi video xoá được ở trang này" title="Chọn mọi video xoá được ở trang này">{% endif %}</th><th>Video</th>
     {{ like_th(sort, sbase.rstrip('&'), '96px') }}
-    <th style="width:14%">Kênh</th><th>Trạng thái</th>
+    <th class="q-ch">Kênh</th><th class="q-st">Trạng thái</th>
     {{ sort_th('Cập nhật', 'updated', 'updated_old', sort or 'updated', sbase.rstrip('&'), '118px') }}
     <th class="act-c" style="width:100px"><span class="sr-only">Thao tác</span></th>
     <th class="del-c" style="width:56px"><span class="sr-only">Xoá</span></th></tr>
@@ -81,8 +81,8 @@
     <td class="del-c">{% if v.status in DELETABLE %}{% with pid=v.page_id, vid=v.id %}{% include "_del_btn.html" %}{% endwith %}{% endif %}</td>
   </tr>
   {% else %}
-  <tr><td colspan="8">{% if cur or q or ch %}{% call empty('search', 'Không có video nào khớp bộ lọc', act='<a class="btn sm" href="/queue">Bỏ lọc</a>') %}Thử từ khoá khác hoặc chọn trạng thái khác.{% endcall %}
-    {% else %}{% call empty('video', 'Chưa có video') %}Bấm 1 kênh ở menu trái, thêm nguồn Douyin rồi bật kênh — video tìm thấy sẽ hiện ở đây.{% endcall %}{% endif %}</td></tr>
+  <tr><td colspan="8">{% if cur or q or ch %}{% call empty('search', 'Không có video nào khớp bộ lọc', act='<a class="btn sm" href="/queue">Bỏ lọc</a>') %}{% endcall %}
+    {% else %}{% call empty('video', 'Chưa có video') %}{% endcall %}{% endif %}</td></tr>
   {% endfor %}
 </table>
 </div>

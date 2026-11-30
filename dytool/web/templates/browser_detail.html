@@ -34,7 +34,7 @@
       <button class="btn ghost danger" {{ 'disabled' if used or prof.running }}
               title="{{ 'Đang dùng cho tài khoản — đổi sang hồ sơ khác trước' if used else ('Đóng hồ sơ trước' if prof.running else 'Bỏ vào thùng rác') }}">Xoá</button></form>
   </div>
-  <p class="hint" style="margin:6px 0 0">Thay đổi áp dụng từ lần mở sau{% if prof.running %} — hồ sơ đang mở, đóng rồi mở lại để dùng cài đặt mới{% endif %}.</p>
+  {% if prof.running %}<p class="hint" style="margin:6px 0 0">Hồ sơ đang mở — đóng rồi mở lại để dùng cài đặt mới.</p>{% endif %}
 </div>
 
 {# ---- Chung ---- #}
@@ -72,13 +72,12 @@
             <option value="{{ x.id }}" {{ 'selected' if prof.proxy_id == x.id }}>{{ x.label ~ ' · ' if x.label }}{{ mask(x.url) }}{% if x.check %} — {{ (x.check.cc ~ ' ' ~ x.check.ip) if x.check.ok else 'lỗi' }}{% endif %}</option>
           {% endfor %}
         </select>
-        <p class="hint">Thêm / kiểm tra proxy ở tab <a href="/browsers/proxies">Proxy</a>. Múi giờ, ngôn ngữ (nếu để theo IP),
-          toạ độ tự theo IP của proxy. Proxy chết thì dytool báo lỗi, không đăng.</p></div>
+</div>
       <div><label for="n-webrtc">WebRTC</label>
         <select id="n-webrtc" name="webrtc">
           {% for k, v in webrtc_modes.items() %}<option value="{{ k }}" {{ 'selected' if prof.webrtc == k }}>{{ v }}</option>{% endfor %}
         </select>
-        <p class="hint">Tự động: proxy SOCKS5 có UDP thì WebRTC đi qua proxy, không có thì chỉ TCP — không lộ IP thật.</p></div>
+</div>
     </div>
     <div class="row" style="margin-top:12px"><button class="btn primary">Lưu</button></div>
   </form>
@@ -115,12 +114,10 @@
       </select>
       <button class="btn">Tạo dấu vân tay mới</button>
     </form>
-    <p class="hint">220 mẫu máy thật của ShardX (Windows, macOS, Linux, điện thoại Android); phần cứng (số nhân, RAM)
-      được chọn ngẫu nhiên hợp với máy này. Hồ sơ Android mở trang bản điện thoại, thao tác bằng chạm.</p>
 
     <form method="post" action="/browsers/{{ prof.id }}/noise" style="margin-top:12px">
       <fieldset style="border:0; padding:0; margin:0">
-        <legend class="small"><b>Nhiễu chống dò</b> <span class="muted">— mặc định tắt (máy thật không có nhiễu); bật khi cần khác biệt hơn giữa các hồ sơ</span></legend>
+        <legend class="small"><b>Nhiễu chống dò</b></legend>
         <div class="row" style="gap:16px; flex-wrap:wrap; margin-top:6px">
           {% for v, label in noise_vectors %}
             <label class="check"><input type="checkbox" name="noise" value="{{ v }}" {{ 'checked' if v in noise_on }}> {{ label }}</label>
@@ -146,8 +143,6 @@
         <input type="file" id="ck-file" name="file" accept=".json,application/json" required>
         <button class="btn" {{ 'disabled' if not engine_ready }}>Nhập cookie</button></form>
     </div>
-    <p class="hint">Định dạng JSON của dytool / Playwright / EditThisCookie / Cookie-Editor. File cookie chứa phiên đăng nhập —
-      giữ kín như mật khẩu. Hồ sơ đang tắt thì dytool tự mở ẩn vài giây để đọc / ghi.</p>
   </div>
 </section>
 
@@ -162,10 +157,10 @@
           <option value="">Mặc định theo hệ điều hành</option>
           {% for k, v in screen_modes.items() %}<option value="{{ k }}" {{ 'selected' if prof.screen_mode == k }}>{{ v }}</option>{% endfor %}
         </select>
-        <p class="hint">Mặc định: Windows / Linux dùng màn hình thật, macOS giữ của mẫu (thu nhỏ nếu lớn hơn). Điện thoại luôn giữ màn hình của mẫu.</p></div>
+</div>
       <div><label for="l-rr">Tần số quét (Hz)</label>
         <input type="number" id="l-rr" name="refresh_rate" min="24" max="480" step="1" value="{{ prof.refresh_rate or '' }}" placeholder="60">
-        <p class="hint">Trang web đo được bằng cách đếm khung hình. Để trống = 60 Hz như phần lớn máy; không chạy nhanh hơn màn hình thật.</p></div>
+</div>
       <div><label for="l-quic">QUIC (HTTP/3)</label>
         <select id="l-quic" name="quic">
           <option value="auto" {{ 'selected' if prof.quic == 'auto' }}>Tự động — bật khi proxy SOCKS5 có UDP</option>
@@ -174,7 +169,7 @@
         </select></div>
       <div><label for="l-ip">IP công khai cho WebRTC</label>
         <input type="text" id="l-ip" name="webrtc_ip" value="{{ prof.webrtc_ip }}" placeholder="trống = tự lấy theo proxy" spellcheck="false" autocomplete="off">
-        <p class="hint">Chỉ cần khi proxy ra Internet bằng IP khác IP kiểm tra được.</p></div>
+</div>
     </div>
     <div class="row" style="gap:16px; flex-wrap:wrap; margin-top:10px">
       <label class="check"><input type="checkbox" name="hide_name" value="1" {{ 'checked' if prof.hide_name }}> Ẩn tên hồ sơ trên thanh địa chỉ / tiêu đề cửa sổ</label>
@@ -221,7 +216,6 @@
   <form method="post" action="/browsers/{{ prof.id }}/advanced" class="card">
     <label for="adv-args">Tham số khởi động thêm</label>
     <input type="text" id="adv-args" name="extra_args" value="{{ prof.extra_args }}" spellcheck="false" placeholder="vd: --mute-audio --start-maximized">
-    <p class="hint">Thêm vào mỗi lần mở hồ sơ. Không được đặt tham số dytool tự lo (hồ sơ, proxy, tiện ích, cổng điều khiển).</p>
     <div class="row" style="margin-top:12px"><button class="btn primary">Lưu</button></div>
   </form>
   <p class="hint">Mã hồ sơ: <code>{{ prof.id }}</code> · {{ prof.size_mb if prof.size_mb is not none else '…' }} MB · tạo {{ vnt(prof.created, '%d/%m/%Y %H:%M') }}</p>

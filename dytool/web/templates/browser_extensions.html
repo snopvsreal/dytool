@@ -11,8 +11,6 @@
            placeholder="https://chromewebstore.google.com/detail/…/abcdefghijklmnopabcdefghijklmnop  hoặc mã 32 chữ">
     <button class="btn primary">Thêm</button>
   </div>
-  <p class="hint">dytool tải bản chính thức từ máy chủ cập nhật của Google. Thêm lại tiện ích đã có = cập nhật lên bản mới.
-    Bật tiện ích cho từng hồ sơ ở trang cài đặt của hồ sơ (mục Tiện ích).</p>
 </form>
 
 {% if extensions %}
@@ -36,6 +34,6 @@
 </table>
 </div>
 {% else %}
-  {% from "_macros.html" import empty %}{% call empty("box", "Chưa có tiện ích nào") %}Thêm tiện ích ở trên rồi bật cho từng hồ sơ trong trang cài đặt hồ sơ.{% endcall %}
+  {% from "_macros.html" import empty %}{% call empty("box", "Chưa có tiện ích nào") %}{% endcall %}
 {% endif %}
 {% endblock %}

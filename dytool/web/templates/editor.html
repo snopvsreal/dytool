@@ -61,7 +61,7 @@
 
   {# ---------- khung xem ---------- #}
   <section class="ed-player" aria-label="Xem trước">
-    <div class="ed-phead"><span>Trình phát</span><span class="ed-note">Xem trước gần đúng · Render thử để xem bản thật</span></div>
+    <div class="ed-phead"><span>Trình phát</span></div>
     <div class="ed-stage" id="ed-stage">
       <div class="ed-frame" id="ed-frame" data-drop="frame">
         <video class="ed-bgv" id="ed-bgv" muted playsinline preload="auto"></video>
@@ -102,7 +102,6 @@
       <button type="button" class="ed-ib" id="tl-del" title="Xoá thứ đang chọn (Delete)" aria-label="Xoá">{{ ico('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>') }}</button>
       <button type="button" class="ed-ib" id="tl-dup" title="Nhân đôi lớp chữ / logo (Ctrl+D)" aria-label="Nhân đôi">{{ ico('<rect x="8" y="8" width="12" height="12"/><path d="M4 16V4h12"/>') }}</button>
       <span class="ed-sep"></span>
-      <span class="ed-note">Kéo mép khối để cắt / đổi độ dài · kéo thả từ thư viện vào đây</span>
       <span class="ed-grow"></span>
       <button type="button" class="ed-ib" id="tl-zout" title="Thu nhỏ" aria-label="Thu nhỏ">{{ ico('<circle cx="11" cy="11" r="7"/><path d="M8 11h6M20 20l-4-4"/>') }}</button>
       <input type="range" id="tl-zoom" min="1" max="8" step="0.1" value="1" aria-label="Phóng to dòng thời gian">

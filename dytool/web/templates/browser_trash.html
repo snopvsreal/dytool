@@ -5,7 +5,6 @@
 {% set active = 'trash' %}{% include "_btabs.html" %}
 
 <div class="row" style="margin-bottom:8px">
-  <span class="small muted">Hồ sơ đã xoá giữ {{ days }} ngày (cả cookie đăng nhập), sau đó tự xoá hẳn.</span>
   <div class="spacer"></div>
   {% if trash %}<form method="post" action="/browsers/trash/empty"
         hx-confirm="Xoá hẳn {{ trash|length }} hồ sơ trong thùng rác? Không lấy lại được.">
@@ -33,6 +32,6 @@
 </table>
 </div>
 {% else %}
-  {% from "_macros.html" import empty %}{% call empty("trash", "Thùng rác trống") %}Hồ sơ bị xoá nằm ở đây {{ days }} ngày rồi tự xoá hẳn.{% endcall %}
+  {% from "_macros.html" import empty %}{% call empty("trash", "Thùng rác trống") %}{% endcall %}
 {% endif %}
 {% endblock %}

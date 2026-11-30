@@ -1,34 +1,79 @@
-"""Tự cập nhật ngay trong app: dytool. (Lồng tiếng giờ chạy model OmniVoice ngay trong dytool — không còn app
-VoiceStudio để cập nhật; model ghim bản ở voice_model.py.)
+"""Trang Cập nhật: cập nhật dytool và các thành phần đi kèm NGAY TRONG APP, không phải chạy lại trình cài.
 
-Kiểm tra: GitHub releases/latest (lúc mở app + mỗi 6 giờ) so với bản đang cài (metadata gói).
-Cập nhật: tải file cài chính thức trong bản phát hành -> so SHA256 với mã GitHub công bố (asset.digest) -> không khớp
-hoặc không có mã thì KHÔNG cài -> cài im lặng:
-(Trình duyệt ShardX nhúng qua SDK shardx: nhân tự cập nhật khi mở app — browsers.install_engine_background.)
-- dytool: chạy trình cài /SILENT /RELAUNCH: trình cài tự đóng dytool, hiện tiến độ, cài xong tự mở lại dytool
+Thành phần (`PARTS`):
+- dytool (mã nguồn app): bản phát hành GitHub có `dytool-app-<ver>.zip` (build.ps1 đóng gói dytool/, scripts/,
+  pyproject.toml, uv.lock, dytool.exe…) -> **cập nhật nhanh**: tải, BẮT BUỘC khớp SHA256 (asset.digest), giải nén vào
+  data/updates/stage, kiểm tra đúng phiên bản, rồi chạy `scripts/apply_update.ps1` (bản trong gói mới, chép ra
+  data/updates) ở tiến trình tách riêng và app tự thoát. Script chờ app thoát hẳn, chuyển bản cũ vào
+  data/updates/backup, đặt bản mới, `uv sync --frozen --extra <cpu|gpu>` (thư viện đổi thì tải thêm, không đổi thì vài
+  giây), lỗi thì trả lại bản cũ, ghi data/updates/result.json rồi mở lại dytool. Bản phát hành cũ không có gói zip ->
+  dùng trình cài như trước (`/SILENT /RELAUNCH`).
+- Backend tải Douyin (vendor/TikTokDownloader): commit mới nhất nhánh master (cùng nguồn với setup_app.ps1), giữ
+  Volume/ (cài đặt, cookie) + .venv cũ, `uv sync` lại; lỗi thì giữ bản cũ. Bản đang có ghi ở `.dytool-rev.json`.
+- Nhân trình duyệt ShardX: `browsers.install_engine` (bản sao GitHub, SHA256).
+- FFmpeg (tools/ffmpeg, bản BtbN): tải lại bản `latest`, SHA256.
+- AI CLI (Claude / Codex / Gemini dytool tự cài): `npm install @latest` (`ai.install`).
+- Model giọng nói: ghim bản (voice_model.py) — chỉ hiện trạng thái / tải nếu thiếu.
+Việc nặng (backend tải, FFmpeg, nhân trình duyệt) giữ khoá `_busy` của worker -> không chạy song song với tải / edit
+/ đăng. App beta (instance.py) không cập nhật gì: beta dùng chung .venv / vendor / tools với app chính.
 """
 
+from __future__ import annotations
+
 import hashlib
+import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
 import time
+import zipfile
 from pathlib import Path
 
 import httpx
 
 ROOT = Path(__file__).resolve().parent.parent
+UPD_DIR = ROOT / "data" / "updates"
+STAGE = UPD_DIR / "stage"
+RESULT = UPD_DIR / "result.json"
 CHECK_EVERY = 6 * 3600
+UA = {"User-Agent": "dytool-updater", "Accept": "application/vnd.github+json"}
 
-APPS = {
-    "dytool": {"name": "dytool", "repo": "snopvsreal/dytool", "asset": r"^dytool-Setup-[\d.]+\.exe$"},
+REPO = "snopvsreal/dytool"
+SETUP_ASSET = r"^dytool-Setup-[\d.]+\.exe$"
+APP_ASSET = r"^dytool-app-[\d.]+\.zip$"
+VENDOR = ROOT / "vendor" / "TikTokDownloader"
+TDL_REPO = "JoeanAmier/TikTokDownloader"
+TDL_REV = VENDOR / ".dytool-rev.json"
+FFMPEG_DIR = ROOT / "tools" / "ffmpeg"
+FFMPEG_REV = FFMPEG_DIR / ".dytool-rev.json"
+FFMPEG_ASSET = r"^ffmpeg-master-latest-win64-gpl\.zip$"
+FFMPEG_STALE_DAYS = 30          # BtbN build mỗi ngày -> chỉ báo "có bản mới" khi bản đang dùng cũ hơn ngần này
+
+# thứ tự hiện trên trang; dytool cuối cùng khi "Cập nhật tất cả" (app khởi động lại)
+PARTS = {
+    "dytool": {"name": "dytool", "desc": "Ứng dụng chính"},
+    "tdl": {"name": "Backend tải Douyin", "desc": "TikTokDownloader"},
+    "shardx": {"name": "Nhân trình duyệt", "desc": "ShardX"},
+    "ffmpeg": {"name": "FFmpeg", "desc": "Xử lý video"},
+    "ai-claude": {"name": "Claude CLI", "desc": "AI"},
+    "ai-codex": {"name": "Codex CLI", "desc": "AI"},
+    "ai-gemini": {"name": "Gemini CLI", "desc": "AI"},
+    "voice": {"name": "Model giọng nói", "desc": "OmniVoice"},
+    "libs": {"name": "Thư viện Python", "desc": "torch, whisper, demucs…"},
 }
+# giữ tên cũ cho code gọi updates.APPS
+APPS = {"dytool": {"name": "dytool"}}
 
 _lock = threading.Lock()
-_latest: dict[str, dict] = {}            # app -> {version, url, file, sha256, notes, page}
+_latest: dict[str, dict] = {}            # part -> thông tin bản mới nhất
 _checked = {"at": 0.0, "error": None}
-_job: dict[str, dict] = {}               # app -> {state: downloading|installing|done|error, msg, pct}
+_job: dict[str, dict] = {}               # part -> {state: downloading|installing|done|error, msg, pct, at}
+_all = {"running": False}
+quit_hook = None                         # web app: thoát app (app.state.quit_app của desktop.py) để áp bản dytool mới
+log_hook = None                          # web app: store.log
 
 
 def _ver(s: str | None) -> tuple:
@@ -36,90 +81,193 @@ def _ver(s: str | None) -> tuple:
     return tuple(int(n) for n in nums[:4])
 
 
-# ---------------- bản đang cài ----------------
-def _reg_version(pattern: str) -> str | None:
-    if sys.platform != "win32":
-        return None
-    import winreg
-    roots = [(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Uninstall"),
-             (winreg.HKEY_LOCAL_MACHINE, r"Software\Microsoft\Windows\CurrentVersion\Uninstall"),
-             (winreg.HKEY_LOCAL_MACHINE, r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall")]
-    for hive, base in roots:
-        try:
-            with winreg.OpenKey(hive, base) as k:
-                for i in range(winreg.QueryInfoKey(k)[0]):
-                    try:
-                        with winreg.OpenKey(k, winreg.EnumKey(k, i)) as sub:
-                            if re.search(pattern, str(winreg.QueryValueEx(sub, "DisplayName")[0])):
-                                return str(winreg.QueryValueEx(sub, "DisplayVersion")[0])
-                    except OSError:
-                        continue
-        except OSError:
-            continue
-    return None
+def _gh(url: str, **kw) -> httpx.Response:
+    r = httpx.get(url, headers=UA, timeout=httpx.Timeout(20, connect=10), follow_redirects=True, **kw)
+    r.raise_for_status()
+    return r
 
 
+def _read_json(p: Path) -> dict:
+    try:
+        return json.loads(p.read_text("utf-8-sig"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_json(p: Path, d: dict) -> None:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), "utf-8")
+    os.replace(tmp, p)
+
+
+def _set(part: str, state: str, msg: str = "", pct: int | None = None) -> None:
+    _job[part] = {"state": state, "msg": msg, "pct": pct, "at": time.time()}
+
+
+def _beta() -> bool:
+    from .instance import IS_BETA
+    return IS_BETA
+
+
+# ================= bản đang cài =================
 _inst_cache: dict[str, tuple[float, str | None]] = {}
 
 
-def installed(app: str) -> str | None:
-    """Bản đang cài. Nhớ 60 giây: thanh trạng thái hỏi mỗi 5 giây, mỗi lần quét cả 3 nhánh registry Uninstall."""
+def installed(app: str = "dytool") -> str | None:
+    """Bản dytool đang chạy. Đọc pyproject.toml trước (cập nhật nhanh thay file, metadata gói có thể còn số cũ tới
+    lúc uv sync), nhớ 60 giây (thanh trạng thái hỏi 5 s / lần)."""
     hit = _inst_cache.get(app)
     if hit and time.time() - hit[0] < 60:
         return hit[1]
-    v = _installed(app)
+    v = None
+    try:
+        m = re.search(r'(?m)^version\s*=\s*"([^"]+)"', (ROOT / "pyproject.toml").read_text("utf-8"))
+        v = m.group(1) if m else None
+    except OSError:
+        pass
+    if not v:
+        try:
+            from importlib.metadata import version
+            v = version("dytool")
+        except Exception:
+            v = None
     _inst_cache[app] = (time.time(), v)
     return v
 
 
-def _installed(app: str) -> str | None:
-    if app == "dytool":
+def _tdl_installed() -> dict:
+    if not (VENDOR / "main.py").exists():
+        return {}
+    return _read_json(TDL_REV) or {"sha": "", "date": ""}
+
+
+def _shardx_installed() -> str | None:
+    from .browsers import SDK_DIR
+    m = _read_json(SDK_DIR / "manifest.json")
+    v = m.get("installed_chromium_version")
+    return f"{v}-b{m.get('installed_engine_build')}" if v else None
+
+
+_ff_cache: dict = {"at": 0.0, "v": None}
+
+
+def _ffmpeg_installed() -> dict:
+    """{version, managed (tools/ffmpeg), date (bản BtbN đã tải)}. Gọi `ffmpeg -version` tốn ~0,1 s -> nhớ 5 phút."""
+    if time.time() - _ff_cache["at"] < 300 and _ff_cache["v"] is not None:
+        return _ff_cache["v"]
+    exe = shutil.which("ffmpeg")
+    out = {"version": None, "managed": FFMPEG_DIR.exists(), "date": _read_json(FFMPEG_REV).get("date", ""),
+           "path": exe}
+    if exe:
         try:
-            from importlib.metadata import version
-            return version("dytool")
+            line = subprocess.run([exe, "-hide_banner", "-version"], capture_output=True, text=True,
+                                  timeout=10).stdout.splitlines()[0]
+            m = re.search(r"version\s+(\S+)", line)
+            out["version"] = m.group(1) if m else line[:40]
         except Exception:
-            m = re.search(r'(?m)^version\s*=\s*"([^"]+)"', (ROOT / "pyproject.toml").read_text("utf-8"))
-            return m.group(1) if m else None
-    return _reg_version(APPS[app]["reg"])
+            pass
+    _ff_cache.update(at=time.time(), v=out)
+    return out
 
 
-# ---------------- bản mới nhất trên GitHub ----------------
-def _fetch_latest(app: str) -> dict | None:
-    a = APPS[app]
-    r = httpx.get(f"https://api.github.com/repos/{a['repo']}/releases/latest", timeout=20, follow_redirects=True,
-                  headers={"Accept": "application/vnd.github+json", "User-Agent": "dytool-updater"})
+def _ai_pkg_version(provider: str) -> str | None:
+    from . import ai
+    pkg = ai.PROVIDERS[provider]["npm"]
+    for base in (ai.CLI_DIR / "node_modules", ai.CLI_DIR / "lib" / "node_modules"):
+        d = _read_json(base / pkg / "package.json")
+        if d.get("version"):
+            return d["version"]
+    return None
+
+
+def _torch_variant() -> str:
+    sp = ROOT / ".venv" / "Lib" / "site-packages"
+    return "gpu" if any(sp.glob("torch-*+cu*.dist-info")) else "cpu"
+
+
+# ================= bản mới nhất =================
+def _fetch_dytool() -> dict | None:
+    rel = _gh(f"https://api.github.com/repos/{REPO}/releases/latest").json()
+
+    def asset(pat):
+        a = next((x for x in rel.get("assets", []) if re.search(pat, x["name"])), None)
+        if not a:
+            return None
+        d = a.get("digest") or ""
+        return {"url": a["browser_download_url"], "file": a["name"], "size": a.get("size") or 0,
+                "sha256": d[7:].lower() if d.startswith("sha256:") else ""}
+    return {"version": rel["tag_name"].lstrip("vV"), "page": rel.get("html_url"),
+            "notes": (rel.get("body") or "")[:4000], "app": asset(APP_ASSET), "setup": asset(SETUP_ASSET)}
+
+
+def _fetch_tdl() -> dict:
+    c = _gh(f"https://api.github.com/repos/{TDL_REPO}/commits/master").json()
+    return {"sha": c["sha"], "date": (c.get("commit", {}).get("committer") or {}).get("date", ""),
+            "msg": (c.get("commit", {}).get("message") or "").splitlines()[0][:120] if c.get("commit") else "",
+            "page": f"https://github.com/{TDL_REPO}/commits/master"}
+
+
+def _fetch_shardx() -> dict:
+    from .browsers import MIRROR_REPO, TAG_PREFIX
+    rels = _gh(f"https://api.github.com/repos/{MIRROR_REPO}/releases?per_page=30").json()
+    rels = [x for x in rels if str(x.get("tag_name", "")).startswith(TAG_PREFIX) and not x.get("draft")]
+    if not rels:
+        return {}
+    rel = max(rels, key=lambda x: x.get("published_at") or "")
+    return {"version": rel["tag_name"][len(TAG_PREFIX):], "page": rel.get("html_url")}
+
+
+def _fetch_ffmpeg() -> dict:
+    rel = _gh("https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/tags/latest").json()
+    a = next((x for x in rel.get("assets", []) if re.search(FFMPEG_ASSET, x["name"])), None)
+    if not a:
+        return {}
+    d = a.get("digest") or ""
+    return {"date": (a.get("updated_at") or rel.get("published_at") or "")[:10], "url": a["browser_download_url"],
+            "size": a.get("size") or 0, "sha256": d[7:].lower() if d.startswith("sha256:") else "",
+            "page": rel.get("html_url")}
+
+
+def _fetch_npm(provider: str) -> dict:
+    from . import ai
+    pkg = ai.PROVIDERS[provider]["npm"]
+    r = httpx.get(f"https://registry.npmjs.org/{pkg}/latest", timeout=20, follow_redirects=True)
     r.raise_for_status()
-    rel = r.json()
-    asset = next((x for x in rel.get("assets", []) if re.search(a["asset"], x["name"])), None)
-    if not asset:
-        return None
-    digest = asset.get("digest") or ""
-    return {"version": rel["tag_name"].lstrip("vV"), "url": asset["browser_download_url"], "file": asset["name"],
-            "size": asset.get("size") or 0, "sha256": digest[7:].lower() if digest.startswith("sha256:") else "",
-            "notes": (rel.get("body") or "")[:2000], "page": rel.get("html_url")}
+    return {"version": r.json().get("version"), "page": f"https://www.npmjs.com/package/{pkg}"}
 
 
 def check(force: bool = False) -> None:
-    """Hỏi GitHub (tối đa 1 lần / 6 giờ trừ khi force). Lỗi mạng -> giữ kết quả cũ."""
+    """Hỏi bản mới của mọi thành phần (tối đa 1 lần / 6 giờ trừ khi force), song song. Lỗi mạng -> giữ kết quả cũ."""
     if not force and time.time() - _checked["at"] < CHECK_EVERY:
         return
-    errs = []
-    for app in APPS:
+    jobs = {"dytool": _fetch_dytool, "tdl": _fetch_tdl, "shardx": _fetch_shardx, "ffmpeg": _fetch_ffmpeg}
+    for p in ("claude", "codex", "gemini"):
+        if _ai_pkg_version(p):
+            jobs[f"ai-{p}"] = (lambda p=p: _fetch_npm(p))
+    errs: list[str] = []
+
+    def one(key, fn):
         try:
-            info = _fetch_latest(app)
+            info = fn()
             with _lock:
                 if info:
-                    _latest[app] = info
+                    _latest[key] = info
         except Exception as e:
-            errs.append(f"{APPS[app]['name']}: {e}")
+            errs.append(f"{PARTS[key]['name']}: {str(e)[:120]}")
+    ts = [threading.Thread(target=one, args=kv, daemon=True) for kv in jobs.items()]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join(40)
     _checked["at"] = time.time()
     _checked["error"] = "; ".join(errs) or None
 
 
 def start_background_checks() -> None:
-    from .instance import IS_BETA
-    if IS_BETA:
-        return          # app beta: không tự cập nhật (trình cài bản chính cài vào C:/dytool và đóng app)
+    if _beta():
+        return          # app beta: không tự cập nhật (dùng chung .venv / vendor / tools với app chính)
+    _pick_up_result()
     if _checked.get("loop"):
         return
     _checked["loop"] = True
@@ -134,30 +282,9 @@ def start_background_checks() -> None:
     threading.Thread(target=loop, daemon=True, name="dytool-updates").start()
 
 
-def status() -> list[dict]:
-    rows = []
-    for app, a in APPS.items():
-        cur, new = installed(app), _latest.get(app)
-        j = _job.get(app)
-        if app == "dytool" and j and j["state"] == "installing" and time.time() - j["at"] > 15 * 60:
-            # trình cài đáng lẽ đã đóng app này rồi mở lại bản mới; vẫn còn đây sau 15 phút = trình cài bị huỷ / lỗi
-            _set(app, "error", "trình cài không chạy xong (bị huỷ hoặc lỗi) — xem data/updates/dytool-update.log "
-                               "rồi bấm Cập nhật lại")
-        rows.append({"app": app, "name": a["name"], "installed": cur, "latest": new and new["version"],
-                     "page": new and new["page"], "size_mb": new and round(new["size"] / 1048576, 1),
-                     # không đặt tên khoá "update": Jinja đọc r.update thành hàm dict.update (luôn đúng)
-                     "has_update": bool(cur and new and _ver(new["version"]) > _ver(cur)),
-                     "missing": cur is None, "job": _job.get(app)})
-    return rows
-
-
-def pending() -> int:
-    return sum(1 for r in status() if r["has_update"])
-
-
 def check_soon() -> None:
-    """Chưa kiểm tra lần nào (chạy giao diện không kèm --autostart) -> kiểm tra ở thread nền, không chặn trang."""
-    if not _checked["at"] and not _checked.get("running"):
+    """Chưa kiểm tra lần nào -> kiểm tra ở thread nền, không chặn trang."""
+    if not _checked["at"] and not _checked.get("running") and not _beta():
         _checked["running"] = True
 
         def run():
@@ -176,70 +303,322 @@ def check_error() -> str | None:
     return _checked["error"]
 
 
-# ---------------- cập nhật ----------------
-def _set(app: str, state: str, msg: str = "", pct: int | None = None) -> None:
-    _job[app] = {"state": state, "msg": msg, "pct": pct, "at": time.time()}
+# ================= kết quả lần cập nhật nhanh trước =================
+_RESULT_MSG = {
+    "timeout": "dytool cũ không thoát kịp",
+    "move_failed": "không thay được file (đang bị khoá)",
+    "sync_failed": "cài thư viện mới lỗi",
+    "missing": "gói cập nhật thiếu file",
+}
+_last_result: dict = {}
 
 
-def _download(app: str, info: dict) -> Path:
-    if not re.fullmatch(r"[0-9a-f]{64}", info["sha256"]):
-        raise RuntimeError("bản phát hành không công bố mã SHA256 cho file cài — không cài để đảm bảo an toàn")
-    folder = Path(ROOT / "data" / "updates")
-    folder.mkdir(parents=True, exist_ok=True)
-    dest = folder / info["file"]
+def _pick_up_result() -> None:
+    """Mở app sau khi script áp bản mới chạy xong: ghi nhật ký 1 lần, dọn thư mục tạm."""
+    r = _read_json(RESULT)
+    if not r:
+        return
+    _last_result.clear()
+    _last_result.update(r)
+    try:
+        RESULT.replace(UPD_DIR / "result.seen.json")
+    except OSError:
+        pass
+    shutil.rmtree(STAGE, ignore_errors=True)
+    try:
+        st = type("L", (), {"log": staticmethod(log_hook or (lambda *a, **k: None))})
+        if r.get("ok"):
+            st.log(f"Đã cập nhật dytool {r.get('from')} → {r.get('version')} (cập nhật nhanh, không qua trình cài)")
+        else:
+            st.log(f"Cập nhật dytool lên {r.get('version')} không thành công: "
+                   f"{_RESULT_MSG.get(r.get('code'), r.get('code'))} — đã giữ bản {r.get('from')}. "
+                   "Chi tiết: data/updates/apply.log", "error")
+    except Exception:
+        pass
+
+
+def last_result() -> dict:
+    if not _last_result:
+        r = _read_json(UPD_DIR / "result.seen.json")
+        if r and time.time() - float(r.get("at") or 0) < 3 * 86400:
+            _last_result.update(r)
+    if _last_result:
+        return {**_last_result, "text": _RESULT_MSG.get(_last_result.get("code"), _last_result.get("code") or "")}
+    return {}
+
+
+# ================= trạng thái cho trang =================
+def _short_date(s: str) -> str:
+    m = re.match(r"(\d{4})-(\d{2})-(\d{2})", s or "")
+    return f"{m.group(3)}/{m.group(2)}/{m.group(1)}" if m else ""
+
+
+def status() -> list[dict]:
+    """Mỗi thành phần 1 dòng: {key, name, desc, cur, new, has_update, can, action, note, page, job}."""
+    rows = []
+    beta = _beta()
+
+    def row(key, **kw):
+        r = {"key": key, **PARTS[key], "cur": None, "new": None, "has_update": False, "can": False,
+             "action": "Cập nhật", "note": "", "page": None, "job": _job.get(key), "confirm": ""}
+        r.update(kw)
+        if beta:
+            r["can"] = False
+            r["has_update"] = False
+        rows.append(r)
+
+    # dytool
+    cur, new = installed(), _latest.get("dytool")
+    j = _job.get("dytool")
+    if j and j["state"] == "installing" and time.time() - j["at"] > 15 * 60:
+        _set("dytool", "error", "bản mới chưa được áp sau 15 phút — xem data/updates/apply.log rồi thử lại")
+    has = bool(cur and new and _ver(new["version"]) > _ver(cur))
+    fast = bool(new and new.get("app") and new["app"]["sha256"])
+    size = (new["app"] if fast else (new or {}).get("setup") or {}).get("size", 0) if new else 0
+    row("dytool", cur=cur, new=new and new["version"], has_update=has, can=has, page=new and new["page"],
+        note=("Cập nhật nhanh" if fast else "Qua trình cài") if has else "",
+        notes=new and new.get("notes"), size_mb=round(size / 1048576, 1) if size else None,
+        confirm=(f"dytool sẽ đóng, áp bản {new['version']} rồi tự mở lại (khoảng 1 phút). Việc đang làm dở sẽ làm lại "
+                 "sau. Cập nhật ngay?") if has else "")
+
+    # backend tải Douyin
+    cur_t, new_t = _tdl_installed(), _latest.get("tdl")
+    if not cur_t:
+        row("tdl", note="Chưa cài", page=new_t and new_t["page"])
+    else:
+        known = bool(cur_t.get("sha"))
+        has = bool(new_t and known and new_t["sha"] != cur_t["sha"])
+        row("tdl", cur=(cur_t["sha"][:7] + (" · " + _short_date(cur_t.get("date")) if cur_t.get("date") else ""))
+            if known else "không rõ bản", new=new_t and f"{new_t['sha'][:7]} · {_short_date(new_t['date'])}",
+            has_update=has, can=bool(new_t) and (has or not known), page=new_t and new_t["page"],
+            note=(new_t or {}).get("msg", "") if has else "",
+            action="Cập nhật" if has else "Tải lại bản mới nhất",
+            confirm="Backend tải Douyin sẽ tắt vài phút trong lúc cập nhật. Tiếp tục?")
+
+    # nhân trình duyệt
+    try:
+        cur_s = _shardx_installed()
+    except Exception:
+        cur_s = None
+    new_s = _latest.get("shardx")
+    has = bool(cur_s and new_s and new_s.get("version") and new_s["version"] != cur_s)
+    row("shardx", cur=cur_s, new=new_s and new_s.get("version"), has_update=has, can=has or not cur_s,
+        page=new_s and new_s.get("page"), action="Cập nhật" if cur_s else "Tải nhân",
+        note="" if cur_s else "Chưa có trên máy")
+
+    # FFmpeg
+    ff, new_f = _ffmpeg_installed(), _latest.get("ffmpeg")
+    stale = False
+    if new_f and ff["managed"]:
+        try:
+            stale = not ff["date"] or (time.mktime(time.strptime(new_f["date"], "%Y-%m-%d"))
+                                       - time.mktime(time.strptime(ff["date"], "%Y-%m-%d"))) > FFMPEG_STALE_DAYS * 86400
+        except ValueError:
+            stale = False
+    row("ffmpeg", cur=(ff["version"] or "chưa có") + (f" · {_short_date(ff['date'])}" if ff["date"] else ""),
+        new=new_f and f"bản {_short_date(new_f['date'])}", has_update=stale and bool(ff["date"]),
+        can=bool(new_f and new_f.get("sha256")) and sys.platform == "win32", page=new_f and new_f.get("page"),
+        action="Cập nhật" if stale else "Tải lại bản mới nhất",
+        note="" if ff["managed"] else ("Đang dùng bản ngoài dytool"
+                                        if ff["version"] else ""),
+        confirm="Tải FFmpeg mới (~200 MB) vào tools\\ffmpeg?")
+
+    # AI CLI (chỉ CLI dytool tự cài)
+    from . import ai
+    for p in ("claude", "codex", "gemini"):
+        v = _ai_pkg_version(p)
+        if not v:
+            continue
+        aj = ai._jobs.get(p)
+        job = None
+        if aj:
+            job = {"state": {"installing": "installing"}.get(aj["state"], aj["state"]), "msg": aj["msg"],
+                   "pct": None, "at": aj["at"]}
+        n = _latest.get(f"ai-{p}")
+        has = bool(n and n.get("version") and _ver(n["version"]) > _ver(v))
+        row(f"ai-{p}", cur=v, new=n and n.get("version"), has_update=has, can=has, page=n and n.get("page"), job=job)
+
+    # model giọng nói (ghim bản)
+    try:
+        from . import voice_model
+        vs = voice_model.state()
+        ph = vs.get("phase")
+        txt = {"ready": "đã có", "missing": "chưa tải", "error": "tải lỗi"}.get(ph, "đang tải")
+        pct = int(vs.get("done", 0) * 100 / max(1, vs.get("total", 1))) if ph in ("downloading", "verifying") else None
+        row("voice", cur=txt, new="bản cố định", can=ph in ("missing", "error"), action="Tải model",
+            job={"state": "downloading", "msg": f"Đang tải model {pct}%", "pct": pct, "at": time.time()}
+            if pct is not None else None)
+    except Exception:
+        pass
+
+    # thư viện Python
+    row("libs", cur="GPU (CUDA)" if _torch_variant() == "gpu" else "CPU", new="theo dytool",
+        can=sys.platform == "win32", action="Cài đặt lại thư viện",
+        confirm="Mở cửa sổ cài đặt lại thư viện? dytool sẽ đóng trong lúc cài rồi tự mở lại.")
+    return rows
+
+
+def pending() -> int:
+    return sum(1 for r in status() if r["has_update"])
+
+
+def busy() -> bool:
+    return _all["running"] or any(j and j["state"] in ("downloading", "installing") for j in _job.values())
+
+
+# ================= việc nặng: giữ khoá worker =================
+class _Hold:
+    """Giữ khoá `_busy` của worker (không chạy song song tải / edit / đăng). Đang bận thì chờ tối đa `wait` giây."""
+
+    def __init__(self, worker, wait: float = 5):
+        self.w, self.wait, self.ok = worker, wait, False
+
+    def __enter__(self):
+        lk = getattr(self.w, "_busy", None)
+        if lk is None:
+            self.ok = True
+            return self
+        self.ok = lk.acquire(timeout=self.wait)
+        if not self.ok:
+            raise RuntimeError("dytool đang tải / edit / đăng video — đợi xong việc đó rồi cập nhật")
+        return self
+
+    def __exit__(self, *a):
+        lk = getattr(self.w, "_busy", None)
+        if lk is not None and self.ok:
+            lk.release()
+
+
+def _download(part: str, url: str, sha256: str, dest: Path, label: str, size: int = 0) -> Path:
+    """Tải có tiến độ. sha256 rỗng = không có mã để đối chiếu (chỉ dùng cho mã nguồn codeload của GitHub)."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_name(dest.name + ".part")
     h = hashlib.sha256()
-    with httpx.stream("GET", info["url"], follow_redirects=True, timeout=60,
-                      headers={"User-Agent": "dytool-updater"}) as r:
-        r.raise_for_status()
-        total = int(r.headers.get("content-length") or info["size"] or 0)
-        got = 0
-        with open(dest, "wb") as f:
-            for chunk in r.iter_bytes(1 << 16):
-                f.write(chunk)
-                h.update(chunk)
-                got += len(chunk)
-                if total:
-                    _set(app, "downloading", f"Đang tải {got // 1048576}/{total // 1048576} MB", got * 100 // total)
-    if h.hexdigest() != info["sha256"]:
-        dest.unlink(missing_ok=True)
-        raise RuntimeError("file tải về không khớp mã SHA256 GitHub công bố — đã xoá, không cài")
+    t0 = time.time()
+    try:
+        with httpx.stream("GET", url, follow_redirects=True, timeout=httpx.Timeout(60, connect=15),
+                          headers={"User-Agent": "dytool-updater"}) as r:
+            r.raise_for_status()
+            total = int(r.headers.get("content-length") or size or 0)
+            got = 0
+            with open(tmp, "wb") as f:
+                for chunk in r.iter_bytes(1 << 16):
+                    f.write(chunk)
+                    h.update(chunk)
+                    got += len(chunk)
+                    speed = got / max(0.5, time.time() - t0) / 1048576
+                    _set(part, "downloading",
+                         f"Đang tải {label} {got / 1048576:.1f}" + (f"/{total / 1048576:.0f}" if total else "")
+                         + f" MB · {speed:.1f} MB/s", got * 100 // total if total else None)
+        if sha256 and h.hexdigest() != sha256:
+            raise RuntimeError(f"{label} tải về không khớp mã SHA256 GitHub công bố — đã xoá, không cài")
+        os.replace(tmp, dest)
+    finally:
+        tmp.unlink(missing_ok=True)
     return dest
 
 
-def _procs(name: str) -> list[int]:
-    out = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {name}", "/FO", "CSV", "/NH"],
-                         capture_output=True, text=True).stdout
-    return [int(m) for m in re.findall(r'^"[^"]+","(\d+)"', out, re.M)]
+def _safe_extract(zf: zipfile.ZipFile, dest: Path) -> None:
+    base = dest.resolve()
+    for n in zf.namelist():
+        t = (dest / n).resolve()
+        if t != base and base not in t.parents:
+            raise RuntimeError(f"gói có đường dẫn lạ: {n}")
+    zf.extractall(dest)
 
 
-def _kill(name: str) -> bool:
-    if not _procs(name):
-        return False
-    subprocess.run(["taskkill", "/IM", name, "/T", "/F"], capture_output=True)
-    for _ in range(20):
-        if not _procs(name):
-            break
-        time.sleep(0.5)
-    return True
+def _uv() -> str:
+    for c in (shutil.which("uv"), str(Path.home() / ".local" / "bin" / "uv.exe")):
+        if c and Path(c).exists():
+            return c
+    raise RuntimeError("không thấy uv (công cụ cài thư viện) — chạy Cài đặt lại thư viện")
 
 
-def busy_reason(app: str) -> str | None:
-    """Lý do chưa nên cập nhật ngay lúc này (None = được)."""
+def _uv_env() -> dict:
+    env = dict(os.environ)
+    env["UV_PYTHON_INSTALL_DIR"] = str(ROOT / ".python")
+    env["UV_PYTHON_INSTALL_BIN"] = "0"
+    env.pop("VIRTUAL_ENV", None)
+    return env
+
+
+# ---------- dytool ----------
+def busy_reason(app: str = "dytool") -> str | None:
     from . import progress
     task = progress.STATE.get("task")
-    if app == "dytool" and task and task.get("kind") == "upload":
+    if task and task.get("kind") == "upload":
         return "đang đăng 1 video — cập nhật lúc này (đóng app) có thể làm bài bị đăng dở / đăng trùng, đợi xong"
     return None
 
 
-def _install_dytool(exe: Path) -> None:
-    _set("dytool", "installing", "Đang mở trình cài — dytool sẽ tự đóng rồi mở lại khi cài xong")
-    # Trình cài đóng dytool (PrepareToInstall, `taskkill /T` = cả cây tiến trình con) rồi mở lại khi xong (/RELAUNCH).
-    # Mở qua `cmd /c start`: cmd thoát ngay -> trình cài KHÔNG còn là con của app, không bị đóng theo cây của app
-    # (trước: trình cài tự đóng chính nó, app biến mất mà không cập nhật)
-    args = [str(exe), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/RELAUNCH",
-            f"/LOG={ROOT / 'data' / 'updates' / 'dytool-update.log'}"]
+def _lock_norm(text: str) -> str:
+    """uv.lock bỏ dòng phiên bản của chính dytool (đổi mỗi bản) -> so được thư viện có đổi không."""
+    return re.sub(r'(name = "dytool"\r?\nversion = )"[^"]*"', r'\1""', text)
+
+
+def _apply_dytool_fast(info: dict) -> None:
+    a = info["app"]
+    if not re.fullmatch(r"[0-9a-f]{64}", a["sha256"] or ""):
+        raise RuntimeError("bản phát hành không công bố mã SHA256 cho gói cập nhật — không cài")
+    z = _download("dytool", a["url"], a["sha256"], UPD_DIR / a["file"], "gói cập nhật", a["size"])
+    _set("dytool", "installing", "Đang kiểm tra gói cập nhật…")
+    shutil.rmtree(STAGE, ignore_errors=True)
+    STAGE.mkdir(parents=True)
+    with zipfile.ZipFile(z) as zf:
+        _safe_extract(zf, STAGE)
+    z.unlink(missing_ok=True)
+    pp = STAGE / "pyproject.toml"
+    if not (STAGE / "dytool" / "__init__.py").exists() or not pp.exists():
+        raise RuntimeError("gói cập nhật thiếu file — không cài")
+    m = re.search(r'(?m)^version\s*=\s*"([^"]+)"', pp.read_text("utf-8"))
+    if not m or m.group(1) != info["version"]:
+        raise RuntimeError(f"gói cập nhật ghi phiên bản {m and m.group(1)}, khác {info['version']} — không cài")
+    try:
+        libs_changed = _lock_norm((STAGE / "uv.lock").read_text("utf-8")) != _lock_norm((ROOT / "uv.lock").read_text("utf-8"))
+    except OSError:
+        libs_changed = True
+    script = STAGE / "scripts" / "apply_update.ps1"
+    if not script.exists():
+        script = ROOT / "scripts" / "apply_update.ps1"
+    run = UPD_DIR / "apply_update.ps1"          # chạy bản chép: scripts/ sắp bị thay
+    shutil.copy(script, run)
+    plan = {"root": str(ROOT), "stage": str(STAGE), "version": info["version"], "from": installed(),
+            "pid": os.getpid(), "uv": _uv(), "variant": _torch_variant(),
+            "relaunch": (ROOT / "dytool.exe").exists() and sys.platform == "win32"}
+    _write_json(UPD_DIR / "apply.json", plan)
+    RESULT.unlink(missing_ok=True)
+    _set("dytool", "installing", "Đang khởi động lại để áp bản mới" + (" (cài thêm thư viện mới, có thể mất vài phút)"
+                                                                       if libs_changed else "") + "…")
+    args = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
+            "-File", str(run), "-Plan", str(UPD_DIR / "apply.json")]
     if sys.platform == "win32":
+        # qua `cmd /c start`: cmd thoát ngay -> script KHÔNG còn là con của app. Lúc thoát app tắt cả cây tiến trình con
+        # (services.kill_children theo PID cha) -> mở thẳng thì script bị tắt theo, bản mới không bao giờ được áp
+        subprocess.Popen(["cmd.exe", "/c", "start", "", "/min", *args], cwd=str(UPD_DIR),
+                         creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP, close_fds=True)
+    else:
+        subprocess.Popen(args, cwd=str(UPD_DIR), close_fds=True)
+    time.sleep(1.5)                       # trang kịp nhận "đang khởi động lại"
+    hook = quit_hook
+    if hook:
+        try:
+            hook()
+            return
+        except Exception:
+            pass
+    # không có cửa sổ app (chạy `dytool ui`): script tự đóng tiến trình còn lại sau khi chờ
+
+
+def _apply_dytool_installer(info: dict) -> None:
+    a = info.get("setup")
+    if not a or not re.fullmatch(r"[0-9a-f]{64}", a["sha256"] or ""):
+        raise RuntimeError("bản phát hành không có file cài kèm mã SHA256 — không cài")
+    exe = _download("dytool", a["url"], a["sha256"], UPD_DIR / a["file"], "trình cài", a["size"])
+    _set("dytool", "installing", "Đang mở trình cài — dytool sẽ tự đóng rồi mở lại khi cài xong")
+    args = [str(exe), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/RELAUNCH",
+            f"/LOG={UPD_DIR / 'dytool-update.log'}"]
+    if sys.platform == "win32":
+        # qua `cmd /c start`: trình cài không còn là con của app -> không bị đóng theo cây tiến trình của app
         subprocess.Popen(["cmd.exe", "/c", "start", "", *args],
                          creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP,
                          close_fds=True)
@@ -247,38 +626,228 @@ def _install_dytool(exe: Path) -> None:
         subprocess.Popen(args, close_fds=True)
 
 
-def start(app: str) -> str | None:
-    """Bắt đầu cập nhật ở thread nền. Trả về lý do từ chối (hoặc None nếu đã bắt đầu)."""
-    from .instance import IS_BETA
-    if IS_BETA:
+def _do_dytool(worker) -> None:
+    info = _latest["dytool"]
+    if info.get("app") and info["app"].get("sha256"):
+        _apply_dytool_fast(info)
+    else:
+        _apply_dytool_installer(info)
+
+
+# ---------- backend tải Douyin ----------
+def _do_tdl(worker) -> None:
+    from . import services
+    info = _latest.get("tdl") or _fetch_tdl()
+    sha = info["sha"]
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise RuntimeError("mã commit lạ")
+    z = _download("tdl", f"https://codeload.github.com/{TDL_REPO}/zip/{sha}", "",
+                  UPD_DIR / "tdl.zip", "TikTokDownloader")
+    with _Hold(worker, wait=120):
+        _set("tdl", "installing", "Đang giải nén…")
+        new = VENDOR.with_name("TikTokDownloader.new")
+        old = VENDOR.with_name("TikTokDownloader.old")
+        unz = UPD_DIR / "tdl-unzip"
+        for d in (new, unz):
+            shutil.rmtree(d, ignore_errors=True)
+        with zipfile.ZipFile(z) as zf:
+            _safe_extract(zf, unz)
+        z.unlink(missing_ok=True)
+        top = next((p for p in unz.iterdir() if p.is_dir() and (p / "main.py").exists()), None)
+        if not top:
+            raise RuntimeError("mã nguồn tải về không có main.py")
+        shutil.move(str(top), str(new))
+        shutil.rmtree(unz, ignore_errors=True)
+        if (new / "uv.lock").exists():      # uv.lock của dự án trỏ mirror Trung Quốc (403) -> giải lại bằng PyPI
+            (new / "uv.lock").replace(new / "uv.lock.mirror-bak")
+        if (VENDOR / "Volume").exists():
+            shutil.copytree(VENDOR / "Volume", new / "Volume", dirs_exist_ok=True)
+        _set("tdl", "installing", "Đang tắt backend tải…")
+        if services._proc is not None and services._proc.poll() is None:
+            try:
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(services._proc.pid)], capture_output=True, timeout=15)
+            except Exception:
+                pass
+        services.kill_port_owner(5555)
+        time.sleep(2)
+        shutil.rmtree(old, ignore_errors=True)
+        venv_moved = False
+        if (VENDOR / ".venv").exists():
+            (VENDOR / ".venv").replace(new / ".venv")
+            venv_moved = True
+        VENDOR.replace(old)
+        new.replace(VENDOR)
+        _set("tdl", "installing", "Đang cài thư viện của backend tải…")
+        p = subprocess.run([_uv(), "sync", "--python", "3.12", "--default-index", "https://pypi.org/simple"],
+                           cwd=str(VENDOR), env=_uv_env(), capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=1800)
+        if p.returncode != 0:
+            # trả bản cũ (kèm .venv cũ) về chỗ
+            VENDOR.replace(new)
+            old.replace(VENDOR)
+            if venv_moved and (new / ".venv").exists() and not (VENDOR / ".venv").exists():
+                (new / ".venv").replace(VENDOR / ".venv")
+            shutil.rmtree(new, ignore_errors=True)
+            tail = " | ".join((p.stderr or p.stdout or "").strip().splitlines()[-2:])
+            raise RuntimeError(f"cài thư viện backend lỗi, đã giữ bản cũ: {tail[:200]}")
+        _write_json(TDL_REV, {"sha": sha, "date": info.get("date", ""), "at": time.time()})
+        shutil.rmtree(old, ignore_errors=True)
+    _set("tdl", "done", f"Đã cập nhật lên {sha[:7]} — backend tự bật lại khi cần")
+
+
+# ---------- nhân trình duyệt ----------
+def _do_shardx(worker) -> None:
+    from . import browsers
+    if getattr(browsers, "_opened", None):
+        raise RuntimeError("đang mở trình duyệt từ trang Trình duyệt — đóng hết rồi cập nhật")
+    with _Hold(worker, wait=120):
+        _set("shardx", "downloading", "Đang tải nhân trình duyệt (~200 MB)…")
+        browsers.install_engine()
+    _set("shardx", "done", f"Nhân trình duyệt: {_shardx_installed() or 'xong'}")
+
+
+# ---------- FFmpeg ----------
+def _do_ffmpeg(worker) -> None:
+    info = _latest.get("ffmpeg") or _fetch_ffmpeg()
+    if not re.fullmatch(r"[0-9a-f]{64}", info.get("sha256") or ""):
+        raise RuntimeError("bản FFmpeg không công bố mã SHA256 — không cài")
+    z = _download("ffmpeg", info["url"], info["sha256"], UPD_DIR / "ffmpeg.zip", "FFmpeg", info.get("size", 0))
+    with _Hold(worker, wait=120):
+        _set("ffmpeg", "installing", "Đang giải nén…")
+        unz = ROOT / "tools" / "ffmpeg-tmp"
+        shutil.rmtree(unz, ignore_errors=True)
+        with zipfile.ZipFile(z) as zf:
+            _safe_extract(zf, unz)
+        z.unlink(missing_ok=True)
+        exe = next(unz.rglob("ffmpeg.exe"), None)
+        if not exe:
+            raise RuntimeError("gói FFmpeg không có ffmpeg.exe")
+        top = exe.parent.parent
+        old = ROOT / "tools" / "ffmpeg.old"
+        shutil.rmtree(old, ignore_errors=True)
+        if FFMPEG_DIR.exists():
+            FFMPEG_DIR.replace(old)
+        try:
+            top.replace(FFMPEG_DIR)
+        except OSError:
+            if old.exists():
+                old.replace(FFMPEG_DIR)
+            raise
+        _write_json(FFMPEG_REV, {"date": info["date"], "at": time.time()})
+        shutil.rmtree(unz, ignore_errors=True)
+        shutil.rmtree(old, ignore_errors=True)
+        bin_ = str(FFMPEG_DIR / "bin")
+        if bin_.lower() not in os.environ.get("PATH", "").lower():
+            os.environ["PATH"] = bin_ + os.pathsep + os.environ.get("PATH", "")
+    _ff_cache["at"] = 0
+    _set("ffmpeg", "done", f"Đã cập nhật FFmpeg bản {_short_date(info['date'])}")
+
+
+# ---------- AI CLI ----------
+def _do_ai(provider: str) -> None:
+    from . import ai
+    ai.install(provider)
+    while True:                               # chạy tuần tự khi "Cập nhật tất cả"
+        j = ai._jobs.get(provider)
+        if not j or j["state"] != "installing":
+            break
+        time.sleep(1)
+    j = ai._jobs.get(provider) or {}
+    if j.get("state") == "error":
+        raise RuntimeError(j.get("msg") or "npm lỗi")
+
+
+# ================= bắt đầu =================
+def _runner(key: str, worker):
+    if key == "dytool":
+        return lambda: _do_dytool(worker)
+    if key == "tdl":
+        return lambda: _do_tdl(worker)
+    if key == "shardx":
+        return lambda: _do_shardx(worker)
+    if key == "ffmpeg":
+        return lambda: _do_ffmpeg(worker)
+    if key.startswith("ai-"):
+        return lambda: _do_ai(key[3:])
+    if key == "voice":
+        def v():
+            from . import voice_model
+            voice_model.ensure_background()
+        return v
+    return None
+
+
+def _refuse(key: str) -> str | None:
+    if _beta():
         return "App beta không tự cập nhật — cập nhật bằng scripts\\beta.ps1"
-    if app not in APPS:
-        return "không rõ app"
-    info = _latest.get(app)
-    if not info:
-        return "chưa kiểm tra được bản mới — bấm Kiểm tra lại"
-    cur = installed(app)
-    if not cur:
-        return f"{APPS[app]['name']} chưa cài trên máy này — cài bằng trình cài dytool hoặc trang phát hành chính thức"
-    if _ver(info["version"]) <= _ver(cur):
-        return f"đang dùng bản mới nhất ({cur})"
-    why = busy_reason(app)
+    if key not in PARTS:
+        return "không rõ thành phần"
+    if key == "dytool":
+        info = _latest.get("dytool")
+        cur = installed()
+        if not info:
+            return "chưa kiểm tra được bản mới — bấm Kiểm tra lại"
+        if cur and _ver(info["version"]) <= _ver(cur):
+            return f"đang dùng bản mới nhất ({cur})"
+        return busy_reason()
+    if key == "ffmpeg" and sys.platform != "win32":
+        return "chỉ cập nhật FFmpeg trên Windows"
+    return None
+
+
+def start(key: str, worker=None) -> str | None:
+    """Bắt đầu cập nhật 1 thành phần ở thread nền. Trả về lý do từ chối (None = đã bắt đầu)."""
+    why = _refuse(key)
     if why:
         return why
-    with _lock:      # nhận việc nguyên tử: 2 lần bấm sát nhau không chạy 2 lượt tải / 2 trình cài
-        j = _job.get(app)
+    fn = _runner(key, worker)
+    if not fn:
+        return "thành phần này không cập nhật trong app"
+    with _lock:      # nhận việc nguyên tử: 2 lần bấm sát nhau không chạy 2 lượt
+        j = _job.get(key)
         if j and j["state"] in ("downloading", "installing"):
             return "đang cập nhật rồi"
-        _set(app, "downloading", "Đang tải…", 0)
+        _set(key, "downloading", "Đang chuẩn bị…", None)
 
     def run():
         try:
-            exe = _download(app, info)
-            {"dytool": _install_dytool}[app](exe)
-            if app != "dytool":
-                _inst_cache.pop(app, None)       # đọc lại bản đang cài ngay (không đợi hết 60 giây)
-                _set(app, "done", f"Đã cập nhật lên {info['version']}")
+            fn()
+            if key.startswith("ai-") or key == "voice":
+                _job.pop(key, None)
         except Exception as e:
-            _set(app, "error", str(e)[:300])
-    threading.Thread(target=run, daemon=True, name=f"update-{app}").start()
+            _set(key, "error", str(e)[:300])
+    threading.Thread(target=run, daemon=True, name=f"update-{key}").start()
+    return None
+
+
+def start_all(worker=None) -> str | None:
+    """Cập nhật lần lượt mọi thành phần có bản mới; dytool (khởi động lại app) để cuối."""
+    if _beta():
+        return "App beta không tự cập nhật"
+    rows = [r for r in status() if r["has_update"] and r["can"]]
+    if not rows:
+        return "mọi thành phần đã là bản mới nhất"
+    if _all["running"]:
+        return "đang cập nhật rồi"
+    keys = [r["key"] for r in rows if r["key"] != "dytool"] + [r["key"] for r in rows if r["key"] == "dytool"]
+    if "dytool" in keys and busy_reason():
+        return busy_reason()
+    _all["running"] = True
+
+    def run():
+        try:
+            for k in keys:
+                if _refuse(k):
+                    continue
+                fn = _runner(k, worker)
+                _set(k, "downloading", "Đang chuẩn bị…", None)
+                try:
+                    fn()
+                    if k.startswith("ai-"):
+                        _job.pop(k, None)
+                except Exception as e:
+                    _set(k, "error", str(e)[:300])
+        finally:
+            _all["running"] = False
+    threading.Thread(target=run, daemon=True, name="update-all").start()
     return None

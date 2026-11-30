@@ -38,11 +38,7 @@
           </li>
         {% endfor %}
       </ul>
-    {% else %}<p class="hint">Chưa có. Lần đầu dùng 1 ID, tải audio mẫu — dytool lưu giọng theo ID, lần sau chỉ cần ID + văn bản.</p>{% endif %}
-    <p class="hint" style="margin-top:10px">Voice ID ElevenLabs mới: dytool chỉ tra tên giọng (GET /v1/voices) và — với giọng
-      nhân bản do chính tài khoản bạn tạo — tải bản thu gốc của bạn làm mẫu. Giọng có sẵn / thư viện / người khác chia sẻ
-      chỉ được dùng trên ElevenLabs nên cần bản thu bạn có quyền dùng. Âm thanh luôn do OmniVoice trên máy tạo; văn bản
-      không gửi sang ElevenLabs. API key: nhập ở <a href="/settings#ai">Cài đặt › Dịch &amp; lồng tiếng</a>.</p>
+    {% else %}<p class="hint">Chưa có.</p>{% endif %}
   </aside>
 </form>
 <script>

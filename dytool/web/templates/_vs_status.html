@@ -12,16 +12,15 @@
       {% elif st == 'missing' %}{% set dl = info.download or {} %}<span class="pill {{ 'warn' if dl.phase in ('downloading', 'verifying') else 'err' }}">{{ {'downloading': 'Đang tải model', 'verifying': 'Đang kiểm tra model', 'error': 'Tải model lỗi'}.get(dl.phase, 'Chưa có model') }}</span>
       {% else %}<span class="pill">Đang tắt</span>{% endif %}
       <p class="hint" style="margin-top:8px">
-        {% if st == 'ok' and m.get('loaded') %}Video của kênh bật lồng tiếng sẽ được đọc bằng giọng ở đây.
+        {% if st == 'ok' and m.get('loaded') %}
         {% elif st == 'ok' %}{{ m.get('detail') or 'Đang nạp model vào card đồ hoạ…' }}
         {% elif st == 'starting' %}{{ (info.boot or {}).get('label') or 'Đang khởi động backend (15 giây – 1 phút)…' }}
-        {% elif st == 'missing' %}{% set dl = info.download or {} %}{% if dl.phase in ('downloading', 'verifying') %}{{ '%.1f'|format((dl.done or 0) / 1e9) }} / {{ '%.1f'|format((dl.total or 0) / 1e9) }} GB — tải 1 lần, xong thì tự dùng được.
+        {% elif st == 'missing' %}{% set dl = info.download or {} %}{% if dl.phase in ('downloading', 'verifying') %}{{ '%.1f'|format((dl.done or 0) / 1e9) }} / {{ '%.1f'|format((dl.total or 0) / 1e9) }} GB
           <progress max="{{ dl.total or 1 }}" value="{{ dl.done or 0 }}" style="display:block; width:100%; margin-top:6px"></progress>
-          {% elif dl.phase == 'error' %}{{ dl.error }}{% else %}Lồng tiếng cần model OmniVoice (3,3 GB, tải 1 lần từ Hugging Face, kiểm tra mã băm; máy có VoiceStudio thì dùng lại model của nó).{% endif %}
-        {% else %}Tool tự bật khi có video cần lồng tiếng. Bấm Bật nếu muốn dùng ngay.{% endif %}</p>
+          {% elif dl.phase == 'error' %}{{ dl.error }}{% else %}Chưa tải model giọng nói (3,3 GB).{% endif %}
+        {% else %}Tự bật khi cần.{% endif %}</p>
       {% if st == 'ok' and m.get('fallback') %}
-      <p class="hint" style="margin-top:6px; color:var(--warn)">Card đồ hoạ lỗi nên đang đọc bằng CPU (chậm hơn nhiều lần, lồng tiếng vẫn chạy).
-        Thường do driver NVIDIA cũ — cập nhật driver rồi bấm Thử lại card đồ hoạ.</p>
+      <p class="hint" style="margin-top:6px; color:var(--warn)">GPU lỗi, đang đọc bằng CPU.</p>
       <details style="margin-top:4px"><summary class="hint">Chi tiết kỹ thuật</summary><code style="font-size:12px; word-break:break-all">{{ m.fallback }}</code></details>
       {% endif %}
     </div>
@@ -29,7 +28,7 @@
       {% if st == 'off' %}
         <button class="btn primary" hx-post="/voicestudio/start" hx-swap="none" hx-disabled-elt="this">Bật</button>
       {% elif st in ('ok', 'starting') %}
-        {% if m.get('fallback') %}<button class="btn primary" hx-post="/voicestudio/use-gpu" hx-swap="none" hx-disabled-elt="this">Thử lại card đồ hoạ</button>{% endif %}
+        {% if m.get('fallback') %}<button class="btn primary" hx-post="/voicestudio/use-gpu" hx-swap="none" hx-disabled-elt="this">Thử lại GPU</button>{% endif %}
         <button class="btn" hx-post="/voicestudio/restart" hx-swap="none" hx-disabled-elt="this"
                 hx-confirm="Khởi động lại máy chủ giọng nói? Mất khoảng 30 giây để nạp lại model.">Khởi động lại</button>
         <button class="btn" hx-post="/voicestudio/stop" hx-swap="none" hx-disabled-elt="this">Tắt</button>

@@ -1,0 +1,8 @@
+{# Trạng thái API key ElevenLabs — vẽ lại khi đăng nhập ElevenLabs xong (sự kiện el-key-refresh) #}
+<p id="el-key-st" class="hint" style="margin:0" hx-get="/settings/elevenlabs?part=st"
+   hx-trigger="el-key-refresh from:body" hx-swap="outerHTML">
+  {% if src == 'app' %}<span class="pill ok">Đã có key</span> {{ masked }}{% if account %} · {{ account }}{% endif %}
+  {% elif src == 'config' %}<span class="pill ok">Đã có key</span> đọc từ config.yaml ({{ masked }})
+  {% elif src == 'env' %}<span class="pill ok">Đã có key</span> đọc từ biến môi trường ELEVENLABS_API_KEY ({{ masked }})
+  {% else %}<span class="pill">Chưa có key</span>{% endif %}
+</p>

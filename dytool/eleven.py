@@ -53,14 +53,25 @@ def saved_key() -> str:
         return ""
 
 
-def set_key(key: str) -> None:
+def saved_account() -> str:
+    """Email tài khoản ElevenLabs của key lấy bằng Đăng nhập ("" = key dán tay)."""
+    try:
+        return str(json.loads(KEY_FILE.read_text(encoding="utf-8-sig")).get("account") or "")[:200]
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def set_key(key: str, account: str = "") -> None:
     """Lưu key ("" = xoá). Đổi key -> bỏ kết quả tra cứu cũ (giọng thấy được tuỳ tài khoản)."""
     key = (key or "").strip()
     if key and not KEY_RE.match(key):
         raise ELError("API key không đúng dạng — chép lại nguyên key từ ElevenLabs (Developers › API Keys), thường bắt đầu bằng sk_")
     KEY_FILE.parent.mkdir(parents=True, exist_ok=True)
     if key:
-        KEY_FILE.write_text(json.dumps({"api_key": key}), encoding="utf-8")
+        d = {"api_key": key}
+        if account:
+            d["account"] = account[:200]
+        KEY_FILE.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
     else:
         KEY_FILE.unlink(missing_ok=True)
     with _lock:
@@ -194,3 +205,196 @@ def fetch_sample(cfg: dict, info: dict) -> tuple[bytes, str]:
         if _dur(wav) < 3:
             raise ELError("Bản thu gốc quá ngắn (< 3 giây) — tải lên bản thu dài hơn")
         return wav.read_bytes(), f"{info['id']}.wav"
+
+
+# ---------------- Đăng nhập ElevenLabs -> tool tự tạo + lấy API key ----------------
+# Người dùng TỰ đăng nhập trong cửa sổ trình duyệt (hồ sơ ShardX riêng `data/elevenlabs/browser.json`) — dytool không
+# nhận / không lưu mật khẩu (như đăng nhập Douyin / Facebook). Đăng nhập xong: mở Developers › API Keys, bấm Create API
+# Key, đặt tên "dytool <ngày>", bấm Create; key đầy đủ chỉ hiện 1 lần -> đọc từ phản hồi mạng của trang (hoặc chữ trong
+# hộp vừa hiện). Giao diện ElevenLabs đổi mà tool không tự bấm được thì người dùng bấm Create API Key, tool vẫn tự lấy.
+# Chạy bằng `dytool elevenlabs-login` (tiến trình riêng, như douyin-login); trạng thái ở data/elevenlabs_login.json.
+
+SITE = "https://elevenlabs.io"
+KEYS_URL = SITE + "/app/developers/api-keys"
+SK_RE = re.compile(r"\bsk_[A-Za-z0-9]{32,128}\b")
+
+# Chỉ đọc email của người đang đăng nhập (Firebase lưu ở IndexedDB) — không đọc token. Hỏi indexedDB.databases()
+# trước: open() một CSDL chưa có sẽ tạo CSDL rỗng làm Firebase của trang lỗi.
+_USER_JS = """async () => {
+  try {
+    const dbs = indexedDB.databases ? await indexedDB.databases() : [];
+    if (!dbs.some(d => d.name === 'firebaseLocalStorageDb')) return null;
+    return await new Promise(res => {
+      const r = indexedDB.open('firebaseLocalStorageDb');
+      r.onerror = () => res(null);
+      r.onsuccess = () => { try {
+        const db = r.result;
+        if (!db.objectStoreNames.contains('firebaseLocalStorage')) { db.close(); return res(null); }
+        const q = db.transaction('firebaseLocalStorage', 'readonly').objectStore('firebaseLocalStorage').getAll();
+        q.onsuccess = () => {
+          const u = (q.result || []).map(x => x && x.value).find(v => v && v.uid);
+          db.close(); res(u ? {email: String(u.email || '')} : null);
+        };
+        q.onerror = () => { db.close(); res(null); };
+      } catch (e) { res(null); } };
+    });
+  } catch (e) { return null; }
+}"""
+
+_TEXT_JS = """() => {
+  const a = [];
+  document.querySelectorAll('input, textarea').forEach(e => a.push(e.value || ''));
+  document.querySelectorAll('[role=dialog]').forEach(e => a.push(e.innerText || ''));
+  return a.join('\\n');
+}"""
+
+
+def _live_page(ctx):
+    pages = [p for p in ctx.pages if not p.is_closed()]
+    if not pages:
+        raise ELError("Cửa sổ ElevenLabs đã bị đóng trước khi lấy được key — bấm Đăng nhập ElevenLabs để thử lại")
+    own = [p for p in pages if p.url.startswith(SITE)]
+    return (own or pages)[-1]
+
+
+def _signed_in(page) -> dict | None:
+    if not page.url.startswith(SITE + "/app") or "/sign-" in page.url:
+        return None
+    try:
+        return page.evaluate(_USER_JS)
+    except Exception:       # trang đang chuyển -> hỏi lại lần sau
+        return None
+
+
+def _key_from(resps: list, page) -> str:
+    while resps:
+        r = resps.pop(0)
+        try:
+            m = SK_RE.search(r.text())
+        except Exception:   # phản hồi không còn nội dung (chuyển trang) / không phải chữ
+            continue
+        if m:
+            return m.group(0)
+    try:
+        m = SK_RE.search(page.evaluate(_TEXT_JS) or "")
+    except Exception:
+        return ""
+    return m.group(0) if m else ""
+
+
+def _auto_create(page) -> bool:
+    """Bấm Create API Key -> đặt tên -> Create. Trả True nếu đã bấm được nút Create cuối."""
+    try:
+        btn = page.get_by_role("button", name=re.compile(r"create\s+(an\s+)?(api\s+)?key", re.I)).first
+        btn.wait_for(state="visible", timeout=25_000)
+        btn.click()
+        dlg = page.get_by_role("dialog").last
+        dlg.wait_for(state="visible", timeout=10_000)
+        box = dlg.get_by_role("textbox").first
+        if box.count():
+            box.fill(f"dytool {time.strftime('%d-%m-%Y %H:%M')}")
+        dlg.get_by_role("button", name=re.compile(r"^\s*create", re.I)).last.click(timeout=10_000)
+        print("Đã bấm Create API Key", flush=True)
+        return True
+    except Exception as e:
+        print(f"Không tự tạo được key ({type(e).__name__}: {str(e)[:150]}) — chờ bạn bấm Create API Key", flush=True)
+        return False
+
+
+def browser_login(data_dir: Path, cfg: dict, timeout_min: int = 10) -> str:
+    """Mở cửa sổ ElevenLabs để người dùng tự đăng nhập, rồi tạo + lưu API key. Trả câu kết quả; lỗi -> ELError."""
+    from playwright.sync_api import sync_playwright
+
+    from . import browsers
+    from . import loginstate as ls
+    st = data_dir / "elevenlabs_login.json"
+    steps = ls.EL_STEPS
+
+    def fail(msg: str):
+        ls.fail(st, msg)
+        raise ELError(msg)
+
+    ls.write(st, steps, steps[0])
+    with sync_playwright() as pw:
+        try:
+            ctx = browsers.attach(pw, data_dir / "elevenlabs", headless=False)
+        except browsers.BrowserError as e:
+            fail(str(e))
+        resps: list = []
+
+        def on_resp(r):     # key đầy đủ chỉ có trong phản hồi lúc tạo -> giữ phản hồi API của ElevenLabs, đọc ở vòng chờ
+            try:
+                if "elevenlabs.io" in r.url and (r.request.method != "GET" or "key" in r.url.lower()):
+                    resps.append(r)
+                    del resps[:-40]
+            except Exception:
+                pass
+
+        try:
+            ctx.on("response", on_resp)
+            page = ctx.pages[0] if ctx.pages else ctx.new_page()
+            ls.write(st, steps, "Tải elevenlabs.io", wait_sec=90)
+            try:    # chưa đăng nhập -> ElevenLabs tự chuyển sang trang đăng nhập
+                page.goto(KEYS_URL, wait_until="domcontentloaded", timeout=90_000)
+            except Exception as e:
+                print(f"Trang ElevenLabs tải chậm ({type(e).__name__}) — cứ đăng nhập trong cửa sổ đang mở", flush=True)
+            deadline = time.time() + timeout_min * 60
+            ls.write(st, steps, "Chờ bạn đăng nhập ElevenLabs", wait_sec=timeout_min * 60)
+            print("Hãy đăng nhập ElevenLabs trong cửa sổ vừa mở...", flush=True)
+            user = None
+            while time.time() < deadline:
+                try:
+                    page = _live_page(ctx)
+                except ELError as e:
+                    fail(str(e))
+                user = _signed_in(page)
+                if user is not None:
+                    break
+                page.wait_for_timeout(2000)     # không time.sleep: chặn xử lý sự kiện của Playwright
+            if user is None:
+                fail(f"Hết {timeout_min} phút chờ mà chưa đăng nhập ElevenLabs — bấm Đăng nhập ElevenLabs để thử lại")
+
+            ls.write(st, steps, "Tạo API key", wait_sec=max(60, int(deadline - time.time())))
+            tries, last_nav, key = 0, 0.0, ""
+            while time.time() < deadline:
+                try:
+                    page = _live_page(ctx)
+                except ELError as e:
+                    fail(str(e))
+                key = _key_from(resps, page)
+                if key:
+                    break
+                url = page.url
+                if "/developers/api-keys" in url or "/settings/api-keys" in url:
+                    if tries < 2:
+                        tries += 1
+                        _auto_create(page)
+                elif "onboarding" not in url and time.time() - last_nav > 20:
+                    last_nav = time.time()      # đang ở trang khác (trang chủ sau đăng nhập) -> sang trang API Keys
+                    try:
+                        page.goto(KEYS_URL, wait_until="domcontentloaded", timeout=60_000)
+                    except Exception:
+                        pass
+                page.wait_for_timeout(1500)
+            if not key:
+                fail("Hết giờ mà chưa lấy được API key — bấm Đăng nhập ElevenLabs để thử lại, "
+                     "hoặc tự tạo key ở Developers › API Keys rồi dán vào ô")
+
+            ls.write(st, steps, "Lưu key")
+            email = str((user or {}).get("email") or "")
+            set_key(key, account=email)
+            who = f" của {email}" if email else ""
+            try:
+                msg = f"Đã lấy và lưu API key{who}. " + check_key(cfg)
+            except ELError as e:
+                msg = (f"Đã lưu API key{who}, nhưng thử key lỗi: {e}. Trên ElevenLabs › Developers › API Keys, "
+                       "sửa key “dytool…” cho quyền Voices: Read rồi bấm Thử key")
+                ls.write(st, steps, "Lưu key", state="error", msg=msg)
+                return msg
+            ls.write(st, steps, "Lưu key", state="done", msg=msg)
+            return msg
+        finally:
+            try:
+                ctx.close()
+            except Exception:
+                pass

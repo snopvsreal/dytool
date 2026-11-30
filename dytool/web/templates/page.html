@@ -103,9 +103,9 @@
     </tr>
     {% else %}
     <tr><td colspan="7">
-      {% if vids.q or vids.st %}{% call empty('search', 'Không có video nào khớp bộ lọc', act='<a class="btn sm" href="/pages/' ~ page.id ~ '">Bỏ lọc</a>') %}Thử từ khoá hoặc trạng thái khác.{% endcall %}
-      {% elif not o.sources %}{% call empty('video', 'Kênh chưa có video', act='<button type="button" class="btn sm primary" data-ch-set="' ~ page.id ~ '" data-tab="nguon">Thêm nguồn Douyin</button>') %}Thêm từ khoá hoặc kênh Douyin rồi bật kênh — tool tự tìm, tải, edit video.{% endcall %}
-      {% else %}{% call empty('video', 'Kênh chưa có video') %}Bấm <b>Quét nguồn ngay</b>, hoặc bật kênh để tool tự quét.{% endcall %}{% endif %}</td></tr>
+      {% if vids.q or vids.st %}{% call empty('search', 'Không có video nào khớp bộ lọc', act='<a class="btn sm" href="/pages/' ~ page.id ~ '">Bỏ lọc</a>') %}{% endcall %}
+      {% elif not o.sources %}{% call empty('video', 'Kênh chưa có video', act='<button type="button" class="btn sm primary" data-ch-set="' ~ page.id ~ '" data-tab="nguon">Thêm nguồn Douyin</button>') %}{% endcall %}
+      {% else %}{% call empty('video', 'Kênh chưa có video') %}{% endcall %}{% endif %}</td></tr>
     {% endfor %}
   </table>
   </div>
@@ -135,7 +135,7 @@
       {% if mirror_to %}<dt>Đăng kèm sang</dt><dd><a href="/pages/{{ mirror_to.id }}">{{ mirror_to.name }}</a></dd>{% endif %}
       {% if mirrored_by %}<dt>Nhận đăng kèm từ</dt><dd>{% for m in mirrored_by %}<a href="/pages/{{ m.id }}">{{ m.name }}</a>{{ ', ' if not loop.last }}{% endfor %}</dd>{% endif %}
     </dl>
-    {% if not page.enabled %}<p class="hint">Kênh đang tắt — bấm nhãn <b>Đang tắt</b> ở đầu trang để bật: tool tự quét, edit và đăng.</p>{% endif %}
+    {% if not page.enabled %}{% endif %}
   </section>
 
   <section class="card" aria-labelledby="h-pace">
@@ -164,7 +164,7 @@
       <span class="small muted">{{ 'Từ khoá' if src.kind == 'keyword' else 'Kênh' }}{% if src.skip %} · {{ src.skip }} bị lọc{% endif %}{% if not src.enabled %} · đang tắt{% endif %}</span>
       <span class="small muted">{% if src.last %}{{ src.last|ago }}{% endif %}</span>
     </div>
-    {% else %}{% call empty("search", "Chưa có nguồn", sm=true, act='<button type="button" class="btn sm" data-ch-set="' ~ page.id ~ '" data-tab="nguon">Thêm nguồn</button>') %}Từ khoá hoặc kênh Douyin để tool tìm video.{% endcall %}{% endfor %}
+    {% else %}{% call empty("search", "Chưa có nguồn", sm=true, act='<button type="button" class="btn sm" data-ch-set="' ~ page.id ~ '" data-tab="nguon">Thêm nguồn</button>') %}{% endcall %}{% endfor %}
   </section>
 
   <details class="card fold" aria-labelledby="h-log">

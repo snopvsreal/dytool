@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Cập nhật{% endblock %}
+{% block crumb %}Hệ thống › <b>Cập nhật</b>{% endblock %}
+{% block body %}
+{# Trang Cập nhật (người dùng 2026-11-30: "update trực tiếp trên app, không qua trình cài; giao diện riêng cho app,
+   backend và mọi thứ"). Danh sách thành phần = _updates.html (tự làm mới), logic ở updates.py #}
+<div class="upd-page">
+{% include "_updates.html" %}
+</div>
+{% endblock %}

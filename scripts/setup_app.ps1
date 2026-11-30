@@ -255,11 +255,19 @@ try {
         New-Item -ItemType Directory -Force -Path "$Root\vendor" | Out-Null
         $zip = "$env:TEMP\dytool-tdl.zip"
         Write-Host "   Đang tải mã nguồn TikTokDownloader (github.com/JoeanAmier/TikTokDownloader)…"
-        Get-Download "https://codeload.github.com/JoeanAmier/TikTokDownloader/zip/refs/heads/master" $zip "TikTokDownloader.zip"
+        # tải đúng commit mới nhất của master + ghi lại (.dytool-rev.json) -> trang Cập nhật biết đang dùng bản nào
+        $rev = $null
+        try { $rev = Invoke-RestMethod "https://api.github.com/repos/JoeanAmier/TikTokDownloader/commits/master" -Headers @{ "User-Agent" = "dytool-setup" } } catch {}
+        $ref = if ($rev -and $rev.sha -match '^[0-9a-f]{40}$') { $rev.sha } else { "refs/heads/master" }
+        Get-Download "https://codeload.github.com/JoeanAmier/TikTokDownloader/zip/$ref" $zip "TikTokDownloader.zip"
         Expand-Archive $zip -DestinationPath "$Root\vendor" -Force -ErrorAction Stop
         Remove-Item $zip -ErrorAction SilentlyContinue
         if (Test-Path $vendor) { Remove-Item -Recurse -Force $vendor -ErrorAction Stop }
-        Rename-Item "$Root\vendor\TikTokDownloader-master" "TikTokDownloader" -ErrorAction Stop
+        $top = Get-ChildItem "$Root\vendor" -Directory | Where-Object { $_.Name -like "TikTokDownloader-*" } | Select-Object -First 1
+        Rename-Item $top.FullName "TikTokDownloader" -ErrorAction Stop
+        if ($ref -ne "refs/heads/master") {
+            [IO.File]::WriteAllText("$vendor\.dytool-rev.json", (@{ sha = $rev.sha; date = [string]$rev.commit.committer.date } | ConvertTo-Json))
+        }
     }
     if (-not (Test-Path "$vendor\.venv")) {
         # uv.lock của dự án này trỏ tới mirror Trung Quốc (bị chặn 403) -> giải lại với PyPI chính thức

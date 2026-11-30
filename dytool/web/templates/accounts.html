@@ -4,8 +4,7 @@
 {% block body %}
 <div class="head">
   <div><h1>Tài khoản</h1>
-    <p class="sub">Bấm <b>Đăng nhập</b> ở tài khoản: lần đầu dytool tự tạo 1 hồ sơ trình duyệt riêng cho tài khoản đó rồi mở ra
-      để bạn đăng nhập. Không cần tạo hay liên kết hồ sơ bằng tay.</p></div>
+</div>
 </div>
 {% if logging_in %}<div hx-get="/partials/accounts" hx-trigger="every 3s [!document.hidden]" hx-swap="none"></div>{% endif %}
 
@@ -63,10 +62,9 @@
   <table>
     {% for p in mine %}
     <tr>
-      <td><a href="/pages/{{ p.id }}" class="acc-page">{{ chan_av(p.id, p.name, tt, size=28) }}<b>{{ p.name }}</b></a>
-        {% if tt and p.profile_id %}<span class="small muted">@{{ p.profile_id }}</span>{% endif %}
+      <td><a href="/pages/{{ p.id }}" class="acc-page">{{ chan_av(p.id, p.name, tt, size=28) }}<span class="acc-pn"><b>{{ p.name }}</b>{% if tt and p.profile_id %}<span class="small muted">@{{ p.profile_id }}</span>{% endif %}</span></a>
         {% if tt %}{% set used = mirrors.get(p.id, []) %}
-          <div class="small muted">{% if used %}Đăng kèm cho {{ used|join(', ') }}{% else %}Chưa Page nào đăng kèm vào kênh này{% endif %}</div>
+          <div class="small muted acc-pmeta">{% if used %}Đăng kèm cho {{ used|join(', ') }}{% else %}Chưa Page nào đăng kèm vào kênh này{% endif %}</div>
         {% endif %}</td>
       <td class="cell-end">
         {% if p.enabled %}<span class="pill ok">{{ 'Kênh riêng đang bật' if tt else 'Đang bật' }}</span>
@@ -76,7 +74,7 @@
     {% endfor %}
   </table>
   {% elif a.status == 'da_dang_nhap' and not tt %}
-    {% call empty("search", "Không thấy Page nào", sm=true) %}Bấm <b>Quét lại Page</b> để tìm các Page tài khoản này quản lý.{% endcall %}
+    {% call empty("search", "Không thấy Page nào", sm=true) %}{% endcall %}
   {% endif %}
 </div>
 {% endmacro %}
@@ -86,30 +84,26 @@
   <section class="platform" aria-labelledby="h-fb">
     <div class="platform-head">
       <h2 id="h-fb" class="row" style="gap:8px">{{ plat_icon(false, 18) }}Facebook</h2>
-      <p class="hint">Đăng nhập 1 lần, tool tự tìm các Page tài khoản đó quản lý.</p>
     </div>
     {# không còn ô tên gợi nhớ: đăng nhập xong tài khoản tự mang tên tài khoản Facebook #}
     <form method="post" action="/accounts" class="add-bar">
       <input type="hidden" name="platform" value="facebook">
       <button class="btn primary">{{ plus|safe }}Thêm tài khoản Facebook</button>
-      <span class="small muted">Đăng nhập xong, tài khoản tự lấy tên tài khoản Facebook.</span>
     </form>
     {% for a in accounts if a.platform != 'tiktok' %}{{ account_card(a, 'facebook') }}
-    {% else %}{% call empty('user', 'Chưa có tài khoản Facebook', sm=true) %}Bấm Thêm tài khoản Facebook, rồi Đăng nhập.{% endcall %}{% endfor %}
+    {% else %}{% call empty('user', 'Chưa có tài khoản Facebook', sm=true) %}{% endcall %}{% endfor %}
   </section>
 
   <section class="platform" id="tiktok" aria-labelledby="h-tt">
     <div class="platform-head">
       <h2 id="h-tt" class="row" style="gap:8px">{{ plat_icon(true, 18) }}TikTok</h2>
-      <p class="hint">Mỗi tài khoản là 1 kênh: đăng riêng, hoặc đăng kèm trong cài đặt 1 Page Facebook.</p>
     </div>
     <form method="post" action="/accounts" class="add-bar">
       <input type="hidden" name="platform" value="tiktok">
       <button class="btn primary">{{ plus|safe }}Thêm tài khoản TikTok</button>
-      <span class="small muted">Đăng nhập xong, tài khoản tự lấy tên kênh TikTok.</span>
     </form>
     {% for a in accounts if a.platform == 'tiktok' %}{{ account_card(a, 'tiktok') }}
-    {% else %}{% call empty('user', 'Chưa có tài khoản TikTok', sm=true) %}Bấm Thêm tài khoản TikTok, rồi Đăng nhập.{% endcall %}{% endfor %}
+    {% else %}{% call empty('user', 'Chưa có tài khoản TikTok', sm=true) %}{% endcall %}{% endfor %}
   </section>
 </div>
 {% endblock %}

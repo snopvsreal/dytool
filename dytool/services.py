@@ -57,7 +57,7 @@ def ensure_tdl(cfg: dict, config_path: str = "config.yaml", wait: float = 90) ->
 VOICE_PORT = 3910
 _OLD_DEFAULT = "http://127.0.0.1:3900"
 VS_RESTART_EXIT = 75          # = voice_server.RESTART_EXIT (không import: kéo theo FastAPI / torch)
-VOICE_DEVICES = {"auto": "Tự động", "gpu": "Card đồ hoạ (GPU)", "cpu": "CPU"}
+VOICE_DEVICES = {"auto": "Tự động", "gpu": "GPU", "cpu": "CPU"}
 
 
 def voice_device() -> str:

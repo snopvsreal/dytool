@@ -1994,3 +1994,43 @@ dialog.chset[open] { display: flex; flex-direction: column; }
 .chset-wait { display: flex; align-items: center; gap: 10px; color: var(--t3); padding: 40px 8px; }
 @media (prefers-reduced-motion: no-preference) { dialog.chset[open] { animation: chset-in .16s ease-out; } }
 @keyframes chset-in { from { opacity: 0; transform: translateY(8px) scale(.99); } to { opacity: 1; transform: none; } }
+
+/* ===== KHUNG MỚI (người dùng 2026-11-30: cửa sổ app mặc định ~94% × 88% màn hình — màn 1920×1080 = 1804×950):
+   mọi trang dùng hết bề ngang (trước bó 1400px rồi căn giữa → trống 2 bên, lệch so với trang Hôm nay) ===== */
+main { max-width: 1760px; }
+/* Cài đặt: cột nội dung đọc thoải mái + mục lục dính bên phải (như Hướng dẫn) */
+.set-wrap { display: grid; grid-template-columns: minmax(0, 1040px) 200px; gap: 32px; align-items: start; }
+.set-wrap > .settings-page { max-width: none; min-width: 0; }
+.settings-page .section, .settings-page .set-row[id] { scroll-margin-top: 76px; }
+@media (max-width: 1400px) { .set-wrap { grid-template-columns: minmax(0, 1fr); } .set-wrap > .g-toc { display: none; } }
+.guide { max-width: 1320px; grid-template-columns: minmax(0, 1fr) 220px; gap: 32px; }
+/* Trình duyệt: 3 hồ sơ / hàng khi đủ rộng */
+@media (min-width: 1600px) { .br-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* Trang Video: cột Kênh / Trạng thái cố định, cột Video lấy phần còn lại; cửa sổ nhỏ thì thu 2 cột này */
+.ch-vtable th.q-ch { width: 150px; }
+.ch-vtable th.q-st { width: 180px; }
+@media (max-width: 1400px) { .ch-vtable th.q-ch { width: 116px; } .ch-vtable th.q-st { width: 150px; } }
+/* Bỏ chú thích (người dùng 2026-11-30): đầu trang chỉ còn tiêu đề -> căn giữa với nút bên phải, bớt khoảng trống;
+   dòng chú thích rỗng (chỉ còn trạng thái theo điều kiện) thì ẩn */
+.head:not(:has(.sub)) { align-items: center; margin-bottom: 20px; }
+.hint:empty, p.hint:not(:has(*)):empty { display: none; }
+/* Tài khoản: tên kênh + @tên TikTok cùng 1 dòng, thẳng chân chữ; dòng đăng kèm thẳng hàng với tên (người dùng 2026-11-30) */
+.acc-pn { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; }
+.acc-pmeta { margin: 2px 0 0 38px; }
+
+/* ===== Trang Cập nhật (/updates, 2026-11-30) ===== */
+.upd-list td { vertical-align: top; padding-top: 12px; padding-bottom: 12px; }
+.upd-list td.mono { font-variant-numeric: tabular-nums; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12.5px; color: var(--t2); word-break: break-all; }
+.upd-list tr.has-new td:first-child b { color: var(--t1); }
+.upd-list td.cell-end { text-align: right; white-space: nowrap; }
+.upd-list .upd-progress progress { width: 220px; }
+.upd-notes { margin-top: 6px; }
+.upd-notes summary { cursor: pointer; color: var(--primary-text, var(--primary)); }
+.upd-notes pre { white-space: pre-wrap; font: inherit; font-size: 12.5px; color: var(--t2); margin: 6px 0 0; max-height: 260px; overflow: auto; padding: 8px 10px; background: var(--tile); border: 1px solid var(--line); }
+.upd-msg { margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--line); background: var(--tile); font-size: 13px; }
+.upd-msg.ok { color: var(--ok-text); background: var(--ok-tint); border-color: transparent; }
+.upd-msg.err { color: var(--err-text); background: var(--err-tint, var(--tile)); border-color: transparent; }
+.ok-text { color: var(--ok-text); }
+.warn-text { color: var(--warn-text); }
+a.card.upd-link { display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; }
+a.card.upd-link:hover { border-color: var(--primary); }

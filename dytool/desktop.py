@@ -166,12 +166,18 @@ def _browser_mode(app, server, pystray, Image) -> None:
         if server:
             server.should_exit = True
 
+    tray_ref: dict = {}
+    if app:
+        app.state.quit_app = lambda: tray_ref.get("icon") and quit_app(tray_ref["icon"], None)
+
     with Image.open(ICON) if ICON.exists() else Image.new("RGB", (64, 64), "#172030") as im:
         im.load()
         img = _beta_mark(im.copy())
-    pystray.Icon(TITLE, img, TITLE, menu=pystray.Menu(
+    icon = pystray.Icon(TITLE, img, TITLE, menu=pystray.Menu(
         pystray.MenuItem("Mở dytool (trình duyệt)", open_ui, default=True),
-        pystray.Menu.SEPARATOR, pystray.MenuItem("Thoát dytool", quit_app))).run()
+        pystray.Menu.SEPARATOR, pystray.MenuItem("Thoát dytool", quit_app)))
+    tray_ref["icon"] = icon
+    icon.run()
 
 
 def _allow_close_on_shutdown(state: dict) -> None:
@@ -366,11 +372,11 @@ def main() -> None:
         except Exception:
             pass
 
-    def quit_app(icon=None, item=None):
+    def quit_app(icon=None, item=None, force: bool = False):
         app = _app()
         w = app.state.worker if app else None
         busy = w is not None and w.running and w.current not in ("Đang chờ việc mới", "Đang dừng")
-        if busy and not window.create_confirmation_dialog(
+        if busy and not force and not window.create_confirmation_dialog(
                 "Thoát dytool?", f"Tool đang làm: {w.current}.\nThoát bây giờ sẽ dừng việc này (làm lại sau khi mở lại)."):
             return
         state["quitting"] = True
@@ -415,6 +421,8 @@ def main() -> None:
             own["app"].state.close_float = close_float
             own["app"].state.open_window = open_window
             own["app"].state.save_dialog = save_dialog
+            # cập nhật trực tiếp (updates.py): đã tải + kiểm tra xong bản mới -> app tự thoát, script áp bản mới rồi mở lại
+            own["app"].state.quit_app = lambda: quit_app(force=True)
         _frameless(window, url)
 
     def save_dialog(filename: str, directory: str = "") -> str | None:
