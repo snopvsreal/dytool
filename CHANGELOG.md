@@ -8,6 +8,15 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.6.13] — 2026-12-01
+
+**Gỡ ElevenLabs, trang Giọng nói gọn hơn**
+
+- 🎨 Bỏ hẳn ElevenLabs: đăng nhập / API key ở Cài đặt, tìm giọng Voice Library, tra Voice ID. Giọng nói chỉ chạy bằng OmniVoice trên máy.
+- 🎨 Bỏ tab Theo Voice ID ở trang Giọng nói — giọng đã gắn trước đây vẫn còn trong Giọng đã lưu; nhân bản giọng mới ở Giọng đã lưu.
+- ✨ Mở app tự xoá API key ElevenLabs còn lưu trên máy; hồ sơ trình duyệt đã đăng nhập ElevenLabs chuyển vào Thùng rác (trang Trình duyệt, giữ 30 ngày).
+- 🛠️ Gửi file mẫu giọng trống thì báo lỗi rõ ràng thay vì đọc bằng giọng ngẫu nhiên.
+
 ## [0.6.12] — 2026-11-30
 
 **Đăng nhập ElevenLabs chạy trọn vẹn**

@@ -341,11 +341,38 @@ def _cleanup() -> None:
                 pass
 
 
+def _drop_elevenlabs() -> None:
+    """ElevenLabs đã gỡ khỏi dytool (0.6.13): xoá API key + trạng thái đăng nhập còn lại từ 0.6.12, hồ sơ trình duyệt
+    đã đăng nhập ElevenLabs chuyển vào Thùng rác (khôi phục được 30 ngày ở trang Trình duyệt)."""
+    data = ROOT / "data"
+    for f in ("elevenlabs.json", "elevenlabs_login.json"):
+        try:
+            (data / f).unlink()
+        except OSError:
+            pass
+    d = data / "elevenlabs"
+    if not d.is_dir():
+        return
+    try:
+        pid = str(json.loads((d / "browser.json").read_text("utf-8-sig")).get("profile_id") or "")
+    except (OSError, ValueError):
+        pid = ""
+    if pid:
+        try:
+            from . import browser_mgr, browsers
+            if (browsers.PROFILES_DIR / pid / "profile.json").exists() and browsers._valid_id(pid):
+                browser_mgr.trash(pid)
+        except Exception:
+            return          # hồ sơ đang mở / mã lạ: để lần mở app sau
+    shutil.rmtree(d, ignore_errors=True)
+
+
 def start_background_checks() -> None:
     if _beta():
         return          # app beta: không tự cập nhật (dùng chung .venv / vendor / tools với app chính)
     _pick_up_result()
     _cleanup()
+    threading.Thread(target=_drop_elevenlabs, daemon=True).start()
     if _checked.get("loop"):
         return
     _checked["loop"] = True
