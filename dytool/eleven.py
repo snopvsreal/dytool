@@ -218,12 +218,20 @@ SITE = "https://elevenlabs.io"
 KEYS_URL = SITE + "/app/developers/api-keys"
 SK_RE = re.compile(r"\bsk_[A-Za-z0-9]{32,128}\b")
 
-# Chỉ đọc email của người đang đăng nhập (Firebase lưu ở IndexedDB) — không đọc token. Hỏi indexedDB.databases()
-# trước: open() một CSDL chưa có sẽ tạo CSDL rỗng làm Firebase của trang lỗi.
+# Chỉ đọc email của người đang đăng nhập — không đọc token. Firebase lưu phiên ở localStorage
+# (`firebase:authUser:<apiKey>:[DEFAULT]` — ElevenLabs dùng cách này từ 2026-11, trước đây đăng nhập rồi vẫn "chờ đăng
+# nhập") hoặc IndexedDB `firebaseLocalStorageDb` (cách cũ). Hỏi indexedDB.databases() trước: open() một CSDL chưa có
+# sẽ tạo CSDL rỗng làm Firebase của trang lỗi. Còn CSDL `cache/user/<uid>` = đã đăng nhập (không biết email).
 _USER_JS = """async () => {
   try {
+    for (const k of Object.keys(localStorage)) {
+      if (!k.startsWith('firebase:authUser:')) continue;
+      try { const u = JSON.parse(localStorage.getItem(k)); if (u && u.uid) return {email: String(u.email || '')}; }
+      catch (e) {}
+    }
     const dbs = indexedDB.databases ? await indexedDB.databases() : [];
-    if (!dbs.some(d => d.name === 'firebaseLocalStorageDb')) return null;
+    const cached = dbs.some(d => String(d.name || '').startsWith('cache/user/')) ? {email: ''} : null;
+    if (!dbs.some(d => d.name === 'firebaseLocalStorageDb')) return cached;
     return await new Promise(res => {
       const r = indexedDB.open('firebaseLocalStorageDb');
       r.onerror = () => res(null);
@@ -233,10 +241,10 @@ _USER_JS = """async () => {
         const q = db.transaction('firebaseLocalStorage', 'readonly').objectStore('firebaseLocalStorage').getAll();
         q.onsuccess = () => {
           const u = (q.result || []).map(x => x && x.value).find(v => v && v.uid);
-          db.close(); res(u ? {email: String(u.email || '')} : null);
+          db.close(); res(u ? {email: String(u.email || '')} : cached);
         };
-        q.onerror = () => { db.close(); res(null); };
-      } catch (e) { res(null); } };
+        q.onerror = () => { db.close(); res(cached); };
+      } catch (e) { res(cached); } };
     });
   } catch (e) { return null; }
 }"""
