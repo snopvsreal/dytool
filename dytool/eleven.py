@@ -257,6 +257,20 @@ def _live_page(ctx):
     return (own or pages)[-1]
 
 
+def _pause(ctx, page, ms: int) -> None:
+    """Chờ ms mili giây mà vẫn xử lý sự kiện Playwright (không time.sleep). Tab đang chờ bị đóng giữa chừng (đăng nhập
+    Google mở / đóng cửa sổ phụ, trang tự thay tab) -> chờ trên tab khác còn mở; không còn tab nào thì thôi, vòng sau
+    `_live_page` báo cửa sổ đã đóng. Trước (2026-11-30): TargetClosedError làm dừng cả lần đăng nhập."""
+    for p in [page] + [x for x in ctx.pages if x is not page]:
+        try:
+            if not p.is_closed():
+                p.wait_for_timeout(ms)
+                return
+        except Exception:
+            continue
+    time.sleep(min(ms, 1000) / 1000)
+
+
 def _signed_in(page) -> dict | None:
     if not page.url.startswith(SITE + "/app") or "/sign-" in page.url:
         return None
@@ -350,7 +364,7 @@ def browser_login(data_dir: Path, cfg: dict, timeout_min: int = 10) -> str:
                 user = _signed_in(page)
                 if user is not None:
                     break
-                page.wait_for_timeout(2000)     # không time.sleep: chặn xử lý sự kiện của Playwright
+                _pause(ctx, page, 2000)         # không time.sleep: chặn xử lý sự kiện của Playwright
             if user is None:
                 fail(f"Hết {timeout_min} phút chờ mà chưa đăng nhập ElevenLabs — bấm Đăng nhập ElevenLabs để thử lại")
 
@@ -375,7 +389,7 @@ def browser_login(data_dir: Path, cfg: dict, timeout_min: int = 10) -> str:
                         page.goto(KEYS_URL, wait_until="domcontentloaded", timeout=60_000)
                     except Exception:
                         pass
-                page.wait_for_timeout(1500)
+                _pause(ctx, page, 1500)
             if not key:
                 fail("Hết giờ mà chưa lấy được API key — bấm Đăng nhập ElevenLabs để thử lại, "
                      "hoặc tự tạo key ở Developers › API Keys rồi dán vào ô")
