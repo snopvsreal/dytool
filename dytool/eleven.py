@@ -356,6 +356,11 @@ def fetch_sample(cfg: dict, info: dict) -> tuple[bytes, str]:
     raw = _get(cfg, f"/v1/voices/{info['id']}/samples/{s['sample_id']}/audio", timeout=60).content
     if not raw:
         raise ELError("Bản thu gốc trên ElevenLabs trống")
+    return to_ref_wav(raw, info["id"])
+
+
+def to_ref_wav(raw: bytes, name: str) -> tuple[bytes, str]:
+    """Audio bất kỳ -> wav mono 24 kHz ≤ ~12 giây (cắt ở chỗ lặng), chuẩn hoá âm lượng — mẫu tham chiếu OmniVoice."""
     with tempfile.TemporaryDirectory() as td:
         src, wav = Path(td) / "src.bin", Path(td) / "ref.wav"
         src.write_bytes(raw)
@@ -363,10 +368,60 @@ def fetch_sample(cfg: dict, info: dict) -> tuple[bytes, str]:
         r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-t", f"{cut:.2f}", "-ac", "1",
                             "-ar", "24000", "-af", "loudnorm=I=-20:TP=-2", str(wav)], capture_output=True, text=True)
         if r.returncode or not wav.exists():
-            raise ELError(f"Không đọc được bản thu gốc: {r.stderr[-200:]}")
+            raise ELError(f"Không đọc được audio mẫu (không phải file âm thanh?): {r.stderr[-200:]}")
         if _dur(wav) < 3:
-            raise ELError("Bản thu gốc quá ngắn (< 3 giây) — tải lên bản thu dài hơn")
-        return wav.read_bytes(), f"{info['id']}.wav"
+            raise ELError("Audio mẫu quá ngắn (< 3 giây) — dùng bản thu dài hơn")
+        return wav.read_bytes(), f"{name}.wav"
+
+
+MAX_SAMPLE = 25 * 1024 * 1024
+
+
+def eleven_hosted(url: str) -> bool:
+    """Âm thanh ElevenLabs lưu (preview_url của giọng, bản đọc, mẫu trên máy chủ của họ): KHÔNG nhận làm mẫu OmniVoice —
+    đó là âm thanh ElevenLabs tạo / phục vụ bằng giọng của người lồng tiếng, điều khoản chỉ cho dùng trên ElevenLabs."""
+    u = urlsplit(url)
+    host = (u.hostname or "").lower()
+    return ("elevenlabs" in host or "eleven-public" in u.path.lower() or "eleven-" in u.path.lower()[:16]
+            or (host.endswith("googleapis.com") and "/voices/" in u.path and "eleven" in u.path.lower()))
+
+
+def fetch_url(url: str) -> bytes:
+    """Tải bản thu do chủ giọng cung cấp (URL http/https, ≤ 25 MB). Chặn link ElevenLabs (xem eleven_hosted), máy nội bộ."""
+    import ipaddress
+    url = (url or "").strip()
+    u = urlsplit(url)
+    if u.scheme not in ("http", "https") or not u.hostname:
+        raise ELError("URL mẫu phải bắt đầu bằng http:// hoặc https://")
+    if eleven_hosted(url):
+        raise ELError("Đây là âm thanh ElevenLabs lưu (bản nghe thử / bản đọc của giọng trên ElevenLabs) — chỉ được "
+                      "dùng trên ElevenLabs, dytool không lấy làm mẫu cho OmniVoice. Dùng URL bản thu gốc do chủ giọng "
+                      "cung cấp (Google Drive / Dropbox… link tải thẳng)")
+    host = u.hostname.lower()
+    try:
+        ip = ipaddress.ip_address(host)
+        if ip.is_private or ip.is_loopback or ip.is_link_local:
+            raise ELError("URL mẫu trỏ vào máy trong mạng nội bộ — không tải")
+    except ValueError:
+        if host == "localhost" or host.endswith(".local"):
+            raise ELError("URL mẫu trỏ vào máy trong mạng nội bộ — không tải")
+    try:
+        with httpx.stream("GET", url, timeout=60, follow_redirects=True,
+                          headers={"User-Agent": "Mozilla/5.0 dytool"}) as r:
+            if eleven_hosted(str(r.url)):
+                raise ELError("URL chuyển hướng sang âm thanh ElevenLabs lưu — không dùng làm mẫu cho OmniVoice")
+            if r.status_code >= 400:
+                raise ELError(f"Không tải được URL mẫu (GET → HTTP {r.status_code})")
+            buf = bytearray()
+            for chunk in r.iter_bytes():
+                buf += chunk
+                if len(buf) > MAX_SAMPLE:
+                    raise ELError("File mẫu quá lớn (> 25 MB) — dùng đoạn 5–30 giây")
+    except httpx.HTTPError as e:
+        raise ELError(f"Không tải được URL mẫu: {e}") from e
+    if not buf:
+        raise ELError("URL mẫu trả về file trống")
+    return bytes(buf)
 
 
 # ---------------- Đăng nhập ElevenLabs -> tool tự tạo + lấy API key ----------------

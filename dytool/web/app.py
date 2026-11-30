@@ -1192,12 +1192,20 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         from .. import eleven
         prof = voice_ids.find(_safe_profiles(), vid)
         audio, fname, el = b"", "", None
+        saved = voice_ids.all_ids().get(vid) or {}
+        if not prof and saved.get("sample_url") and not getattr(form.get("ref_file"), "filename", None):
+            try:
+                audio, fname = await run_in_threadpool(
+                    lambda: eleven.to_ref_wav(eleven.fetch_url(saved["sample_url"]), vid))
+            except eleven.ELError as e:
+                return PlainTextResponse(f"Không lấy lại được mẫu từ URL đã lưu cho {vid}: {e}", 400)
         if not prof:
             f = form.get("ref_file")
             if getattr(f, "filename", None):
                 audio, fname = await f.read(), f.filename
                 if not audio:
                     return PlainTextResponse("File audio mẫu trống", 400)
+                saved = {}
             if eleven.looks_like_id(vid):
                 # tra đúng ID này trên ElevenLabs (tên giọng đặt cho giọng mới; mẫu chỉ khi được phép)
                 try:
@@ -1212,8 +1220,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             elif not audio:
                 return PlainTextResponse(f"Voice ID '{vid}' chưa có trong kho giọng — tải lên audio mẫu (5–30 giây, "
                                          "1 người nói, không nhạc) để tạo giọng lần đầu", 400)
-        name = (g("name").strip() or (el["name"] if el else "") or vid)[:40]
-        ref_text = g("ref_text")
+        name = (g("name").strip() or saved.get("name") or (el["name"] if el else "") or vid)[:40]
+        ref_text = g("ref_text") or saved.get("ref_text", "")
 
         def fn():
             p = prof
@@ -1224,6 +1232,9 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                     src = "elevenlabs"
                 p = vs_api.clone(cfg, name, a, fn_, ref_text, language)
                 extra = {"source": src}
+                if saved.get("sample_url"):
+                    extra.update(source="url", sample_url=saved["sample_url"], ref_text=saved.get("ref_text", ""),
+                                 name=saved.get("name") or name)
                 if el:
                     extra.update(el_name=el["name"], el_category=el["category"])
                 voice_ids.register(vid, p["id"], **extra)
@@ -1236,6 +1247,57 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             meta["el_name"] = (voice_ids.all_ids().get(vid) or {}).get("el_name", "")
             return wav, meta
         return _start_job(request, "vid", f"Voice ID {vid}", fn)
+
+    @app.post("/voicestudio/vid/attach", response_class=HTMLResponse)
+    async def vs_vid_attach(request: Request):
+        """Gắn bản thu được phép cho 1 Voice ID (kể cả ID giọng thư viện ElevenLabs): nhân bản bằng OmniVoice -> giọng đã
+        lưu -> ghi ID -> trả trạng thái "Sẵn sàng với OmniVoice". Lần Tạo sau chỉ cần ID + văn bản."""
+        from starlette.concurrency import run_in_threadpool
+        from .. import eleven, voice_ids, vs_api
+        if (bad := _vs_ready()):
+            return bad
+        form = await request.form()
+        g = lambda k, d="": str(form.get(k, d) or d)
+        try:
+            vid = voice_ids.clean(eleven.parse_ref(g("vid"))[0] or g("vid").strip())
+        except ValueError as e:
+            return PlainTextResponse(str(e), 400)
+        f = form.get("ref_file")
+        ref_url = g("ref_url").strip()
+        fname = ""
+        if getattr(f, "filename", None):
+            audio, fname = await f.read(), f.filename
+            if not audio:
+                return PlainTextResponse("File audio mẫu trống", 400)
+            ref_url = ""
+        elif ref_url:
+            try:     # URL bản thu do chủ giọng cung cấp: tải 1 lần, lưu thành giọng; link ElevenLabs bị từ chối
+                audio, fname = await run_in_threadpool(lambda: eleven.to_ref_wav(eleven.fetch_url(ref_url), vid))
+            except eleven.ELError as e:
+                return PlainTextResponse(str(e), 400)
+        else:
+            return PlainTextResponse("Chọn file hoặc dán URL bản thu bạn có quyền dùng", 400)
+        language = g("language", "vi") if g("language", "vi") in vs_api.LANG_NAMES else "vi"
+        el = None
+        if eleven.looks_like_id(vid):
+            try:
+                el = await run_in_threadpool(eleven.lookup, cfg, vid)
+            except eleven.ELError:
+                el = None
+        name = (g("name").strip() or (el["name"] if el else "") or vid)[:40]
+        try:
+            p = await run_in_threadpool(vs_api.clone, cfg, name, audio, fname, g("ref_text"), language)
+        except vs_api.VSError as e:
+            return PlainTextResponse(f"Không tạo được giọng từ mẫu: {e}", 400)
+        extra = {"source": "url", "sample_url": ref_url, "ref_text": g("ref_text").strip(), "name": name} if ref_url else {"source": "upload"}
+        if el:
+            extra.update(el_name=el["name"], el_category=el["category"])
+        voice_ids.register(vid, p["id"], **extra)
+        store.log(f"Giọng nói: đã gắn mẫu cho Voice ID {vid} ('{p.get('name')}'"
+                  f"{', ElevenLabs: ' + el['name'] if el else ''})")
+        ctx = {"vid": vid, "prof": voice_ids.find(_safe_profiles(), vid) or p, "bad": "", "el": el, "el_err": "",
+               "entry": voice_ids.all_ids().get(vid) or {}, "attached": True}
+        return tpl.TemplateResponse(request, "_vs_vid_state.html", ctx)
 
     @app.post("/voicestudio/vid/forget")
     def vs_vid_forget(vid: str = Form("")):
