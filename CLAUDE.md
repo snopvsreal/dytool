@@ -242,6 +242,8 @@ nhất); `Store._upgrade_sources` đổi nguồn từ khoá kiểu cũ (còn `pu
   (`_upload_failed`, `_recover_uploading`), **không** `failed` (Thử lại = edit + đăng lại = trùng). Nút trên web
   (`video_action`) chỉ đổi từ trạng thái hợp lệ. Chỉ 1 worker / máy (`Local\dytool-worker` mutex) và 1 app desktop
   (`Local\dytool-desktop`); `start()` khi luồng cũ còn sống thì dùng lại luồng đó.
+- **Cập nhật nhanh (2026-11-30, đã chạy thật 0.6.9 → 0.6.10)**: script PowerShell gọi lệnh ngoài (uv, taskkill) KHÔNG đặt `$ErrorActionPreference = "Stop"` cho cả script — Windows PowerShell 5.1 coi chữ stderr ("Building dytool…") là lỗi, 0.6.8 → 0.6.9 dừng giữa `uv sync`, không trả bản cũ, không mở lại app; `-ErrorAction Stop` riêng từng lệnh + `trap` cuối cùng (trả bản cũ, ghi result, mở app). Thử script bằng uv giả **in ra stderr**. Hàm gắn vào menu khay pystray chỉ được ≤ 2 tham số (0.6.8 thêm `force` → app chết lúc mở). Trước khi phát hành: mở app desktop thật. Đừng vòng lặp bấm Kiểm tra lại: GitHub 60 lần / giờ / máy.
+- **Cập nhật trực tiếp không được thay link đang bấm**: vẽ lại `nav.side` đúng lúc bấm menu → htmx bỏ trang trả về (phần tử gửi yêu cầu đã rời trang) = "bấm mãi Cài đặt mới hiện" lúc mới mở app (dữ liệu đổi liên tục). `busy()` tính cả `.htmx-request` ở mọi nơi + đang nhấn chuột; menu chỉ thay khi nội dung khác. Yêu cầu > 1 s ghi "CHẬM" vào app.log.
 - **Server cục bộ không có đăng nhập**: `_request_guard` chặn Host lạ (DNS rebinding) và POST có Origin/Referer khác
   dytool (CSRF). Test bằng `TestClient(..., base_url="http://127.0.0.1:8000")`. `/media/edited` là thư mục duy nhất
   được phục vụ tĩnh — đừng mount cả `data/` (cookie FB, app.db). Ghi vào config.yaml: lọc giá trị bằng regex chặt.
