@@ -1,6 +1,6 @@
 """Tạo giọng theo mô tả (trang Giọng nói › Tạo theo mô tả).
 
-Mô tả kiểu ElevenLabs (ngôn ngữ / vùng giọng, âm sắc, cách đọc, điểm cần tránh) -> những tham số OmniVoice THẬT SỰ có:
+Mô tả giọng bằng lời (ngôn ngữ / vùng giọng, âm sắc, cách đọc, điểm cần tránh) -> những tham số OmniVoice THẬT SỰ có:
 - thiết kế giọng (`instruct`): chỉ nhận giới tính, tuổi (5 mức), cao độ (5 mức), thì thầm, giọng tiếng Anh theo nước,
   vùng miền tiếng Trung — KHÔNG có vùng miền tiếng Việt, "ấm", "rõ chữ", kiểu nói;
 - khi đọc: `speed`, `seed`, `num_step`, `guidance_scale`… (vs_api.ADVANCED), hiệu ứng (vs_api.EFFECTS), và

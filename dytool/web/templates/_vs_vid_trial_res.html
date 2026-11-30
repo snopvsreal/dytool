@@ -19,7 +19,7 @@
   {% if meta.ref_text_by == 'whisper' %}<p class="small muted" style="margin:6px 0 0">Lời mẫu (Whisper nghe): “{{ meta.ref_text }}”</p>{% endif %}
   <div class="row" style="gap:8px; margin-top:10px; flex-wrap:wrap; align-items:center">
     <label for="tr-name" class="sr-only">Tên giọng</label>
-    <input id="tr-name" type="text" name="tr_name" maxlength="40" style="flex:1; min-width:200px" placeholder="Tên giọng — vd. {{ (el_name or vid)[:30] }}">
+    <input id="tr-name" type="text" name="tr_name" maxlength="40" style="flex:1; min-width:200px" placeholder="Tên giọng — vd. {{ vid[:30] }}">
     <button type="button" class="btn primary" hx-post="/voicestudio/vid/trial/adopt"
             hx-include="#vid-trial-res [name=tr_vid], #vid-trial-res [name=tr_name]" hx-target="#vid-state" hx-swap="innerHTML"
             hx-disabled-elt="this"{% if cur_name %} hx-confirm="Dùng mẫu này làm giọng của {{ vid }}, thay cho “{{ cur_name }}”?" data-confirm-ok="Thay giọng"{% endif %}>Chọn làm giọng chính thức{% if cur_name %} (thay “{{ cur_name }}”){% endif %}</button>

@@ -145,15 +145,6 @@ def cmd_douyin_login(cfg, args):
     con.print(f"[green]Đã lưu {n} cookie douyin.com vào {args.config}[/]")
 
 
-def cmd_elevenlabs_login(cfg, args):
-    """Mở cửa sổ ElevenLabs để tự đăng nhập, tool tạo + lưu API key (data/elevenlabs.json)."""
-    from . import eleven
-    try:
-        con.print(eleven.browser_login(cfg["_data"], cfg))
-    except eleven.ELError as e:
-        raise SystemExit(str(e))
-
-
 def cmd_fbcheck(cfg, args):
     from .facebook import FacebookPage
     con.print(FacebookPage(cfg["facebook"]).whoami())
@@ -212,8 +203,6 @@ def main():
     p.set_defaults(f=cmd_fb_probe)
     sub.add_parser("douyin-login", help="đăng nhập douyin.com trong trình duyệt của tool, lưu cookie "
                    "(mọi hệ điều hành)").set_defaults(f=cmd_douyin_login)
-    sub.add_parser("elevenlabs-login", help="đăng nhập ElevenLabs trong trình duyệt của tool, tự tạo + lưu API key"
-                   ).set_defaults(f=cmd_elevenlabs_login)
     p = sub.add_parser("cookie", help="(chỉ macOS/Linux) lấy cookie douyin.com từ Chrome đã đăng nhập, ghi vào config")
     p.add_argument("--profile", default="Default", help="thư mục profile Chrome, vd 'Profile 1'")
     p.set_defaults(f=cmd_cookie)

@@ -1,9 +1,9 @@
-{# Lượt thử mẫu cho 1 Voice ID: file / URL bản thu chủ giọng gửi -> chuẩn hoá -> nghe -> OmniVoice đọc câu mới -> chọn mới lưu.
+{# Lượt thử mẫu cho 1 Voice ID: file / URL bản thu được phép -> chuẩn hoá -> nghe -> OmniVoice đọc câu mới -> chọn mới lưu.
    Tên ô có tiền tố tr_ (khối nằm trong form chính). #}
 <details id="vid-trial" style="margin-top:10px" {{ 'open' if trial_open }}>
   <summary class="small"><b>Thử mẫu mới cho {{ vid }}</b></summary>
   <div class="card" style="margin:6px 0 0; padding:10px 12px">
-    <label for="tr-file">Bản thu chủ giọng gửi và cho phép dùng với OmniVoice (5–30 giây)</label>
+    <label for="tr-file">Bản thu bạn có quyền dùng (5–30 giây)</label>
     <input id="tr-file" type="file" name="tr_file" accept="audio/*,.wav,.mp3,.m4a,.flac,.ogg">
     <label for="tr-url" style="margin-top:8px">hoặc URL bản thu</label>
     <input id="tr-url" type="url" name="tr_url" maxlength="2000" autocomplete="off" spellcheck="false" placeholder="https://… (link tải thẳng)">

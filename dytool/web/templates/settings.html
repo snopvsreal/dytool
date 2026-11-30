@@ -48,10 +48,6 @@
       <div class="set-label"><b>Chạy lồng tiếng bằng</b></div>
       {% with mode = voice_mode, devices = voice_devices, msg = '' %}{% include '_voice_device.html' %}{% endwith %}
     </div>
-    <div class="set-row">
-      <div class="set-label"><b>ElevenLabs (tra Voice ID)</b></div>
-      {% with src = el_src, masked = el_masked, account = el_account, msg = '', err = False %}{% include '_eleven_key.html' %}{% endwith %}
-    </div>
   </div>
 </section>
 

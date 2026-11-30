@@ -1,61 +1,40 @@
 {# Trạng thái 1 Voice ID (nằm trong form Theo Voice ID).
-   Sẵn sàng với OmniVoice = ID đã gắn giọng đã lưu (mẫu nằm trên máy), hoặc giọng nhân bản của chính tài khoản ElevenLabs
-   (lần đầu Tạo lấy bản thu gốc). Chưa có mẫu = giọng thư viện / có sẵn / ID lạ: vẫn nghe thử, gắn bản thu được phép. #}
+   Sẵn sàng với OmniVoice = ID đã gắn giọng đã lưu, hoặc còn URL mẫu đã lưu (bấm Tạo sẽ tải lại). Đã nghe – chưa đạt =
+   giọng đang gắn bị đánh dấu, không dùng để đọc. Chưa có mẫu = gắn bản thu được phép (file / URL). #}
 {% if bad %}
   <p class="small" style="margin:0; color:var(--err-text)">{{ bad }}</p>
 {% elif not vid %}
 {% elif prof and entry.review == 'rejected' %}
   <div class="row" style="gap:8px; flex-wrap:wrap; align-items:center">
     <span class="pill err">Đã nghe – chưa đạt</span>
-    <span class="small">Giọng local <b>{{ prof.name }}</b>{% if entry.el_name %} · ElevenLabs: <b>{{ entry.el_name }}</b>{% endif %} · <code style="user-select:all">{{ vid }}</code> — không dùng để đọc</span>
-  </div>
-  <p class="small" style="margin:6px 0 0">Chọn giọng khác ở <b>Tạo giọng local cùng phong cách</b> trên kết quả tìm của ID này.
+    <span class="small">Giọng <b>{{ prof.name }}</b> · <code style="user-select:all">{{ vid }}</code> — không dùng để đọc</span>
     <button type="button" class="btn sm ghost" hx-post="/voicestudio/vid/review" hx-vals='{"vid": {{ vid|tojson }}, "status": ""}'
-            hx-target="#vid-state" hx-swap="innerHTML">Bỏ đánh dấu</button></p>
-  {% set trial_open = true %}{% if vid|length == 20 %}{% include "_vs_vid_trial.html" %}{% endif %}
+            hx-target="#vid-state" hx-swap="innerHTML">Bỏ đánh dấu</button>
+  </div>
+  {% set trial_open = true %}{% include "_vs_vid_trial.html" %}
 {% elif prof %}
   <div class="row" style="gap:8px; flex-wrap:wrap; align-items:center">
     <span class="pill ok">Sẵn sàng với OmniVoice</span>
-    <span class="small">Giọng <b>{{ prof.name }}</b>{% if entry.el_name %} · ElevenLabs: <b>{{ entry.el_name }}</b>{% endif %} · <code style="user-select:all">{{ vid }}</code>{% if entry.sample_url %} · <span class="muted" title="{{ entry.sample_url }}">mẫu từ URL</span>{% endif %}</span>
+    <span class="small">Giọng <b>{{ prof.name }}</b> · <code style="user-select:all">{{ vid }}</code>{% if entry.sample_url %} · <span class="muted" title="{{ entry.sample_url }}">mẫu từ URL</span>{% endif %}</span>
     <audio controls preload="none" src="/voicestudio/voices/{{ prof.id }}/audio" aria-label="Nghe mẫu tham chiếu của {{ prof.name }}" style="height:30px"></audio>
     {% if entry.profile_id %}<button type="button" class="btn sm ghost" hx-post="/voicestudio/vid/review" hx-vals='{"vid": {{ vid|tojson }}, "status": "rejected"}'
             hx-target="#vid-state" hx-swap="innerHTML" title="Không dùng giọng này cho {{ vid }} nữa">Đã nghe – chưa đạt</button>{% endif %}
   </div>
   {% if attached %}<p class="small" style="margin:6px 0 0; color:var(--ok-text)">Đã gắn giọng vào Voice ID {{ vid }}.</p>{% endif %}
-  {% if fill_vid %}<script>(() => { const i = document.getElementById('vid-id'); if (i) { i.value = {{ vid|tojson }};
-    i.scrollIntoView({block: 'center', behavior: 'smooth'}); document.getElementById('vid-text')?.focus({preventScroll: true}); } })();</script>{% endif %}
-  {% set trial_open = false %}{% if vid|length == 20 %}{% include "_vs_vid_trial.html" %}{% endif %}
+  {% set trial_open = false %}{% include "_vs_vid_trial.html" %}
 {% elif entry and entry.sample_url %}
   <div class="row" style="gap:8px; flex-wrap:wrap; align-items:center">
     <span class="pill ok">Sẵn sàng với OmniVoice</span>
-    <span class="small">{% if entry.el_name %}ElevenLabs: <b>{{ entry.el_name }}</b> · {% endif %}<code style="user-select:all">{{ vid }}</code> · <span class="muted" title="{{ entry.sample_url }}">lấy lại mẫu từ URL đã lưu khi bấm Tạo</span></span>
+    <span class="small"><code style="user-select:all">{{ vid }}</code> · <span class="muted" title="{{ entry.sample_url }}">lấy lại mẫu từ URL đã lưu khi bấm Tạo</span></span>
   </div>
-{% elif el and el.usable %}
-  <div class="row" style="gap:8px; flex-wrap:wrap; align-items:center">
-    <span class="pill ok">Sẵn sàng với OmniVoice</span>
-    <span class="small">Giọng <b>{{ el.name }}</b> <span class="muted">({{ el.category }})</span> · <code style="user-select:all">{{ el.id }}</code></span>
-    {% if el.preview_url %}<audio controls preload="none" src="{{ el.preview_url }}" aria-label="Nghe thử {{ el.name }}" style="height:30px"></audio>{% endif %}
-  </div>
-  <p class="hint" style="margin:4px 0 8px">{{ el.reason }}.</p>
-  <details style="margin-top:6px"><summary class="small">Dùng bản thu khác thay bản thu gốc</summary>
-    <input type="file" name="ref_file" accept="audio/*,.wav,.mp3,.m4a,.flac,.ogg" aria-label="Bản thu thay thế" style="margin-top:6px">
-  </details>
-  <input type="hidden" name="ref_text" value="">
 {% else %}
   <div class="row" style="gap:8px; flex-wrap:wrap; align-items:center">
     <span class="pill warn">Chưa có mẫu cho OmniVoice</span>
-    {% if el %}
-      <span class="small">Giọng <b>{{ el.name }}</b> <span class="muted">({{ el.category }})</span> · <code style="user-select:all">{{ el.id }}</code></span>
-      {% if el.preview_url %}<audio controls preload="none" src="{{ el.preview_url }}" aria-label="Nghe thử {{ el.name }}" style="height:30px"></audio>{% endif %}
-    {% else %}
-      <code class="small" style="user-select:all">{{ vid }}</code>
-    {% endif %}
+    <code class="small" style="user-select:all">{{ vid }}</code>
   </div>
-  {% if el %}<p class="hint" style="margin:4px 0 8px">{{ el.reason }}.</p>
-  {% elif el_err %}<p class="small" style="margin:4px 0 8px; color:var(--err-text)">Tra cứu ElevenLabs lỗi: {{ el_err }}</p>{% endif %}
-  <fieldset class="card" id="vid-attach" style="margin:0; padding:10px 12px">
+  <fieldset class="card" id="vid-attach" style="margin:8px 0 0; padding:10px 12px">
     <legend class="small"><b>Gắn bản thu được phép</b> cho {{ vid }}</legend>
-    <label for="vid-url">URL bản thu do chủ giọng cung cấp</label>
+    <label for="vid-url">URL bản thu</label>
     <input id="vid-url" type="url" name="ref_url" maxlength="2000" autocomplete="off" spellcheck="false"
            placeholder="https://… (link tải thẳng file .wav / .mp3 / .flac)">
     <label for="vid-file" style="margin-top:8px">hoặc file audio (5–30 giây, 1 người nói, không nhạc nền)</label>
@@ -64,7 +43,7 @@
     <textarea id="vid-ref" name="ref_text" rows="2" maxlength="1000"
               placeholder="Gõ đúng lời trong audio mẫu. Để trống = dytool tự nghe bằng Whisper."></textarea>
     <label for="vid-name" style="margin-top:8px">Tên giọng</label>
-    <input id="vid-name" type="text" name="name" maxlength="40" placeholder="{{ (el.name if el else vid)[:40] }}">
+    <input id="vid-name" type="text" name="name" maxlength="40" placeholder="{{ vid[:40] }}">
     <div class="row" style="margin-top:10px; gap:8px; align-items:center">
       <button type="button" class="btn" hx-post="/voicestudio/vid/attach" hx-encoding="multipart/form-data"
               hx-include="#vid-id, #vid-attach input, #vid-attach textarea, #vid-lang" hx-target="#vid-state" hx-swap="innerHTML"
@@ -72,5 +51,5 @@
       <span id="vid-attach-ind" class="small muted htmx-indicator">Đang tạo giọng từ mẫu…</span>
     </div>
   </fieldset>
-  {% set trial_open = false %}{% if vid|length == 20 %}{% include "_vs_vid_trial.html" %}{% endif %}
+  {% set trial_open = false %}{% include "_vs_vid_trial.html" %}
 {% endif %}

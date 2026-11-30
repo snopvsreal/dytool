@@ -245,7 +245,7 @@ def set_choice(acc_dir: Path, profile_id: str, profile_name: str = "") -> None:
         return
     if not _valid_id(profile_id):
         raise BrowserError("Mã hồ sơ trình duyệt không hợp lệ")
-    acc_dir.mkdir(parents=True, exist_ok=True)       # data/elevenlabs chưa có lúc bấm Đăng nhập lần đầu -> lỗi 500
+    acc_dir.mkdir(parents=True, exist_ok=True)       # thư mục chưa có lúc bấm Đăng nhập lần đầu -> lỗi 500
     (acc_dir / FILE).write_text(json.dumps({"engine": ENGINE, "profile_id": profile_id, "profile_name": profile_name},
                                            ensure_ascii=False), "utf-8")
 

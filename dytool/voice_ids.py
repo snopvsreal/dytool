@@ -1,7 +1,6 @@
 """Dùng lại giọng theo Voice ID (trang Giọng nói › Theo Voice ID).
 
-Voice ID = mã tự đặt cho 1 giọng đã lưu, hoặc Voice ID thật của ElevenLabs: ID mới dạng ElevenLabs được tra bằng
-GET /v1/voices/{id} (`eleven.py`, chỉ đọc thông tin + bản thu gốc của giọng chính tài khoản tạo). Âm thanh luôn do
+Voice ID = mã tự đặt cho 1 giọng đã lưu (chữ, số, - và _). Âm thanh luôn do
 OmniVoice trên máy tạo:
 - lần đầu: người dùng tải audio mẫu (giọng họ có quyền dùng) + lời thoại khớp audio (trống = Whisper tự nghe) ->
   `vs_api.clone` (POST /profiles của máy chủ giọng nói, file mẫu lưu ở data/voice/profiles/<id>.wav, mã giọng tính sẵn
@@ -52,7 +51,7 @@ def all_ids() -> dict:
 
 
 def find(profiles: list[dict], vid: str) -> dict | None:
-    """Giọng đã lưu của 1 Voice ID (phân biệt hoa / thường như ID ElevenLabs). Mục trỏ tới giọng đã bị xoá = không có.
+    """Giọng đã lưu của 1 Voice ID (phân biệt hoa / thường). Mục trỏ tới giọng đã bị xoá = không có.
     Giọng đặt tên đúng bằng ID (tạo trước khi có tính năng này) cũng nhận."""
     e = _load().get(vid)
     by_id = {p.get("id"): p for p in profiles}
@@ -62,7 +61,7 @@ def find(profiles: list[dict], vid: str) -> dict | None:
 
 
 def register(vid: str, profile_id: str, **extra) -> None:
-    """extra: source ("upload" / "elevenlabs"), el_name (tên giọng trên ElevenLabs), el_category."""
+    """extra: source ("upload" / "url" / "trial"), sample_url, ref_text, name, review."""
     with _lock:
         d = _load()
         d[vid] = {"profile_id": profile_id, "created_at": time.time(), "last_used": time.time(), **extra}
@@ -110,6 +109,6 @@ def listing(profiles: list[dict]) -> list[dict]:
     """[{vid, profile}] mới dùng trước — cho danh sách ID đã lưu."""
     by_id = {p.get("id"): p for p in profiles}
     rows = [{"vid": k, "profile": by_id.get(v.get("profile_id")), "last_used": v.get("last_used") or 0,
-             "el_name": v.get("el_name") or ""}
+             "review": v.get("review") or ""}
             for k, v in _load().items()]
     return sorted(rows, key=lambda r: -r["last_used"])

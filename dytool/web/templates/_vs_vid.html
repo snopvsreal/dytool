@@ -2,30 +2,10 @@
 <form class="vs-speak" id="vid-form" hx-post="/voicestudio/vid/speak" hx-encoding="multipart/form-data"
       hx-target="#job-vid" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" hx-disinherit="*">
   <div class="vs-speak-main">
-    <div class="card el-find">
-      <label for="el-q">Tìm giọng ElevenLabs</label>
-      <div class="row" style="gap:8px; flex-wrap:wrap">
-        <input id="el-q" type="search" name="q" maxlength="200" autocomplete="off" spellcheck="false" style="flex:1; min-width:240px"
-               placeholder="Tên giọng, Voice ID hoặc link chia sẻ ElevenLabs"
-               hx-post="/voicestudio/vid/search" hx-trigger="input changed delay:500ms, search, keyup[key=='Enter']"
-               hx-include="this, [name=el_src]:checked" hx-target="#el-results" hx-swap="innerHTML"
-               onkeydown="if (event.key === 'Enter') event.preventDefault()">
-        <div class="seg" role="radiogroup" aria-label="Nguồn giọng">
-          <label><input type="radio" name="el_src" value="library" checked
-                 hx-post="/voicestudio/vid/search" hx-trigger="change" hx-include="#el-q, [name=el_src]:checked"
-                 hx-target="#el-results" hx-swap="innerHTML"> Thư viện cộng đồng</label>
-          <label><input type="radio" name="el_src" value="mine"
-                 hx-post="/voicestudio/vid/search" hx-trigger="change" hx-include="#el-q, [name=el_src]:checked"
-                 hx-target="#el-results" hx-swap="innerHTML"> Giọng của tôi</label>
-        </div>
-      </div>
-      <div id="el-results" class="el-results" style="margin-top:8px; max-height:420px; overflow:auto"></div>
-      <div id="el-style"></div>
-    </div>
     <div class="card">
       <label for="vid-id">Voice ID</label>
-      <input id="vid-id" type="text" name="vid" maxlength="300" required autocomplete="off" spellcheck="false"
-             placeholder="Voice ID, link chia sẻ ElevenLabs hoặc mã tự đặt"
+      <input id="vid-id" type="text" name="vid" maxlength="64" required autocomplete="off" spellcheck="false"
+             placeholder="Mã tự đặt cho giọng, vd. nu-sai-gon"
              hx-post="/voicestudio/vid/check" hx-trigger="input changed delay:400ms, load" hx-target="#vid-state"
              hx-include="this" hx-swap="innerHTML" style="width:100%; font-family:ui-monospace,Consolas,monospace">
       <div id="vid-state" style="margin-top:8px">{% include "_vs_vid_state.html" %}</div>
@@ -50,7 +30,7 @@
           <li class="row" style="gap:6px; padding:6px 0; border-bottom:1px solid var(--line)">
             <button type="button" class="btn sm ghost trunc" style="flex:1; justify-content:flex-start; font-family:ui-monospace,Consolas,monospace"
                     title="Dùng ID này" data-vid="{{ r.vid }}">{{ r.vid }}</button>
-            {% if r.profile %}<span class="small muted trunc" style="max-width:110px" title="{{ r.profile.name }}{{ ' · ElevenLabs: ' ~ r.el_name if r.el_name }}">{{ r.profile.name }}</span>
+            {% if r.profile %}<span class="small muted trunc" style="max-width:110px" title="{{ r.profile.name }}">{{ r.profile.name }}</span>
             {% else %}<span class="small" style="color:var(--warn-text)">giọng đã xoá</span>{% endif %}
             <button type="button" class="btn sm ghost danger" hx-post="/voicestudio/vid/forget" hx-vals='{"vid": "{{ r.vid }}"}'
                     hx-confirm="Bỏ Voice ID {{ r.vid }}? Giọng vẫn còn trong Giọng đã lưu." data-confirm-ok="Bỏ ID"
