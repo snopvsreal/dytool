@@ -3,7 +3,7 @@
 File sao lưu = .zip gồm:
 - app.db (chép bằng sqlite backup — an toàn khi app đang chạy): kênh + cài đặt kênh, nguồn, danh sách video, lịch,
   tài khoản (chỉ tên / trạng thái), nhật ký;
-- giọng đã lưu + từ điển phát âm (data/voice/), cấu hình đọc (voice_styles.json), Voice ID (voice_ids.json),
+- giọng đã lưu + từ điển phát âm (data/voice/), cấu hình đọc (voice_styles.json),
   danh sách giọng (vs_profiles.json), mẫu edit (data/templates/), ảnh kênh (data/avatars/), AI đang chọn (ai.json);
 - manifest.json (phiên bản, giờ tạo).
 KHÔNG gồm (bí mật / quá nặng): phiên đăng nhập Facebook / TikTok / Douyin (data/accounts, hồ sơ trình duyệt, cookie
@@ -22,7 +22,7 @@ import zipfile
 from pathlib import Path
 
 DIRS = ("voice", "templates", "avatars")
-FILES = ("voice_styles.json", "voice_ids.json", "vs_profiles.json", "ai.json")
+FILES = ("voice_styles.json", "vs_profiles.json", "ai.json")
 SKIP_IN_DIRS = ("settings.json",)       # data/voice/settings.json: cài đặt máy (offload, cpu_fallback) — giữ của máy mới
 
 

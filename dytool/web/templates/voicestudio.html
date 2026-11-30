@@ -12,23 +12,19 @@
 </div>
 
 <nav class="filters" aria-label="Mục Giọng nói">
-  {% for k, label in (('', 'Tổng quan'), ('speak', 'Tạo giọng nói'), ('vid', 'Theo Voice ID'), ('brief', 'Tạo theo mô tả'), ('batch', 'Đọc hàng loạt'), ('dubfile', 'Lồng tiếng video'), ('stt', 'Giọng → chữ'), ('voices', 'Giọng đã lưu'), ('history', 'Lịch sử'), ('pron', 'Phát âm'), ('log', 'Nhật ký')) %}
+  {% for k, label in (('', 'Tổng quan'), ('speak', 'Tạo giọng nói'), ('brief', 'Tạo theo mô tả'), ('batch', 'Đọc hàng loạt'), ('dubfile', 'Lồng tiếng video'), ('stt', 'Giọng → chữ'), ('voices', 'Giọng đã lưu'), ('history', 'Lịch sử'), ('pron', 'Phát âm'), ('log', 'Nhật ký')) %}
     <a href="/voicestudio{{ '?tab=' ~ k if k }}" class="pill {{ 'on' if tab == k }}" {{ 'aria-current=page' if tab == k }}>{{ label }}</a>
   {% endfor %}
 </nav>
 
-{% if tab in ('speak', 'vid', 'batch', 'voices', 'history', 'pron') and st != 'ok' %}
+{% if tab in ('speak', 'batch', 'voices', 'history', 'pron') and st != 'ok' %}
   {% include "_vs_status.html" %}
   <div hx-get="/partials/vs-ready" hx-trigger="every 3s [!document.hidden]" hx-swap="none"></div>
   <p class="hint">Bật máy chủ giọng nói để dùng mục này.</p>
 
-{% elif tab in ('speak', 'vid', 'batch', 'voices', 'history', 'pron') and err %}
+{% elif tab in ('speak', 'batch', 'voices', 'history', 'pron') and err %}
   {% from "_macros.html" import empty %}
   {% call empty('box', 'Không lấy được dữ liệu giọng nói', act='<a class="btn sm" href="/voicestudio?tab=' ~ tab ~ '">Thử lại</a>') %}{{ err }}{% endcall %}
-
-{# ======================= Theo Voice ID ======================= #}
-{% elif tab == 'vid' %}
-  {% include "_vs_vid.html" %}
 
 {# ======================= Tạo giọng theo mô tả (voice_brief.py) ======================= #}
 {% elif tab == 'brief' %}
