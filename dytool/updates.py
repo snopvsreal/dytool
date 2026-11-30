@@ -42,6 +42,10 @@ CHECK_EVERY = 6 * 3600
 UA = {"User-Agent": "dytool-updater", "Accept": "application/vnd.github+json"}
 
 REPO = "snopvsreal/dytool"
+# Trạm hỏi bản mới (Cloudflare Worker, cloudflare/update-worker): 1 lần gọi = bản mới của dytool / backend tải / nhân
+# trình duyệt / FFmpeg, Worker hỏi GitHub bằng token + lưu 5 phút -> không vướng giới hạn 60 lần / giờ / máy của GitHub.
+# Worker lỗi / thiếu phần nào -> hỏi thẳng GitHub phần đó như cũ.
+UPDATE_API = "https://dytool.no1td.app/latest"
 SETUP_ASSET = r"^dytool-Setup-[\d.]+\.exe$"
 APP_ASSET = r"^dytool-app-[\d.]+\.zip$"
 VENDOR = ROOT / "vendor" / "TikTokDownloader"
@@ -267,6 +271,21 @@ def check(force: bool = False) -> None:
     if force and time.time() - _checked["at"] < MIN_FORCE_GAP:
         return
     jobs = {"dytool": _fetch_dytool, "tdl": _fetch_tdl, "shardx": _fetch_shardx, "ffmpeg": _fetch_ffmpeg}
+    try:
+        r = httpx.get(UPDATE_API, timeout=httpx.Timeout(10, connect=5), headers={"User-Agent": "dytool-updater"})
+        r.raise_for_status()
+        parts = r.json().get("parts") or {}
+        for key in list(jobs):
+            info = parts.get(key)
+            ok = bool(info) and (bool(info.get("version")) if key in ("dytool", "shardx") else True)
+            if key == "dytool" and ok:
+                ok = all(re.fullmatch(r"[0-9a-f]{64}|", (info.get(a) or {}).get("sha256", "")) for a in ("app", "setup"))
+            if ok:
+                with _lock:
+                    _latest[key] = info
+                del jobs[key]
+    except Exception:
+        pass                  # Worker không gọi được -> hỏi thẳng GitHub
     for p in ("claude", "codex", "gemini"):
         if _ai_pkg_version(p):
             jobs[f"ai-{p}"] = (lambda p=p: _fetch_npm(p))

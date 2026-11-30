@@ -1,0 +1,12 @@
+name = "dytool-update"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+# tên miền riêng của người dùng (zone no1td.app trong cùng tài khoản Cloudflare); app gọi https://dytool.no1td.app/latest
+routes = [{ pattern = "dytool.no1td.app", custom_domain = true }]
+# secret GITHUB_TOKEN (fine-grained, chỉ đọc Public repositories): npx wrangler secret put GITHUB_TOKEN
+
+# lưu kết quả hỏi GitHub 5 phút, dùng chung mọi nơi
+[[kv_namespaces]]
+binding = "KV"
+id = "7490555a9d594b1f95338637bb2c587a"

@@ -13,3 +13,6 @@ installer/build/
 instance.json
 tools/
 .playwright-mcp/
+
+# wrangler (mã tài khoản / email Cloudflare)
+.wrangler/
