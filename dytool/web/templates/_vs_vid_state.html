@@ -11,7 +11,8 @@
 {% elif el and el.usable %}
   <div class="row" style="gap:8px; flex-wrap:wrap">
     <span class="pill ok">Đã tìm thấy trên ElevenLabs</span>
-    <span class="small">Giọng <b>{{ el.name }}</b> <span class="muted">({{ el.category }})</span></span>
+    <span class="small">Giọng <b>{{ el.name }}</b> <span class="muted">({{ el.category }})</span> · <code style="user-select:all">{{ el.id }}</code></span>
+    {% if el.preview_url %}<audio controls preload="none" src="{{ el.preview_url }}" aria-label="Nghe thử {{ el.name }}" style="height:30px"></audio>{% endif %}
   </div>
   <p class="hint" style="margin:4px 0 8px">{{ el.reason }}.</p>
   <details style="margin-top:6px"><summary class="small">Dùng bản thu khác thay bản thu gốc</summary>
@@ -20,9 +21,10 @@
   <input type="hidden" name="ref_text" value="">
 {% else %}
   {% if el %}
-    <div class="row" style="gap:8px; flex-wrap:wrap">
-      <span class="pill warn">Tìm thấy, chưa có mẫu được phép</span>
-      <span class="small">Giọng <b>{{ el.name }}</b> <span class="muted">({{ el.category }})</span></span>
+    <div class="row" style="gap:8px; flex-wrap:wrap; align-items:center">
+      <span class="pill warn">{{ 'Thư viện cộng đồng — chỉ nghe thử' if el.library else 'Tìm thấy, chưa có mẫu được phép' }}</span>
+      <span class="small">Giọng <b>{{ el.name }}</b> <span class="muted">({{ el.category }})</span> · <code style="user-select:all">{{ el.id }}</code></span>
+      {% if el.preview_url %}<audio controls preload="none" src="{{ el.preview_url }}" aria-label="Nghe thử {{ el.name }}" style="height:30px"></audio>{% endif %}
     </div>
     <p class="hint" style="margin:4px 0 8px">{{ el.reason }}.</p>
   {% elif el_err %}

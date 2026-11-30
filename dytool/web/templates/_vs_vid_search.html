@@ -1,0 +1,55 @@
+{# Kết quả tìm giọng ElevenLabs (tab Theo Voice ID) — /voicestudio/vid/search. Chỉ hiện thông tin + nghe thử (link của ElevenLabs);
+   Chọn = điền Voice ID vào ô bên dưới (data-vid). Âm thanh tạo ra luôn do OmniVoice. #}
+{% if no_key %}
+  <p class="small" style="margin:0">Chưa có API key ElevenLabs — <a href="/settings#ai">nhập ở Cài đặt › Dịch &amp; lồng tiếng</a>.</p>
+{% elif err %}
+  <p class="small" style="margin:0; color:var(--err-text)">{{ err }}</p>
+{% elif res is not none %}
+  {% if exact %}
+    <p class="small" style="margin:0 0 6px">Đối chiếu chính xác <code>{{ exact }}</code> ở Giọng của tôi và Thư viện cộng đồng{% if owner %} · chủ giọng <code title="{{ owner }}">{{ owner[:10] }}…</code>{% endif %}</p>
+    {% for k, e in errors.items() %}
+      <p class="small" style="margin:0 0 6px; color:var(--err-text)">{{ 'Giọng của tôi' if k == 'mine' else 'Thư viện cộng đồng' }}: {{ e }}</p>
+    {% endfor %}
+  {% endif %}
+  {% if res['items'] %}
+    <ul class="el-res" style="list-style:none; margin:0; padding:0">
+      {% for v in res['items'] %}
+        <li class="row" style="gap:10px; padding:8px 0; border-bottom:1px solid var(--line); align-items:center; flex-wrap:wrap">
+          <div style="flex:1; min-width:220px">
+            <div class="row" style="gap:6px; flex-wrap:wrap">
+              <b class="trunc" title="{{ v.name }}" style="max-width:340px">{{ v.name }}</b>
+              {% if v.source == 'mine' %}<span class="pill ok">Giọng của tôi</span>{% else %}<span class="pill">Thư viện{{ ' · đã thêm' if v.added }}</span>{% endif %}
+              {% if v.own_clone %}<span class="pill ok">bản thu gốc</span>{% endif %}
+            </div>
+            <div class="small muted">
+              <code style="user-select:all">{{ v.id }}</code>
+              {% for t in [v.language, v.accent, v.gender, v.age, v.use_case] if t %} · {{ t }}{% endfor %}
+            </div>
+            {% if v.desc %}<div class="small muted trunc" title="{{ v.desc }}" style="max-width:560px">{{ v.desc }}</div>{% endif %}
+          </div>
+          {% if v.preview_url %}
+            <audio controls preload="none" src="{{ v.preview_url }}" aria-label="Nghe thử {{ v.name }}" style="height:30px; max-width:240px"></audio>
+          {% else %}<span class="small muted">không có bản nghe thử</span>{% endif %}
+          <button type="button" class="btn sm" data-vid="{{ v.id }}" title="Dùng Voice ID {{ v.id }}">Chọn</button>
+        </li>
+      {% endfor %}
+    </ul>
+    {% if res.page > 0 or res.has_more %}
+      <div class="row" style="gap:8px; margin-top:8px; align-items:center">
+        <button type="button" class="btn sm ghost" {{ 'disabled' if res.page == 0 }}
+                hx-post="/voicestudio/vid/search" hx-include="#el-q, [name=el_src]:checked" hx-vals='{"page": {{ res.page - 1 }}}'
+                hx-target="#el-results" hx-swap="innerHTML">‹ Trước</button>
+        <span class="small muted">Trang {{ res.page + 1 }}{% if res.total %} · {{ res.total }} giọng{% endif %}</span>
+        <button type="button" class="btn sm ghost" {{ 'disabled' if not res.has_more }}
+                hx-post="/voicestudio/vid/search" hx-include="#el-q, [name=el_src]:checked" hx-vals='{"page": {{ res.page + 1 }}}'
+                hx-target="#el-results" hx-swap="innerHTML">Sau ›</button>
+      </div>
+    {% endif %}
+  {% elif exact %}
+    {% if not errors %}
+      <p class="small" style="margin:0">Không có giọng nào mang đúng <code>{{ exact }}</code> trong tài khoản của API key lẫn Thư viện cộng đồng. Giọng có thể ở chế độ riêng tư, đã bị gỡ khỏi thư viện, hoặc thuộc tài khoản khác — không có nghĩa ID sai.</p>
+    {% endif %}
+  {% else %}
+    <p class="small" style="margin:0">Không có kết quả cho “{{ q }}” ở {{ 'Giọng của tôi' if src == 'mine' else 'Thư viện cộng đồng' }}{% if src == 'mine' %} — thử Thư viện cộng đồng{% endif %}. Có Voice ID hoặc link thì dán thẳng vào ô tìm.</p>
+  {% endif %}
+{% endif %}

@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 
 import httpx
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 KEY_FILE = ROOT / "data" / "elevenlabs.json"
@@ -38,6 +39,14 @@ class ELError(Exception):
 
 class NotFound(ELError):
     """Voice ID không có trong tài khoản của key (có thể là giọng thư viện của người khác)."""
+
+
+class AuthError(ELError):
+    """Key sai / hết hạn (authentication_error)."""
+
+
+class PermissionMissing(ELError):
+    """Key đúng nhưng thiếu quyền (status missing_permissions)."""
 
 
 def looks_like_id(vid: str) -> bool:
@@ -121,36 +130,157 @@ def _get(cfg: dict, path: str, timeout: float = 15.0) -> httpx.Response:
         raise ELError("ElevenLabs trả lời quá lâu — kiểm tra mạng rồi thử lại") from e
     except httpx.HTTPError as e:
         raise ELError(f"Không kết nối được ElevenLabs: {e}") from e
-    if r.status_code == 401:
-        raise ELError("ElevenLabs từ chối API key (401) — key sai, hết hạn hoặc thiếu quyền đọc giọng (voices_read)")
-    if r.status_code in (400, 404, 422):
-        msg = ""
-        try:
-            d = r.json().get("detail")
-            msg = d.get("message") if isinstance(d, dict) else str(d or "")
-        except ValueError:
-            pass
-        raise NotFound(f"ElevenLabs không tìm thấy Voice ID này với API key hiện tại ({r.status_code}"
-                      f"{': ' + msg if msg else ''})")
     if r.status_code >= 400:
-        raise ELError(f"ElevenLabs lỗi {r.status_code}: {r.text[:200]}")
+        _raise(r, path)
     return r
 
 
-def _library(cfg: dict, vid: str) -> dict | None:
-    """Tìm Voice ID trong Voice Library (giọng người khác chia sẻ). Chỉ lấy tên để hiện — KHÔNG lấy mẫu / preview."""
+_SECRET_RE = re.compile(r"(sk_[A-Za-z0-9]{6})[A-Za-z0-9]+|([?&](?:key|api_key|xi-api-key)=)[^&\s]+")
+
+
+def _redact(t: str) -> str:
+    return _SECRET_RE.sub(lambda m: (m.group(1) + "…") if m.group(1) else (m.group(2) + "***"), t or "")
+
+
+def _raise(r: httpx.Response, path: str) -> None:
+    """Lỗi ElevenLabs -> ELError có endpoint, mã HTTP, mã lỗi + thông báo thật (đã che key). Phân biệt: lỗi xác thực
+    (key sai / hết hạn), thiếu quyền (key thiếu quyền cho endpoint đó), không thấy (NotFound)."""
+    ep = "GET " + path.split("?")[0]
+    typ = code = status = msg = ""
     try:
-        d = _get(cfg, f"/v1/shared-voices?search={vid}&page_size=10").json()
-    except ELError:
-        return None
+        d = r.json().get("detail")
+        if isinstance(d, dict):
+            typ, code, status = str(d.get("type") or ""), str(d.get("code") or ""), str(d.get("status") or "")
+            msg = str(d.get("message") or "")
+        else:
+            msg = str(d or "")
+    except ValueError:
+        msg = r.text[:200]
+    tech = _redact(f"{ep} → HTTP {r.status_code}{' ' + (status or code) if (status or code) else ''}"
+                   f"{': ' + msg if msg else ''}")
+    if status == "missing_permissions" or "permission" in msg.lower():
+        raise PermissionMissing(f"Thiếu quyền — API key không có quyền cho thao tác này ({tech})")
+    if typ == "authentication_error" or r.status_code == 401:
+        raise AuthError(f"Lỗi xác thực — API key sai, hết hạn hoặc bị thu hồi ({tech})")
+    if code == "voice_not_found" or status == "voice_not_found" or r.status_code == 404:
+        raise NotFound(f"ElevenLabs không tìm thấy Voice ID này trong tài khoản của API key ({tech})")
+    raise ELError(f"ElevenLabs lỗi ({tech})")
+
+
+LIB_REASON = ("Giọng trong Voice Library do người khác chia sẻ, không thuộc tài khoản của bạn — chỉ nghe thử được; "
+              "giấy phép chỉ cho dùng trên ElevenLabs nên dytool không lấy bản nghe thử làm mẫu cho OmniVoice. "
+              "Muốn đọc bằng OmniVoice: tải lên bản thu bạn có quyền dùng")
+
+
+def _preview(u) -> str:
+    """Chỉ nhận link nghe thử https của ElevenLabs / Google Storage (trình phát nạp thẳng, dytool không tải về)."""
+    u = str(u or "")
+    m = re.match(r"^https://([A-Za-z0-9.-]+)/", u)
+    if m and (m.group(1).endswith(".googleapis.com") or m.group(1).endswith("elevenlabs.io")) and '"' not in u:
+        return u
+    return ""
+
+
+def _item(v: dict, source: str) -> dict:
+    """1 giọng trong kết quả tìm (Giọng của tôi / Thư viện cộng đồng)."""
+    lab = v.get("labels") if isinstance(v.get("labels"), dict) else {}
+    g = lambda k: str(v.get(k) or lab.get(k) or "")
+    cat = str(v.get("category") or "")
+    return {"id": str(v.get("voice_id") or ""), "name": str(v.get("name") or v.get("voice_id") or ""),
+            "source": source, "category": cat, "language": g("language"), "accent": g("accent"),
+            "gender": g("gender"), "age": g("age"), "use_case": g("use_case"),
+            "desc": str(v.get("description") or "")[:240], "preview_url": _preview(v.get("preview_url")),
+            "is_owner": v.get("is_owner") is True,
+            "added": bool(v.get("is_added_by_user")) if source == "library" else True,
+            "own_clone": source == "mine" and cat in OWN_KINDS and v.get("is_owner") is not False}
+
+
+def _library(cfg: dict, vid: str) -> dict | None:
+    """Tìm đúng Voice ID trong Voice Library (GET /v1/shared-voices?search=<id>, đối chiếu chính xác voice_id).
+    Chỉ lấy thông tin + link nghe thử để hiện — KHÔNG lấy mẫu sang OmniVoice."""
+    d = _get(cfg, "/v1/shared-voices?" + urlencode({"search": vid, "page_size": 30})).json()
     for v in (d.get("voices") or []) if isinstance(d, dict) else []:
         if isinstance(v, dict) and v.get("voice_id") == vid:
-            return {"id": vid, "name": str(v.get("name") or vid), "category": "thư viện ElevenLabs",
-                    "is_owner": False, "samples": [], "usable": False,
-                    "reason": ("Giọng trong Voice Library do người khác chia sẻ, không thuộc tài khoản của bạn — "
-                               "giấy phép chỉ cho dùng trên ElevenLabs, dytool không lấy mẫu (kể cả preview) "
-                               "sang model khác")}
+            it = _item(v, "library")
+            return {"id": vid, "name": it["name"], "category": "thư viện ElevenLabs", "is_owner": False,
+                    "samples": [], "usable": False, "reason": LIB_REASON, "preview_url": it["preview_url"],
+                    "library": True, "item": it}
     return None
+
+
+def parse_ref(text: str) -> tuple[str, str]:
+    """Voice ID (+ public_owner_id nếu có) từ ID dán vào hoặc link ElevenLabs:
+    …/voice-library?voiceId=<id>, …/voice-lab/share/<owner 64 hex>/<id>, …/voices/<id>…
+    Không nhận ra -> ("", "")."""
+    t = (text or "").strip().strip("<>\"'")
+    if EL_ID_RE.match(t):
+        return t, ""
+    if not re.match(r"^(https?://)?([a-z0-9-]+\.)*elevenlabs\.io(/|\?|#|$)", t, re.I):
+        return "", ""
+    u = urlsplit(t if "://" in t else "https://" + t)
+    q = parse_qs(u.query)
+    owner = ""
+    segs = [x for x in u.path.split("/") if x]
+    for x in segs:
+        if re.fullmatch(r"[0-9a-f]{64}", x):
+            owner = x
+    for k in ("voiceId", "voice_id", "voice", "id"):
+        for val in q.get(k, []):
+            if EL_ID_RE.match(val):
+                return val, owner
+    ids = [x for x in segs if EL_ID_RE.match(x)]
+    return (ids[-1], owner) if ids else ("", owner)
+
+
+PAGE = 12
+_mine: list = [0.0, []]
+
+
+def _my_voices(cfg: dict, fresh: bool = False) -> list[dict]:
+    """GET /v1/voices (giọng trong tài khoản: tự tạo + đã thêm từ thư viện + có sẵn), nhớ 2 phút."""
+    with _lock:
+        if not fresh and _mine[1] and time.time() - _mine[0] < 120:
+            return _mine[1]
+    d = _get(cfg, "/v1/voices").json()
+    vs = [_item(v, "mine") for v in (d.get("voices") or []) if isinstance(v, dict) and v.get("voice_id")]
+    with _lock:
+        _mine[0], _mine[1] = time.time(), vs
+    return vs
+
+
+def search(cfg: dict, q: str, source: str = "library", page: int = 0) -> dict:
+    """Tìm giọng theo tên. source: "mine" (GET /v1/voices, lọc theo tên ở dytool) hoặc "library"
+    (GET /v1/shared-voices?search=&page=&page_size= — giọng công khai, kể cả chưa thêm vào tài khoản).
+    Trả {items, page, has_more, total}."""
+    q = (q or "").strip()
+    page = max(0, int(page or 0))
+    if source == "mine":
+        ql = q.lower()
+        vs = [v for v in _my_voices(cfg) if not ql or ql in v["name"].lower() or ql == v["id"].lower()]
+        return {"items": vs[page * PAGE:(page + 1) * PAGE], "page": page,
+                "has_more": len(vs) > (page + 1) * PAGE, "total": len(vs)}
+    params = {"page_size": PAGE, "page": page}
+    if q:
+        params["search"] = q
+    d = _get(cfg, "/v1/shared-voices?" + urlencode(params)).json()
+    vs = [_item(v, "library") for v in (d.get("voices") or []) if isinstance(v, dict) and v.get("voice_id")]
+    return {"items": vs, "page": page, "has_more": bool(d.get("has_more")), "total": d.get("total_count")}
+
+
+def find_id(cfg: dict, vid: str) -> dict:
+    """Đối chiếu CHÍNH XÁC voice_id ở cả 2 nguồn. Trả {items, errors {nguồn: câu lỗi}}; lỗi 1 nguồn không chặn nguồn kia."""
+    items, errors = [], {}
+    try:
+        items += [v for v in _my_voices(cfg) if v["id"] == vid]
+    except ELError as e:
+        errors["mine"] = str(e)
+    try:
+        lib = _library(cfg, vid)
+        if lib and not any(x["id"] == vid for x in items):
+            items.append(lib["item"])
+    except ELError as e:
+        errors["library"] = str(e)
+    return {"items": items, "errors": errors}
 
 
 def lookup(cfg: dict, vid: str, fresh: bool = False) -> dict:
@@ -161,10 +291,14 @@ def lookup(cfg: dict, vid: str, fresh: bool = False) -> dict:
         return hit[1]
     try:
         d = _get(cfg, f"/v1/voices/{vid}").json()
-    except NotFound:
-        info = _library(cfg, vid)       # không có trong tài khoản -> có phải giọng thư viện chia sẻ?
+    except NotFound as nf:
+        try:
+            info = _library(cfg, vid)   # không có trong tài khoản -> có phải giọng thư viện chia sẻ?
+        except ELError:
+            info = None
         if not info:
-            raise
+            raise NotFound(f"{nf} — cũng không có trong Voice Library công khai (giọng có thể ở chế độ riêng tư, "
+                           "đã bị gỡ, hoặc thuộc tài khoản khác)") from nf
         with _lock:
             _cache[vid] = (time.time(), info)
         return info
@@ -185,7 +319,7 @@ def lookup(cfg: dict, vid: str, fresh: bool = False) -> dict:
         usable, reason = False, ("Giọng thư viện / người khác chia sẻ — giấy phép chỉ cho dùng trên ElevenLabs, "
                                  "không lấy mẫu (kể cả preview) sang model khác")
     info = {"id": vid, "name": str(d.get("name") or vid), "category": cat or "?", "is_owner": owner,
-            "samples": samples, "usable": usable, "reason": reason}
+            "samples": samples, "usable": usable, "reason": reason, "preview_url": _preview(d.get("preview_url"))}
     with _lock:
         _cache[vid] = (time.time(), info)
     return info

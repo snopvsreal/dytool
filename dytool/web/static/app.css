@@ -2042,3 +2042,8 @@ dialog.chset.updpop { width: min(1040px, 94vw); height: fit-content; max-height:
 #updpop-body .upd-head h2 { margin: 0; font-size: 18px; }
 #updpop-body .upd-head .sub { margin: 2px 0 0; }
 dialog.chset.updpop:focus { outline: none; }
+
+/* Tìm giọng ElevenLabs (tab Theo Voice ID) */
+.el-find .seg label { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; font: 500 13px var(--font); color: var(--t2); cursor: pointer; }
+.el-find .seg label:has(input:checked) { background: var(--tile); color: var(--t1); }
+.el-find .seg input { margin: 0; accent-color: var(--primary); }

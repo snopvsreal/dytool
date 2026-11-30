@@ -1120,11 +1120,40 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         return _start_job(request, "speak", "Bản đọc", lambda: vs_api.generate(cfg, text, **kw))
 
     # ----- Theo Voice ID (voice_ids.py): dán ID + văn bản; ID mới thì nhân bản từ audio mẫu 1 lần rồi lưu theo ID -----
+    @app.post("/voicestudio/vid/search", response_class=HTMLResponse)
+    def vs_vid_search(request: Request, q: str = Form(""), el_src: str = Form("library"), page: int = Form(0)):
+        """Tìm giọng ElevenLabs: Giọng của tôi (GET /v1/voices) hoặc Thư viện cộng đồng (GET /v1/shared-voices).
+        Dán Voice ID / link chia sẻ -> đối chiếu chính xác voice_id ở cả 2 nguồn. Chỉ đọc thông tin + link nghe thử."""
+        from .. import eleven
+        q = q.strip()[:200]
+        src = el_src if el_src in ("mine", "library") else "library"
+        ctx = {"q": q, "src": src, "page": max(0, page), "res": None, "err": "", "exact": "", "owner": "",
+               "errors": {}, "no_key": not eleven.api_key(cfg)}
+        if ctx["no_key"]:
+            return tpl.TemplateResponse(request, "_vs_vid_search.html", ctx)
+        vid, owner = eleven.parse_ref(q)
+        if q and not vid and re.match(r"^(https?://)?([a-z0-9-]+\.)*elevenlabs\.io", q, re.I):
+            ctx["err"] = ("Không thấy Voice ID (20 ký tự chữ + số) trong link này — mở giọng trên ElevenLabs, "
+                          "bấm Copy voice ID rồi dán vào đây")
+            return tpl.TemplateResponse(request, "_vs_vid_search.html", ctx)
+        try:
+            if vid:
+                ctx["exact"], ctx["owner"] = vid, owner
+                r = eleven.find_id(cfg, vid)
+                ctx["res"] = {"items": r["items"], "page": 0, "has_more": False, "total": len(r["items"])}
+                ctx["errors"] = r["errors"]
+            else:
+                ctx["res"] = eleven.search(cfg, q, src, page)
+        except eleven.ELError as e:
+            ctx["err"] = str(e)
+        return tpl.TemplateResponse(request, "_vs_vid_search.html", ctx)
+
     @app.post("/voicestudio/vid/check", response_class=HTMLResponse)
     def vs_vid_check(request: Request, vid: str = Form("")):
         from .. import voice_ids
         from .. import eleven
         vid = vid.strip()
+        vid = eleven.parse_ref(vid)[0] or vid        # dán link chia sẻ ElevenLabs -> lấy Voice ID trong link
         ctx = {"vid": vid, "prof": None, "bad": "", "el": None, "el_err": "", "entry": {}}
         if vid:
             try:
@@ -1150,8 +1179,9 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             return bad
         form = await request.form()
         g = lambda k, d="": str(form.get(k, d) or d)
+        from .. import eleven as _el
         try:
-            vid = voice_ids.clean(g("vid"))
+            vid = voice_ids.clean(_el.parse_ref(g("vid"))[0] or g("vid").strip())
         except ValueError as e:
             return PlainTextResponse(str(e), 400)
         text = g("text").strip()
