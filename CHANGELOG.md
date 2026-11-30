@@ -8,6 +8,16 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.6.12] — 2026-11-30
+
+**Đăng nhập ElevenLabs chạy trọn vẹn**
+
+- 🛠️ Bấm Đăng nhập ElevenLabs lần đầu không còn báo lỗi máy chủ (500).
+- 🛠️ Đăng nhập bằng Google (cửa sổ phụ mở / đóng) không còn làm dừng cả lần đăng nhập.
+- 🛠️ Nhận ra đã đăng nhập theo cách ElevenLabs lưu phiên hiện nay — hết cảnh đăng nhập rồi vẫn "chờ đăng nhập".
+- 🛠️ Tự chọn quyền Voices: Read trong hộp Create API Key mới của ElevenLabs (trước đây dừng ở bước tạo key).
+- 🛠️ Key đã hiện trên ElevenLabs thì dytool đọc và lưu ngay, kể cả khi bấm Đăng nhập lại lúc hộp key đang mở.
+
 ## [0.6.11] — 2026-11-30
 
 **Tự dọn file cập nhật cũ**
