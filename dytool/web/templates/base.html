@@ -186,6 +186,13 @@
   if (!window.__dyLive) {
     window.__dyLive = true;
     let pending = false, dirty = false;     // mốc = data-rev lúc vẽ trang (.app), cập nhật sau mỗi lần vẽ lại
+    // Đang nhấn chuột / đang chuyển trang: KHÔNG vẽ lại. Trước (2026-11-30, "lúc mới mở app bấm mãi Cài đặt mới hiện"):
+    // bấm menu -> htmx gửi yêu cầu từ link đó; vẽ lại menu đúng lúc ấy thay mất link -> htmx bỏ trang trả về (phần tử
+    // gửi yêu cầu không còn trên trang) = bấm không phản ứng. Lúc mới mở app dữ liệu đổi liên tục nên gặp mãi.
+    let pressing = false;
+    document.addEventListener('pointerdown', () => { pressing = true; }, true);
+    document.addEventListener('pointerup', () => { setTimeout(() => { pressing = false; }, 400); }, true);
+    document.addEventListener('pointercancel', () => { pressing = false; }, true);
     document.addEventListener('input', (e) => {          // sửa ở form KHÔNG tự lưu = chưa lưu -> đừng vẽ lại đè mất
       if (!e.target.closest('form[hx-trigger="autosave"], #palette')) dirty = true;
     }, true);
@@ -200,7 +207,8 @@
       document.getElementById('updpop')?.open ||
       !!document.querySelector('main dialog[open]') ||
       [...document.querySelectorAll('main video')].some(v => !v.paused) ||
-      !!document.querySelector('.dragging, .drop-on, main .htmx-request, main form.htmx-request, main [data-live-hold]');
+      pressing || !!document.querySelector('.htmx-request') ||
+      !!document.querySelector('.dragging, .drop-on, main [data-live-hold]');
     const refresh = async (v) => {
       const url = location.pathname + location.search;
       let html;
@@ -214,7 +222,9 @@
       if (nav && nnav) {
         const rc = nnav.querySelector('#runcard'), cur = nav.querySelector('#runcard');
         if (rc && cur) rc.innerHTML = cur.innerHTML;     // thẻ Chạy tự động giữ nguyên, nó tự làm mới riêng
-        htmx.swap(nav, nnav.outerHTML, { swapStyle: 'outerHTML' });
+        // chỉ thay menu khi nó thật sự đổi (số đếm, kênh…): thay vô cớ = link đang bấm biến mất
+        const sig = (el) => { const c = el.cloneNode(true); c.querySelector('#runcard')?.remove(); return c.innerHTML.replace(/\s+/g, ' '); };
+        if (sig(nav) !== sig(nnav)) htmx.swap(nav, nnav.outerHTML, { swapStyle: 'outerHTML' });
       }
       const crumb = document.querySelector('.topbar .crumb'), ncrumb = doc.querySelector('.topbar .crumb');
       if (crumb && ncrumb) crumb.innerHTML = ncrumb.innerHTML;

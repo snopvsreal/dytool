@@ -9,7 +9,10 @@
 # Giu file nay CHI ASCII + CRLF: Windows PowerShell 5.1 doc file khong BOM theo bang ma ANSI.
 param([Parameter(Mandatory = $true)][string]$Plan)
 
-$ErrorActionPreference = "Stop"
+# KHONG dat "Stop" cho ca script: Windows PowerShell 5.1 coi moi dong chu lenh ngoai (uv, taskkill) in ra stderr
+# ("Building dytool @ ...") la loi -> 0.6.9 dung giua uv sync, khong tra ban cu, khong mo lai app.
+# Cho nao can dung khi loi thi ghi -ErrorAction Stop rieng.
+$ErrorActionPreference = "Continue"
 $p = Get-Content -LiteralPath $Plan -Raw | ConvertFrom-Json
 $Root = $p.root
 $Stage = $p.stage
@@ -36,9 +39,27 @@ function Invoke-Sync {
     Remove-Item Env:VIRTUAL_ENV -ErrorAction SilentlyContinue
     Push-Location $Root
     try {
+        $ErrorActionPreference = "Continue"
         & $p.uv sync --frozen --python 3.12 --extra $p.variant 2>&1 | ForEach-Object { "   $_" } | Out-Host
         return $LASTEXITCODE
     } finally { Pop-Location }
+}
+
+$moved = @()
+$placed = @()
+$done = $false
+
+# Loi bat ngo bat ky dau (sau khi da doi file) -> tra ban cu, ghi ket qua, mo lai app. Khong bao gio de app nam im.
+trap {
+    Write-Host "UNEXPECTED: $($_.Exception.Message)"
+    if (-not $script:done) {
+        $script:done = $true
+        if ($script:moved.Count -or $script:placed.Count) { Restore-Old; Invoke-Sync | Out-Null }
+        Write-Result $false "error"
+        Start-App
+    }
+    try { Stop-Transcript | Out-Null } catch {}
+    exit 1
 }
 
 Write-Host "dytool update $($p.from) -> $($p.version)  $(Get-Date -Format s)"
@@ -65,17 +86,15 @@ $items = @(Get-ChildItem -LiteralPath $Stage -Force | Select-Object -ExpandPrope
 if (-not ($items -contains "dytool") -or -not ($items -contains "pyproject.toml")) {
     Write-Result $false "missing"; Start-App; exit 1
 }
-if (Test-Path $Backup) { Remove-Item -LiteralPath $Backup -Recurse -Force }
-New-Item -ItemType Directory -Force -Path $Backup | Out-Null
-$moved = @()
-$placed = @()
+if (Test-Path $Backup) { Remove-Item -LiteralPath $Backup -Recurse -Force -ErrorAction Stop }
+New-Item -ItemType Directory -Force -Path $Backup -ErrorAction Stop | Out-Null
 
 function Restore-Old {
     foreach ($n in $placed) {
         Remove-Item -LiteralPath (Join-Path $Root $n) -Recurse -Force -ErrorAction SilentlyContinue
     }
     foreach ($n in $moved) {
-        try { Move-Item -LiteralPath (Join-Path $Backup $n) -Destination (Join-Path $Root $n) -Force }
+        try { Move-Item -LiteralPath (Join-Path $Backup $n) -Destination (Join-Path $Root $n) -Force -ErrorAction Stop }
         catch { Write-Host "RESTORE FAILED $n : $($_.Exception.Message)" }
     }
 }
@@ -84,14 +103,15 @@ try {
     foreach ($n in $items) {
         $dst = Join-Path $Root $n
         if (Test-Path -LiteralPath $dst) {
-            Move-Item -LiteralPath $dst -Destination (Join-Path $Backup $n) -Force
+            Move-Item -LiteralPath $dst -Destination (Join-Path $Backup $n) -Force -ErrorAction Stop
             $moved += $n
         }
-        Move-Item -LiteralPath (Join-Path $Stage $n) -Destination $dst -Force
+        Move-Item -LiteralPath (Join-Path $Stage $n) -Destination $dst -Force -ErrorAction Stop
         $placed += $n
     }
 } catch {
     Write-Host "MOVE FAILED: $($_.Exception.Message)"
+    $done = $true
     Restore-Old
     Write-Result $false "move_failed"; Start-App; exit 1
 }
@@ -100,11 +120,13 @@ try {
 $rc = Invoke-Sync
 if ($rc -ne 0) {
     Write-Host "uv sync failed ($rc) - restoring old version"
+    $done = $true
     Restore-Old
     Invoke-Sync | Out-Null
     Write-Result $false "sync_failed"; Start-App; exit 1
 }
 
+$done = $true
 Remove-Item -LiteralPath $Stage -Recurse -Force -ErrorAction SilentlyContinue
 Write-Result $true "ok"
 Start-App

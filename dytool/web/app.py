@@ -108,6 +108,23 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         return resp
     app.middleware("http")(_kick_uploads)
     app.middleware("http")(_request_guard(lan))
+
+    # Yêu cầu chậm (> 1 s) ghi vào nhật ký (data/app.log) kèm số yêu cầu đang chạy cùng lúc: cửa sổ app (WebView2) chỉ
+    # mở 6 kết nối tới 1 máy chủ -> vài yêu cầu chậm giữ hết chỗ thì bấm menu "không phản ứng" (người dùng 2026-11-30)
+    _inflight = {"n": 0}
+
+    @app.middleware("http")
+    async def _slow_log(request: Request, call_next):
+        t0 = time.time()
+        _inflight["n"] += 1
+        try:
+            return await call_next(request)
+        finally:
+            _inflight["n"] -= 1
+            d = time.time() - t0
+            if d > 1.0:
+                print(f"{time.strftime('%H:%M:%S')} CHẬM {d:.1f}s {request.method} {request.url.path} "
+                      f"(đang chạy {_inflight['n'] + 1})", flush=True)
     app.state.worker = worker         # app desktop (desktop.py) dùng để tạm dừng / bật từ icon khay
     app.state.show_window = None       # desktop.py gán hàm đưa cửa sổ lên trước (khi mở dytool.exe lần 2)
     app.state.open_float = None        # desktop.py: mở / đưa lên cửa sổ nổi (luôn trên cùng) — hướng dẫn captcha Douyin

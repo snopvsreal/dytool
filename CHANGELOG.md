@@ -8,6 +8,14 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.6.10] — 2026-11-30
+
+**Cập nhật nhanh chạy chắc hơn, không còn bị GitHub giới hạn**
+
+- 🛠️ **Cập nhật nhanh dừng giữa chừng, app không tự mở lại** (lần 0.6.8 → 0.6.9): đã sửa. Lỗi bất kỳ lúc áp bản mới giờ đều trả lại bản cũ và mở lại dytool.
+- 🛠️ **Mới mở app bấm menu (vd. Cài đặt) không ăn, phải bấm nhiều lần**: trang tự cập nhật vẽ lại menu đúng lúc bấm làm mất cú bấm — đã sửa.
+- ⚡ **Không còn "rate limit exceeded"**: dytool hỏi bản mới qua máy chủ riêng của dytool (1 lần gọi cho mọi thành phần, dùng chung kết quả). Máy chủ không trả lời thì hỏi thẳng GitHub như cũ; GitHub giới hạn thì báo giờ thử lại và tự hỏi lại.
+
 ## [0.6.9] — 2026-11-30
 
 **Sửa lỗi 0.6.8 không mở được app, Cập nhật thành hộp nổi**

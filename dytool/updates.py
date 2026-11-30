@@ -369,6 +369,7 @@ _RESULT_MSG = {
     "move_failed": "không thay được file (đang bị khoá)",
     "sync_failed": "cài thư viện mới lỗi",
     "missing": "gói cập nhật thiếu file",
+    "error": "lỗi bất ngờ khi áp bản mới",
 }
 _last_result: dict = {}
 
