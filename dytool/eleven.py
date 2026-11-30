@@ -289,6 +289,14 @@ def _signed_in(page) -> dict | None:
 
 
 def _key_from(resps: list, page) -> str:
+    """Key mới tạo: đọc ô "API Key" (chỉ đọc) trong hộp ElevenLabs hiện ra TRƯỚC, rồi mới tới phản hồi tạo key.
+    Trước (2026-11-30): đọc phản hồi trước -> gặp phản hồi dạng luồng thì r.text() chờ mãi, key hiện mà không lưu."""
+    try:
+        m = SK_RE.search(page.evaluate(_TEXT_JS) or "")
+        if m:
+            return m.group(0)
+    except Exception:
+        pass
     while resps:
         r = resps.pop(0)
         try:
@@ -297,11 +305,7 @@ def _key_from(resps: list, page) -> str:
             continue
         if m:
             return m.group(0)
-    try:
-        m = SK_RE.search(page.evaluate(_TEXT_JS) or "")
-    except Exception:
-        return ""
-    return m.group(0) if m else ""
+    return ""
 
 
 # Hộp Create API Key (ElevenLabs 2026-11): mặc định "Restrict Key", mọi quyền "No Access" -> bấm Create thì hỏi
@@ -362,9 +366,10 @@ def browser_login(data_dir: Path, cfg: dict, timeout_min: int = 10) -> str:
             fail(str(e))
         resps: list = []
 
-        def on_resp(r):     # key đầy đủ chỉ có trong phản hồi lúc tạo -> giữ phản hồi API của ElevenLabs, đọc ở vòng chờ
-            try:
-                if "elevenlabs.io" in r.url and (r.request.method != "GET" or "key" in r.url.lower()):
+        def on_resp(r):     # key đầy đủ có trong phản hồi lúc tạo -> giữ phản hồi tạo key (JSON), đọc ở vòng chờ.
+            try:            # chỉ POST có "key" trong địa chỉ: phản hồi khác có thể là luồng, r.text() chờ mãi
+                if ("elevenlabs.io" in r.url and r.request.method == "POST" and "key" in r.url.lower()
+                        and "json" in (r.headers.get("content-type") or "")):
                     resps.append(r)
                     del resps[:-40]
             except Exception:
@@ -372,17 +377,28 @@ def browser_login(data_dir: Path, cfg: dict, timeout_min: int = 10) -> str:
 
         try:
             ctx.on("response", on_resp)
-            page = ctx.pages[0] if ctx.pages else ctx.new_page()
-            ls.write(st, steps, "Tải elevenlabs.io", wait_sec=90)
-            try:    # chưa đăng nhập -> ElevenLabs tự chuyển sang trang đăng nhập
-                page.goto(KEYS_URL, wait_until="domcontentloaded", timeout=90_000)
-            except Exception as e:
-                print(f"Trang ElevenLabs tải chậm ({type(e).__name__}) — cứ đăng nhập trong cửa sổ đang mở", flush=True)
+            # cửa sổ còn mở từ lần trước và đang hiện key vừa tạo (hộp "API Key", chỉ hiện 1 lần) -> lưu luôn, KHÔNG tải
+            # lại trang (tải lại = hộp đóng, key mất, phải tạo key khác)
+            shown, page = "", None
+            for p in ctx.pages:
+                if not p.is_closed() and p.url.startswith(SITE):
+                    shown = _key_from([], p)
+                    if shown:
+                        page = p
+                        break
+            page = page or (ctx.pages[0] if ctx.pages else ctx.new_page())
             deadline = time.time() + timeout_min * 60
-            ls.write(st, steps, "Chờ bạn đăng nhập ElevenLabs", wait_sec=timeout_min * 60)
-            print("Hãy đăng nhập ElevenLabs trong cửa sổ vừa mở...", flush=True)
-            user = None
-            while time.time() < deadline:
+            user = (_signed_in(page) or {}) if shown else None
+            if not shown:
+                ls.write(st, steps, "Tải elevenlabs.io", wait_sec=90)
+                try:    # chưa đăng nhập -> ElevenLabs tự chuyển sang trang đăng nhập
+                    page.goto(KEYS_URL, wait_until="domcontentloaded", timeout=90_000)
+                except Exception as e:
+                    print(f"Trang ElevenLabs tải chậm ({type(e).__name__}) — cứ đăng nhập trong cửa sổ đang mở", flush=True)
+                deadline = time.time() + timeout_min * 60
+                ls.write(st, steps, "Chờ bạn đăng nhập ElevenLabs", wait_sec=timeout_min * 60)
+                print("Hãy đăng nhập ElevenLabs trong cửa sổ vừa mở...", flush=True)
+            while user is None and time.time() < deadline:
                 try:
                     page = _live_page(ctx)
                 except ELError as e:
@@ -395,8 +411,8 @@ def browser_login(data_dir: Path, cfg: dict, timeout_min: int = 10) -> str:
                 fail(f"Hết {timeout_min} phút chờ mà chưa đăng nhập ElevenLabs — bấm Đăng nhập ElevenLabs để thử lại")
 
             ls.write(st, steps, "Tạo API key", wait_sec=max(60, int(deadline - time.time())))
-            tries, last_nav, key = 0, 0.0, ""
-            while time.time() < deadline:
+            tries, last_nav, key = 0, 0.0, shown
+            while not key and time.time() < deadline:
                 try:
                     page = _live_page(ctx)
                 except ELError as e:
