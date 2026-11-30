@@ -860,11 +860,12 @@ def build_app():
         try:
             if ref_audio is not None and not prof:
                 data = await ref_audio.read()
-                if data:
-                    tmp_ref = to_wav_file(data, ref_audio.filename or "ref.wav",
-                                          Path(tempfile.mkdtemp()) / "ref.wav")
-                    if not ref_text.strip():
-                        ref_text = await run_in_threadpool(transcribe, tmp_ref, language)
+                if not data:
+                    raise ApiError(400, "Mẫu ref_audio trống")
+                tmp_ref = to_wav_file(data, ref_audio.filename or "ref.wav",
+                                      Path(tempfile.mkdtemp()) / "ref.wav")
+                if not ref_text.strip():
+                    ref_text = await run_in_threadpool(transcribe, tmp_ref, language)
             audio, used_seed, gt = await run_in_threadpool(
                 synthesize, text, pronounce=pronounce != "false", language=language, profile=prof,
                 ref_audio=tmp_ref, ref_text=ref_text, instruct="" if (prof or tmp_ref) else instruct,
