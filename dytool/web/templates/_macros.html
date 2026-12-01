@@ -87,6 +87,7 @@
 {# Nhãn "AI" cho video nhận là làm bằng AI (cột v.ai = lý do, douyin.ai_reason) — người dùng 2026-11-30 #}
 {% macro ai_tag(v) -%}
 {% if v.ai %}<span class="ai-tag" title="Video AI — {{ v.ai }}">AI</span>{% endif %}
+{%- if v.overrides and v.overrides != '{}' %}<span class="own-tag" title="Video có cài đặt riêng (khác cài đặt kênh)">Riêng</span>{% endif %}
 {%- endmacro %}
 
 {# Like mỗi ngày kể từ lúc đăng trên Douyin ("đang lên") — dòng nhỏ dưới số like (bảng video) #}

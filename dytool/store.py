@@ -107,6 +107,12 @@ DEFAULT_PAGE_SETTINGS = {
     "caption_ai": False,            # AI viết caption + hashtag lúc edit (thay {desc_vi} trong mẫu caption) — ai_caption.py
     "tt_cover": True,               # tự làm ảnh cover cho TikTok lúc edit (cover.py) — kênh TikTok / Page đăng kèm TikTok
     "tt_cover_style": "frame",      # frame = chữ trên khung | band = chữ trên dải màu | plain = chỉ khung hình
+    "auto_intro": False,            # intro "hook" tự động: khoảnh khắc khung cover + tiêu đề cover (autoio.py)
+    "auto_intro_dur": 1.6,          # giây
+    "auto_outro": False,            # outro tự động: ảnh kênh + tên kênh + câu kêu gọi, giọng kênh đọc
+    "auto_outro_dur": 3.0,          # giây (tự dài thêm cho đủ câu đọc)
+    "outro_cta": "Theo dõi {kenh} để xem thêm nhé",
+    "outro_voice": True,
     "hflip": True,
     "tint_color": "#0066FF",
     "tint_opacity": 0.12,
@@ -126,6 +132,17 @@ DEFAULT_PAGE_SETTINGS = {
     "voice_female_profile": "",
     "tpl": {},                      # Mẫu edit kiểu CapCut (vtemplate) — sửa ở cửa sổ Mẫu edit, áp sau bước edit chính
 }
+
+# Cài đặt chỉnh riêng được cho từng video (hộp xem › Cài đặt riêng). Nhóm = cách áp dụng khi đổi lúc video đã edit:
+# full = edit lại cả video · io = dựng lại intro / outro (nhanh) · cover = làm lại ảnh cover · caption = viết lại caption
+VIDEO_KEY_GROUPS = {
+    "full": ("subs_enabled", "dub_enabled", "dub_text_only", "dub_keep_sfx", "dub_duck_bg", "dub_pace", "text_source",
+             "gender", "voice_male_profile", "voice_female_profile", "hflip"),
+    "io": ("auto_intro", "auto_intro_dur", "auto_outro", "auto_outro_dur", "outro_cta", "outro_voice"),
+    "cover": ("tt_cover", "tt_cover_style"),
+    "caption": ("caption_template", "caption_ai"),
+}
+VIDEO_KEYS = {k: g for g, ks in VIDEO_KEY_GROUPS.items() for k in ks}
 
 
 # Giờ Việt Nam cố định UTC+7 (không có giờ mùa hè). Mọi lịch đăng tính theo giờ này, KHÔNG theo múi giờ của máy:
@@ -179,6 +196,7 @@ class Store:
                                  ("videos", "ai", "TEXT"),          # lý do nhận là video AI (douyin.ai_reason); "" = không, NULL = chưa xét
                                  ("videos", "phash", "TEXT"),       # dHash 64 bit ảnh bìa (hex) — chặn video reup (worker._reup_of)
                                  ("videos", "stats", "TEXT"),       # số liệu bài đã đăng {"views","likes","comments","at"} (poststats.py)
+                                 ("videos", "overrides", "TEXT"),   # cài đặt riêng video (ghi đè cài đặt kênh, VIDEO_KEYS)
                                  ("accounts", "platform", "TEXT DEFAULT 'facebook'"),   # facebook | tiktok
                                  ("pages", "platform", "TEXT DEFAULT 'facebook'")):
             if col not in {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}:
@@ -252,6 +270,35 @@ class Store:
                     s[k] = parse_number(s[k], default)
                 except ValueError:
                     s[k] = default
+        return s
+
+    def video_overrides(self, video) -> dict:
+        """Cài đặt riêng của 1 video (chỉ khoá trong VIDEO_KEYS, đúng kiểu với mặc định)."""
+        try:
+            raw = json.loads((video["overrides"] if "overrides" in video.keys() else None) or "{}")
+        except (ValueError, TypeError):
+            return {}
+        out = {}
+        for k, v in raw.items() if isinstance(raw, dict) else ():
+            if k not in VIDEO_KEYS:
+                continue
+            d = DEFAULT_PAGE_SETTINGS[k]
+            if isinstance(d, bool):
+                out[k] = bool(v)
+            elif isinstance(d, (int, float)):
+                try:
+                    out[k] = parse_number(v, d)
+                except ValueError:
+                    continue
+            else:
+                out[k] = str(v)
+        return out
+
+    def video_settings(self, page, video) -> dict:
+        """Cài đặt dùng cho 1 video = cài đặt kênh + cài đặt riêng của video (nút Cài đặt riêng ở hộp xem)."""
+        s = self.page_settings(page)
+        if video is not None:
+            s.update(self.video_overrides(video))
         return s
 
     def save_page_settings(self, page_id: int, settings: dict) -> None:

@@ -240,6 +240,10 @@ def edit(src: Path, dst: Path, work: Path, cfg: dict) -> dict:
                      "-i", str(feather_mask(work, w, h, band, feather).resolve())]
     out = cfg.get("output", {})
     tpl = cfg.get("template")
+    auto = cfg.get("auto_io") or None       # intro / outro tự động (autoio.py) — áp cùng lần với mẫu edit
+    if auto and not tpl:
+        from . import vtemplate
+        tpl = vtemplate.default_template()
     final = dst
     if tpl:
         dst = work / f"{src.stem}_base.mp4"      # bản edit chính -> áp mẫu (vtemplate) ra file cuối
@@ -260,9 +264,14 @@ def edit(src: Path, dst: Path, work: Path, cfg: dict) -> dict:
     if tpl:
         from . import vtemplate
         progress.step("Áp mẫu edit (intro / outro, hiệu ứng)")
+        keep = cfg.get("keep_base") if auto else None
         try:
             vtemplate.apply(dst, final, work, tpl, work.parent, crf=int(out.get("crf", 20)),
-                            preset=out.get("preset", "medium"))
+                            preset=out.get("preset", "medium"), auto=auto)
+            if keep:
+                # giữ bản edit chưa intro / outro: sửa chữ intro / outro sau này chỉ dựng lại bước này (autoio.rerender)
+                Path(keep).parent.mkdir(parents=True, exist_ok=True)
+                dst.replace(keep)
         finally:
             dst.unlink(missing_ok=True)
     steps.clear()            # edit xong: lần Edit lại sau dịch / đọc mới

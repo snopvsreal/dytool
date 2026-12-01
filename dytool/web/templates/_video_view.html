@@ -33,7 +33,8 @@
   </div>
   {# việc với chính video này nằm ngay dưới khung video (người dùng 2026-11-30): Edit ngay / Edit lại, Lưu về máy #}
   {% set can_reedit = v.status in ('review', 'approved', 'publish_now', 'schedule_pending') and raw %}
-  {% if v.status in ('new', 'downloaded') or can_reedit or edited %}
+  {% set can_own = v.status not in ('uploading', 'scheduled', 'uploaded') %}
+  {% if v.status in ('new', 'downloaded') or can_reedit or edited or can_own %}
   <div class="vv-under">
     {% if v.status in ('new', 'downloaded') %}
       {% with pid=v.page_id, vid=v.id %}{% include "_edit_btn.html" %}{% endwith %}
@@ -50,6 +51,13 @@
               title="Lưu bản đã edit thành file .mp4 — chọn thư mục / tên file">
         <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
         Lưu video về máy…</button>
+    {% endif %}
+    {% if can_own %}
+      <button type="button" class="btn sm {{ 'primary' if own_n }}" hx-get="/videos/{{ v.page_id }}/{{ v.id }}/settings"
+              hx-target="#vv-set" hx-swap="innerHTML" aria-controls="vv-set"
+              title="Đổi cài đặt kênh riêng cho video này (phụ đề, lồng tiếng, cover, intro / outro, caption)">
+        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>
+        Cài đặt riêng{% if own_n %} · {{ own_n }}{% endif %}</button>
     {% endif %}
   </div>
   {% endif %}
@@ -77,6 +85,8 @@
       <button type="button" class="btn icon ghost" data-vv-close aria-label="Đóng">
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
     </div>
+
+    <div id="vv-set"></div>
 
     {% set kv %}
     <dl class="kv" style="margin-top:12px">
@@ -116,6 +126,9 @@
     {% if not done and (tt or mirror) and cover_on %}
     <div hx-get="/videos/{{ v.page_id }}/{{ v.id }}/cover" hx-trigger="load" hx-swap="outerHTML">
       <p class="small muted" style="margin:14px 0 0"><span class="spin" aria-hidden="true"></span> Đang tải cover…</p></div>
+    {% endif %}
+    {% if not done and has_io %}
+    <div hx-get="/videos/{{ v.page_id }}/{{ v.id }}/autoio" hx-trigger="load" hx-swap="outerHTML"></div>
     {% endif %}
     <details class="vv-src"><summary>Thông tin nguồn</summary>{{ kv }}</details>
     {% elif v.status in ('new', 'downloaded', 'failed') and not v.caption %}

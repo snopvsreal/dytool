@@ -3360,7 +3360,9 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         return render(request, "_video_view.html", v=v, edited=edited, raw=raw, raw_src=raw_src, msg=msg, msg_ok=msg_ok, seq=seq,
                       nxt=nxt, prv=prv, pos=pos, total=total, done=done,
                       undo=json.dumps({k: str(x) for k, x in undo.items()}) if undo else "",
-                      can_review=can_review, cover_on=bool(store.page_settings(v).get("tt_cover", True)),
+                      can_review=can_review, cover_on=bool(store.video_settings(v, v).get("tt_cover", True)),
+                      own_n=len(store.video_overrides(v)),
+                      has_io=_has_io(pid, vid),
                       **(review_ctx(pid) if can_review else {}))
 
     # ---------------- Lịch đăng ----------------
@@ -3582,6 +3584,59 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             return cover_html(request, pid, vid, err=str(e)[:300])
         return cover_html(request, pid, vid)
 
+    def _has_io(pid: int, vid: str) -> bool:
+        from .. import autoio
+        try:
+            return (autoio.io_dir(data, pid, vid) / "io.json").is_file()
+        except ValueError:
+            return False
+
+    # ---- Chữ intro / outro tự động (autoio.py) của 1 video: khối trong hộp xem, dựng lại ở luồng nền ----
+    def autoio_html(request: Request, pid: int, vid: str, err: str = ""):
+        from .. import autoio
+        return render(request, "_autoio.html", pid=pid, vid=vid, t=autoio.texts(data, pid, vid),
+                      job=autoio.job(pid, vid), err=err, now_ts=time.time())
+
+    @app.get("/videos/{pid}/{vid}/autoio", response_class=HTMLResponse)
+    def video_autoio(request: Request, pid: int, vid: str):
+        if not _cover_row(pid, vid):
+            return PlainTextResponse("Không tìm thấy video", 404)
+        return autoio_html(request, pid, vid)
+
+    @app.post("/videos/{pid}/{vid}/autoio", response_class=HTMLResponse)
+    def video_autoio_act(request: Request, pid: int, vid: str, act: str = Form(...), intro_title: str = Form(None),
+                         outro_name: str = Form(None), outro_cta: str = Form(None)):
+        """save = lưu chữ (chưa dựng) · render = lưu chữ + dựng lại video · follow = chữ intro theo tiêu đề cover."""
+        from .. import autoio
+        row = _cover_row(pid, vid)
+        if not row:
+            return PlainTextResponse("Không tìm thấy video", 404)
+        reviewable = ("review", "approved", "publish_now", "schedule_pending")
+        if row["status"] not in reviewable:
+            return autoio_html(request, pid, vid, "Video đã gửi lên nền tảng — không sửa được nữa")
+        try:
+            if act == "follow":
+                st = autoio.io_state(data, pid, vid)
+                if st:
+                    st.setdefault("texts", {}).pop("intro_title", None)
+                    autoio._save(data, pid, vid, st)
+            elif act in ("save", "render"):
+                autoio.set_texts(data, pid, vid, intro_title, outro_name, outro_cta)
+            else:
+                return PlainTextResponse("Thao tác không hợp lệ", 400)
+            if act == "render":
+                page = store.one("SELECT * FROM pages WHERE id=?", (pid,))
+
+                def still_ok():
+                    r = store.one("SELECT status FROM videos WHERE id=? AND page_id=?", (vid, pid))
+                    return bool(r) and r["status"] in reviewable
+                autoio.start_rerender(data, page, vid, store.page_settings(page), worker.page_edit_cfg(page).get("dub"),
+                                      still_ok, on_done=lambda: store.log(
+                                          f"[{page['name']}] Đã dựng lại intro / outro {vid}", page_id=pid))
+        except Exception as e:      # noqa: BLE001
+            return autoio_html(request, pid, vid, str(e)[:300])
+        return autoio_html(request, pid, vid)
+
     @app.get("/media/cover/{pid}/{vid}/{name}")
     def media_cover(pid: int, vid: str, name: str):
         import re
@@ -3667,6 +3722,143 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                   + (" — chờ việc đang chạy xong" if r == "queued" else ""), page_id=pid)
         return render(request, "_edit_btn.html", pid=pid, vid=vid, compact=request.query_params.get("c") == "1")
 
+    # ---- Cài đặt riêng của 1 video (ghi đè cài đặt kênh — store.VIDEO_KEYS), nút ⚙ ở hộp xem ----
+    def vset_html(request: Request, pid: int, vid: str, msg: str = "", ok: bool = True):
+        from ..store import VIDEO_KEY_GROUPS
+        v = store.one("SELECT v.*, p.name page_name, p.platform, p.settings FROM videos v JOIN pages p ON p.id=v.page_id "
+                      "WHERE v.page_id=? AND v.id=?", (pid, vid))
+        if not v:
+            return PlainTextResponse("Không tìm thấy video", 404)
+        ch = store.page_settings(v)
+        sent = v["status"] in ("uploading", "scheduled", "uploaded")
+        return render(request, "_video_settings.html", v=v, ch=ch, own=store.video_overrides(v),
+                      s=store.video_settings(v, v), groups=VIDEO_KEY_GROUPS, sent=sent, msg=msg, ok=ok,
+                      tt=v["platform"] == "tiktok" or bool(int(ch.get("tiktok_mirror") or 0)))
+
+    @app.get("/videos/{pid}/{vid}/settings", response_class=HTMLResponse)
+    def video_settings_get(request: Request, pid: int, vid: str):
+        return vset_html(request, pid, vid)
+
+    @app.post("/videos/{pid}/{vid}/settings", response_class=HTMLResponse)
+    async def video_settings_post(request: Request, pid: int, vid: str):
+        """act=apply: ô khác cài đặt kênh = riêng của video, giống = theo kênh. Video đã edit (chưa gửi) thì áp ngay
+        bằng cách ít tốn nhất (VIDEO_KEY_GROUPS): full -> Edit lại · io -> dựng lại intro / outro · cover -> làm lại ảnh
+        cover · caption -> viết lại caption. act=reset (key) / reset_all = về theo kênh (rồi áp như trên)."""
+        from ..store import DEFAULT_PAGE_SETTINGS, VIDEO_KEYS, parse_number
+        form = await request.form()
+        act = form.get("act") or "apply"
+        v = store.one("SELECT v.*, p.name, p.platform, p.settings FROM videos v JOIN pages p ON p.id=v.page_id "
+                      "WHERE v.page_id=? AND v.id=?", (pid, vid))
+        if not v:
+            return PlainTextResponse("Không tìm thấy video", 404)
+        if v["status"] in ("uploading", "scheduled", "uploaded"):
+            return vset_html(request, pid, vid, "Video đã gửi lên nền tảng — không đổi cài đặt được nữa", False)
+        ch = store.page_settings(v)
+        old_eff = store.video_settings(v, v)
+        own = store.video_overrides(v)
+        if act == "reset":
+            own.pop(str(form.get("key") or ""), None)
+        elif act == "reset_all":
+            own = {}
+        elif act == "apply":
+            # chỉ các ô có trong hộp (ô cover ẩn với kênh không đăng TikTok — ô tick vắng mặt không được hiểu là "tắt")
+            for k in dict.fromkeys(form.getlist("keys")):
+                if k not in VIDEO_KEYS:
+                    continue
+                d = DEFAULT_PAGE_SETTINGS[k]
+                if isinstance(d, bool):
+                    val = form.get(k) == "on"
+                elif k not in form:
+                    continue
+                elif isinstance(d, (int, float)):
+                    try:
+                        val = parse_number(form.get(k), d)
+                    except ValueError:
+                        return vset_html(request, pid, vid, f"Ô {k} phải là số", False)
+                else:
+                    val = str(form.get(k))[:2000]
+                if val == ch.get(k):
+                    own.pop(k, None)
+                else:
+                    own[k] = val
+        else:
+            return PlainTextResponse("Thao tác không hợp lệ", 400)
+        store.x("UPDATE videos SET overrides=? WHERE id=? AND page_id=?",
+                (json.dumps(own, ensure_ascii=False) if own else None, vid, pid))
+        v = store.one("SELECT v.*, p.name, p.platform, p.settings, p.account_id, p.asset_id, p.profile_id, p.id pid "
+                      "FROM videos v JOIN pages p ON p.id=v.page_id WHERE v.page_id=? AND v.id=?", (pid, vid))
+        new_eff = store.video_settings(v, v)
+        changed = {k for k in VIDEO_KEYS if old_eff.get(k) != new_eff.get(k)}
+        if not changed:
+            return vset_html(request, pid, vid, "Không có gì thay đổi")
+        edited = (data / "edited" / f"p{pid}_{vid}.mp4").is_file()
+        if v["status"] not in ("review",) + QUEUED or not edited:
+            return vset_html(request, pid, vid, "Đã lưu — dùng khi edit video này")
+        return vset_html(request, pid, vid, *_apply_video_settings(v, changed, new_eff))
+
+    def _apply_video_settings(v, changed: set, s: dict) -> tuple[str, bool]:
+        from .. import autoio, cover
+        from ..store import VIDEO_KEYS
+        pid, vid = v["page_id"], v["id"]
+        page = store.one("SELECT * FROM pages WHERE id=?", (pid,))
+        kinds = {VIDEO_KEYS[k] for k in changed}
+        io_ok = (autoio.base_path(data, pid, vid).is_file() and autoio.io_state(data, pid, vid) is not None)
+        tt = page["platform"] == "tiktok" or bool(int(s.get("tiktok_mirror") or 0))
+        if "full" in kinds or ("io" in kinds and not io_ok) or ("io" in kinds and s.get("auto_intro")
+                                                                 and cover.state(data, pid, vid) is None):
+            err = _reedit(pid, vid, v, "Cài đặt riêng: edit lại")
+            return (err, False) if err else ("Đã lưu — đang edit lại video theo cài đặt mới, xong về Chờ duyệt", True)
+        done = []
+        if "caption" in kinds:
+            from .. import ai_caption, subtitles
+            vi = v["desc_vi"]
+            if vi is None:
+                vi = subtitles.translate_desc(v["desc"] or "", _sub_cfg())
+            if s.get("caption_ai") and "{desc_vi}" in s["caption_template"]:
+                vi = ai_caption.write(v["desc"] or "", vi or "", page["name"], _sub_cfg()) or vi
+            cap = s["caption_template"].replace("{desc_vi}", vi or "").replace("{desc}", v["desc"] or "").strip()
+            store.set_video_if(vid, pid, ("review",) + QUEUED, caption=cap)
+            done.append("caption")
+        if "cover" in kinds and tt:
+            st = cover.state(data, pid, vid)
+            if st is None and s.get("tt_cover", True):
+                cover.make(data, pid, vid, data / "raw" / f"{vid}.mp4", v["caption"] or "", v["desc_vi"] or "",
+                           hflip=bool(s.get("hflip")), style=s.get("tt_cover_style") or "frame")
+            elif st is not None:
+                cover.edit(data, pid, vid, style=s.get("tt_cover_style") if "tt_cover_style" in changed else None,
+                           off=(not s.get("tt_cover", True)) if "tt_cover" in changed else None)
+            done.append("cover")
+        if "io" in kinds or ("cover" in kinds and s.get("auto_intro")):
+            st = autoio.io_state(data, pid, vid) or {}
+            if "outro_cta" in changed:
+                st.get("texts", {}).pop("outro_cta", None)
+                autoio._save(data, pid, vid, st)
+
+            def still_ok():
+                r = store.one("SELECT status FROM videos WHERE id=? AND page_id=?", (vid, pid))
+                return bool(r) and r["status"] in ("review",) + QUEUED
+            autoio.start_rerender(data, page, vid, s, worker.page_edit_cfg(page, s).get("dub"), still_ok,
+                                  on_done=lambda: store.log(f"[{page['name']}] Đã dựng lại intro / outro {vid}",
+                                                            page_id=pid), replan=True)
+            done.append("intro / outro (đang dựng lại)")
+        return "Đã lưu và áp dụng: " + ", ".join(done), True
+
+    def _reedit(pid: int, vid: str, row, why: str) -> str:
+        """Đưa video đã edit (chưa gửi lên nền tảng) về Đã tải + hàng chờ Edit ngay. Trả lỗi ("" = được)."""
+        if not (data / "raw" / f"{vid}.mp4").exists():
+            return "Không còn file video gốc trên máy (đã bị dọn) nên không edit lại được."
+        allowed = ("review",) + QUEUED
+        if not store.set_video_if(vid, pid, allowed, status="downloaded", error=None):
+            return "Video vừa đổi trạng thái (có thể đang được đăng) — tải lại trang để xem mới."
+        try:
+            r = worker.request_edit(pid, vid)
+        except RuntimeError as e:
+            store.set_video_if(vid, pid, ("downloaded",), status=row["status"])
+            return str(e)
+        store.log(f"[{row['name']}] {why} {vid} (đang ở {STATUS_VI.get(row['status'], row['status'])})"
+                  + (" — chờ việc đang chạy xong" if r == "queued" else ""), page_id=pid)
+        return ""
+
     @app.post("/videos/{pid}/{vid}/reedit", response_class=HTMLResponse)
     def video_reedit(request: Request, pid: int, vid: str):
         """Nút "Edit lại" (hộp xem): video đã edit nhưng CHƯA gửi lên nền tảng (Chờ duyệt / Đã duyệt / chờ gửi lịch)
@@ -3681,17 +3873,9 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         if row["status"] not in allowed:
             return PlainTextResponse(f'Chỉ edit lại được video chưa gửi lên nền tảng — video này đang ở '
                                      f'"{STATUS_VI.get(row["status"], row["status"])}".', 400)
-        if not (data / "raw" / f"{vid}.mp4").exists():
-            return PlainTextResponse("Không còn file video gốc trên máy (đã bị dọn) nên không edit lại được.", 400)
-        if not store.set_video_if(vid, pid, allowed, status="downloaded", error=None):
-            return PlainTextResponse("Video vừa đổi trạng thái (có thể đang được đăng) — tải lại trang để xem mới.", 400)
-        try:
-            r = worker.request_edit(pid, vid)
-        except RuntimeError as e:
-            store.set_video_if(vid, pid, ("downloaded",), status=row["status"])
-            return PlainTextResponse(str(e), 400)
-        store.log(f"[{row['name']}] Bấm Edit lại {vid} (đang ở {STATUS_VI.get(row['status'], row['status'])})"
-                  + (" — chờ việc đang chạy xong" if r == "queued" else ""), page_id=pid)
+        err = _reedit(pid, vid, row, "Bấm Edit lại")
+        if err:
+            return PlainTextResponse(err, 400)
         return view_html(request, pid, vid, msg="Đã đưa vào hàng chờ edit lại theo cài đặt kênh hiện tại — "
                                                 "edit xong video về Chờ duyệt (bản edit cũ được thay)")
 
@@ -3729,8 +3913,9 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             done.append((pid, vid))
             for f in (data / "edited" / f"p{pid}_{vid}.mp4", data / "thumbs" / f"p{pid}_{vid}.jpg"):
                 f.unlink(missing_ok=True)
-            from .. import cover
+            from .. import autoio, cover
             cover.remove(data, pid, vid)
+            autoio.remove(data, pid, vid)
             if not store.one("SELECT 1 FROM videos WHERE id=?", (vid,)):
                 (data / "raw" / f"{vid}.mp4").unlink(missing_ok=True)
         for pid in sorted({p for p, _ in done}):

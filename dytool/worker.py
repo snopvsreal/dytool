@@ -352,7 +352,7 @@ class Worker:
                     self.store.log(f"[{page['name']}] Không tải được {row['id']}: backend tải Douyin chưa chạy "
                                    f"(xem data/tdl_server.log) — video vẫn ở Tìm thấy", "error", page["id"])
                 return
-        if self.store.page_settings(page)["dub_enabled"]:
+        if self.store.video_settings(page, row)["dub_enabled"]:
             progress.begin("edit", "Edit + lồng tiếng", page["name"], row["id"], row["desc"] or "")
             self.current = f"Đang bật giọng nói để edit {row['id']}"
             deadline = time.time() + 300
@@ -429,8 +429,9 @@ class Worker:
         return "queued" if busy else "started"
 
     # ---------- cấu hình theo Page ----------
-    def page_edit_cfg(self, page) -> dict:
-        s = self.store.page_settings(page)
+    def page_edit_cfg(self, page, s: dict | None = None) -> dict:
+        """Cấu hình edit theo cài đặt kênh — `s` = cài đặt đã gộp cài đặt riêng của video (store.video_settings)."""
+        s = s or self.store.page_settings(page)
         e = copy.deepcopy(self.cfg["edit"])
         e["hflip"] = bool(s["hflip"])
         e["rotate_deg"] = float(s["rotate_deg"])
@@ -567,6 +568,10 @@ class Worker:
             # cover TikTok (cover.py) của bản edit đã xoá; thư mục ".new" sót lại khi tạo dở
             gone = not (self.data / "edited" / f"{p.name}.mp4").exists() or p.name.endswith(".new")
             if gone and now - p.stat().st_mtime > 86400:
+                rm(p)
+        for p in (self.data / "autoio").iterdir() if (self.data / "autoio").is_dir() else ():
+            # bản edit chưa intro / outro (autoio.py) của bản edit đã xoá
+            if not (self.data / "edited" / f"{p.name}.mp4").exists() and now - p.stat().st_mtime > 86400:
                 rm(p)
         for logs in list((self.data / "accounts").glob("*/fb_logs")) + list((self.data / "accounts").glob("*/tt_logs")):
             for p in logs.iterdir():
@@ -1120,10 +1125,10 @@ class Worker:
         progress.begin("edit", "Edit + lồng tiếng", page["name"], row["id"], row["desc"] or "")
         src = self.data / "raw" / f"{row['id']}.mp4"
         dst = self.data / "edited" / f"p{page['id']}_{row['id']}.mp4"
-        s = self.store.page_settings(page)
+        s = self.store.video_settings(page, row)       # cài đặt kênh + cài đặt riêng của video
         try:
-            ecfg = self.page_edit_cfg(page)
-            edit(src, dst, self.data / "work", ecfg)
+            ecfg = self.page_edit_cfg(page, s)
+            # caption + cover làm TRƯỚC edit (chỉ cần video gốc): intro tự động dùng khung + tiêu đề của cover
             # mô tả đã dịch sẵn sau khi quét (desc_vi.py) / người dùng sửa trong hộp xem -> dùng luôn, không dịch lại
             fresh = self.store.one("SELECT desc_vi FROM videos WHERE id=? AND page_id=?", (row["id"], page["id"]))
             if fresh and fresh["desc_vi"] is not None:
@@ -1142,11 +1147,27 @@ class Worker:
             # — lỗi lúc này là sau khi đã tốn công lồng tiếng xong
             caption = (s["caption_template"].replace("{desc_vi}", desc_vi)
                        .replace("{desc}", row["desc"] or "").strip())
-            from . import services
-            services.vs_touch()     # vừa lồng tiếng xong: tính giờ rảnh từ lúc này (edit dài hơn hạn tắt khi rảnh)
-            if self.wants_cover(page, s):
+            if self.wants_cover(page, s) or s.get("auto_intro"):
                 self._make_cover(page, row, src, caption, desc_vi, s)
                 progress.check()
+            if s.get("auto_intro") or s.get("auto_outro"):
+                from . import autoio
+                ecfg["auto_io"] = autoio.plan(
+                    self.data, page, s, row["id"], ecfg.get("dub"),
+                    log=lambda m: self.store.log(f"[{page['name']}] {row['id']}: {m}", "warn", page["id"]))
+                progress.check()
+            from . import autoio
+            if ecfg.get("auto_io"):
+                ecfg["keep_base"] = str(autoio.base_path(self.data, page["id"], row["id"]))
+            edit(src, dst, self.data / "work", ecfg)
+            if ecfg.get("auto_io"):
+                out = ecfg.get("output", {})
+                autoio.save_io(self.data, page["id"], row["id"], ecfg["auto_io"], ecfg.get("template"),
+                               int(out.get("crf", 20)), out.get("preset", "medium"))
+            else:
+                autoio.remove(self.data, page["id"], row["id"])
+            from . import services
+            services.vs_touch()     # vừa lồng tiếng xong: tính giờ rảnh từ lúc này (edit dài hơn hạn tắt khi rảnh)
             status = "approved" if s["auto_publish"] else "review"
             # chỉ ghi khi video vẫn "Đã tải": người dùng bấm Bỏ trong lúc edit thì không được kéo nó về chờ đăng
             if self.store.set_video_if(row["id"], page["id"], ("downloaded",), status=status, caption=caption,
@@ -1205,7 +1226,7 @@ class Worker:
     def _cover_for(self, page, row) -> Path | None:
         """Ảnh cover khi đăng TikTok. Video edit trước khi có tính năng này (chưa có cover) -> tạo nhanh không AI."""
         from . import cover
-        s = self.store.page_settings(page)
+        s = self.store.video_settings(page, row)
         if not self.wants_cover(page, s):
             return None
         if cover.state(self.data, page["id"], row["id"]) is None:

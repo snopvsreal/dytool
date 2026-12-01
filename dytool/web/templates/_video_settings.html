@@ -1,0 +1,94 @@
+{# Cài đặt riêng của 1 video (store.VIDEO_KEYS) — nạp vào #vv-set trong hộp xem (_video_view.html).
+   Ô nào khác cài đặt kênh = riêng của video (nhãn "Riêng" + nút Theo kênh); giống = theo kênh. #}
+{% set labels = {
+  'tt_cover_style:frame': 'chữ trên khung', 'tt_cover_style:band': 'dải màu', 'tt_cover_style:plain': 'chỉ khung',
+  'dub_pace:slow': 'chậm rãi', 'dub_pace:normal': 'vừa', 'dub_pace:fast': 'nhanh',
+  'text_source:auto': 'tự động', 'text_source:ocr': 'phụ đề', 'text_source:asr': 'nghe giọng',
+  'gender:auto': 'tự nhận', 'gender:male': 'nam', 'gender:female': 'nữ'} %}
+{% set base = '/videos/' ~ v.page_id ~ '/' ~ v.id ~ '/settings' %}
+{% macro mark(k) %}
+  {%- if k in own -%}
+  <span class="vs-own">Riêng · kênh: <b>{{ fmt(k, ch[k]) }}</b></span>
+  <button type="button" class="linkbtn small" hx-post="{{ base }}" hx-vals='{"act": "reset", "key": "{{ k }}"}'
+          hx-target="#vv-set" hx-swap="innerHTML">Theo kênh</button>
+  {%- else -%}<span class="small muted">theo kênh</span>{%- endif -%}
+{% endmacro %}
+{% macro fmt(k, val) -%}
+  {%- if val is sameas true %}bật{% elif val is sameas false %}tắt
+  {%- elif k == 'caption_template' %}{{ val|truncate(28, true, '…') }}
+  {%- else %}{{ labels.get(k ~ ':' ~ val, val) if val != '' else 'trống' }}{% endif -%}
+{%- endmacro %}
+{% macro check(k, text) %}
+  <div class="vs-row"><input type="hidden" name="keys" value="{{ k }}"><label class="check"><input type="checkbox" name="{{ k }}" {{ 'checked' if s[k] }}> <span>{{ text }}</span></label>
+    <span class="vs-mark">{{ mark(k) }}</span></div>
+{% endmacro %}
+{% macro choose(k, text, opts) %}
+  <div class="vs-row"><input type="hidden" name="keys" value="{{ k }}"><label for="vs-{{ k }}">{{ text }}</label><span class="vs-mark">{{ mark(k) }}</span></div>
+  <select id="vs-{{ k }}" name="{{ k }}">
+    {% for key, name in opts %}<option value="{{ key }}" {{ 'selected' if s[k] == key }}>{{ name }}</option>{% endfor %}
+  </select>
+{% endmacro %}
+{% macro num(k, text, lo, hi) %}
+  <div><div class="vs-row"><input type="hidden" name="keys" value="{{ k }}"><label for="vs-{{ k }}">{{ text }}</label><span class="vs-mark">{{ mark(k) }}</span></div>
+    <input id="vs-{{ k }}" type="number" step="0.1" min="{{ lo }}" max="{{ hi }}" name="{{ k }}" value="{{ s[k] }}"></div>
+{% endmacro %}
+<section class="vv-set card" aria-labelledby="vs-h">
+  <div class="row" style="align-items:center; gap:8px">
+    <h3 id="vs-h" style="margin:0">Cài đặt riêng video này</h3>
+    {% if own %}<span class="pill info">{{ own|length }} mục riêng</span>{% endif %}
+    <span class="spacer"></span>
+    <span id="vs-busy" class="htmx-indicator small muted"><span class="spin" aria-hidden="true"></span> đang áp dụng…</span>
+    <button type="button" class="btn icon sm ghost" aria-label="Đóng" onclick="document.getElementById('vv-set').innerHTML=''">
+      <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+  </div>
+  {% if msg %}<div class="notice {{ '' if ok else 'warn' }}" role="status" style="margin:8px 0 0">{{ msg }}</div>{% endif %}
+  {% if sent %}
+  <p class="small muted">Video đã gửi lên nền tảng — không đổi cài đặt được nữa.</p>
+  {% else %}
+  <form hx-post="{{ base }}" hx-target="#vv-set" hx-swap="innerHTML" hx-indicator="#vs-busy" hx-disabled-elt="find button">
+    <input type="hidden" name="act" value="apply">
+    <details class="vs-grp" open><summary>Cover · intro · outro</summary>
+      {% if tt %}
+      {{ check('tt_cover', 'Ảnh cover TikTok') }}
+      {{ choose('tt_cover_style', 'Kiểu cover', [('frame', 'Chữ trên khung hình'), ('band', 'Chữ trên dải màu'), ('plain', 'Chỉ khung hình')]) }}
+      {% endif %}
+      {{ check('auto_intro', 'Intro tự động: khoảnh khắc hay nhất + tiêu đề cover') }}
+      {{ check('auto_outro', 'Outro tự động: ảnh kênh, tên kênh, lời mời theo dõi') }}
+      <div class="vs-row"><input type="hidden" name="keys" value="outro_cta"><label for="vs-outro_cta">Lời mời theo dõi</label><span class="vs-mark">{{ mark('outro_cta') }}</span></div>
+      <input id="vs-outro_cta" type="text" name="outro_cta" maxlength="120" autocomplete="off" value="{{ s.outro_cta }}" placeholder="{kenh} = tên kênh">
+      <div class="grid g2" style="gap:0 12px">{{ num('auto_intro_dur', 'Intro dài (giây)', 1, 3) }}{{ num('auto_outro_dur', 'Outro dài (giây)', 1.5, 6) }}</div>
+      {{ check('outro_voice', 'Giọng kênh đọc lời mời') }}
+    </details>
+    <details class="vs-grp"><summary>Edit &amp; lồng tiếng</summary>
+      {{ check('subs_enabled', 'Phụ đề tiếng Việt') }}
+      {{ check('dub_enabled', 'Lồng tiếng Việt') }}
+      {{ check('dub_text_only', 'Lồng tiếng cả video chỉ có chữ') }}
+      {{ check('dub_keep_sfx', 'Giữ tiếng gốc ngoài lời nói (tiếng mèo…)') }}
+      {{ check('dub_duck_bg', 'Tự giảm nhạc nền') }}
+      {{ check('hflip', 'Lật ngang video') }}
+      {{ choose('dub_pace', 'Tốc độ đọc', [('slow', 'Chậm rãi'), ('normal', 'Vừa'), ('fast', 'Nhanh')]) }}
+      {{ choose('text_source', 'Lấy lời để dịch từ', [('auto', 'Tự động'), ('ocr', 'Phụ đề trên video'), ('asr', 'Nghe giọng nói')]) }}
+      {{ choose('gender', 'Giọng', [('auto', 'Tự nhận nam / nữ'), ('male', 'Luôn giọng nam'), ('female', 'Luôn giọng nữ')]) }}
+      {% set lib = vs_cached_voices() %}
+      {% for g, label in (('male', 'Giọng nam'), ('female', 'Giọng nữ')) %}
+        {% set k = 'voice_' ~ g ~ '_profile' %}
+        {% set opts = [('', 'Thiết kế theo mô tả của kênh')] %}
+        {% for pr in lib %}{% set _ = opts.append((pr.name, pr.name)) %}{% endfor %}
+        {% if s[k] and s[k] not in lib|map(attribute='name')|list %}{% set _ = opts.append((s[k], s[k] ~ ' (không thấy trong Giọng đã lưu)')) %}{% endif %}
+        {{ choose(k, label, opts) }}
+      {% endfor %}
+    </details>
+    <details class="vs-grp"><summary>Caption</summary>
+      <div class="vs-row"><input type="hidden" name="keys" value="caption_template"><label for="vs-cap">Mẫu caption</label><span class="vs-mark">{{ mark('caption_template') }}</span></div>
+      <textarea id="vs-cap" name="caption_template" rows="3">{{ s.caption_template }}</textarea>
+      {{ check('caption_ai', 'AI viết caption + hashtag') }}
+    </details>
+    <div class="row" style="gap:6px; margin-top:12px; align-items:center">
+      <button class="btn sm primary">Áp dụng</button>
+      {% if own %}<button type="button" class="btn sm ghost" hx-post="{{ base }}" hx-vals='{"act": "reset_all"}'
+              hx-target="#vv-set" hx-swap="innerHTML" data-confirm-ok="Về theo kênh"
+              hx-confirm="Bỏ hết cài đặt riêng của video này, dùng lại cài đặt kênh?">Bỏ hết cài đặt riêng</button>{% endif %}
+    </div>
+  </form>
+  {% endif %}
+</section>

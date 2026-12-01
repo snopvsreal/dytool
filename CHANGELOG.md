@@ -8,6 +8,16 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.6.16] — 2026-12-01
+
+**Intro / outro tự động · Cài đặt riêng từng video**
+
+- ✨ Intro tự động: video mở đầu bằng 1–3 giây khoảnh khắc hay nhất (khung cover) kèm tiêu đề cover chữ to, rồi mới vào video.
+- ✨ Outro tự động: ảnh kênh, tên kênh và lời mời theo dõi trên nền khung cuối làm mờ; giọng lồng tiếng của kênh đọc lời mời.
+- ✨ Hộp duyệt video có mục Chữ intro · outro: sửa chữ intro, tên kênh, lời mời rồi dựng lại video trong khoảng nửa phút, không edit / lồng tiếng lại.
+- ✨ Nút Cài đặt riêng trong hộp xem video: đổi cover, intro / outro, phụ đề, lồng tiếng, giọng, tốc độ đọc, lật hình, mẫu caption chỉ cho video đó; ô chưa đổi vẫn theo kênh. Video đã edit thì áp dụng ngay bằng cách nhanh nhất (làm lại cover / caption / intro · outro, hoặc edit lại khi cần). Danh sách video có nhãn Riêng.
+- 🎨 Cài đặt kênh có tab riêng Cover · intro · outro (cài đặt cover trước nằm cuối tab Caption).
+
 ## [0.6.15] — 2026-12-01
 
 **Sửa lỗi AI Codex**

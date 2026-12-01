@@ -273,7 +273,7 @@ wheels = [
 
 [[package]]
 name = "dytool"
-version = "0.6.15"
+version = "0.6.16"
 source = { editable = "." }
 dependencies = [
     { name = "accelerate" },

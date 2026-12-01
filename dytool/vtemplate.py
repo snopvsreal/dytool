@@ -504,10 +504,71 @@ def _join(g: _G, va: tuple[str, str], vb: tuple[str, str], len_a: float, trans: 
     return (v, a), td
 
 
+_AFMT = "aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo"
+
+
+def _silence(g: _G, dur: float, a: str) -> None:
+    g.add(f"anullsrc=r=44100:cl=stereo,atrim=duration={_q(dur)},aformat=sample_fmts=fltp:channel_layouts=stereo[{a}]")
+
+
+def _auto_hook(g: _G, spec: dict, src: Path, info: dict, W: int, H: int, fps: str) -> tuple[str, str]:
+    """Intro tự động (autoio): đoạn ngắn ở khoảnh khắc khung cover, phóng to chậm + tiêu đề cover."""
+    from .autoio import title_layer
+    dur = spec["dur"]
+    t0 = max(0.0, min(spec["t"], info["dur"] - dur - 0.1))
+    i = g.input("-ss", _q(t0), "-t", _q(dur + 0.5), "-i", str(src.resolve()))
+    v, a = g.lab("hkv"), g.lab("hka")
+    zoom = (f"scale=w='2*trunc({W}*(1+0.06*t/{_q(dur)})/2)':h='2*trunc({H}*(1+0.06*t/{_q(dur)})/2)':eval=frame,"
+            f"crop={W}:{H}")
+    chain = (f"[{i}:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,{zoom},"
+             f"fps={fps},format=yuv420p")
+    if spec.get("title"):
+        png = title_layer(spec["title"], W, H, g.work / f"auto_title_{W}x{H}.png")
+        j = g.input("-loop", "1", "-t", _q(dur + 0.5), "-i", str(png.resolve()))
+        b, lay = g.lab("hb"), g.lab("hl")
+        g.add(chain + f"[{b}]")
+        g.add(f"[{j}:v]format=rgba,fade=t=in:st=0.05:d=0.25:alpha=1[{lay}]")
+        chain = f"[{b}][{lay}]overlay=0:'H*0.03*max(0,1-t/0.35)':shortest=1,format=yuv420p"
+    g.add(f"{chain},trim=duration={_q(dur)},setpts=PTS-STARTPTS,settb=AVTB[{v}]")
+    if info["audio"]:
+        g.add(f"[{i}:a]{_AFMT},apad,atrim=duration={_q(dur)},afade=t=out:st={_q(max(0, dur - 0.3))}:d=0.3[{a}]")
+    else:
+        _silence(g, dur, a)
+    return v, a
+
+
+def _auto_outro(g: _G, spec: dict, src: Path, W: int, H: int, fps: str) -> tuple[str, str]:
+    """Outro tự động (autoio): khung cuối làm mờ + ảnh kênh, tên kênh, câu kêu gọi; giọng kênh đọc (nếu có)."""
+    from .autoio import outro_layer
+    dur = spec["dur"]
+    i = g.input("-sseof", "-0.6", "-i", str(src.resolve()))
+    png = outro_layer(spec, W, H, g.work / f"auto_outro_{W}x{H}.png")
+    j = g.input("-loop", "1", "-t", _q(dur + 0.5), "-i", str(png.resolve()))
+    bg, lay, v, a = g.lab("ob"), g.lab("ol"), g.lab("otv"), g.lab("ota")
+    w2, h2 = W // 4 * 2, H // 4 * 2
+    g.add(f"[{i}:v]trim=end_frame=1,scale={w2}:{h2}:force_original_aspect_ratio=increase,crop={w2}:{h2},"
+          f"boxblur=14:2,eq=brightness=-0.2:saturation=0.8,scale={W}:{H},setsar=1,"
+          f"tpad=stop_mode=clone:stop_duration={_q(dur + 0.5)},fps={fps},format=yuv420p[{bg}]")
+    g.add(f"[{j}:v]format=rgba,fade=t=in:st=0:d=0.35:alpha=1[{lay}]")
+    g.add(f"[{bg}][{lay}]overlay=0:'H*0.04*max(0,1-t/0.4)':shortest=1,format=yuv420p,"
+          f"trim=duration={_q(dur)},setpts=PTS-STARTPTS,settb=AVTB[{v}]")
+    voice = Path(spec["voice"]) if spec.get("voice") else None
+    if voice and voice.is_file():
+        k = g.input("-i", str(voice.resolve()))
+        g.add(f"[{k}:a]{_AFMT},adelay=300|300,apad,atrim=duration={_q(dur)}[{a}]")
+    else:
+        _silence(g, dur, a)
+    return v, a
+
+
 def build(src: Path, work: Path, tpl: dict, data: Path, fps: str = "30", max_long: int = 1920,
-          base: dict | None = None) -> tuple[_G, str, str, float]:
-    """-> (đồ thị, nhãn hình cuối, nhãn tiếng cuối, độ dài)."""
+          base: dict | None = None, auto: dict | None = None) -> tuple[_G, str, str, float]:
+    """-> (đồ thị, nhãn hình cuối, nhãn tiếng cuối, độ dài). `auto` = intro / outro tự động (autoio.plan) — chỉ dùng
+    khi mẫu chưa có intro / outro của người dùng."""
     t = normalize(tpl)
+    auto = auto or {}
+    auto_in = auto.get("intro") if not t["intro"]["enabled"] else None
+    auto_out = auto.get("outro") if not t["outro"]["enabled"] else None
     info = _probe(src)
     if not info["w"]:
         raise RuntimeError("Không đọc được video")
@@ -610,8 +671,8 @@ def build(src: Path, work: Path, tpl: dict, data: Path, fps: str = "30", max_lon
         y = "0" if pg["pos"] == "top" else f"H-{bh}"
         g.add(f"[{cur}][{bar}]overlay=x='-W+W*t/{_q(D)}':y={y}:shortest=1[{nxt}]")
         cur = nxt
-    fi = m["fade_in"] if not t["intro"]["enabled"] else 0
-    fo = m["fade_out"] if not t["outro"]["enabled"] else 0
+    fi = m["fade_in"] if not (t["intro"]["enabled"] or auto_in) else 0
+    fo = m["fade_out"] if not (t["outro"]["enabled"] or auto_out) else 0
     tail = f"trim=duration={_q(D)},setpts=PTS-STARTPTS,settb=AVTB"
     if fi:
         tail += f",fade=t=in:st=0:d={_q(fi)}"
@@ -640,7 +701,17 @@ def build(src: Path, work: Path, tpl: dict, data: Path, fps: str = "30", max_lon
         td = min(it["trans_dur"], it["duration"] / 2, D / 2)
         seq, used = _join(g, iseg, seq, it["duration"], it["transition"], td)
         total = it["duration"] + D - used
-    if t["outro"]["enabled"]:
+    elif auto_in:
+        hook = _auto_hook(g, auto_in, src, info, W, H, fps)
+        td = min(0.2, D / 2)
+        seq, used = _join(g, hook, seq, auto_in["dur"], "fade", td)
+        total = auto_in["dur"] + D - used
+    if auto_out:
+        oseg = _auto_outro(g, auto_out, src, W, H, fps)
+        td = min(0.4, auto_out["dur"] / 2, D / 2)
+        seq, used = _join(g, seq, oseg, total, "fade", td)
+        total = total + auto_out["dur"] - used
+    elif t["outro"]["enabled"]:
         ot = t["outro"]
         oseg = _segment(g, ot, data, W, H, fps, "out")
         td = min(ot["trans_dur"], ot["duration"] / 2, D / 2)
@@ -670,14 +741,15 @@ def is_noop(tpl: dict | None) -> bool:
 
 
 def apply(src: Path, dst: Path, work: Path, tpl: dict, data: Path, crf: int = 20, preset: str = "medium",
-          max_seconds: float | None = None, max_long: int = 1920, base: dict | None = None) -> float:
+          max_seconds: float | None = None, max_long: int = 1920, base: dict | None = None,
+          auto: dict | None = None) -> float:
     """Áp mẫu lên `src` -> `dst`. Trả độ dài video ra (giây). Render thử: `max_seconds` = chỉ xuất N giây đầu,
     `max_long` nhỏ (vd 960) = xuất cỡ nhỏ cho nhanh."""
     from .editor import frame_rate
     from .subtitles import ensure_fonts
     work.mkdir(parents=True, exist_ok=True)
     ensure_fonts(work)
-    g, v, a, total = build(src, work, tpl, data, frame_rate(src), max_long, base)
+    g, v, a, total = build(src, work, tpl, data, frame_rate(src), max_long, base, auto)
     cmd = ["ffmpeg", "-y", "-loglevel", "error"]
     for args in g.inputs:
         cmd += args

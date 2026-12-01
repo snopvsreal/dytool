@@ -10,6 +10,7 @@
   <button type="button" role="tab" data-tab="lich">Đăng &amp; lịch</button>
   <button type="button" role="tab" data-tab="edit">Edit &amp; lồng tiếng</button>
   <button type="button" role="tab" data-tab="caption">Caption</button>
+  <button type="button" role="tab" data-tab="cover">Cover · intro · outro</button>
   {% if not tt %}<button type="button" role="tab" data-tab="kem">Đăng kèm · nhóm</button>{% endif %}
   <button type="button" role="tab" data-tab="loc">Lọc video</button>
   <span class="spacer"></span>
@@ -117,7 +118,10 @@
       <label class="check" style="margin-top:12px"><input type="checkbox" name="caption_ai" {{ 'checked' if s.caption_ai }}>
         <span>AI viết caption hấp dẫn + hashtag thay cho bản dịch thô (chỗ <code>{desc_vi}</code>) — cần cài AI ở Cài đặt › AI;
           AI lỗi thì dùng bản dịch như cũ. Ở khối duyệt video cũng có nút <b>AI viết lại</b>.</span></label>
-      <h3 style="margin-top:20px">Cover TikTok</h3>
+    </section>
+
+    <section class="card tabpanel" data-panel="cover" role="tabpanel" hidden>
+      <h2>Cover TikTok</h2>
       <label class="check"><input type="checkbox" name="tt_cover" {{ 'checked' if s.tt_cover }}>
         <span>Tự làm ảnh cover khi đăng TikTok{% if not tt %} (lúc đăng kèm){% endif %}</span></label>
       <label for="f-tt_cover_style">Kiểu cover</label>
@@ -125,6 +129,31 @@
         {% for key, name in {'frame': 'Chữ trên khung hình', 'band': 'Chữ trên dải màu', 'plain': 'Chỉ khung hình'}.items() %}
         <option value="{{ key }}" {{ 'selected' if s.tt_cover_style == key }}>{{ name }}</option>{% endfor %}
       </select>
+
+      <h2 style="margin-top:22px">Intro tự động</h2>
+      <label class="check"><input type="checkbox" name="auto_intro" {{ 'checked' if s.auto_intro }}>
+        <span>Mở đầu bằng khoảnh khắc hay nhất của video + tiêu đề cover</span></label>
+      <div class="grid g3" style="gap:0 12px">
+        <div><label for="f-auto_intro_dur">Dài (giây)</label>
+          <input id="f-auto_intro_dur" type="number" step="0.1" min="1" max="3" name="auto_intro_dur" value="{{ s.auto_intro_dur }}"></div>
+      </div>
+
+      <h2 style="margin-top:22px">Outro tự động</h2>
+      <label class="check"><input type="checkbox" name="auto_outro" {{ 'checked' if s.auto_outro }}>
+        <span>Kết bằng ảnh kênh, tên kênh và lời mời theo dõi</span></label>
+      <label for="f-outro_cta">Lời mời theo dõi</label>
+      <input id="f-outro_cta" type="text" autocomplete="off" name="outro_cta" maxlength="120" value="{{ s.outro_cta }}"
+             placeholder="{kenh} = tên kênh">
+      <div class="grid g3" style="gap:0 12px">
+        <div><label for="f-auto_outro_dur">Dài (giây)</label>
+          <input id="f-auto_outro_dur" type="number" step="0.1" min="1.5" max="6" name="auto_outro_dur" value="{{ s.auto_outro_dur }}"></div>
+      </div>
+      <label class="check" style="margin-top:12px"><input type="checkbox" name="outro_voice" {{ 'checked' if s.outro_voice }}>
+        <span>Giọng lồng tiếng của kênh đọc lời mời</span></label>
+      {% set t = s.tpl or {} %}
+      {% if (t.intro and t.intro.enabled) or (t.outro and t.outro.enabled) %}
+      <p class="small muted" style="margin-top:12px">Mẫu edit đang có {{ 'intro' if t.intro and t.intro.enabled }}{{ ' và ' if t.intro and t.intro.enabled and t.outro and t.outro.enabled }}{{ 'outro' if t.outro and t.outro.enabled }} riêng — phần đó dùng video của mẫu.</p>
+      {% endif %}
     </section>
 
     {% if not tt %}
@@ -195,6 +224,8 @@
       {% set bits = [] %}
       {% if t.intro and t.intro.enabled %}{% set _ = bits.append('Intro') %}{% endif %}
       {% if t.outro and t.outro.enabled %}{% set _ = bits.append('Outro') %}{% endif %}
+      {% if s.auto_intro and not (t.intro and t.intro.enabled) %}{% set _ = bits.append('Intro tự động') %}{% endif %}
+      {% if s.auto_outro and not (t.outro and t.outro.enabled) %}{% set _ = bits.append('Outro tự động') %}{% endif %}
       {% if t.layers %}{% set _ = bits.append(t.layers|length ~ ' chữ / logo') %}{% endif %}
       {% if t.music and t.music.file %}{% set _ = bits.append('Nhạc nền') %}{% endif %}
       {% if t.canvas and t.canvas.ratio and t.canvas.ratio != 'keep' %}{% set _ = bits.append('Khung ' ~ t.canvas.ratio) %}{% endif %}
