@@ -8,6 +8,16 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.6.14] — 2026-12-01
+
+**Cover TikTok tự động**
+
+- ✨ Edit xong, dytool tự làm ảnh cover cho video đăng TikTok (kênh TikTok và Page có đăng kèm TikTok): chọn khung hình đẹp trong video, AI chọn khung hợp nội dung nhất và viết chữ ngắn lên ảnh, chữ Trung in sẵn trong khung được xoá.
+- ✨ Hộp duyệt video có mục Cover TikTok: chọn khung khác, sửa chữ, đổi kiểu (Chữ viền / Dải màu / Không chữ), AI chọn lại, Tạo lại, Không dùng cover.
+- ✨ Lúc đăng TikTok, cover được đặt lên và kiểm tra lại; không đặt được thì không đăng, video về Chờ duyệt kèm lý do.
+- 🎨 Cài đặt kênh › Caption: bật / tắt cover và kiểu cover mặc định.
+- 🛠️ Gỡ ElevenLabs: xoá thêm file nhật ký đăng nhập còn sót.
+
 ## [0.6.13] — 2026-12-01
 
 **Gỡ ElevenLabs, trang Giọng nói gọn hơn**
