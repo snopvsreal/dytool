@@ -2042,3 +2042,19 @@ dialog.chset.updpop { width: min(1040px, 94vw); height: fit-content; max-height:
 #updpop-body .upd-head h2 { margin: 0; font-size: 18px; }
 #updpop-body .upd-head .sub { margin: 2px 0 0; }
 dialog.chset.updpop:focus { outline: none; }
+/* Cover TikTok trong hộp xem video (_cover.html, cover.py) — 2026-12-01 */
+.vv-cover { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.cv-row { display: grid; grid-template-columns: 135px minmax(0, 1fr); gap: 14px; margin-top: 8px; align-items: start; }
+.cv-main { position: relative; display: block; width: 135px; aspect-ratio: 9 / 16; background: var(--tile); outline: 1px solid var(--line); }
+.cv-main img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cv-main.is-off img { opacity: .35; filter: grayscale(1); }
+.cv-off { position: absolute; inset: auto 0 8px; text-align: center; font-size: 12px; font-weight: 600; color: var(--t1); }
+.cv-side { display: grid; gap: 10px; min-width: 0; }
+.cv-cands { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.cv-cand { flex: none; display: grid; gap: 2px; justify-items: center; padding: 2px; border: 0; background: transparent;
+  color: var(--t3); font: 500 11px var(--font); cursor: pointer; outline: 2px solid transparent; outline-offset: -2px; }
+.cv-cand img { width: 45px; height: 80px; object-fit: cover; display: block; }
+.cv-cand[aria-pressed="true"] { outline-color: var(--primary); color: var(--t1); }
+.cv-cand:hover img { opacity: .85; }
+.cv-title input { flex: 1; min-width: 0; }
+.vv-cover .seg { margin: 0; }

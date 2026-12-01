@@ -250,8 +250,10 @@ def login(provider: str) -> None:
 
 # ---------------- gọi ----------------
 
-def ask(prompt: str, provider: str | None = None, timeout: int = 600) -> str:
-    """Gửi 1 đề bài, trả lời bằng chữ. Lỗi (chưa cài / chưa đăng nhập / CLI lỗi / hết hạn mức) -> AIError rõ ràng."""
+def ask(prompt: str, provider: str | None = None, timeout: int = 600, images: list[Path] | None = None) -> str:
+    """Gửi 1 đề bài, trả lời bằng chữ. Lỗi (chưa cài / chưa đăng nhập / CLI lỗi / hết hạn mức) -> AIError rõ ràng.
+    images: ảnh kèm theo — chép vào thư mục làm việc tên 1.jpg, 2.jpg… (đề bài gọi theo tên đó); Claude đọc bằng công
+    cụ Read (--allowedTools Read), Codex qua -i, Gemini qua @tên file (cover.py)."""
     provider = provider or active()
     if not provider:
         raise AIError("Chưa chọn AI — vào Cài đặt › AI, cài và đăng nhập Claude / Codex / Gemini CLI")
@@ -264,14 +266,24 @@ def ask(prompt: str, provider: str | None = None, timeout: int = 600) -> str:
     work = Path(tempfile.mkdtemp(prefix="dy-ai-"))           # thư mục trống: CLI không đọc dự án / CLAUDE.md nào
     env = _env()
     try:
+        names = []
+        for i, img in enumerate(images or []):
+            name = f"{i + 1}{Path(img).suffix.lower() or '.jpg'}"
+            shutil.copyfile(img, work / name)
+            names.append(name)
         if provider == "claude":
             argv, out_file = [e, "-p", "--output-format", "text"], None
+            if names:
+                argv += ["--allowedTools", "Read"]
         elif provider == "codex":
             out_file = work / "out.txt"
-            argv = [e, "exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "--color", "never",
-                    "-o", str(out_file), "-"]
+            argv = [e, "exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "--color", "never"]
+            for n in names:
+                argv += ["-i", n]
+            argv += ["-o", str(out_file), "-"]
         else:
-            argv, out_file = [e, "-p", "Làm đúng yêu cầu trong phần dưới đây."], None
+            argv, out_file = [e, "-p", "Làm đúng yêu cầu trong phần dưới đây."
+                              + (" Ảnh: " + " ".join("@" + n for n in names) if names else "")], None
         try:
             p = subprocess.run(argv, input=prompt, capture_output=True, text=True, encoding="utf-8", errors="replace",
                                cwd=str(work), env=env, timeout=timeout)

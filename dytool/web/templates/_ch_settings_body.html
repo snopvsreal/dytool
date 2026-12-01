@@ -117,6 +117,14 @@
       <label class="check" style="margin-top:12px"><input type="checkbox" name="caption_ai" {{ 'checked' if s.caption_ai }}>
         <span>AI viết caption hấp dẫn + hashtag thay cho bản dịch thô (chỗ <code>{desc_vi}</code>) — cần cài AI ở Cài đặt › AI;
           AI lỗi thì dùng bản dịch như cũ. Ở khối duyệt video cũng có nút <b>AI viết lại</b>.</span></label>
+      <h3 style="margin-top:20px">Cover TikTok</h3>
+      <label class="check"><input type="checkbox" name="tt_cover" {{ 'checked' if s.tt_cover }}>
+        <span>Tự làm ảnh cover khi đăng TikTok{% if not tt %} (lúc đăng kèm){% endif %}</span></label>
+      <label for="f-tt_cover_style">Kiểu cover</label>
+      <select id="f-tt_cover_style" name="tt_cover_style">
+        {% for key, name in {'frame': 'Chữ trên khung hình', 'band': 'Chữ trên dải màu', 'plain': 'Chỉ khung hình'}.items() %}
+        <option value="{{ key }}" {{ 'selected' if s.tt_cover_style == key }}>{{ name }}</option>{% endfor %}
+      </select>
     </section>
 
     {% if not tt %}

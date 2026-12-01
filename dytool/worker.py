@@ -563,6 +563,11 @@ class Worker:
         for p in (self.data / "thumbs").glob("*.jpg") if (self.data / "thumbs").is_dir() else ():
             if not (self.data / "edited" / f"{p.stem}.mp4").exists() or now - p.stat().st_mtime > 30 * 86400:
                 rm(p)          # ảnh thu nhỏ (/media/thumb) của bản edit đã xoá
+        for p in (self.data / "covers").iterdir() if (self.data / "covers").is_dir() else ():
+            # cover TikTok (cover.py) của bản edit đã xoá; thư mục ".new" sót lại khi tạo dở
+            gone = not (self.data / "edited" / f"{p.name}.mp4").exists() or p.name.endswith(".new")
+            if gone and now - p.stat().st_mtime > 86400:
+                rm(p)
         for logs in list((self.data / "accounts").glob("*/fb_logs")) + list((self.data / "accounts").glob("*/tt_logs")):
             for p in logs.iterdir():
                 if now - p.stat().st_mtime > 14 * 86400:
@@ -1139,6 +1144,9 @@ class Worker:
                        .replace("{desc}", row["desc"] or "").strip())
             from . import services
             services.vs_touch()     # vừa lồng tiếng xong: tính giờ rảnh từ lúc này (edit dài hơn hạn tắt khi rảnh)
+            if self.wants_cover(page, s):
+                self._make_cover(page, row, src, caption, desc_vi, s)
+                progress.check()
             status = "approved" if s["auto_publish"] else "review"
             # chỉ ghi khi video vẫn "Đã tải": người dùng bấm Bỏ trong lúc edit thì không được kéo nó về chờ đăng
             if self.store.set_video_if(row["id"], page["id"], ("downloaded",), status=status, caption=caption,
@@ -1176,6 +1184,37 @@ class Worker:
             self.store.log(f"[{page['name']}] Lỗi edit {row['id']}: {e}", "error", page["id"])
             traceback.print_exc()
 
+    @staticmethod
+    def wants_cover(page, s: dict) -> bool:
+        """Kênh có đăng lên TikTok (kênh TikTok riêng / Page đăng kèm TikTok) và bật Cover tự động."""
+        return bool(s.get("tt_cover", True)) and (page["platform"] == "tiktok" or bool(int(s.get("tiktok_mirror") or 0)))
+
+    def _make_cover(self, page, row, src: Path, caption: str, desc_vi: str, s: dict, use_ai: bool = True) -> bool:
+        """Tạo cover TikTok (cover.py). Lỗi chỉ ghi nhật ký — không chặn edit / đăng."""
+        from . import cover, progress
+        try:
+            cover.make(self.data, page["id"], row["id"], src, caption, desc_vi or "", hflip=bool(s.get("hflip")),
+                       style=s.get("tt_cover_style") or "frame", use_ai=use_ai, step=progress.step)
+            return True
+        except progress.Cancelled:
+            raise
+        except Exception as e:      # noqa: BLE001
+            self.store.log(f"[{page['name']}] Chưa làm được cover cho {row['id']}: {e}", "warn", page["id"])
+            return False
+
+    def _cover_for(self, page, row) -> Path | None:
+        """Ảnh cover khi đăng TikTok. Video edit trước khi có tính năng này (chưa có cover) -> tạo nhanh không AI."""
+        from . import cover
+        s = self.store.page_settings(page)
+        if not self.wants_cover(page, s):
+            return None
+        if cover.state(self.data, page["id"], row["id"]) is None:
+            src = self.data / "raw" / f"{row['id']}.mp4"
+            if not src.is_file() or not self._make_cover(page, row, src, row["caption"] or "", row["desc_vi"] or "", s,
+                                                         use_ai=False):
+                return None
+        return cover.for_upload(self.data, page["id"], row["id"])
+
     def _upload(self, page, row):
         import datetime as dt
         when = (vn_time(row["scheduled_at"])
@@ -1212,7 +1251,7 @@ class Worker:
         acc_dir = self.store.account_dir(self.data, page["account_id"])
         try:
             tt_browser.publish(acc_dir, video, row["caption"] or "", schedule_at=when, headless=self._tt_headless(),
-                               expect_user=page["profile_id"] or "")
+                               expect_user=page["profile_id"] or "", cover=self._cover_for(page, row))
             if when:
                 self.store.set_video(row["id"], page["id"], status="scheduled", error=None)
                 self.store.log(f"[{page['name']}] Đã hẹn giờ trên TikTok {row['id']} lúc {when:%H:%M %d/%m}",
@@ -1275,7 +1314,8 @@ class Worker:
         self.store.set_crosspost(*key, status="uploading")    # bị tắt giữa chừng -> _recover_uploading, không đăng lại
         try:
             tt_browser.publish(acc_dir, video, caption, schedule_at=when, headless=self._tt_headless(),
-                               expect_user=dst["profile_id"] or "")
+                               expect_user=dst["profile_id"] or "",
+                               cover=self._cover_for(src, row) if row else None)
             self.store.set_crosspost(*key, status="scheduled" if when else "uploaded", error=None)
             self.store.log(f"[{dst['name']}] Đăng kèm từ {src['name']}: {cp['video_id']} "
                            + (f"hẹn giờ {when:%H:%M %d/%m}" if when else "đã đăng"), page_id=dst["id"])

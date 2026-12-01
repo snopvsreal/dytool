@@ -257,6 +257,117 @@ def _fill_description(page, caption: str) -> None:
         page.keyboard.press("Escape")
 
 
+_COVER_MARK_JS = """() => {
+  const vis = e => { const r = e.getBoundingClientRect(); return r.width > 20 && r.height > 20; };
+  const near = e => { for (let x = e, i = 0; x && i < 4; x = x.parentElement, i++)
+                        if (/cover/i.test(String(x.className || ''))) return true; return false; };
+  document.querySelectorAll('[data-dy-cover]').forEach(e => e.removeAttribute('data-dy-cover'));
+  const img = [...document.querySelectorAll('img')].find(i => vis(i) && near(i) && !i.closest('[role=dialog]'));
+  if (img) img.setAttribute('data-dy-cover', '1');
+  return !!img;
+}"""
+
+
+def _form_cover(page) -> bytes | None:
+    """Ảnh chụp ô Cover trên form đăng (để so trước / sau khi đặt cover)."""
+    try:
+        if not page.evaluate(_COVER_MARK_JS):
+            return None
+        el = page.locator("[data-dy-cover]").first
+        el.scroll_into_view_if_needed(timeout=5000)
+        return el.screenshot(timeout=10000)
+    except Exception:
+        return None
+
+
+def _set_cover(page, cover: Path, shot: Path | None = None) -> None:
+    """Tải ảnh cover (cover.py) thay cho thư viện (hàm _set_cover của tiktok-uploader nuốt lỗi, không báo).
+    Edit cover -> đưa file vào ô Upload cover -> Save, rồi chụp lại ô Cover trên form: không đổi -> TTError (chưa đăng
+    gì; bỏ cover ở hộp xem video nếu cần đăng gấp). Đã thử trên TikTok Studio thật 2026-12-01 (dry_run). Nhãn tiếng Anh (hồ sơ TikTok để en-US) + tiếng Việt dự phòng."""
+    import re
+    from . import progress
+    progress.step("Đặt ảnh cover")
+    if not cover.is_file():
+        raise TTError(f"Không thấy file cover {cover}")
+    _dismiss_overlays(page)
+    prev = _form_cover(page)
+    opened = False
+    for loc in (page.locator("xpath=//div[contains(@class, 'edit-container')]"),
+                page.get_by_text(re.compile(r"^\s*(edit cover|chỉnh sửa ảnh bìa|sửa ảnh bìa)\s*$", re.I)),
+                page.locator("[class*=cover] [class*=edit]")):
+        try:
+            loc.first.click(timeout=8000)
+            opened = True
+            break
+        except Exception:
+            continue
+    if not opened:
+        raise TTError("Không thấy nút “Edit cover” trên TikTok Studio — chưa đăng gì")
+    page.wait_for_timeout(1500)
+    path = str(cover.resolve())
+    # Đưa file thẳng vào ô tải ảnh (thử 12/2026: bấm “Upload cover” rồi chọn qua hộp chọn file thì TikTok bỏ qua
+    # ảnh; đưa file lúc dải khung hình chưa tải xong cũng bị bỏ qua -> chờ rồi thử lại tối đa 3 lần).
+    # Tải được = ô “Upload cover” biến thành ảnh nhỏ của cover (~2 s).
+    upload_box = page.locator("label[class*=ImageUpload__uploadArea]").filter(has_text=re.compile("upload|tải", re.I))
+    file_input = page.locator("label[class*=ImageUpload] input[type=file], input[type=file][accept*=image]").last
+    done = False
+    for _attempt in range(3):
+        page.wait_for_timeout(3000)
+        try:
+            file_input.set_input_files(path, timeout=15000)
+        except Exception as e:
+            raise TTError(f"Không tải được ảnh cover lên TikTok Studio ({type(e).__name__}) — chưa đăng gì") from e
+        for _ in range(16):
+            page.wait_for_timeout(500)
+            if not upload_box.count():
+                done = True
+                break
+        if done:
+            break
+    page.wait_for_timeout(1000)
+    if shot:
+        try:
+            page.screenshot(path=str(shot))   # hộp Edit cover sau khi tải ảnh lên (xem lại khi lỗi)
+        except Exception:
+            pass
+    # TikTok Studio (12/2026): hộp Edit cover toàn màn hình, nút “Save” góc trên (cửa sổ hẹp thì nằm ngoài màn hình —
+    # Playwright không bấm được -> bấm bằng JS); bản cũ: “Confirm” ở chân hộp. Bỏ nút ẩn (cùng tên, không có kích thước).
+    names = re.compile(r"^\s*(save|confirm|xác nhận|lưu|done|xong)\s*$", re.I)
+    btn = None
+    for loc in page.get_by_role("button", name=names).all():
+        try:
+            box = loc.bounding_box()
+            if loc.is_visible() and loc.is_enabled() and box and box["width"] > 10 and box["height"] > 10:
+                btn = loc
+                break
+        except Exception:
+            continue
+    if not done:
+        raise TTError("TikTok Studio không nhận ảnh cover (đã thử 3 lần) — chưa đăng gì")
+    if btn is None:
+        raise TTError("Không thấy nút Save / Confirm của hộp ảnh cover trên TikTok Studio — chưa đăng gì")
+    try:
+        btn.click(timeout=5000)
+    except Exception:
+        try:
+            btn.evaluate("e => e.click()")
+        except Exception as e:
+            raise TTError("Không bấm được nút xác nhận ảnh cover trên TikTok Studio — chưa đăng gì") from e
+    for _ in range(20):
+        page.wait_for_timeout(1000)
+        try:
+            if btn.is_visible():
+                continue                        # hộp Edit cover chưa đóng
+        except Exception:
+            pass
+        cur = _form_cover(page)
+        if cur and cur != prev:
+            print("Đã đặt ảnh cover", flush=True)
+            return
+    raise TTError("Đã chọn ảnh cover nhưng TikTok Studio không đổi ảnh bìa — chưa đăng gì. Muốn đăng không cover: "
+                  "mở video, bấm “Không dùng cover”")
+
+
 def _set_schedule(page, when_utc: dt.datetime) -> None:
     """Hẹn giờ trên giao diện TikTok Studio mới (radio Now / Schedule + ô ngày DatePicker + ô giờ TimePicker).
     Bộ chọn của tiktok-uploader (#tux-1, date-picker-input…) đã hết dùng được. Đặt xong đọc lại 2 ô: sai -> TTError
@@ -388,10 +499,11 @@ def _check_description(page, caption: str) -> None:
 
 
 def publish(acc_dir: Path, video: Path, caption: str, schedule_at: dt.datetime | None = None,
-            dry_run: bool = False, headless: bool = False, expect_user: str = "") -> dict:
+            dry_run: bool = False, headless: bool = False, expect_user: str = "", cover: Path | None = None) -> dict:
     """Đăng (hoặc hẹn giờ) 1 video lên TikTok. dry_run=True: điền hết form rồi DỪNG trước nút Post.
     schedule_at: giờ VN (naive) — phải sau ít nhất 20 phút và trong 10 ngày (giới hạn của TikTok).
-    expect_user: @tên kênh đã lưu — hồ sơ đang đăng nhập kênh khác (đổi hồ sơ / đăng nhập nhầm) thì dừng."""
+    expect_user: @tên kênh đã lưu — hồ sơ đang đăng nhập kênh khác (đổi hồ sơ / đăng nhập nhầm) thì dừng.
+    cover: ảnh bìa (cover.py) — đặt ngay sau khi video tải lên xong; không đặt được -> TTError, không đăng."""
     from playwright.sync_api import sync_playwright
     from tiktok_uploader import upload as tu
     from . import progress
@@ -408,6 +520,8 @@ def publish(acc_dir: Path, video: Path, caption: str, schedule_at: dt.datetime |
         ctx = _context(pw, acc_dir, headless=headless)
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
         real_post = tu._post_video
+        real_cover = tu._set_cover
+        tu._set_cover = lambda p, path: _set_cover(p, Path(path), log_dir / f"{stamp}_{video.stem}_cover.png")
         real = {n: getattr(tu, n) for n in ("_set_interactivity", "_set_description", "_set_schedule_video")}
 
         def guarded(name):
@@ -460,7 +574,8 @@ def publish(acc_dir: Path, video: Path, caption: str, schedule_at: dt.datetime |
                     progress.step("Bấm " + ("Schedule" if sched else "Post"))
                     result["done"] = _click_post(p, log_dir / f"{stamp}_{video.stem}_posted.png")
                 tu._post_video = post
-            tu.complete_upload_form(page, str(video.resolve()), caption[:2200], sched, False, num_retries=2,
+            tu.complete_upload_form(page, str(video.resolve()), caption[:2200], sched, False,
+                                    cover_path=str(cover.resolve()) if cover else None, num_retries=2,
                                     headless=headless)
             if dry_run:
                 page.screenshot(path=str(log_dir / f"{stamp}_{video.stem}_dryrun.png"), full_page=True)
@@ -480,6 +595,7 @@ def publish(acc_dir: Path, video: Path, caption: str, schedule_at: dt.datetime |
             raise TTError(f"{type(e).__name__}: {str(e)[:300]} (ảnh lỗi: {log_dir.name}/{stamp}_*)") from e
         finally:
             tu._post_video = real_post
+            tu._set_cover = real_cover
             for n, f in real.items():
                 setattr(tu, n, f)
             ctx.close()

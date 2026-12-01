@@ -3330,7 +3330,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         import re
         if not re.fullmatch(r"\d{6,30}", vid):
             return PlainTextResponse("Mã video không hợp lệ", 400)
-        v = store.one("SELECT v.*, p.name page_name, p.asset_id, p.platform, p.profile_id, p.enabled page_enabled "
+        v = store.one("SELECT v.*, p.name page_name, p.asset_id, p.platform, p.profile_id, p.enabled page_enabled, p.settings "
                       "FROM videos v JOIN pages p ON p.id=v.page_id WHERE v.page_id=? AND v.id=?", (pid, vid))
         if not v:
             return PlainTextResponse("Không tìm thấy video", 404)
@@ -3360,7 +3360,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         return render(request, "_video_view.html", v=v, edited=edited, raw=raw, raw_src=raw_src, msg=msg, msg_ok=msg_ok, seq=seq,
                       nxt=nxt, prv=prv, pos=pos, total=total, done=done,
                       undo=json.dumps({k: str(x) for k, x in undo.items()}) if undo else "",
-                      can_review=can_review, **(review_ctx(pid) if can_review else {}))
+                      can_review=can_review, cover_on=bool(store.page_settings(v).get("tt_cover", True)),
+                      **(review_ctx(pid) if can_review else {}))
 
     # ---------------- Lịch đăng ----------------
     @app.get("/calendar", response_class=HTMLResponse)
@@ -3529,6 +3530,70 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             return PlainTextResponse("Không còn bản edit của video này trên máy", 404)
         return FileResponse(f, media_type="video/mp4", filename=_save_name(pid, vid))
 
+    # ---- Cover TikTok (cover.py): khối trong hộp xem video, nạp sau (hx-trigger=load) ----
+    def cover_html(request: Request, pid: int, vid: str, err: str = ""):
+        from .. import cover
+        st = cover.state(data, pid, vid)
+        d = cover.folder(data, pid, vid)
+        ver = int((d / "cover.jpg").stat().st_mtime) if st and (d / "cover.jpg").is_file() else 0
+        return render(request, "_cover.html", pid=pid, vid=vid, st=st, ver=ver, err=err, styles=cover.STYLES,
+                      has_raw=(data / "raw" / f"{vid}.mp4").is_file())
+
+    def _cover_row(pid: int, vid: str):
+        import re
+        if not re.fullmatch(r"\d{6,30}", vid):
+            return None
+        return store.one("SELECT v.*, p.name page_name, p.platform, p.settings FROM videos v JOIN pages p "
+                         "ON p.id=v.page_id WHERE v.page_id=? AND v.id=?", (pid, vid))
+
+    @app.get("/videos/{pid}/{vid}/cover", response_class=HTMLResponse)
+    def video_cover(request: Request, pid: int, vid: str):
+        if not _cover_row(pid, vid):
+            return PlainTextResponse("Không tìm thấy video", 404)
+        return cover_html(request, pid, vid)
+
+    @app.post("/videos/{pid}/{vid}/cover", response_class=HTMLResponse)
+    def video_cover_act(request: Request, pid: int, vid: str, act: str = Form(...), k: int = Form(-1),
+                        title: str = Form(""), style: str = Form("")):
+        """Sửa cover: pick (chọn khung k) / title / style / off / on / ai (AI chọn lại trong các khung đã lưu) /
+        make (tạo lại từ video gốc, có AI nếu đã cài)."""
+        from .. import cover
+        row = _cover_row(pid, vid)
+        if not row:
+            return PlainTextResponse("Không tìm thấy video", 404)
+        try:
+            if act == "make":
+                s = store.page_settings(row)
+                cover.make(data, pid, vid, data / "raw" / f"{vid}.mp4", row["caption"] or "", row["desc_vi"] or "",
+                           hflip=bool(s.get("hflip")), style=s.get("tt_cover_style") or "frame")
+            elif act == "pick":
+                cover.edit(data, pid, vid, pick=k)
+            elif act == "title":
+                cover.edit(data, pid, vid, title=title)
+            elif act == "style":
+                cover.edit(data, pid, vid, style=style)
+            elif act in ("off", "on"):
+                cover.edit(data, pid, vid, off=act == "off")
+            elif act == "ai":
+                cover.edit(data, pid, vid, ai_again=(row["caption"] or "", row["desc_vi"] or ""))
+            else:
+                return PlainTextResponse("Thao tác không hợp lệ", 400)
+        except Exception as e:      # noqa: BLE001 — hiện lỗi ngay trong khối cover
+            return cover_html(request, pid, vid, err=str(e)[:300])
+        return cover_html(request, pid, vid)
+
+    @app.get("/media/cover/{pid}/{vid}/{name}")
+    def media_cover(pid: int, vid: str, name: str):
+        import re
+        from fastapi.responses import FileResponse
+        from .. import cover
+        if not re.fullmatch(r"\d{6,30}", vid) or not re.fullmatch(r"(cover|t\d)\.jpg", name):
+            return PlainTextResponse("", 404)
+        f = cover.folder(data, pid, vid) / name
+        if not f.is_file():
+            return PlainTextResponse("", 404)
+        return FileResponse(f, media_type="image/jpeg", headers={"Cache-Control": "max-age=86400"})
+
     @app.post("/videos/{pid}/{vid}/ai-caption", response_class=HTMLResponse)
     def video_ai_caption(pid: int, vid: str):
         """Nút "AI viết lại" ở khối duyệt: trả lại ô Caption mới (mẫu caption của kênh, {desc_vi} = caption AI). Chưa
@@ -3664,6 +3729,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             done.append((pid, vid))
             for f in (data / "edited" / f"p{pid}_{vid}.mp4", data / "thumbs" / f"p{pid}_{vid}.jpg"):
                 f.unlink(missing_ok=True)
+            from .. import cover
+            cover.remove(data, pid, vid)
             if not store.one("SELECT 1 FROM videos WHERE id=?", (vid,)):
                 (data / "raw" / f"{vid}.mp4").unlink(missing_ok=True)
         for pid in sorted({p for p, _ in done}):

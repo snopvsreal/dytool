@@ -113,6 +113,10 @@
     {% if can_review %}
     {# khối duyệt (_review_form.html): duyệt ngay tại đây, hộp tự cập nhật, không rời trang #}
     {% if not done %}<div style="margin-top:14px">{{ review_form(v, slot, slot_label, suggest, mirror=mirror, auto_pub=auto_pub, seq=seq, nxt=nxt) }}</div>{% endif %}
+    {% if not done and (tt or mirror) and cover_on %}
+    <div hx-get="/videos/{{ v.page_id }}/{{ v.id }}/cover" hx-trigger="load" hx-swap="outerHTML">
+      <p class="small muted" style="margin:14px 0 0"><span class="spin" aria-hidden="true"></span> Đang tải cover…</p></div>
+    {% endif %}
     <details class="vv-src"><summary>Thông tin nguồn</summary>{{ kv }}</details>
     {% elif v.status in ('new', 'downloaded', 'failed') and not v.caption %}
     {# chưa edit: mô tả Douyin đã dịch sẵn (desc_vi.py) — sửa được, edit dùng đúng bản này cho {desc_vi} của caption #}

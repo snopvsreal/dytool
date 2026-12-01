@@ -129,7 +129,8 @@ def cmd_tt_dryrun(cfg, args):
     from . import tt_browser
     acc_dir = Path(cfg["_data"]) / "accounts" / str(args.account)
     when = dt.datetime.strptime(args.schedule, "%Y-%m-%d %H:%M") if args.schedule else None
-    res = tt_browser.publish(acc_dir, Path(args.video), args.caption, schedule_at=when, dry_run=True)
+    res = tt_browser.publish(acc_dir, Path(args.video), args.caption, schedule_at=when, dry_run=True,
+                             cover=Path(args.cover) if args.cover else None)
     con.print(f"[green]{res['status']}[/] — ảnh chụp form: {acc_dir / 'tt_logs'}")
 
 
@@ -197,6 +198,7 @@ def main():
     p.add_argument("video")
     p.add_argument("--caption", default="dytool test #test")
     p.add_argument("--schedule", help='hẹn giờ thử, vd "2026-11-20 21:00"')
+    p.add_argument("--cover", help="ảnh cover thử (jpg 1080x1920)")
     p.set_defaults(f=cmd_tt_dryrun)
     p = sub.add_parser("fb-probe", help="(dev) chụp 1 trang Facebook bằng phiên đã lưu")
     p.add_argument("url")
