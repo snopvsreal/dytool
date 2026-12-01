@@ -1,0 +1,28 @@
+{# Trạng thái việc chỉnh sửa 1 video (app._video_job -> worker.side_job: dựng lại intro / outro, áp Cài đặt riêng,
+   làm lại cover) — trong hộp Cài đặt riêng / khối Cover / khối Chữ intro · outro. Đang chờ / chạy: tự hỏi lại 2 s / lần.
+   Vừa xong (< 15 s): nạp lại khung xem video + khối cover / chữ intro · outro. #}
+{% set active = job and job.state in ('waiting', 'running') %}
+<div class="notice {{ 'warn' if job and job.state == 'error' else '' }} io-status" role="status" style="margin:8px 0 0"
+     {% if active %}hx-get="/videos/{{ pid }}/{{ vid }}/io-status" hx-trigger="every 2s[!document.hidden]" hx-swap="outerHTML"{% endif %}>
+  {% if job and job.state == 'waiting' %}<span class="spin" aria-hidden="true"></span> {{ job.msg }} — chờ việc đang chạy xong (xem bảng tiến trình)
+  {% elif active %}<span class="spin" aria-hidden="true"></span> {{ job.msg }}… {{ (now_ts - job.at)|int }} s · xem chi tiết ở bảng tiến trình
+  {% elif job and job.state == 'done' %}{{ job.msg }}
+  {% elif job %}{{ job.msg }}{% endif %}
+</div>
+{% if job and job.state == 'done' and now_ts - job.at < 15 %}
+<script>
+  (() => {
+    const p = '/media/edited/p{{ pid }}_{{ vid }}.mp4', q = p + '?v={{ job.at|int }}';
+    document.querySelectorAll('video.vv-video').forEach(v => {
+      if ((v.getAttribute('src') || '').split('?')[0] === p && v.getAttribute('src') !== q) { v.src = q; v.load(); }
+    });
+    document.querySelectorAll('[data-vv-src]').forEach(b => { if (b.dataset.vvSrc.split('?')[0] === p) b.dataset.vvSrc = q; });
+    if (!window['__dyIoDone{{ job.at|int }}']) {          // làm mới khối cover / chữ intro · outro 1 lần
+      window['__dyIoDone{{ job.at|int }}'] = true;
+      for (const [id, url] of [['vv-cover', 'cover'], ['vv-autoio', 'autoio']]) {
+        if (document.getElementById(id)) htmx.ajax('GET', '/videos/{{ pid }}/{{ vid }}/' + url, {target: '#' + id, swap: 'outerHTML'});
+      }
+    }
+  })();
+</script>
+{% endif %}

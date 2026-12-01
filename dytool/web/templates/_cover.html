@@ -11,6 +11,9 @@
     <span id="vv-cover-busy" class="htmx-indicator small muted"><span class="spin" aria-hidden="true"></span> đang làm…</span>
   </div>
   {% if err %}<div class="notice warn" style="margin:8px 0 0">{{ err }}</div>{% endif %}
+  {% if job and job.state in ('waiting', 'running') %}
+  <div hx-get="/videos/{{ pid }}/{{ vid }}/io-status" hx-trigger="load" hx-swap="outerHTML" hx-target="this"></div>
+  {% endif %}
   {% if not st %}
     <div class="row" style="gap:6px; margin-top:8px">
       {% if has_raw %}

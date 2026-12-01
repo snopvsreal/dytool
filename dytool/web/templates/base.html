@@ -591,5 +591,27 @@
     });
   }
 </script>
+<script>
+  // Khung vùng trang (dưới thanh trên, trừ menu trái + thanh trạng thái) -> biến --pg-*: hộp Cài đặt kênh / Cập nhật /
+  // xem video đặt giữa vùng này, nền mờ chỉ phủ vùng này (app.css, người dùng 2026-12-01)
+  if (!window.__dyPgRect) {
+    window.__dyPgRect = true;
+    const upd = () => {
+      const c = document.querySelector('.app > .content');
+      if (!c) return;
+      const r = c.getBoundingClientRect(), tb = c.querySelector('.topbar');
+      const top = tb ? tb.getBoundingClientRect().bottom : r.top, st = document.documentElement.style;
+      st.setProperty('--pg-l', Math.max(0, r.left) + 'px');
+      st.setProperty('--pg-t', Math.max(0, top) + 'px');
+      st.setProperty('--pg-r', Math.max(0, innerWidth - r.right) + 'px');
+      st.setProperty('--pg-b', Math.max(0, innerHeight - r.bottom) + 'px');
+    };
+    addEventListener('resize', upd);
+    document.addEventListener('htmx:afterSettle', upd);
+    document.addEventListener('DOMContentLoaded', upd);
+    if (window.ResizeObserver) new ResizeObserver(upd).observe(document.documentElement);
+    upd();
+  }
+</script>
 </body>
 </html>

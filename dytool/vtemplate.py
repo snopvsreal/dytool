@@ -515,12 +515,43 @@ def _auto_hook(g: _G, spec: dict, src: Path, info: dict, W: int, H: int, fps: st
     """Intro tự động (autoio): đoạn ngắn ở khoảnh khắc khung cover, phóng to chậm + tiêu đề cover."""
     from .autoio import title_layer
     dur = spec["dur"]
+    # lấy từ VIDEO GỐC (người dùng 2026-12-01: "intro và cover lấy của video gốc, không lấy video đã edit") — không phụ
+    # đề Việt; chữ Trung in sẵn thì làm mờ đúng dải như bản edit, lật / phủ màu như kênh. Không còn file gốc -> bản edit
+    raw = Path(spec.get("src") or "")
+    pre = ""
+    if spec.get("src") and raw.is_file():
+        rinfo = _probe(raw)
+        src, info = raw, rinfo if rinfo["w"] else info
+    else:
+        raw = None
     t0 = max(0.0, min(spec["t"], info["dur"] - dur - 0.1))
     i = g.input("-ss", _q(t0), "-t", _q(dur + 0.5), "-i", str(src.resolve()))
     v, a = g.lab("hkv"), g.lab("hka")
-    zoom = (f"scale=w='2*trunc({W}*(1+0.06*t/{_q(dur)})/2)':h='2*trunc({H}*(1+0.06*t/{_q(dur)})/2)':eval=frame,"
-            f"crop={W}:{H}")
-    chain = (f"[{i}:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,{zoom},"
+    head = f"[{i}:v]"
+    if raw is not None:
+        band = spec.get("band")
+        if band and len(band) == 2:
+            b0, b1 = max(0.0, float(band[0]) - 0.015), min(1.0, float(band[1]) + 0.015)
+            o1, o2, bb, hb = g.lab("hr"), g.lab("hs"), g.lab("hbb"), g.lab("hbo")
+            g.add(f"[{i}:v]split[{o1}][{o2}]")
+            g.add(f"[{o2}]crop=w=iw:h='2*trunc(ih*{_q(b1 - b0)}/2)':x=0:y='ih*{_q(b0)}',"
+                  f"boxblur=luma_radius='min(h/5,24)':luma_power=3[{bb}]")
+            g.add(f"[{o1}][{bb}]overlay=0:'H*{_q(b0)}'[{hb}]")
+            head = f"[{hb}]"
+        if spec.get("hflip"):
+            pre += "hflip,"
+        tint = spec.get("tint") or {}
+        op = _num(tint.get("opacity"), 0, 0.4, 0.0)
+        col = str(tint.get("color") or "")
+        if op and re.fullmatch(r"0x[0-9A-Fa-f]{6}", col):
+            r, g_, bl = (int(col[k:k + 2], 16) for k in (2, 4, 6))
+            pre += "format=rgb24,lutrgb=" + ":".join(f"{ch}='val*{_q(1 - op)}+{_q(op * vv)}'"
+                                                     for ch, vv in (("r", r), ("g", g_), ("b", bl))) + ","
+    # thu nhỏ dần 1,08 -> 1,0: cuối intro đúng khung bình thường như video chính -> chuyển cảnh không bị "nhảy" cỡ hình
+    # (người dùng 2026-12-01: phóng to dần rồi cắt sang video chính thì giật)
+    k = f"(1+0.08*max(0,1-t/{_q(dur)}))"
+    zoom = f"scale=w='2*trunc({W}*{k}/2)':h='2*trunc({H}*{k}/2)':eval=frame,crop={W}:{H}"
+    chain = (f"{head}{pre}scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,{zoom},"
              f"fps={fps},format=yuv420p")
     if spec.get("title"):
         png = title_layer(spec["title"], W, H, g.work / f"auto_title_{W}x{H}.png")
@@ -530,10 +561,9 @@ def _auto_hook(g: _G, spec: dict, src: Path, info: dict, W: int, H: int, fps: st
         g.add(f"[{j}:v]format=rgba,fade=t=in:st=0.05:d=0.25:alpha=1[{lay}]")
         chain = f"[{b}][{lay}]overlay=0:'H*0.03*max(0,1-t/0.35)':shortest=1,format=yuv420p"
     g.add(f"{chain},trim=duration={_q(dur)},setpts=PTS-STARTPTS,settb=AVTB[{v}]")
-    if info["audio"]:
-        g.add(f"[{i}:a]{_AFMT},apad,atrim=duration={_q(dur)},afade=t=out:st={_q(max(0, dur - 0.3))}:d=0.3[{a}]")
-    else:
-        _silence(g, dur, a)
+    # KHÔNG lấy tiếng của đoạn đó: bản edit đã lồng tiếng -> intro đọc 1 câu lạc chỗ rồi video đọc lại từ đầu, nghe như
+    # chồng 2 lớp lồng tiếng (người dùng 2026-12-01). Intro im, tiếng video chính vào dần qua chuyển cảnh.
+    _silence(g, dur, a)
     return v, a
 
 
@@ -559,6 +589,74 @@ def _auto_outro(g: _G, spec: dict, src: Path, W: int, H: int, fps: str) -> tuple
     else:
         _silence(g, dur, a)
     return v, a
+
+
+def _stream_info(path: Path) -> dict:
+    """Thông số cần khớp để nối đoạn không mã hoá lại: cỡ, tốc độ khung, timescale, tần số / kênh âm thanh."""
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
+                        "stream=codec_type,width,height,r_frame_rate,time_base,sample_rate,channels",
+                        "-of", "json", str(path)], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    out = {"w": 0, "h": 0, "fps": "30", "tb": 15360, "ar": 44100, "ac": 2, "audio": False}
+    try:
+        for st in json.loads(r.stdout or "{}").get("streams", []):
+            if st.get("codec_type") == "video" and not out["w"]:
+                out.update(w=int(st["width"]), h=int(st["height"]), fps=st.get("r_frame_rate") or "30",
+                           tb=int(str(st.get("time_base") or "1/15360").split("/")[1]))
+            elif st.get("codec_type") == "audio" and not out["audio"]:
+                out.update(audio=True, ar=int(st.get("sample_rate") or 44100), ac=int(st.get("channels") or 2))
+    except (ValueError, KeyError, IndexError):
+        pass
+    return out
+
+
+def render_piece(kind: str, spec: dict, main: Path, out: Path, work: Path, crf: int = 20,
+                 preset: str = "medium") -> None:
+    """1 đoạn intro / outro tự động thành file riêng, CÙNG thông số mã hoá với video chính (`main`) để nối bằng
+    concat không mã hoá lại (người dùng 2026-12-01: "xuất video 1 lần; sửa chữ chỉ làm lại phần intro / outro").
+    Chuyển cảnh nằm sẵn trong đoạn: intro mờ dần sang đen ở cuối, outro hiện dần từ đen."""
+    from .subtitles import ensure_fonts
+    work.mkdir(parents=True, exist_ok=True)
+    ensure_fonts(work)
+    si = _stream_info(main)
+    info = _probe(main)
+    W, H, fps = si["w"], si["h"], si["fps"]
+    g = _G(work)
+    if kind == "intro":
+        v, a = _auto_hook(g, spec, main, info, W, H, fps)
+        dur = spec["dur"]
+        vf = f"fade=t=out:st={_q(max(0, dur - 0.35))}:d=0.35"
+    else:
+        v, a = _auto_outro(g, spec, main, W, H, fps)
+        vf = "fade=t=in:st=0:d=0.35"
+    fv, fa = g.lab("pv"), g.lab("pa")
+    g.add(f"[{v}]{vf},format=yuv420p[{fv}]")
+    g.add(f"[{a}]aresample={si['ar']},aformat=sample_fmts=fltp:channel_layouts={'mono' if si['ac'] == 1 else 'stereo'}[{fa}]")
+    cmd = ["ffmpeg", "-y", "-loglevel", "error"]
+    for args in g.inputs:
+        cmd += args
+    cmd += ["-filter_complex", ";".join(g.parts), "-map", f"[{fv}]", *(["-map", f"[{fa}]"] if si["audio"] else []),
+            "-r", fps, "-c:v", "libx264", "-crf", str(crf), "-preset", preset, "-pix_fmt", "yuv420p",
+            "-profile:v", "high", "-video_track_timescale", str(si["tb"]),
+            *(["-c:a", "aac", "-b:a", "128k", "-ar", str(si["ar"]), "-ac", str(si["ac"])] if si["audio"] else []),
+            "-map_metadata", "-1", str(Path(out).resolve())]
+    progress.check()
+    r = subprocess.run(cmd, cwd=work, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if r.returncode:
+        raise RuntimeError(f"FFmpeg lỗi khi dựng {kind}: " + (r.stderr.strip().splitlines() or ["?"])[-1][:400])
+
+
+def concat(parts: list[Path], out: Path, work: Path) -> None:
+    """Nối các đoạn cùng thông số bằng concat demuxer, KHÔNG mã hoá lại (vài giây cho cả video)."""
+    work.mkdir(parents=True, exist_ok=True)
+    lst = work / "concat.txt"
+    lst.write_text("".join("file '" + str(Path(p).resolve()).replace("\\", "/").replace("'", "'\\''") + "'\n"
+                           for p in parts), "utf-8")
+    progress.check()
+    r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lst),
+                        "-map", "0", "-c", "copy", "-movflags", "+faststart", str(Path(out).resolve())],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if r.returncode:
+        raise RuntimeError("FFmpeg lỗi khi nối intro / outro: " + (r.stderr.strip().splitlines() or ["?"])[-1][:400])
 
 
 def build(src: Path, work: Path, tpl: dict, data: Path, fps: str = "30", max_long: int = 1920,
@@ -703,7 +801,7 @@ def build(src: Path, work: Path, tpl: dict, data: Path, fps: str = "30", max_lon
         total = it["duration"] + D - used
     elif auto_in:
         hook = _auto_hook(g, auto_in, src, info, W, H, fps)
-        td = min(0.2, D / 2)
+        td = min(0.5, auto_in["dur"] / 2, D / 2)     # 0,2 s trước đây: nhìn như giật hình
         seq, used = _join(g, hook, seq, auto_in["dur"], "fade", td)
         total = auto_in["dur"] + D - used
     if auto_out:

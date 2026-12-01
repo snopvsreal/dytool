@@ -411,6 +411,35 @@ class Worker:
                 if not self.running:
                     self.current = "Đang dừng"
 
+    def side_job(self, title: str, page, vid: str, fn, on_end=None) -> None:
+        """Việc chỉnh sửa bấm tay ngoài edit (dựng lại intro / outro, áp Cài đặt riêng, làm lại cover…) — người dùng
+        2026-12-01: "edit chỉnh sửa gì cũng phải thông báo trong thanh tiến trình". Chạy ở luồng nền, xếp sau việc nặng
+        đang chạy (khoá _busy, 1 GPU / 1 FFmpeg nặng), hiện ở bảng tiến trình như Edit, bấm Dừng được.
+        `on_end(err)`: err = None (xong) / "Đã dừng" / chuỗi lỗi."""
+        from . import progress
+
+        def run():
+            err = None
+            with self._busy:
+                self._keep_awake(True)
+                progress.begin("edit", title, page["name"], vid, "")
+                self.current = f"{title} {vid} ({page['name']})"
+                try:
+                    fn()
+                except progress.Cancelled:
+                    err = "Đã dừng"
+                except Exception as e:      # noqa: BLE001
+                    err = str(e)[:300] or type(e).__name__
+                    self.store.log(f"[{page['name']}] {title} {vid} lỗi: {err}", "error", page["id"])
+                finally:
+                    progress.end()
+                    self._keep_awake(self.running)
+                    if not self.running:
+                        self.current = "Đang dừng"
+            if on_end:
+                on_end(err)
+        threading.Thread(target=run, daemon=True, name=f"side-{vid}").start()
+
     def scan_now(self, page_id: int) -> str:
         """Nút "Quét nguồn ngay": chạy tự động bật -> vòng lặp quét ở lượt kế; tắt -> luồng việc bấm tay quét kênh
         này (cả kênh đang tắt). Trả 'queued' (chờ việc đang chạy) hoặc 'started'."""
@@ -1159,6 +1188,9 @@ class Worker:
             from . import autoio
             if ecfg.get("auto_io"):
                 ecfg["keep_base"] = str(autoio.base_path(self.data, page["id"], row["id"]))
+                ecfg["auto_io_finish"] = lambda a: autoio.add_voice(
+                    self.data, page, s, a, ecfg.get("dub"),
+                    log=lambda m: self.store.log(f"[{page['name']}] {row['id']}: {m}", "warn", page["id"]))
             edit(src, dst, self.data / "work", ecfg)
             if ecfg.get("auto_io"):
                 out = ecfg.get("output", {})

@@ -42,6 +42,9 @@
       <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
   </div>
   {% if msg %}<div class="notice {{ '' if ok else 'warn' }}" role="status" style="margin:8px 0 0">{{ msg }}</div>{% endif %}
+  {% if io_job and io_job.state in ('waiting', 'running') %}
+  <div hx-get="/videos/{{ v.page_id }}/{{ v.id }}/io-status" hx-trigger="load" hx-swap="outerHTML" hx-target="this"></div>
+  {% endif %}
   {% if sent %}
   <p class="small muted">Video đã gửi lên nền tảng — không đổi cài đặt được nữa.</p>
   {% else %}

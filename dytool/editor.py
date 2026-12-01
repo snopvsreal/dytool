@@ -240,13 +240,16 @@ def edit(src: Path, dst: Path, work: Path, cfg: dict) -> dict:
                      "-i", str(feather_mask(work, w, h, band, feather).resolve())]
     out = cfg.get("output", {})
     tpl = cfg.get("template")
-    auto = cfg.get("auto_io") or None       # intro / outro tự động (autoio.py) — áp cùng lần với mẫu edit
-    if auto and not tpl:
-        from . import vtemplate
-        tpl = vtemplate.default_template()
+    auto = cfg.get("auto_io") or None       # intro / outro tự động (autoio.py)
+    # không có mẫu edit: video chính XUẤT 1 LẦN, intro / outro là đoạn riêng nối vào không mã hoá lại (autoio.assemble)
+    # — người dùng 2026-12-01. Có mẫu edit (hiệu ứng cả video, nhạc nền…): áp mẫu thêm 1 lần như trước.
+    seg = bool(auto and not tpl)
     final = dst
     if tpl:
         dst = work / f"{src.stem}_base.mp4"      # bản edit chính -> áp mẫu (vtemplate) ra file cuối
+    elif seg:
+        dst = Path(cfg["keep_base"]) if cfg.get("keep_base") else work / f"{src.stem}_base.mp4"
+        dst.parent.mkdir(parents=True, exist_ok=True)
     cmd = [
         "ffmpeg", "-y", "-loglevel", "error", "-i", str(src.resolve()),
         *(["-i", str(dub_track.resolve())] if dub_track else []),
@@ -261,8 +264,27 @@ def edit(src: Path, dst: Path, work: Path, cfg: dict) -> dict:
     progress.step("Xuất video (FFmpeg)")
     # chạy trong thư mục work để filter subtitles đọc file .ass bằng tên ngắn (tránh lỗi escape đường dẫn)
     subprocess.run(cmd, cwd=work, check=True)
+    if seg:
+        from . import autoio
+        if auto.get("intro"):
+            auto["intro"].update(src=str(src.resolve()), band=list(band) if band else None,
+                                 hflip=bool(cfg.get("hflip")), tint=cfg.get("tint") or {})
+        if cfg.get("auto_io_finish"):
+            cfg["auto_io_finish"](auto)      # giọng đọc lời mời outro: đọc sau lồng tiếng (máy chủ giọng nói đang bật)
+        try:
+            autoio.assemble(dst.parent, dst, final, auto, int(out.get("crf", 20)), out.get("preset", "medium"),
+                            work / f"{src.stem}_io")
+        finally:
+            if not cfg.get("keep_base"):
+                dst.unlink(missing_ok=True)
     if tpl:
         from . import vtemplate
+        if auto and auto.get("intro"):
+            # intro lấy từ video GỐC: dải chữ Trung để làm mờ, lật / phủ màu như bản edit (vtemplate._auto_hook)
+            auto["intro"].update(src=str(src.resolve()), band=list(band) if band else None,
+                                 hflip=bool(cfg.get("hflip")), tint=cfg.get("tint") or {})
+        if auto and cfg.get("auto_io_finish"):
+            cfg["auto_io_finish"](auto)      # giọng đọc lời mời outro: đọc sau lồng tiếng (máy chủ giọng nói đang bật)
         progress.step("Áp mẫu edit (intro / outro, hiệu ứng)")
         keep = cfg.get("keep_base") if auto else None
         try:

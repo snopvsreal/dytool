@@ -8,6 +8,18 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.6.17] — 2026-12-01
+
+**Intro / outro nhanh và mượt hơn · chỉnh sửa hiện ở bảng tiến trình**
+
+- ⚡ Video chính chỉ xuất 1 lần; intro / outro là đoạn riêng nối vào không mã hoá lại. Sửa chữ intro / outro chỉ dựng lại đúng đoạn đó (vài giây thay vì 1–2 phút).
+- 🛠️ Intro lấy từ video gốc (không dính phụ đề Việt, chữ Trung được làm mờ) và không còn tiếng — hết bị nghe 2 lớp lồng tiếng.
+- 🛠️ Intro chuyển sang video chính êm hơn, không còn giật hình.
+- 🛠️ Outro có lại giọng đọc lời mời: đọc sau bước lồng tiếng, tự bật máy chủ giọng nói khi dựng lại.
+- ✨ Mọi chỉnh sửa trong hộp xem video (dựng lại intro / outro, Áp dụng cài đặt riêng, Tạo lại cover, AI chọn lại cover) hiện ở bảng tiến trình, bấm Dừng được; hộp xem có dòng trạng thái tự cập nhật.
+- 🎨 Hộp Cài đặt kênh, Cập nhật và hộp xem video nằm giữa vùng trang — menu trái và thanh trạng thái không bị làm mờ.
+- 🎨 Mở app ở chế độ toàn màn hình.
+
 ## [0.6.16] — 2026-12-01
 
 **Intro / outro tự động · Cài đặt riêng từng video**

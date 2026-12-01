@@ -2071,3 +2071,16 @@ dialog.chset.updpop:focus { outline: none; }
 .vs-own b { font-weight: 600; }
 .own-tag { display: inline-flex; align-items: center; margin-left: 6px; padding: 0 6px; height: 18px; font-size: 11px;
   font-weight: 600; color: var(--primary); background: var(--primary-bg, #0f766e14); border: 1px solid #0f766e40; }
+
+/* Hộp cài đặt / xem video nằm GIỮA VÙNG TRANG (người dùng 2026-12-01: "setting ra giữa trang chứ không phải giữa app",
+   không làm mờ menu trái / thanh trạng thái dưới đáy / thanh trên). --pg-* = khung vùng trang (dưới thanh trên, trừ menu
+   và thanh dưới), base.html đo lại khi đổi cỡ cửa sổ. Thiếu biến (trình duyệt cũ) = cả cửa sổ như trước. */
+dialog.chset, dialog.vview {
+  position: fixed; inset: var(--pg-t, 0px) var(--pg-r, 0px) var(--pg-b, 0px) var(--pg-l, 0px); margin: auto;
+  max-width: calc(100vw - var(--pg-l, 0px) - var(--pg-r, 0px) - 32px);
+  max-height: calc(100vh - var(--pg-t, 0px) - var(--pg-b, 0px) - 24px); }
+dialog.chset { width: min(1180px, calc(100vw - var(--pg-l, 0px) - var(--pg-r, 0px) - 32px));
+  height: min(1000px, calc(100vh - var(--pg-t, 0px) - var(--pg-b, 0px) - 24px)); }
+dialog.chset.updpop { height: fit-content; }
+dialog.chset::backdrop, dialog.vview::backdrop {
+  inset: var(--pg-t, 0px) var(--pg-r, 0px) var(--pg-b, 0px) var(--pg-l, 0px); }

@@ -277,6 +277,12 @@ def _frameless(window, url: str) -> None:
             form.Invoke(Action(lambda: (winchrome.install(form), winchrome.enable_drag_regions(form))))
     except Exception as e:                         # thiếu phần này cửa sổ vẫn dùng được (nút tự vẽ vẫn chạy)
         print("Không bật được khung cửa sổ tự vẽ:", e, flush=True)
+    try:
+        # mở app = phóng to toàn màn hình (người dùng 2026-12-01); nút ☐ thu về cỡ ~94% × 88% màn hình ở trên.
+        # Phóng to SAU winchrome.install: WM_NCCALCSIZE đã chạy -> không đè taskbar
+        window.maximize()
+    except Exception as e:      # noqa: BLE001
+        print("Không phóng to được cửa sổ:", e, flush=True)
     window.load_url(url)
 
 
@@ -365,7 +371,13 @@ def main() -> None:
     state = {"quitting": False, "hinted": False}
 
     def show():
-        window.restore()
+        # chỉ khôi phục khi đang thu nhỏ — restore() lúc đang phóng to sẽ làm cửa sổ nhỏ lại
+        try:
+            from System.Windows.Forms import FormWindowState
+            if window.native.WindowState == FormWindowState.Minimized:
+                window.restore()
+        except Exception:
+            window.restore()
         window.show()
         try:
             window.native.Invoke(__import__("System").Action(lambda: window.native.Activate()))

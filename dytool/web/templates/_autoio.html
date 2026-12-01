@@ -1,18 +1,14 @@
 {# Chữ intro / outro tự động của 1 video (autoio.py) — trong hộp xem video, nạp bằng hx-get /videos/<pid>/<vid>/autoio.
    Đang dựng lại thì tự hỏi lại 2 s / lần. #}
 {% set base = '/videos/' ~ pid ~ '/' ~ vid ~ '/autoio' %}
-{% set running = job and job.state == 'running' %}
-<section id="vv-autoio" class="vv-cover" hx-target="#vv-autoio" hx-swap="outerHTML"
-         {% if running %}hx-get="{{ base }}" hx-trigger="every 2s[!document.hidden]"{% endif %}>
+{% set running = job and job.state in ('waiting', 'running') %}
+<section id="vv-autoio" class="vv-cover" hx-target="#vv-autoio" hx-swap="outerHTML">
 {% if t %}
-  <div class="row" style="align-items:baseline; gap:8px">
-    <p class="cap-label" style="margin:0">Chữ intro · outro</p>
-    <span class="spacer"></span>
-    {% if running %}<span class="small muted"><span class="spin" aria-hidden="true"></span> {{ job.msg }}</span>
-    {% elif job and job.state == 'done' %}<span class="small muted">{{ job.msg }}</span>{% endif %}
-  </div>
+  <p class="cap-label" style="margin:0">Chữ intro · outro</p>
   {% if err %}<div class="notice warn" style="margin:8px 0 0">{{ err }}</div>{% endif %}
-  {% if job and job.state == 'error' %}<div class="notice warn" style="margin:8px 0 0">{{ job.msg }}</div>{% endif %}
+  {% if job and job.state in ('waiting', 'running') %}
+  <div hx-get="/videos/{{ pid }}/{{ vid }}/io-status" hx-trigger="load" hx-swap="outerHTML" hx-target="this"></div>
+  {% endif %}
   <form hx-post="{{ base }}" hx-disabled-elt="find button" style="margin-top:6px">
     {% if t.has_intro %}
     <label for="io-intro-{{ vid }}" class="small">Chữ intro{% if not t.intro_own %} <span class="muted">· theo cover</span>{% endif %}</label>
@@ -40,16 +36,5 @@
       {% endif %}
     </div>
   </form>
-{% endif %}
-{% if job and job.state == 'done' and now_ts - job.at < 15 %}
-<script>
-  (() => {   // video vừa dựng lại: nạp lại khung xem (tránh bản cũ trong bộ nhớ đệm)
-    const p = '/media/edited/p{{ pid }}_{{ vid }}.mp4';
-    document.querySelectorAll('video.vv-video').forEach(v => {
-      if ((v.getAttribute('src') || '').split('?')[0] === p) { v.src = p + '?v={{ job.at|int }}'; v.load(); }
-    });
-    document.querySelectorAll('[data-vv-src="' + p + '"]').forEach(b => b.dataset.vvSrc = p + '?v={{ job.at|int }}');
-  })();
-</script>
 {% endif %}
 </section>

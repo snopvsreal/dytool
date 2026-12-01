@@ -3538,7 +3538,9 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         st = cover.state(data, pid, vid)
         d = cover.folder(data, pid, vid)
         ver = int((d / "cover.jpg").stat().st_mtime) if st and (d / "cover.jpg").is_file() else 0
+        from .. import autoio
         return render(request, "_cover.html", pid=pid, vid=vid, st=st, ver=ver, err=err, styles=cover.STYLES,
+                      job=autoio.job(pid, vid),
                       has_raw=(data / "raw" / f"{vid}.mp4").is_file())
 
     def _cover_row(pid: int, vid: str):
@@ -3564,10 +3566,25 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         if not row:
             return PlainTextResponse("Không tìm thấy video", 404)
         try:
-            if act == "make":
-                s = store.page_settings(row)
-                cover.make(data, pid, vid, data / "raw" / f"{vid}.mp4", row["caption"] or "", row["desc_vi"] or "",
-                           hflip=bool(s.get("hflip")), style=s.get("tt_cover_style") or "frame")
+            if act in ("make", "ai"):
+                # AI / tạo lại mất 10–30 s -> việc nền qua bảng tiến trình (người dùng 2026-12-01)
+                s = store.video_settings(row, row)
+                page = store.one("SELECT * FROM pages WHERE id=?", (pid,))
+                cap, dvi = row["caption"] or "", row["desc_vi"] or ""
+                if act == "make":
+                    def fn():
+                        from .. import progress
+                        cover.make(data, pid, vid, data / "raw" / f"{vid}.mp4", cap, dvi, hflip=bool(s.get("hflip")),
+                                   style=s.get("tt_cover_style") or "frame", step=progress.step)
+                        return "Đã tạo lại cover"
+                else:
+                    def fn():
+                        from .. import progress
+                        progress.step("AI xem lại các khung, viết chữ cover")
+                        cover.edit(data, pid, vid, ai_again=(cap, dvi))
+                        return "AI đã chọn lại cover"
+                why = _video_job(page, vid, "Tạo lại cover" if act == "make" else "AI chọn lại cover", fn)
+                return cover_html(request, pid, vid, err=why)
             elif act == "pick":
                 cover.edit(data, pid, vid, pick=k)
             elif act == "title":
@@ -3576,13 +3593,37 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                 cover.edit(data, pid, vid, style=style)
             elif act in ("off", "on"):
                 cover.edit(data, pid, vid, off=act == "off")
-            elif act == "ai":
-                cover.edit(data, pid, vid, ai_again=(row["caption"] or "", row["desc_vi"] or ""))
             else:
                 return PlainTextResponse("Thao tác không hợp lệ", 400)
         except Exception as e:      # noqa: BLE001 — hiện lỗi ngay trong khối cover
             return cover_html(request, pid, vid, err=str(e)[:300])
         return cover_html(request, pid, vid)
+
+    def _video_job(page, vid: str, title: str, fn) -> str:
+        """Việc chỉnh sửa 1 video bấm từ hộp xem (dựng lại intro / outro, áp Cài đặt riêng, làm lại cover): chạy qua
+        worker.side_job -> hiện ở bảng tiến trình, xếp sau việc nặng đang chạy, Dừng được. Trạng thái cho giao diện ở
+        autoio._jobs[<page>_<vid>] (waiting / running / done / error) — dòng _io_status.html tự hỏi lại.
+        Trả "" hoặc lý do không chạy."""
+        from .. import autoio
+        key = f"{int(page['id'])}_{vid}"
+        cur = autoio._jobs.get(key)
+        if cur and cur["state"] in ("waiting", "running"):
+            return f"Video này đang có việc: {cur['msg']} — chờ xong rồi làm tiếp"
+        autoio._jobs[key] = {"state": "waiting" if worker._busy.locked() else "running", "msg": title,
+                             "at": time.time()}
+        box: dict = {}
+
+        def run():
+            autoio._jobs[key] = {"state": "running", "msg": title, "at": time.time()}
+            box["note"] = fn() or ""
+
+        def end(err):
+            autoio._jobs[key] = {"state": "error" if err else "done", "at": time.time(),
+                                 "msg": err or box.get("note") or f"{title}: xong"}
+            if not err:
+                store.log(f"[{page['name']}] {title} {vid}: {box.get('note') or 'xong'}", page_id=page["id"])
+        worker.side_job(title, page, vid, run, end)
+        return ""
 
     def _has_io(pid: int, vid: str) -> bool:
         from .. import autoio
@@ -3630,9 +3671,12 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                 def still_ok():
                     r = store.one("SELECT status FROM videos WHERE id=? AND page_id=?", (vid, pid))
                     return bool(r) and r["status"] in reviewable
-                autoio.start_rerender(data, page, vid, store.page_settings(page), worker.page_edit_cfg(page).get("dub"),
-                                      still_ok, on_done=lambda: store.log(
-                                          f"[{page['name']}] Đã dựng lại intro / outro {vid}", page_id=pid))
+                s = store.video_settings(page, row)
+                dub = worker.page_edit_cfg(page, s).get("dub")
+                why = _video_job(page, vid, "Dựng lại intro / outro",
+                                 lambda: autoio.rerender(data, page, vid, s, dub, still_ok))
+                if why:
+                    return autoio_html(request, pid, vid, why)
         except Exception as e:      # noqa: BLE001
             return autoio_html(request, pid, vid, str(e)[:300])
         return autoio_html(request, pid, vid)
@@ -3731,9 +3775,18 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             return PlainTextResponse("Không tìm thấy video", 404)
         ch = store.page_settings(v)
         sent = v["status"] in ("uploading", "scheduled", "uploaded")
-        return render(request, "_video_settings.html", v=v, ch=ch, own=store.video_overrides(v),
+        from .. import autoio
+        return render(request, "_video_settings.html", v=v, ch=ch, own=store.video_overrides(v), io_job=autoio.job(pid, vid),
                       s=store.video_settings(v, v), groups=VIDEO_KEY_GROUPS, sent=sent, msg=msg, ok=ok,
                       tt=v["platform"] == "tiktok" or bool(int(ch.get("tiktok_mirror") or 0)))
+
+    @app.get("/videos/{pid}/{vid}/io-status", response_class=HTMLResponse)
+    def video_io_status(request: Request, pid: int, vid: str):
+        """Dòng tiến độ dựng lại intro / outro (hộp Cài đặt riêng) — tự hỏi lại 2 s / lần tới khi xong."""
+        from .. import autoio
+        if not _cover_row(pid, vid):
+            return PlainTextResponse("", 404)
+        return render(request, "_io_status.html", pid=pid, vid=vid, job=autoio.job(pid, vid), now_ts=time.time())
 
     @app.get("/videos/{pid}/{vid}/settings", response_class=HTMLResponse)
     def video_settings_get(request: Request, pid: int, vid: str):
@@ -3808,40 +3861,55 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                                                                  and cover.state(data, pid, vid) is None):
             err = _reedit(pid, vid, v, "Cài đặt riêng: edit lại")
             return (err, False) if err else ("Đã lưu — đang edit lại video theo cài đặt mới, xong về Chờ duyệt", True)
-        done = []
+        parts = []
         if "caption" in kinds:
-            from .. import ai_caption, subtitles
-            vi = v["desc_vi"]
-            if vi is None:
-                vi = subtitles.translate_desc(v["desc"] or "", _sub_cfg())
-            if s.get("caption_ai") and "{desc_vi}" in s["caption_template"]:
-                vi = ai_caption.write(v["desc"] or "", vi or "", page["name"], _sub_cfg()) or vi
-            cap = s["caption_template"].replace("{desc_vi}", vi or "").replace("{desc}", v["desc"] or "").strip()
-            store.set_video_if(vid, pid, ("review",) + QUEUED, caption=cap)
-            done.append("caption")
+            parts.append("caption")
         if "cover" in kinds and tt:
-            st = cover.state(data, pid, vid)
-            if st is None and s.get("tt_cover", True):
-                cover.make(data, pid, vid, data / "raw" / f"{vid}.mp4", v["caption"] or "", v["desc_vi"] or "",
-                           hflip=bool(s.get("hflip")), style=s.get("tt_cover_style") or "frame")
-            elif st is not None:
-                cover.edit(data, pid, vid, style=s.get("tt_cover_style") if "tt_cover_style" in changed else None,
-                           off=(not s.get("tt_cover", True)) if "tt_cover" in changed else None)
-            done.append("cover")
-        if "io" in kinds or ("cover" in kinds and s.get("auto_intro")):
-            st = autoio.io_state(data, pid, vid) or {}
-            if "outro_cta" in changed:
-                st.get("texts", {}).pop("outro_cta", None)
-                autoio._save(data, pid, vid, st)
+            parts.append("cover")
+        do_io = "io" in kinds or ("cover" in kinds and s.get("auto_intro"))
+        if do_io:
+            parts.append("intro / outro")
+        if not parts:
+            return "Đã lưu", True
 
-            def still_ok():
-                r = store.one("SELECT status FROM videos WHERE id=? AND page_id=?", (vid, pid))
-                return bool(r) and r["status"] in ("review",) + QUEUED
-            autoio.start_rerender(data, page, vid, s, worker.page_edit_cfg(page, s).get("dub"), still_ok,
-                                  on_done=lambda: store.log(f"[{page['name']}] Đã dựng lại intro / outro {vid}",
-                                                            page_id=pid), replan=True)
-            done.append("intro / outro (đang dựng lại)")
-        return "Đã lưu và áp dụng: " + ", ".join(done), True
+        def still_ok():
+            r = store.one("SELECT status FROM videos WHERE id=? AND page_id=?", (vid, pid))
+            return bool(r) and r["status"] in ("review",) + QUEUED
+
+        def fn():
+            from .. import progress
+            if "caption" in parts:
+                from .. import ai_caption, subtitles
+                progress.step("Viết lại caption" + (" (AI)" if s.get("caption_ai") else ""))
+                vi = v["desc_vi"]
+                if vi is None:
+                    vi = subtitles.translate_desc(v["desc"] or "", _sub_cfg())
+                if s.get("caption_ai") and "{desc_vi}" in s["caption_template"]:
+                    vi = ai_caption.write(v["desc"] or "", vi or "", page["name"], _sub_cfg()) or vi
+                progress.check()
+                cap = s["caption_template"].replace("{desc_vi}", vi or "").replace("{desc}", v["desc"] or "").strip()
+                store.set_video_if(vid, pid, ("review",) + QUEUED, caption=cap)
+            if "cover" in parts:
+                progress.step("Làm lại cover")
+                st = cover.state(data, pid, vid)
+                if st is None and s.get("tt_cover", True):
+                    cover.make(data, pid, vid, data / "raw" / f"{vid}.mp4", v["caption"] or "", v["desc_vi"] or "",
+                               hflip=bool(s.get("hflip")), style=s.get("tt_cover_style") or "frame", step=progress.step)
+                elif st is not None:
+                    cover.edit(data, pid, vid, style=s.get("tt_cover_style") if "tt_cover_style" in changed else None,
+                               off=(not s.get("tt_cover", True)) if "tt_cover" in changed else None)
+                progress.check()
+            if do_io:
+                st = autoio.io_state(data, pid, vid) or {}
+                if "outro_cta" in changed:
+                    st.get("texts", {}).pop("outro_cta", None)
+                    autoio._save(data, pid, vid, st)
+                autoio.rerender(data, page, vid, s, worker.page_edit_cfg(page, s).get("dub"), still_ok, replan=True)
+            return "Đã áp dụng: " + ", ".join(parts)
+        why = _video_job(page, vid, "Áp dụng cài đặt riêng", fn)
+        if why:
+            return why, False
+        return "Đã lưu — đang áp dụng (" + ", ".join(parts) + "), xem ở bảng tiến trình", True
 
     def _reedit(pid: int, vid: str, row, why: str) -> str:
         """Đưa video đã edit (chưa gửi lên nền tảng) về Đã tải + hàng chờ Edit ngay. Trả lỗi ("" = được)."""

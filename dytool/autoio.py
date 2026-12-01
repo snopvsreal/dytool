@@ -46,21 +46,38 @@ def plan(data: Path, page, s: dict, vid: str, dub_cfg: dict | None = None, log=N
         name = str(page["name"] or "").strip()
         cta = _cta(s, name)
         av = data / "avatars" / f"p{int(page['id'])}.png"
-        o = {"name": name, "cta": cta, "avatar": str(av) if av.is_file() else "",
-             "dur": max(1.5, min(6.0, float(s.get("auto_outro_dur") or 3.0))), "voice": ""}
-        if s.get("outro_voice", True) and dub_cfg and dub_cfg.get("enabled"):
-            try:
-                w = _voice(data, page, s, cta, dub_cfg)
-                if w:
-                    o["voice"] = str(w)
-                    o["dur"] = max(o["dur"], _len(w) + 0.7)
-            except Exception as e:      # noqa: BLE001 — outro không giọng vẫn dùng được
-                from . import progress
-                if isinstance(e, progress.Cancelled):
-                    raise
-                log(f"outro chưa đọc được giọng: {e}")
-        out["outro"] = o
+        # giọng đọc lời mời KHÔNG đọc ở đây (trước khi edit máy chủ giọng nói thường còn tắt -> outro câm, 2026-12-01):
+        # add_voice() gọi sau bước lồng tiếng (editor.edit -> cfg["auto_io_finish"]) / lúc dựng lại
+        out["outro"] = {"name": name, "cta": cta, "avatar": str(av) if av.is_file() else "",
+                        "dur": max(1.5, min(6.0, float(s.get("auto_outro_dur") or 3.0))), "voice": "",
+                        "want_voice": bool(s.get("outro_voice", True)), "base_dur": 0}
     return out
+
+
+def add_voice(data: Path, page, s: dict, auto: dict, dub_cfg: dict | None, log=None) -> str:
+    """Giọng kênh đọc lời mời outro (sửa `auto` tại chỗ). Máy chủ giọng nói tắt thì tự bật + chờ nạp model.
+    Trả lời nhắn khi không đọc được ("" = được / không cần)."""
+    from . import progress
+    o = (auto or {}).get("outro")
+    if not o or not o.get("want_voice", True) or not dub_cfg:
+        return ""
+    if o.get("voice") and Path(o["voice"]).is_file():
+        o["dur"] = max(float(o.get("dur") or 3.0), _len(Path(o["voice"])) + 0.7)
+        return ""
+    try:
+        progress.step("Đọc lời mời outro")
+        w = _voice(data, page, s, o["cta"], dub_cfg, start=True)
+    except progress.Cancelled:
+        raise
+    except Exception as e:      # noqa: BLE001 — outro không giọng vẫn dùng được
+        msg = f"outro chưa đọc được giọng: {e}"
+        (log or (lambda m: None))(msg)
+        return msg
+    if not w:
+        return "máy chủ giọng nói không bật được — outro không có giọng đọc"
+    o["voice"] = str(w)
+    o["dur"] = max(float(o.get("dur") or 3.0), _len(w) + 0.7)
+    return ""
 
 
 def _len(p: Path) -> float:
@@ -72,12 +89,41 @@ def _len(p: Path) -> float:
         return 0.0
 
 
-def _voice(data: Path, page, s: dict, text: str, dub_cfg: dict) -> Path | None:
-    """Giọng kênh đọc câu outro — nhớ file theo (câu, giọng), mỗi kênh đọc 1 lần. Máy chủ giọng nói chưa chạy -> None."""
+def _ensure_server(dub_cfg: dict, timeout: float = 300) -> bool:
+    """Bật máy chủ giọng nói (nếu tắt) và chờ model nạp xong. Dừng được (progress.check)."""
+    import httpx
+    from . import progress, services
+    cfg = {"edit": {"dub": dub_cfg}}
+    end = time.time() + timeout
+    said = False
+    while time.time() < end:
+        progress.check()
+        r = services.start_voicestudio(cfg)
+        if r == "remote":
+            r = services.vs_state(cfg)
+        if r in ("missing", "crashed"):
+            return False
+        if r == "ok":
+            try:
+                if httpx.get(services.vs_api(cfg) + "/model/status", timeout=5).json().get("loaded"):
+                    return True
+            except (httpx.HTTPError, ValueError):
+                pass
+        if not said:
+            progress.step("Bật máy chủ giọng nói (nạp model ~40 s)")
+            said = True
+        time.sleep(1)
+    return False
+
+
+def _voice(data: Path, page, s: dict, text: str, dub_cfg: dict, start: bool = False) -> Path | None:
+    """Giọng kênh đọc câu outro — nhớ file theo (câu, giọng), mỗi kênh đọc 1 lần. Máy chủ giọng nói chưa chạy: start
+    = bật lên và chờ, không thì None."""
     from . import services
     from .dub import VoiceStudio
-    if services.vs_state({"edit": {"dub": dub_cfg}}) != "ok":
-        return None
+    if services.vs_state({"edit": {"dub": dub_cfg}}) != "ok" or start:
+        if not start or not _ensure_server(dub_cfg):
+            return None
     vs = VoiceStudio(dub_cfg)
     spec = vs.voice_spec("female" if s.get("gender") == "female" else "male")
     key = hashlib.md5(f"{text}|{spec.get('name')}|{spec.get('instruct', '')}".encode()).hexdigest()[:12]
@@ -102,11 +148,10 @@ def _voice(data: Path, page, s: dict, text: str, dub_cfg: dict) -> Path | None:
 
 import json
 import re
-import threading
 import time
 
+# trạng thái việc chỉnh sửa từng video cho giao diện (web/app.py _video_job ghi; chạy qua worker.side_job)
 _jobs: dict[str, dict] = {}
-_jobs_lock = threading.Lock()
 
 
 def io_dir(data: Path, pid: int, vid: str) -> Path:
@@ -136,9 +181,10 @@ def _save(data: Path, pid: int, vid: str, st: dict) -> None:
 
 
 def save_io(data: Path, pid: int, vid: str, auto: dict, tpl: dict | None, crf: int, preset: str) -> None:
-    """Gọi sau khi edit xong (worker) — chữ người dùng sửa ở lần trước bị bỏ (Edit lại = làm mới)."""
+    """Gọi sau khi edit xong (worker) — chữ người dùng sửa ở lần trước bị bỏ (Edit lại = làm mới). Không có mẫu edit
+    (tpl None) = kiểu nối đoạn (editor.edit -> assemble): base.mp4 là video chính đã xuất, intro.mp4 / outro.mp4 riêng."""
     _save(data, pid, vid, {"auto": auto, "tpl": tpl, "crf": int(crf), "preset": str(preset), "texts": {},
-                           "made": int(time.time())})
+                           "mode": "seg" if not tpl else "full", "made": int(time.time())})
 
 
 def remove(data: Path, pid: int, vid: str) -> None:
@@ -190,25 +236,45 @@ def job(pid: int, vid: str) -> dict | None:
     return _jobs.get(f"{pid}_{vid}")
 
 
-def start_rerender(data: Path, page, vid: str, s: dict, dub_cfg: dict | None, still_ok, on_done=None,
-                   replan: bool = False) -> None:
-    """Dựng lại intro / outro ở luồng nền (không giữ khoá việc nặng của worker — như Render thử). `still_ok()` = video
-    vẫn được sửa (chưa đăng / đang đăng) — xét trước khi thay file."""
-    key = f"{int(page['id'])}_{vid}"
-    with _jobs_lock:
-        if (_jobs.get(key) or {}).get("state") == "running":
-            return
-        _jobs[key] = {"state": "running", "msg": "Đang dựng lại…", "at": time.time()}
+def _piece_key(spec: dict, crf: int, preset: str) -> str:
+    keep = {k: v for k, v in spec.items() if not k.startswith("_")}
+    return hashlib.md5(json.dumps([keep, crf, preset], sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
 
-    def run():
-        try:
-            note = rerender(data, page, vid, s, dub_cfg, still_ok, replan)
-            _jobs[key] = {"state": "done", "msg": note or "Đã dựng lại", "at": time.time()}
-            if on_done:
-                on_done()
-        except Exception as e:      # noqa: BLE001
-            _jobs[key] = {"state": "error", "msg": str(e)[:300], "at": time.time()}
-    threading.Thread(target=run, daemon=True, name=f"autoio-{key}").start()
+
+def assemble(d: Path, main: Path, final: Path, auto: dict, crf: int, preset: str, work: Path) -> list[str]:
+    """Kiểu "nối đoạn": video chính (`main`, đã xuất 1 lần) + đoạn intro / outro dựng riêng ở thư mục `d`
+    (intro.mp4 / outro.mp4) -> `final` bằng concat KHÔNG mã hoá lại. Đoạn nào thông số không đổi (khoá `_k` trong
+    spec) thì dùng lại file cũ — sửa chữ intro chỉ dựng lại 2–3 s intro. Trả tên đoạn đã dựng lại."""
+    from . import progress, vtemplate
+    d.mkdir(parents=True, exist_ok=True)
+    parts, made = [], []
+    for kind in ("intro", "outro"):
+        spec = (auto or {}).get(kind)
+        seg = d / f"{kind}.mp4"
+        if not spec:
+            seg.unlink(missing_ok=True)
+            continue
+        key = _piece_key(spec, crf, preset)
+        if spec.get("_k") != key or not seg.is_file():
+            progress.step(f"Dựng đoạn {kind}")
+            tmp = d / f"{kind}.new.mp4"
+            vtemplate.render_piece(kind, spec, main, tmp, work, crf, preset)
+            tmp.replace(seg)
+            spec["_k"] = key
+            made.append(kind)
+    if auto.get("intro"):
+        parts.append(d / "intro.mp4")
+    parts.append(main)
+    if auto.get("outro"):
+        parts.append(d / "outro.mp4")
+    progress.step("Nối intro / outro vào video (không mã hoá lại)")
+    tmp = Path(final).with_name(Path(final).stem + ".io.mp4")
+    try:
+        vtemplate.concat(parts, tmp, work)
+        tmp.replace(final)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return made
 
 
 def rerender(data: Path, page, vid: str, s: dict, dub_cfg: dict | None, still_ok=None, replan: bool = False) -> str:
@@ -220,9 +286,34 @@ def rerender(data: Path, page, vid: str, s: dict, dub_cfg: dict | None, still_ok
     base = base_path(data, pid, vid)
     if not st or not base.is_file():
         raise RuntimeError("Không còn bản edit gốc của video này — bấm Edit lại")
+    from . import progress
     if replan:
+        progress.step("Lập lại intro / outro theo cài đặt")
+        old = st.get("auto") or {}
+        old_in = old.get("intro") or {}
         st["auto"] = plan(data, page, s, vid, dub_cfg) or {"intro": None, "outro": None}
+        if st["auto"].get("intro"):
+            st["auto"]["intro"].update({k: old_in[k] for k in ("src", "band", "hflip", "tint") if k in old_in})
+        for kind in ("intro", "outro"):      # khoá đoạn đã dựng: thông số giống hệt thì không dựng lại
+            if st["auto"].get(kind) and (old.get(kind) or {}).get("_k"):
+                st["auto"][kind]["_k"] = old[kind]["_k"]
+                if kind == "outro" and old[kind].get("voice") and old[kind].get("cta") == st["auto"][kind]["cta"]:
+                    st["auto"][kind]["voice"] = old[kind]["voice"]
         _save(data, pid, vid, st)
+    it = (st.get("auto") or {}).get("intro")
+    if it and "src" not in it:
+        # edit trước bản lấy intro từ video gốc: lấy file gốc + dò dải chữ Trung để làm mờ, lật / màu theo cài đặt
+        raw = Path(data) / "raw" / f"{vid}.mp4"
+        if raw.is_file():
+            progress.step("Dò vị trí phụ đề Trung cho intro")
+            from .editor import duration, probe
+            from .hardsub import detect_band
+            band = detect_band(raw, duration(raw), *probe(raw))
+            from .worker import _hex_to_ffmpeg
+            it.update(src=str(raw.resolve()), band=list(band) if band else None, hflip=bool(s.get("hflip")),
+                      tint={"color": _hex_to_ffmpeg(s.get("tint_color") or ""),
+                            "opacity": float(s.get("tint_opacity") or 0)})
+            _save(data, pid, vid, st)
     cur = texts(data, pid, vid)
     auto = json.loads(json.dumps(st["auto"]))
     note = ""
@@ -230,25 +321,35 @@ def rerender(data: Path, page, vid: str, s: dict, dub_cfg: dict | None, still_ok
         auto["intro"]["title"] = cur["intro_title"]
     o = auto.get("outro")
     if o:
-        cta_changed = cur["outro_cta"] != o.get("cta")
+        if cur["outro_cta"] != o.get("cta"):
+            o["voice"] = ""                     # lời mời đổi -> đọc lại
         o["name"], o["cta"] = cur["outro_name"], cur["outro_cta"]
-        if cta_changed and o.get("voice"):
-            o["voice"] = ""
-            try:
-                w = _voice(data, page, s, o["cta"], dub_cfg or {}) if dub_cfg and dub_cfg.get("enabled") else None
-            except Exception as e:      # noqa: BLE001
-                w, note = None, f"lời mời chưa đọc được giọng: {e}"
-            if w:
-                o["voice"] = str(w)
-                o["dur"] = max(float(o["dur"]), _len(w) + 0.7)
-            elif not note:
-                note = "máy chủ giọng nói đang tắt — outro không có giọng đọc"
+        o.setdefault("want_voice", bool(s.get("outro_voice", True)))
+        note = add_voice(data, page, s, auto, dub_cfg)
+    progress.check()
     dst = data / "edited" / f"p{pid}_{vid}.mp4"
+    if st.get("mode") == "seg":
+        # kiểu nối đoạn: chỉ dựng lại đoạn intro / outro có thay đổi, nối lại không mã hoá video chính
+        work = data / "work" / f"autoio_{pid}_{vid}"
+        try:
+            if still_ok and not still_ok():
+                raise RuntimeError("Video đã được đăng / đang đăng — không thay bản edit")
+            made = assemble(io_dir(data, pid, vid), base, dst, auto, int(st.get("crf", 20)),
+                            st.get("preset") or "medium", work)
+        finally:
+            import shutil
+            shutil.rmtree(work, ignore_errors=True)
+        st["auto"] = auto
+        _save(data, pid, vid, st)
+        what = " + ".join(made) if made else "không đoạn nào đổi"
+        return f"Đã dựng lại ({what})" + (f" — {note}" if note else "")
+    progress.step("Dựng lại intro / outro (FFmpeg)")
     tmp = dst.with_name(dst.stem + ".io.mp4")
     work = data / "work" / f"autoio_{pid}_{vid}"
     try:
-        vtemplate.apply(base, tmp, work, st.get("tpl") or vtemplate.default_template(), data, crf=st.get("crf", 20),
-                        preset=st.get("preset") or "medium", auto=auto)
+        # dựng lại = người dùng đang chờ trong hộp duyệt: veryfast (~3 lần nhanh hơn medium), crf thấp hơn 1 bù chất lượng
+        vtemplate.apply(base, tmp, work, st.get("tpl") or vtemplate.default_template(), data,
+                        crf=max(14, int(st.get("crf", 20)) - 1), preset="veryfast", auto=auto)
         if still_ok and not still_ok():
             raise RuntimeError("Video đã được đăng / đang đăng — không thay bản edit")
         tmp.replace(dst)
