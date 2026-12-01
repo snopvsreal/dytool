@@ -250,6 +250,21 @@ def login(provider: str) -> None:
 
 # ---------------- gọi ----------------
 
+_codex_flag: dict[str, bool] = {}
+
+
+def _codex_ignore_cfg(e: str) -> bool:
+    """Bản Codex CLI này có --ignore-user-config? (bản cũ không có -> báo lỗi tham số lạ). Nhớ theo đường dẫn."""
+    if e not in _codex_flag:
+        try:
+            p = subprocess.run([e, "exec", "--help"], capture_output=True, text=True, encoding="utf-8",
+                               errors="replace", timeout=30, env=_env(), cwd=str(HOME))
+            _codex_flag[e] = "--ignore-user-config" in (p.stdout or "") + (p.stderr or "")
+        except (OSError, subprocess.SubprocessError):
+            return False
+    return _codex_flag[e]
+
+
 def ask(prompt: str, provider: str | None = None, timeout: int = 600, images: list[Path] | None = None) -> str:
     """Gửi 1 đề bài, trả lời bằng chữ. Lỗi (chưa cài / chưa đăng nhập / CLI lỗi / hết hạn mức) -> AIError rõ ràng.
     images: ảnh kèm theo — chép vào thư mục làm việc tên 1.jpg, 2.jpg… (đề bài gọi theo tên đó); Claude đọc bằng công
@@ -277,7 +292,10 @@ def ask(prompt: str, provider: str | None = None, timeout: int = 600, images: li
                 argv += ["--allowedTools", "Read"]
         elif provider == "codex":
             out_file = work / "out.txt"
-            argv = [e, "exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "--color", "never"]
+            # --ignore-user-config: ~/.codex/config.toml là của app Codex desktop (model riêng như gpt-6.2-astra mà tài
+            # khoản ChatGPT gọi qua CLI bị 400 model_not_found, cùng plugin / MCP nạp chậm) — đăng nhập vẫn dùng ~/.codex
+            argv = [e, "exec", *(["--ignore-user-config"] if _codex_ignore_cfg(e) else []),
+                    "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "--color", "never"]
             for n in names:
                 argv += ["-i", n]
             argv += ["-o", str(out_file), "-"]

@@ -8,6 +8,13 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.6.15] — 2026-12-01
+
+**Sửa lỗi AI Codex**
+
+- 🛠️ AI Codex hết báo lỗi 400 "model not supported": app Codex desktop ghi model riêng (`gpt-6.2-astra`) vào cấu hình chung `~/.codex/config.toml`, tài khoản ChatGPT không gọi được model đó qua Codex CLI. dytool giờ gọi Codex bỏ qua file cấu hình này (vẫn dùng đăng nhập ChatGPT) — dịch, lồng tiếng, viết caption, chọn khung cover bằng AI chạy lại bình thường. Cấu hình của app Codex desktop không bị sửa.
+- ⚡ Codex trả lời nhanh hơn: không còn nạp plugin / MCP của app Codex desktop mỗi lần gọi.
+
 ## [0.6.14] — 2026-12-01
 
 **Cover TikTok tự động**
