@@ -345,7 +345,7 @@ def _drop_elevenlabs() -> None:
     """ElevenLabs đã gỡ khỏi dytool (0.6.13): xoá API key + trạng thái đăng nhập còn lại từ 0.6.12, hồ sơ trình duyệt
     đã đăng nhập ElevenLabs chuyển vào Thùng rác (khôi phục được 30 ngày ở trang Trình duyệt)."""
     data = ROOT / "data"
-    for f in ("elevenlabs.json", "elevenlabs_login.json"):
+    for f in ("elevenlabs.json", "elevenlabs_login.json", "elevenlabs_login.log"):
         try:
             (data / f).unlink()
         except OSError:
