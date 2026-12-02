@@ -39,7 +39,9 @@
     {# Đã edit / Bản gốc: luôn có, mờ khi thiếu 1 trong 2 bản #}
     <div class="seg vv-seg" role="group" aria-label="Xem bản">
       <button type="button" {% if edited %}data-vv-src="/media/edited/p{{ v.page_id }}_{{ v.id }}.mp4" aria-pressed="true"{% else %}disabled aria-pressed="false" title="Chưa có bản edit"{% endif %}>Đã edit</button>
-      <button type="button" {% if edited and raw %}data-vv-src="{{ raw_src }}"{% else %}disabled title="{{ 'Đang xem bản gốc' if not edited else 'Không còn video gốc trên máy' }}"{% endif %}
+      {# bản gốc: file trên máy (H.265 thì luồng H.264 Douyin — raw_src), file đã dọn thì phát thẳng từ Douyin #}
+      <button type="button" {% if edited %}data-vv-src="{{ raw_src if raw else '/media/preview/' ~ v.page_id ~ '/' ~ v.id }}"
+              title="{{ 'Video gốc trên máy' if raw and not raw_src.startswith('/media/preview/') else 'Video gốc phát từ Douyin (lần đầu 5–10 giây)' }}"{% else %}disabled title="Đang xem bản gốc"{% endif %}
               aria-pressed="{{ 'false' if edited else 'true' }}">Bản gốc</button>
     </div>
     {# thanh công cụ của video: 4 nút luôn ở đúng chỗ #}

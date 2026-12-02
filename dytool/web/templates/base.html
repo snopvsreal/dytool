@@ -373,7 +373,9 @@
       if (d && d.open && (e.target.closest('[data-vv-close]') || e.target === d)) d.close();   // nút × hoặc bấm nền mờ
       const sw = e.target.closest('[data-vv-src]');            // Đã edit / Bản gốc trong hộp
       if (sw) {
-        const vd = sw.closest('.vv-media')?.querySelector('video'); if (vd) { vd.src = sw.dataset.vvSrc; vd.play().catch(() => {}); }
+        // nút nằm DƯỚI khung video (0.6.18 chuyển ra ngoài .vv-media -> tìm theo .vv-left; trước chỉ tìm .vv-media = bấm không ăn)
+        const vd = (sw.closest('.vv-left') || sw.closest('.vv-media'))?.querySelector('.vv-media video');
+        if (vd) { vd.hidden = false; vd.src = sw.dataset.vvSrc; vd.play().catch(() => {}); }
         sw.parentElement.querySelectorAll('[data-vv-src]').forEach(x => x.setAttribute('aria-pressed', x === sw));
       }
     });

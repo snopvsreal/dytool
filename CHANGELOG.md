@@ -8,6 +8,13 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.6.19] — 2026-12-02
+
+**Sửa lỗi xem bản gốc video**
+
+- 🛠️ Hộp xem video: bấm **Bản gốc** lại xem được video gốc (lỗi từ 0.6.18 — nút chuyển ra dưới khung video nên bấm không có tác dụng).
+- ✨ Video đã dọn file gốc trên máy (thường là video đã đăng) vẫn xem được bản gốc: phát thẳng từ Douyin thay vì nút bị mờ.
+
 ## [0.6.18] — 2026-12-02
 
 **Cover cho cả Facebook · xem trước cover · hộp xem video kiểu app · giao diện gọn mắt**
