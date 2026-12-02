@@ -121,14 +121,21 @@
     </section>
 
     <section class="card tabpanel" data-panel="cover" role="tabpanel" hidden>
-      <h2>Cover TikTok</h2>
+      <h2>Cover</h2>
       <label class="check"><input type="checkbox" name="tt_cover" {{ 'checked' if s.tt_cover }}>
-        <span>Tự làm ảnh cover khi đăng TikTok{% if not tt %} (lúc đăng kèm){% endif %}</span></label>
-      <label for="f-tt_cover_style">Kiểu cover</label>
-      <select id="f-tt_cover_style" name="tt_cover_style">
-        {% for key, name in {'frame': 'Chữ trên khung hình', 'band': 'Chữ trên dải màu', 'plain': 'Chỉ khung hình'}.items() %}
-        <option value="{{ key }}" {{ 'selected' if s.tt_cover_style == key }}>{{ name }}</option>{% endfor %}
-      </select>
+        <span>Tự làm ảnh cover và đặt khi đăng {{ 'TikTok' if tt else 'Facebook' }}{% if not tt and s.tiktok_mirror|int %} + đăng kèm TikTok{% endif %}</span></label>
+      <div class="grid g2" style="gap:0 12px">
+        <div><label for="f-tt_cover_style">Kiểu cover</label>
+          <select id="f-tt_cover_style" name="tt_cover_style">
+            {% for key, name in {'frame': 'Chữ trên khung hình', 'band': 'Chữ trên dải màu', 'plain': 'Chỉ khung hình'}.items() %}
+            <option value="{{ key }}" {{ 'selected' if s.tt_cover_style == key }}>{{ name }}</option>{% endfor %}
+          </select></div>
+        <div><label for="f-cover_fail">Không đặt được cover lúc đăng</label>
+          <select id="f-cover_fail" name="cover_fail">
+            <option value="post" {{ 'selected' if s.cover_fail != 'stop' }}>Vẫn đăng, báo lại</option>
+            <option value="stop" {{ 'selected' if s.cover_fail == 'stop' }}>Dừng, chờ tôi xem</option>
+          </select></div>
+      </div>
 
       <h2 style="margin-top:22px">Intro tự động</h2>
       <label class="check"><input type="checkbox" name="auto_intro" {{ 'checked' if s.auto_intro }}>

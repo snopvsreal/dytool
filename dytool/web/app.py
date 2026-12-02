@@ -3361,6 +3361,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                       nxt=nxt, prv=prv, pos=pos, total=total, done=done,
                       undo=json.dumps({k: str(x) for k, x in undo.items()}) if undo else "",
                       can_review=can_review, cover_on=bool(store.video_settings(v, v).get("tt_cover", True)),
+                      has_cover=(data / "covers" / f"p{pid}_{vid}" / "cover.json").is_file(),
                       own_n=len(store.video_overrides(v)),
                       has_io=_has_io(pid, vid),
                       **(review_ctx(pid) if can_review else {}))
@@ -3540,8 +3541,40 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         ver = int((d / "cover.jpg").stat().st_mtime) if st and (d / "cover.jpg").is_file() else 0
         from .. import autoio
         return render(request, "_cover.html", pid=pid, vid=vid, st=st, ver=ver, err=err, styles=cover.STYLES,
-                      job=autoio.job(pid, vid),
+                      job=autoio.job(pid, vid), pv=_cover_preview(pid, vid) if st else None,
                       has_raw=(data / "raw" / f"{vid}.mp4").is_file())
+
+    def _cover_preview(pid: int, vid: str) -> dict | None:
+        """Dữ liệu khối Xem trước cover (người dùng 2026-12-02): nền tảng sẽ đăng, caption, tên kênh, và ảnh của vài
+        video khác cùng kênh (cover nếu có, không thì ảnh bản edit) để thấy cover đứng cạnh video khác trên lưới kênh."""
+        from .. import cover
+        row = _cover_row(pid, vid)
+        if not row:
+            return None
+        s = store.video_settings(row, row)
+        tt = row["platform"] == "tiktok"
+        mirror = int(s.get("tiktok_mirror") or 0) if not tt else 0
+        tt_name = row["page_name"]
+        if mirror:
+            m = store.one("SELECT name FROM pages WHERE id=?", (mirror,))
+            tt_name = m["name"] if m else tt_name
+        others = []
+        for r in store.q("SELECT id FROM videos WHERE page_id=? AND id<>? AND status IN "
+                         "('review','approved','publish_now','schedule_pending','uploading','scheduled','uploaded') "
+                         "ORDER BY COALESCE(uploaded_at, scheduled_at, updated_at) DESC LIMIT 8", (pid, vid)):
+            try:
+                f = cover.folder(data, pid, r["id"]) / "cover.jpg"
+                url = f"/media/cover/{pid}/{r['id']}/cover.jpg?v={int(f.stat().st_mtime)}" if f.is_file() else ""
+            except Exception:       # noqa: BLE001
+                url = ""
+            url = url or thumb_url(pid, r["id"])
+            if url:
+                others.append(url)
+            if len(others) == 5:
+                break
+        cap = " ".join((row["caption"] or row["desc_vi"] or "").split())
+        return {"fb": not tt, "tt": tt or bool(mirror), "name": row["page_name"], "tt_name": tt_name,
+                "caption": cap[:160], "others": others}
 
     def _cover_row(pid: int, vid: str):
         import re
@@ -3634,9 +3667,19 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
 
     # ---- Chữ intro / outro tự động (autoio.py) của 1 video: khối trong hộp xem, dựng lại ở luồng nền ----
     def autoio_html(request: Request, pid: int, vid: str, err: str = ""):
-        from .. import autoio
+        """Khối sửa chữ intro / outro + khung xem trước trực tiếp (người dùng 2026-12-02: "sửa chữ xuống dòng, giao
+        diện sửa đẹp, giống app"): nền intro = khung cover đã xoá chữ (c<k>.jpg), nền outro = ảnh bản edit."""
+        from .. import autoio, cover
+        st = cover.state(data, pid, vid) or {}
+        d = cover.folder(data, pid, vid)
+        k = int(st.get("pick") or 0)
+        bg = next((f"/media/cover/{pid}/{vid}/{n}?v={int((d / n).stat().st_mtime)}"
+                   for n in (f"c{k}.jpg", f"t{k}.jpg", "cover.jpg") if (d / n).is_file()), "")
+        row = _cover_row(pid, vid)
         return render(request, "_autoio.html", pid=pid, vid=vid, t=autoio.texts(data, pid, vid),
-                      job=autoio.job(pid, vid), err=err, now_ts=time.time())
+                      job=autoio.job(pid, vid), err=err, now_ts=time.time(), bg_intro=bg,
+                      bg_outro=thumb_url(pid, vid), has_av=(data / "avatars" / f"p{int(pid)}.png").is_file(),
+                      locked=bool(row) and row["status"] not in ("review", "approved", "publish_now", "schedule_pending"))
 
     @app.get("/videos/{pid}/{vid}/autoio", response_class=HTMLResponse)
     def video_autoio(request: Request, pid: int, vid: str):
@@ -3686,7 +3729,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         import re
         from fastapi.responses import FileResponse
         from .. import cover
-        if not re.fullmatch(r"\d{6,30}", vid) or not re.fullmatch(r"(cover|t\d)\.jpg", name):
+        if not re.fullmatch(r"\d{6,30}", vid) or not re.fullmatch(r"(cover|[tc]\d)\.jpg", name):
             return PlainTextResponse("", 404)
         f = cover.folder(data, pid, vid) / name
         if not f.is_file():

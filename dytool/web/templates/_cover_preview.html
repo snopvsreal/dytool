@@ -1,0 +1,67 @@
+{# Xem trước cover trên nền tảng (người dùng 2026-12-02) — trong _cover.html. Chuyển tab bằng radio + :has (không JS:
+   khối được nạp lại bằng htmx mỗi lần sửa cover). Khung cắt đúng như nền tảng hiện:
+   TikTok lưới trang kênh / kết quả tìm kiếm = 3:4 giữa ảnh (y 240–1680 của ảnh 1080×1920);
+   Facebook tab Thước phim của Page = 9:16 đủ ảnh, số lượt xem góc dưới. #}
+{% set img = media ~ 'cover.jpg?v=' ~ ver %}
+{% set g = 'pv' ~ vid %}
+{% macro tile(src, me=False, views='') -%}
+  <span class="pv-tile {{ 'is-me' if me }}">{% if src %}<img src="{{ src }}" alt="" loading="lazy">{% endif %}
+    {% if views %}<span class="pv-views"><svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>{{ views }}</span>{% endif %}</span>
+{%- endmacro %}
+<div class="cv-prev" role="group" aria-label="Xem trước cover">
+  <div class="pv-tabs">
+    {% if pv.tt %}
+    <input type="radio" name="{{ g }}" id="{{ g }}-grid" value="grid" checked>
+    <label for="{{ g }}-grid">TikTok · trang kênh</label>
+    <input type="radio" name="{{ g }}" id="{{ g }}-search" value="search">
+    <label for="{{ g }}-search">TikTok · tìm kiếm</label>
+    {% endif %}
+    {% if pv.fb %}
+    <input type="radio" name="{{ g }}" id="{{ g }}-fb" value="fb" {{ 'checked' if not pv.tt }}>
+    <label for="{{ g }}-fb">Facebook · Thước phim</label>
+    {% endif %}
+  </div>
+
+  {% if pv.tt %}
+  <div class="pv-pane pv-grid" data-pane="grid">
+    <div class="pv-phone">
+      <div class="pv-head"><span class="pv-av"><b>{{ pv.tt_name[:1] }}</b><img src="/avatars/{{ pid }}" alt="" onerror="this.remove()"></span>
+        <span class="pv-name">@{{ pv.tt_name }}</span></div>
+      <div class="pv-g3">
+        {{ tile(img, True, '0') }}
+        {% for o in pv.others[:5] %}{{ tile(o, False, ['12,4K', '3.180', '45,1K', '890', '7.302'][loop.index0]) }}{% endfor %}
+        {% for _ in range(5 - pv.others[:5]|length) %}{{ tile('', False, '') }}{% endfor %}
+      </div>
+    </div>
+  </div>
+  <div class="pv-pane pv-search" data-pane="search">
+    <div class="pv-phone">
+      <div class="pv-g2">
+        <div class="pv-card is-me">
+          {{ tile(img, True, '') }}
+          <p class="pv-cap">{{ pv.caption or 'Caption video' }}</p>
+          <p class="pv-by"><span class="pv-av sm"><b>{{ pv.tt_name[:1] }}</b></span>{{ pv.tt_name }}</p>
+        </div>
+        <div class="pv-card">
+          {{ tile(pv.others[0] if pv.others else '', False, '') }}
+          <p class="pv-cap pv-ghost"></p><p class="pv-cap pv-ghost short"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if pv.fb %}
+  <div class="pv-pane pv-fb" data-pane="fb">
+    <div class="pv-phone">
+      <div class="pv-head"><span class="pv-av"><b>{{ pv.name[:1] }}</b><img src="/avatars/{{ pid }}" alt="" onerror="this.remove()"></span>
+        <span class="pv-name">{{ pv.name }}</span><span class="pv-tabname">Thước phim</span></div>
+      <div class="pv-g3 r916">
+        {{ tile(img, True, '0') }}
+        {% for o in pv.others[:5] %}{{ tile(o, False, ['8,2K', '1.402', '23K', '615', '3.977'][loop.index0]) }}{% endfor %}
+        {% for _ in range(5 - pv.others[:5]|length) %}{{ tile('', False, '') }}{% endfor %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>

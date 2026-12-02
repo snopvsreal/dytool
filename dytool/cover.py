@@ -174,6 +174,19 @@ def clean_title(text: str) -> str:
     return t[:48]
 
 
+def clean_lines(text: str, per: int = 48, n: int = 3) -> str:
+    """Chữ người dùng gõ có xuống dòng (người dùng 2026-12-02: "sửa chữ xuống dòng"): mỗi dòng làm sạch như
+    clean_title, bỏ dòng trống, tối đa n dòng — giữ "\n" để lúc vẽ xuống dòng đúng chỗ người dùng muốn."""
+    lines = [clean_title(x)[:per] for x in str(text or "").replace("\r", "").split("\n")]
+    return "\n".join([x for x in lines if x][:n])
+
+
+def plain_lines(text: str, per: int = 120, n: int = 3) -> str:
+    """Như clean_lines nhưng chỉ gộp khoảng trắng (tên kênh, lời mời outro: giữ dấu câu / emoji)."""
+    lines = [" ".join(x.split())[:per] for x in str(text or "").replace("\r", "").split("\n")]
+    return "\n".join([x for x in lines if x][:n])
+
+
 def short_title(caption: str) -> str:
     """Tiêu đề khi không có AI: vế đầu caption nếu ngắn (≤ 7 từ), không thì để trống (chỉ khung hình)."""
     text = re.sub(r"#\S+", " ", caption or "")
@@ -255,6 +268,9 @@ def _fit(img):
 
 
 def _wrap(draw, text: str, font, maxw: int) -> list[str]:
+    """Ngắt dòng theo bề rộng; "\n" người dùng gõ = xuống dòng bắt buộc."""
+    if "\n" in text:
+        return [l for part in text.split("\n") for l in _wrap(draw, part, font, maxw)]
     lines, cur = [], ""
     for w in text.split():
         t = (cur + " " + w).strip()
@@ -275,7 +291,7 @@ def compose(img, title: str, style: str = "frame"):
     im = ImageEnhance.Contrast(im).enhance(1.1)
     im = ImageEnhance.Color(im).enhance(1.15)
     im = ImageEnhance.Sharpness(im).enhance(1.3)
-    title = clean_title(title).upper()
+    title = clean_lines(title).upper()
     if style not in STYLES or style == "plain" or not title:
         return im
     d = ImageDraw.Draw(im)
@@ -399,7 +415,7 @@ def edit(data: Path, pid: int, vid: str, pick: int | None = None, title: str | N
                 raise CoverError("Không có khung này")
             st["pick"] = pick
         if title is not None:
-            st["title"] = clean_title(title)
+            st["title"] = clean_lines(title)
         if style is not None and style in STYLES:
             st["style"] = style
         if off is not None:

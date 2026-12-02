@@ -5,22 +5,6 @@
 {% from "_ch_live.html" import pill %}
 {% from "_macros.html" import empty, chan_av, kw2, sort_th, ai_tag, like_th, per_day, vtitle %}
 {% set tt = page.platform == 'tiktok' %}
-<div class="head ch-head">
-  {{ chan_av(page.id, page.name, tt, color, size=48, cls='ch-head-av') }}
-  <div style="min-width:0">
-    <div class="row" style="gap:10px"><h1 class="trunc" style="max-width:none">{{ page.name }}</h1>
-      {{ pill(page) }}</div>
-    <p class="sub">
-      {% if tt %}Kênh TikTok · tài khoản {{ page.acc_name }}{% if page.profile_id %} · <a href="https://www.tiktok.com/@{{ page.profile_id }}" target="_blank" rel="noopener">mở kênh ↗</a>{% endif %}
-      {% else %}Facebook Page · tài khoản {{ page.acc_name }} · <a href="https://www.facebook.com/profile.php?id={{ page.profile_id }}" target="_blank" rel="noopener">mở Page ↗</a>{% endif %}
-    </p>
-  </div>
-  <div class="spacer"></div>
-  <form method="post" action="/pages/{{ page.id }}/scan"><button class="btn">Quét nguồn ngay</button></form>
-  {# Cài đặt kênh = hộp nổi trên nền mờ (<dialog id="chset"> ở base.html — người dùng 2026-11-30), chỉ icon bánh răng #}
-  <button type="button" class="btn icon" data-ch-set="{{ page.id }}" title="Cài đặt kênh" aria-label="Cài đặt kênh {{ page.name }}">
-    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
-</div>
 
 {# link cũ /pages/<id>?tab=lich hoặc #lich (Lịch đăng, Hộp duyệt, Giọng nói, Tài khoản…) = mở Cài đặt kênh ở tab đó #}
 <script>
@@ -39,6 +23,23 @@
 <div id="ch-videos">
 <div class="ch-layout">
 <div style="min-width:0">
+{# đầu kênh nằm trong cột trái -> cột tổng quan bên phải bắt đầu ngay đỉnh trang, vừa 1 màn hình #}
+<div class="head ch-head">
+  {{ chan_av(page.id, page.name, tt, color, size=48, cls='ch-head-av') }}
+  <div style="min-width:0">
+    <div class="row" style="gap:10px"><h1 class="trunc" style="max-width:none">{{ page.name }}</h1>
+      {{ pill(page) }}</div>
+    <p class="sub">
+      {% if tt %}Kênh TikTok · tài khoản {{ page.acc_name }}{% if page.profile_id %} · <a href="https://www.tiktok.com/@{{ page.profile_id }}" target="_blank" rel="noopener">mở kênh ↗</a>{% endif %}
+      {% else %}Facebook Page · tài khoản {{ page.acc_name }} · <a href="https://www.facebook.com/profile.php?id={{ page.profile_id }}" target="_blank" rel="noopener">mở Page ↗</a>{% endif %}
+    </p>
+  </div>
+  <div class="spacer"></div>
+  <form method="post" action="/pages/{{ page.id }}/scan"><button class="btn">Quét nguồn ngay</button></form>
+  {# Cài đặt kênh = hộp nổi trên nền mờ (<dialog id="chset"> ở base.html — người dùng 2026-11-30), chỉ icon bánh răng #}
+  <button type="button" class="btn icon" data-ch-set="{{ page.id }}" title="Cài đặt kênh" aria-label="Cài đặt kênh {{ page.name }}">
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
+</div>
   {% set keep = ('&q=' ~ vids.q|urlencode if vids.q else '') ~ ('&sort=' ~ vids.sort if vids.sort else '') %}
   <form method="get" action="/pages/{{ page.id }}" class="toolbar" role="search">
     {% if vids.st %}<input type="hidden" name="st" value="{{ vids.st }}">{% endif %}
@@ -98,8 +99,9 @@
 
         {% elif v.status == 'uploaded' and post_url(v.fb_url) %}<a class="small" href="{{ post_url(v.fb_url) }}" target="_blank" rel="noopener">xem bài ↗</a>
         {% elif v.status == 'review' %}<button type="button" class="btn sm" data-vview="{{ page.id }}:{{ v.id }}" data-vseq="{{ page.id }}" title="Xem video và duyệt ngay tại đây — xong tự mở video chờ duyệt kế tiếp của kênh">Duyệt</button>
-        {% elif v.status in ('new', 'downloaded') %}{% with pid=page.id, vid=v.id, compact=true %}{% include "_edit_btn.html" %}{% endwith %}{% endif %}</td>
-      <td class="del-c">{% if v.status in DELETABLE %}{% with pid=page.id, vid=v.id %}{% include "_del_btn.html" %}{% endwith %}{% endif %}</td>
+        {% elif v.status in ('new', 'downloaded') %}{% with pid=page.id, vid=v.id, compact=true %}{% include "_edit_btn.html" %}{% endwith %}
+        {% else %}<button type="button" class="btn sm ghost" data-vview="{{ page.id }}:{{ v.id }}" title="Mở video">Mở</button>{% endif %}</td>
+      <td class="del-c">{% with pid=page.id, vid=v.id, off=v.status not in DELETABLE %}{% include "_del_btn.html" %}{% endwith %}</td>
     </tr>
     {% else %}
     <tr><td colspan="7">
@@ -121,24 +123,24 @@
   {% endif %}
 </div>
 
-{# ---------- cột phải: hôm nay, nhịp đăng, nguồn, nhật ký ---------- #}
+{# ---------- cột phải: hôm nay, nhịp đăng, nguồn, nhật ký ----------
+   Người dùng 2026-12-02: "lúc nào bấm vào cũng bao quát được hết" -> cột dính, cao đúng vùng trang: Hôm nay + Nhịp đăng
+   gọn, Nguồn video lấp phần còn lại và tự cuộn bên trong, Nhật ký thu gọn ở đáy (app.css "TRANG KÊNH: CỘT TỔNG QUAN"). #}
 <aside class="ch-side">
-  <section class="card" aria-labelledby="h-now">
+  <section class="card ch-now" aria-labelledby="h-now">
     <div class="card-h"><h2 id="h-now">Hôm nay</h2><span class="spacer"></span><a class="small" href="/calendar?page={{ page.id }}">Mở lịch</a></div>
-    <div class="row" style="align-items:baseline; gap:6px"><span class="big-n">{{ o.today_n }}</span>
-      <span class="muted">/ {{ o.cap }} bài</span></div>
-    <div class="ch-bar" style="margin:8px 0 14px"><span style="width:{{ o.today_pct }}%; background:{{ color }}"></span></div>
+    <div class="ch-now-n"><span class="big-n">{{ o.today_n }}</span><span class="muted">/ {{ o.cap }} bài</span>
+      <div class="ch-bar"><span style="width:{{ o.today_pct }}%; background:{{ color }}"></span></div></div>
     <dl class="kv">
       <dt>Khung trống kế tiếp</dt><dd>{{ o.next_slot or '—' }}</dd>
-      <dt>Duyệt</dt><dd>{{ 'tự đăng' if s.auto_publish else 'bạn duyệt' }}{{ ' · tự xếp lịch' if s.auto_schedule }}</dd>
+      <dt class="ov-opt">Duyệt</dt><dd class="ov-opt">{{ 'tự đăng' if s.auto_publish else 'bạn duyệt' }}{{ ' · tự xếp lịch' if s.auto_schedule }}</dd>
       <dt>Đăng 30 ngày</dt><dd>{{ o.month_n }} video</dd>
       {% if mirror_to %}<dt>Đăng kèm sang</dt><dd><a href="/pages/{{ mirror_to.id }}">{{ mirror_to.name }}</a></dd>{% endif %}
       {% if mirrored_by %}<dt>Nhận đăng kèm từ</dt><dd>{% for m in mirrored_by %}<a href="/pages/{{ m.id }}">{{ m.name }}</a>{{ ', ' if not loop.last }}{% endfor %}</dd>{% endif %}
     </dl>
-    {% if not page.enabled %}{% endif %}
   </section>
 
-  <section class="card" aria-labelledby="h-pace">
+  <section class="card ch-pace" aria-labelledby="h-pace">
     <div class="card-h"><h2 id="h-pace">Nhịp đăng</h2><span class="small muted">14 ngày qua · 6 ngày tới</span></div>
     <div class="pace" role="img" aria-label="Số bài mỗi ngày: {% for d in o.days %}{{ d.date }} {{ d.up }} đã đăng{% if d.sch %}, {{ d.sch }} hẹn giờ{% endif %}; {% endfor %}">
       {% for d in o.days %}
@@ -154,17 +156,21 @@
       <span><i class="sch" style="background:{{ color }}"></i>Hẹn giờ</span><span><i class="cap"></i>Giới hạn / ngày</span></div>
   </section>
 
-  <section class="card" aria-labelledby="h-src">
-    <div class="card-h"><h2 id="h-src">Nguồn video</h2><span class="spacer"></span>
+  <section class="card ch-src" aria-labelledby="h-src">
+    <div class="card-h"><h2 id="h-src">Nguồn video</h2>{% if o.sources %}<span class="count">{{ o.sources|length }}</span>{% endif %}<span class="spacer"></span>
       <button type="button" class="linkbtn" data-ch-set="{{ page.id }}" data-tab="nguon">Sửa</button></div>
+    <div class="ov-list">
     {% for src in o.sources %}
-    <div class="ov-src {{ 'off' if not src.enabled }}">
+    <div class="ov-src {{ 'off' if not src.enabled }}" title="{{ src.value }}{{ ' — ' ~ src.vi if src.vi }}">
       {{ kw2(src.value, src.vi, src.kind) }}
-      <span class="small num">{{ src.n }} tìm · {{ src.up }} đăng{% if src.views is not none %}<br><span title="Tổng lượt xem các bài đã đăng từ nguồn này (trung bình {{ fmt_n(src.avg_views) }} / bài)">👁 {{ fmt_n(src.views) }}</span>{% endif %}</span>
-      <span class="small muted">{{ 'Từ khoá' if src.kind == 'keyword' else 'Kênh' }}{% if src.skip %} · {{ src.skip }} bị lọc{% endif %}{% if not src.enabled %} · đang tắt{% endif %}</span>
-      <span class="small muted">{% if src.last %}{{ src.last|ago }}{% endif %}</span>
+      {# cột phải 2 dòng: số liệu / loại · lần quét — mỗi nguồn chỉ cao 2 dòng (cột tổng quan vừa 1 màn hình) #}
+      <span class="ov-src-r">
+        <span class="small num">{{ src.n }} tìm · {{ src.up }} đăng{% if src.views is not none %} · <span title="Tổng lượt xem các bài đã đăng từ nguồn này (trung bình {{ fmt_n(src.avg_views) }} / bài)">👁 {{ fmt_n(src.views) }}</span>{% endif %}</span>
+        <span class="small muted">{{ 'Từ khoá' if src.kind == 'keyword' else 'Kênh' }}{% if src.skip %} · {{ src.skip }} lọc{% endif %}{% if not src.enabled %} · tắt{% endif %}{% if src.last %} · {{ src.last|ago }}{% endif %}</span>
+      </span>
     </div>
     {% else %}{% call empty("search", "Chưa có nguồn", sm=true, act='<button type="button" class="btn sm" data-ch-set="' ~ page.id ~ '" data-tab="nguon">Thêm nguồn</button>') %}{% endcall %}{% endfor %}
+    </div>
   </section>
 
   <details class="card fold" aria-labelledby="h-log">

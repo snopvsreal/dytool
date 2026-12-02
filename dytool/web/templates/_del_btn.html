@@ -1,6 +1,12 @@
-{# Nút xoá 1 video ngay trên dòng (trang Video, trang kênh) — chỉ video DELETABLE. Cần biến pid, vid #}
+{# Nút xoá 1 video ngay trên dòng (trang Video, trang kênh). Cần biến pid, vid; off = video không xoá được (đã duyệt /
+   đang đăng / đã đăng) -> nút vẫn ở đó nhưng mờ (người dùng 2026-12-02: nút cố định, không dùng được thì làm mờ). #}
+{% if off %}
+<button type="button" class="btn icon sm ghost row-del" disabled aria-label="Không xoá được video {{ vid }}"
+        title="Video đã duyệt / đang đăng / đã đăng — không xoá được">
+{% else %}
 <button type="button" class="btn icon sm ghost row-del" hx-post="/videos/delete" hx-vals='{"v": "{{ pid }}:{{ vid }}"}'
         hx-swap="none" hx-disabled-elt="this" data-confirm-ok="Xoá"
         hx-confirm="Xoá video này khỏi danh sách? File trên máy cũng bị xoá. Quét lại nguồn mà Douyin còn trả video này thì nó được thêm lại như video mới."
         title="Xoá video khỏi danh sách" aria-label="Xoá video {{ vid }}">
+{% endif %}
   <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>

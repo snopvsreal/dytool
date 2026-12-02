@@ -1239,8 +1239,9 @@ class Worker:
 
     @staticmethod
     def wants_cover(page, s: dict) -> bool:
-        """Kênh có đăng lên TikTok (kênh TikTok riêng / Page đăng kèm TikTok) và bật Cover tự động."""
-        return bool(s.get("tt_cover", True)) and (page["platform"] == "tiktok" or bool(int(s.get("tiktok_mirror") or 0)))
+        """Kênh bật Cover tự động (`tt_cover` — tên cũ, giờ dùng cho cả Facebook: người dùng 2026-12-02 "up video có
+        cover trên facebook và tiktok"). 1 ảnh cover / video, dùng cho Page Facebook, kênh TikTok và lượt đăng kèm."""
+        return bool(s.get("tt_cover", True))
 
     def _make_cover(self, page, row, src: Path, caption: str, desc_vi: str, s: dict, use_ai: bool = True) -> bool:
         """Tạo cover TikTok (cover.py). Lỗi chỉ ghi nhật ký — không chặn edit / đăng."""
@@ -1256,7 +1257,8 @@ class Worker:
             return False
 
     def _cover_for(self, page, row) -> Path | None:
-        """Ảnh cover khi đăng TikTok. Video edit trước khi có tính năng này (chưa có cover) -> tạo nhanh không AI."""
+        """Ảnh cover khi đăng (Facebook / TikTok). Video edit trước khi có tính năng này (chưa có cover) -> tạo nhanh
+        không AI."""
         from . import cover
         s = self.store.video_settings(page, row)
         if not self.wants_cover(page, s):
@@ -1267,6 +1269,20 @@ class Worker:
                                                          use_ai=False):
                 return None
         return cover.for_upload(self.data, page["id"], row["id"])
+
+    def _cover_fail(self, page) -> str:
+        """Không đặt được cover lúc đăng: "post" = vẫn đăng không cover + ghi cảnh báo (mặc định) | "stop" = dừng,
+        chưa đăng gì (video về Chờ duyệt)."""
+        return "stop" if self.store.page_settings(page).get("cover_fail") == "stop" else "post"
+
+    def _cover_note(self, page, row, res: dict, where: str) -> str | None:
+        """Đã đăng nhưng cover không đặt được -> ghi nhật ký + lời nhắn trên video (hộp xem hiện)."""
+        why = (res or {}).get("cover_error")
+        if not why:
+            return None
+        msg = f"Đã đăng lên {where} nhưng KHÔNG đặt được ảnh cover: {why}"
+        self.store.log(f"[{page['name']}] {row['id']}: {msg}", "warn", page["id"])
+        return msg
 
     def _upload(self, page, row):
         import datetime as dt
@@ -1303,14 +1319,16 @@ class Worker:
         video = self.data / "edited" / f"p{page['id']}_{row['id']}.mp4"
         acc_dir = self.store.account_dir(self.data, page["account_id"])
         try:
-            tt_browser.publish(acc_dir, video, row["caption"] or "", schedule_at=when, headless=self._tt_headless(),
-                               expect_user=page["profile_id"] or "", cover=self._cover_for(page, row))
+            res = tt_browser.publish(acc_dir, video, row["caption"] or "", schedule_at=when,
+                                     headless=self._tt_headless(), expect_user=page["profile_id"] or "",
+                                     cover=self._cover_for(page, row), cover_fail=self._cover_fail(page))
+            note = self._cover_note(page, row, res, "TikTok")
             if when:
-                self.store.set_video(row["id"], page["id"], status="scheduled", error=None)
+                self.store.set_video(row["id"], page["id"], status="scheduled", error=note)
                 self.store.log(f"[{page['name']}] Đã hẹn giờ trên TikTok {row['id']} lúc {when:%H:%M %d/%m}",
                                page_id=page["id"])
             else:
-                self.store.set_video(row["id"], page["id"], status="uploaded", uploaded_at=int(time.time()), error=None)
+                self.store.set_video(row["id"], page["id"], status="uploaded", uploaded_at=int(time.time()), error=note)
                 self.store.log(f"[{page['name']}] Đã đăng lên TikTok {row['id']}", page_id=page["id"])
         except Exception as e:
             self._upload_failed(page, row, e, "TikTok")
@@ -1366,10 +1384,12 @@ class Worker:
         acc_dir = self.store.account_dir(self.data, dst["account_id"])
         self.store.set_crosspost(*key, status="uploading")    # bị tắt giữa chừng -> _recover_uploading, không đăng lại
         try:
-            tt_browser.publish(acc_dir, video, caption, schedule_at=when, headless=self._tt_headless(),
-                               expect_user=dst["profile_id"] or "",
-                               cover=self._cover_for(src, row) if row else None)
-            self.store.set_crosspost(*key, status="scheduled" if when else "uploaded", error=None)
+            res = tt_browser.publish(acc_dir, video, caption, schedule_at=when, headless=self._tt_headless(),
+                                     expect_user=dst["profile_id"] or "",
+                                     cover=self._cover_for(src, row) if row else None,
+                                     cover_fail=self._cover_fail(src))
+            note = self._cover_note(dst, {"id": cp["video_id"]}, res, "TikTok")
+            self.store.set_crosspost(*key, status="scheduled" if when else "uploaded", error=note)
             self.store.log(f"[{dst['name']}] Đăng kèm từ {src['name']}: {cp['video_id']} "
                            + (f"hẹn giờ {when:%H:%M %d/%m}" if when else "đã đăng"), page_id=dst["id"])
         except Exception as e:
@@ -1396,12 +1416,14 @@ class Worker:
                                       "groups": groups, "group_text": ps["group_text"],
                                       # ẩn khi đăng; Cài đặt › Gỡ lỗi bật thì hiện (debugmode — người dùng 2026-11-30)
                                       "show_browser": _debug_show(),
+                                      "cover": self._cover_for(page, row), "cover_fail": self._cover_fail(page),
                                       **{k: v for k, v in self.cfg.get("facebook", {}).items()
                                          if k in ("post_on_copyright_issue",)}},
                                      schedule_at=when)
-            note = None
+            note = self._cover_note(page, row, res, "Facebook")
             if res.get("group_error"):
-                note = f"Đã đăng lên Page nhưng KHÔNG chia sẻ được vào nhóm: {res['group_error']}"
+                note = "; ".join(filter(None, [note, "Đã đăng lên Page nhưng KHÔNG chia sẻ được vào nhóm: "
+                                               + res["group_error"]]))
                 self.store.log(f"[{page['name']}] {note}", "error", page["id"])
             elif res.get("groups"):
                 self.store.log(f"[{page['name']}] Chia sẻ kèm vào nhóm: {', '.join(res['groups'])}", page_id=page["id"])

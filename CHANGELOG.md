@@ -8,6 +8,19 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.6.18] — 2026-12-02
+
+**Cover cho cả Facebook · xem trước cover · hộp xem video kiểu app · giao diện gọn mắt**
+
+- ✨ Cover tự động dùng cho cả Page Facebook (trước chỉ TikTok): lúc đăng, dytool đặt ảnh cover làm ảnh thu nhỏ của thước phim. Đây là lần đầu tính năng này chạy trên Facebook thật — sau lần đăng đầu nên kiểm tra bài đã có cover chưa.
+- ✨ Cài đặt kênh › Cover có lựa chọn "Không đặt được cover lúc đăng": **Vẫn đăng, báo lại** (mặc định) hoặc **Dừng, chờ tôi xem**. TikTok thử đặt cover 2 lần trước khi coi là lỗi.
+- ✨ Xem trước cover trên nền tảng: lưới trang kênh TikTok (khung 3:4), kết quả tìm kiếm TikTok, tab Thước phim của Page — đặt cạnh cover các video khác của kênh.
+- 🎨 Hộp xem video làm lại kiểu app: kích thước cố định, 5 tab luôn có (Duyệt · Cover · Intro · outro · Cài đặt riêng · Thông tin) và 4 nút luôn có dưới video (Edit · Lưu về máy · Chặn tác giả · Xoá). Thứ chưa dùng được thì mờ đi, rê chuột để xem lý do. Chuyển video vẫn giữ tab đang mở.
+- ✨ Chữ cover, chữ intro, tên kênh và lời mời outro xuống dòng được (Enter), tối đa 3 dòng. Tab Intro · outro có khung xem trước 9:16 — gõ đến đâu thấy đến đó.
+- 🎨 Cài đặt riêng từng video dạng danh sách: mỗi dòng ghi "Theo kênh" hoặc "Riêng", công tắc bật / tắt, nút ↺ về theo kênh.
+- 🎨 Trang kênh: cột Hôm nay · Nhịp đăng · Nguồn video đứng yên khi cuộn bảng video, luôn thấy đủ cả 3 phần (nguồn nhiều thì tự cuộn bên trong).
+- 🎨 Giao diện gọn mắt toàn app: viền nhạt hơn, nhãn trạng thái chỉ còn chấm + chữ, số đếm trung tính, chip lọc không viền, ô lịch trống không ghi "Trống", "Đăng lúc" trong hộp duyệt thành danh sách gọn. Bảng video: cột Xoá luôn có nút (mờ khi không xoá được), dòng không có việc thì có nút Mở.
+
 ## [0.6.17] — 2026-12-01
 
 **Intro / outro nhanh và mượt hơn · chỉnh sửa hiện ở bảng tiến trình**

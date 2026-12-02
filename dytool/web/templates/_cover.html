@@ -1,36 +1,31 @@
-{# Cover TikTok của 1 video (cover.py) — trong hộp xem video (_video_view.html), nạp bằng hx-get /videos/<pid>/<vid>/cover.
-   Mọi nút gửi lại /videos/<pid>/<vid>/cover (act=…) và thay cả khối. #}
+{# Cover của 1 video (cover.py) — tab "Cover" trong hộp xem video (_video_view.html), nạp bằng hx-get /videos/<pid>/<vid>/cover.
+   Mọi nút gửi lại /videos/<pid>/<vid>/cover (act=…) và thay cả khối. Bố cục cố định (người dùng 2026-12-02): ảnh cover |
+   khung hình · chữ (Enter = xuống dòng) · kiểu · nút; dưới = xem trước trên nền tảng. Chưa có cover: vẫn đủ ô, mờ đi,
+   chỉ nút Tạo cover dùng được. #}
 {% set base = '/videos/' ~ pid ~ '/' ~ vid ~ '/cover' %}
 {% set media = '/media/cover/' ~ pid ~ '/' ~ vid ~ '/' %}
 <section id="vv-cover" class="vv-cover" hx-target="#vv-cover" hx-swap="outerHTML" hx-disabled-elt="this"
          hx-indicator="#vv-cover-busy">
-  <div class="row" style="align-items:baseline; gap:8px">
-    <p class="cap-label" style="margin:0">Cover TikTok</p>
-    {% if st and st.ai %}<span class="small muted">AI chọn</span>{% endif %}
-    <span class="spacer"></span>
-    <span id="vv-cover-busy" class="htmx-indicator small muted"><span class="spin" aria-hidden="true"></span> đang làm…</span>
-  </div>
-  {% if err %}<div class="notice warn" style="margin:8px 0 0">{{ err }}</div>{% endif %}
+  {% if err %}<div class="notice warn" style="margin:0 0 10px">{{ err }}</div>{% endif %}
   {% if job and job.state in ('waiting', 'running') %}
   <div hx-get="/videos/{{ pid }}/{{ vid }}/io-status" hx-trigger="load" hx-swap="outerHTML" hx-target="this"></div>
   {% endif %}
-  {% if not st %}
-    <div class="row" style="gap:6px; margin-top:8px">
-      {% if has_raw %}
-      <button class="btn sm" hx-post="{{ base }}" hx-vals='{"act": "make"}'>Tạo cover</button>
-      {% else %}
-      <span class="small muted">Không còn video gốc trên máy để làm cover</span>
-      {% endif %}
-    </div>
-  {% else %}
   <div class="cv-row">
+    {% if st %}
     <a class="cv-main {{ 'is-off' if st.off }}" href="{{ media }}cover.jpg?v={{ ver }}" target="_blank" rel="noopener"
        title="Mở ảnh cover cỡ thật">
-      <img src="{{ media }}cover.jpg?v={{ ver }}" alt="Cover" width="135" height="240">
+      <img src="{{ media }}cover.jpg?v={{ ver }}" alt="Cover" width="160" height="284">
       {% if st.off %}<span class="cv-off">Không dùng</span>{% endif %}
     </a>
+    {% else %}
+    <div class="cv-main cv-empty"><span>Chưa có cover</span></div>
+    {% endif %}
     <div class="cv-side">
+      <div class="cv-lbl">Khung hình {% if st and st.ai %}<span class="small muted">· AI chọn</span>{% endif %}
+        <span class="spacer"></span>
+        <span id="vv-cover-busy" class="htmx-indicator small muted"><span class="spin" aria-hidden="true"></span> đang làm…</span></div>
       <div class="cv-cands" role="group" aria-label="Chọn khung hình">
+        {% if st %}
         {% for c in st.cands %}
         <button type="button" class="cv-cand" aria-pressed="{{ 'true' if loop.index0 == st.pick else 'false' }}"
                 hx-post="{{ base }}" hx-vals='{"act": "pick", "k": {{ loop.index0 }}}'
@@ -39,33 +34,45 @@
           <span class="num">{{ '%.1f'|format(c.t) }}s</span>
         </button>
         {% endfor %}
-      </div>
-      <form class="row cv-title" hx-post="{{ base }}" style="gap:6px; flex-wrap:nowrap">
-        <input type="hidden" name="act" value="title">
-        <input type="text" name="title" value="{{ st.title }}" maxlength="48" autocomplete="off"
-               placeholder="Chữ trên cover (để trống = không chữ)" aria-label="Chữ trên cover">
-        <button class="btn sm">Lưu chữ</button>
-      </form>
-      <div class="seg" role="group" aria-label="Kiểu cover">
-        {% for key, name in styles.items() %}
-        <button type="button" aria-pressed="{{ 'true' if st.style == key else 'false' }}"
-                hx-post="{{ base }}" hx-vals='{"act": "style", "style": "{{ key }}"}'>{{ name }}</button>
-        {% endfor %}
-      </div>
-      <div class="row" style="gap:6px; flex-wrap:wrap">
-        <button type="button" class="btn sm ghost" hx-post="{{ base }}" hx-vals='{"act": "ai"}'
-                title="AI xem lại các khung trên, chọn khung + viết chữ mới">AI chọn lại</button>
-        {% if has_raw %}<button type="button" class="btn sm ghost" hx-post="{{ base }}" hx-vals='{"act": "make"}'
-                title="Lấy lại khung hình từ video gốc">Tạo lại</button>{% endif %}
-        {% if st.off %}
-        <button type="button" class="btn sm" hx-post="{{ base }}" hx-vals='{"act": "on"}'>Dùng cover</button>
         {% else %}
-        <button type="button" class="btn sm ghost" hx-post="{{ base }}" hx-vals='{"act": "off"}'
-                title="Đăng TikTok không đặt ảnh bìa (TikTok tự lấy khung đầu)">Không dùng cover</button>
+        {% for _ in range(6) %}<span class="cv-cand is-ph"><span></span></span>{% endfor %}
         {% endif %}
       </div>
-      {% if st.ai_err %}<p class="small muted" style="margin:6px 0 0">AI: {{ st.ai_err }}</p>{% endif %}
+      <form class="cv-title" hx-post="{{ base }}">
+        <input type="hidden" name="act" value="title">
+        <label class="cv-lbl" for="cv-t-{{ vid }}">Chữ trên cover</label>
+        <textarea id="cv-t-{{ vid }}" name="title" rows="2" maxlength="150" autocomplete="off" {{ 'disabled' if not st }}
+                  placeholder="Để trống = không chữ · Enter = xuống dòng">{{ st.title if st else '' }}</textarea>
+        <div class="cv-title-act">
+          <div class="seg" role="group" aria-label="Kiểu cover">
+            {% for key, name in styles.items() %}
+            <button type="button" aria-pressed="{{ 'true' if st and st.style == key else 'false' }}" {{ 'disabled' if not st }}
+                    hx-post="{{ base }}" hx-vals='{"act": "style", "style": "{{ key }}"}'>{{ name }}</button>
+            {% endfor %}
+          </div>
+          <span class="spacer"></span>
+          <button class="btn sm primary" {{ 'disabled' if not st }}>Lưu chữ</button>
+        </div>
+      </form>
+      <div class="cv-acts">
+        {% if st %}
+        <button type="button" class="btn sm" {{ 'disabled' if not has_raw }} hx-post="{{ base }}" hx-vals='{"act": "make"}'
+                title="{{ 'Lấy lại khung hình từ video gốc' if has_raw else 'Không còn video gốc trên máy' }}">Tạo lại</button>
+        {% else %}
+        <button type="button" class="btn sm primary" {{ 'disabled' if not has_raw }} hx-post="{{ base }}" hx-vals='{"act": "make"}'
+                title="{{ 'Lấy khung đẹp nhất từ video gốc' if has_raw else 'Không còn video gốc trên máy' }}">Tạo cover</button>
+        {% endif %}
+        <button type="button" class="btn sm" {{ 'disabled' if not st }} hx-post="{{ base }}" hx-vals='{"act": "ai"}'
+                title="AI xem lại các khung, chọn khung + viết chữ mới">AI chọn lại</button>
+        <span class="spacer"></span>
+        <label class="sw-row" title="Tắt = đăng không đặt ảnh bìa (nền tảng tự lấy khung đầu)">
+          <span>Dùng khi đăng</span>
+          <span class="sw"><input type="checkbox" {{ 'checked' if st and not st.off }} {{ 'disabled' if not st }}
+                 hx-post="{{ base }}" hx-trigger="change" hx-vals='js:{"act": event.target.checked ? "on" : "off"}'><span></span></span>
+        </label>
+      </div>
+      {% if st and st.ai_err %}<p class="small muted" style="margin:0">AI: {{ st.ai_err }}</p>{% endif %}
     </div>
   </div>
-  {% endif %}
+  {% if pv %}<p class="cv-lbl" style="margin:18px 0 0">Xem trước trên nền tảng</p>{% include "_cover_preview.html" %}{% endif %}
 </section>

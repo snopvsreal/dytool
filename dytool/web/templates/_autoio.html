@@ -1,40 +1,92 @@
-{# Chữ intro / outro tự động của 1 video (autoio.py) — trong hộp xem video, nạp bằng hx-get /videos/<pid>/<vid>/autoio.
-   Đang dựng lại thì tự hỏi lại 2 s / lần. #}
+{# Chữ intro / outro tự động của 1 video (autoio.py) — tab "Intro · outro" trong hộp xem, nạp bằng hx-get /videos/<pid>/<vid>/autoio.
+   Kiểu app (người dùng 2026-12-02): mỗi phần 1 thẻ = khung xem trước 9:16 (chữ hiện ngay khi gõ, Enter = xuống dòng —
+   autoio vẽ đúng chỗ xuống dòng) + ô nhập. Nút luôn có: Theo cover / Lưu chữ / Lưu & dựng lại — mờ khi không dùng được.
+   Đang dựng lại thì tự hỏi lại 2 s / lần (_io_status.html). #}
 {% set base = '/videos/' ~ pid ~ '/' ~ vid ~ '/autoio' %}
 {% set running = job and job.state in ('waiting', 'running') %}
-<section id="vv-autoio" class="vv-cover" hx-target="#vv-autoio" hx-swap="outerHTML">
-{% if t %}
-  <p class="cap-label" style="margin:0">Chữ intro · outro</p>
-  {% if err %}<div class="notice warn" style="margin:8px 0 0">{{ err }}</div>{% endif %}
-  {% if job and job.state in ('waiting', 'running') %}
+<section id="vv-autoio" class="io-ed" hx-target="#vv-autoio" hx-swap="outerHTML">
+{% if not t %}
+  <div class="empty-state sm"><b>Video chưa có intro / outro tự động</b></div>
+{% else %}
+  {% if err %}<div class="notice warn" style="margin:0 0 10px">{{ err }}</div>{% endif %}
+  {% if running %}
   <div hx-get="/videos/{{ pid }}/{{ vid }}/io-status" hx-trigger="load" hx-swap="outerHTML" hx-target="this"></div>
   {% endif %}
-  <form hx-post="{{ base }}" hx-disabled-elt="find button" style="margin-top:6px">
-    {% if t.has_intro %}
-    <label for="io-intro-{{ vid }}" class="small">Chữ intro{% if not t.intro_own %} <span class="muted">· theo cover</span>{% endif %}</label>
-    <div class="row" style="gap:6px; flex-wrap:nowrap">
-      <input id="io-intro-{{ vid }}" type="text" name="intro_title" value="{{ t.intro_title }}" maxlength="60"
-             autocomplete="off" placeholder="Để trống = không chữ">
-      {% if t.intro_own %}<button type="submit" class="btn sm ghost" name="act" value="follow"
-              title="Dùng lại tiêu đề cover">Theo cover</button>{% endif %}
-    </div>
-    {% endif %}
-    {% if t.has_outro %}
-    <label for="io-name-{{ vid }}" class="small">Tên kênh ở outro</label>
-    <input id="io-name-{{ vid }}" type="text" name="outro_name" value="{{ t.outro_name }}" maxlength="60" autocomplete="off">
-    <label for="io-cta-{{ vid }}" class="small">Lời mời ở outro</label>
-    <input id="io-cta-{{ vid }}" type="text" name="outro_cta" value="{{ t.outro_cta }}" maxlength="120" autocomplete="off">
-    {% endif %}
-    <div class="row" style="gap:6px; margin-top:8px; align-items:center">
-      {% if t.can_render %}
-      <button type="submit" class="btn sm {{ 'primary' if t.dirty }}" name="act" value="render" {{ 'disabled' if running }}>
-        Lưu &amp; dựng lại video</button>
-      {% if t.dirty and not running %}<span class="small muted">Chữ đã đổi, video chưa dựng lại</span>{% endif %}
-      {% else %}
-      <button type="submit" class="btn sm" name="act" value="save">Lưu chữ</button>
-      <span class="small muted">Không còn bản edit gốc — bấm Edit lại để áp chữ mới</span>
-      {% endif %}
+  {% if locked %}<div class="notice" style="margin:0 0 10px">Video đã gửi lên nền tảng — chỉ xem, không sửa được nữa.</div>{% endif %}
+  <form hx-post="{{ base }}" hx-disabled-elt="find button[type=submit]">
+    <fieldset class="io-grid" {{ 'disabled' if locked }}>
+      {# ---- intro ---- #}
+      <div class="io-card {{ 'is-off' if not t.has_intro }}">
+        <div class="io-card-h"><b>Intro</b>
+          <span class="small muted">{{ 'theo tiêu đề cover' if t.has_intro and not t.intro_own else ('chữ riêng' if t.has_intro else 'đang tắt') }}</span></div>
+        <div class="io-body">
+          <div class="io-phone io-intro" aria-hidden="true">
+            {% if bg_intro %}<img src="{{ bg_intro }}" alt="">{% endif %}
+            <div class="io-title" data-io-show="intro_title">{{ t.intro_title }}</div>
+          </div>
+          <div class="io-fields">
+            <label for="io-intro-{{ vid }}">Chữ trên intro</label>
+            <textarea id="io-intro-{{ vid }}" name="intro_title" rows="3" maxlength="130" data-io-src="intro_title"
+                      placeholder="Để trống = không chữ · Enter = xuống dòng" {{ 'disabled' if not t.has_intro }}>{{ t.intro_title }}</textarea>
+            <div class="io-actions">
+              <button type="submit" class="btn sm ghost" name="act" value="follow" {{ 'disabled' if not (t.has_intro and t.intro_own) }}
+                      title="{{ 'Dùng lại tiêu đề cover' if t.intro_own else 'Đang theo tiêu đề cover' }}">Theo cover</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      {# ---- outro ---- #}
+      <div class="io-card {{ 'is-off' if not t.has_outro }}">
+        <div class="io-card-h"><b>Outro</b><span class="small muted">{{ '' if t.has_outro else 'đang tắt' }}</span></div>
+        <div class="io-body">
+          <div class="io-phone io-outro" aria-hidden="true">
+            {% if bg_outro %}<img src="{{ bg_outro }}" alt="">{% endif %}
+            <div class="io-out">
+              <span class="io-av">{% if has_av %}<img src="/avatars/{{ pid }}" alt="">{% else %}{{ (t.outro_name or '?')[:1] }}{% endif %}</span>
+              <div class="io-name" data-io-show="outro_name">{{ t.outro_name }}</div>
+              <div class="io-cta" data-io-show="outro_cta">{{ t.outro_cta }}</div>
+            </div>
+          </div>
+          <div class="io-fields">
+            <label for="io-name-{{ vid }}">Tên kênh</label>
+            <textarea id="io-name-{{ vid }}" name="outro_name" rows="1" maxlength="130" data-io-src="outro_name" {{ 'disabled' if not t.has_outro }}>{{ t.outro_name }}</textarea>
+            <label for="io-cta-{{ vid }}">Lời mời theo dõi</label>
+            <textarea id="io-cta-{{ vid }}" name="outro_cta" rows="3" maxlength="370" data-io-src="outro_cta"
+                      placeholder="Enter = xuống dòng" {{ 'disabled' if not t.has_outro }}>{{ t.outro_cta }}</textarea>
+          </div>
+        </div>
+      </div>
+    </fieldset>
+    <div class="io-foot">
+      <button type="submit" class="btn {{ 'primary' if t.dirty or not t.can_render }}" name="act" value="render"
+              {{ 'disabled' if running or locked or not t.can_render }}
+              title="{{ 'Lưu chữ và dựng lại phần intro / outro của video' if t.can_render else 'Không còn bản edit gốc — Lưu chữ rồi bấm Edit lại' }}">Lưu &amp; dựng lại video</button>
+      <button type="submit" class="btn" name="act" value="save" {{ 'disabled' if locked }}>Chỉ lưu chữ</button>
+      <span class="spacer"></span>
+      {% if t.dirty and not running %}<span class="small warn-text">Chữ đã đổi, video chưa dựng lại</span>{% endif %}
     </div>
   </form>
+  <script>
+    // xem trước trực tiếp: gõ đến đâu khung 9:16 đổi đến đó (giữ xuống dòng)
+    (() => {
+      const root = document.getElementById('vv-autoio'); if (!root) return;
+      // chữ intro: nhiều dòng thì dòng cuối vàng (như autoio.title_layer vẽ)
+      const paint = (show, val) => {
+        const lines = val.split('\n').map(s => s.trim()).filter(Boolean).slice(0, show.classList.contains('io-title') ? 3 : 9);
+        show.textContent = '';
+        lines.forEach((l, i) => {
+          const el = document.createElement(i === lines.length - 1 && lines.length > 1 && show.classList.contains('io-title') ? 'span' : 'div');
+          if (el.tagName === 'SPAN') { el.className = 'last'; el.style.display = 'block'; }
+          el.textContent = l; show.appendChild(el);
+        });
+      };
+      root.querySelectorAll('[data-io-src]').forEach(src => {
+        const show = root.querySelector('[data-io-show="' + src.dataset.ioSrc + '"]');
+        if (!show) return;
+        paint(show, src.value);
+        src.addEventListener('input', () => paint(show, src.value));
+      });
+    })();
+  </script>
 {% endif %}
 </section>

@@ -108,9 +108,12 @@
   {% call topic('duyet', 'Duyệt video', 'hộp duyệt, chọn giờ đăng, phím tắt') %}
   <ul>
     <li>Trang <a href="/">Hôm nay</a> → bấm 1 video trong <b>Chờ duyệt</b>. Duyệt / bỏ xong hộp tự mở video kế.</li>
+    <li>Hộp video có 5 tab cố định: <b>Duyệt</b> (hoặc Caption), <b>Cover</b>, <b>Intro · outro</b>, <b>Cài đặt riêng</b>,
+      <b>Thông tin</b>; dưới video luôn có 4 nút Edit / Lưu về máy / Chặn tác giả / Xoá. Tab hay nút nào chưa dùng được
+      thì mờ đi — rê chuột vào để xem lý do. Chuyển sang video khác vẫn giữ tab đang mở.</li>
     <li><b>Đăng lúc</b>: khung giờ trống tiếp theo, theo cài đặt kênh, đăng ngay, hoặc tự chọn giờ.</li>
     <li><b>Để sau</b> — chưa quyết, xem video kế. <b>Bỏ</b> — không đăng; bấm nhầm thì <b>Hoàn tác</b>.</li>
-    <li><b>Lưu video về máy…</b> (hộp xem video đã edit): chọn thư mục / tên file để lưu bản đã edit thành .mp4 — lần sau
+    <li><b>Lưu về máy</b> (hộp xem video đã edit): chọn thư mục / tên file để lưu bản đã edit thành .mp4 — lần sau
       mở sẵn thư mục lần trước.</li>
     <li><b>AI viết lại</b> (cạnh ô Caption): AI viết caption hấp dẫn + hashtag từ mô tả video. Muốn mọi video tự có caption
       AI: Cài đặt kênh › Caption › bật <b>AI viết caption</b>.</li>
@@ -177,20 +180,25 @@
       edit, duyệt riêng như 1 Page.</li>
     <li><b>Đăng kèm</b>: Cài đặt của Page Facebook › <b>Đăng kèm · nhóm</b> → chọn kênh TikTok. Mỗi video đăng / hẹn giờ
       lên Facebook thành công sẽ được đăng lên TikTok cùng giờ.</li>
-    <li><b>Cover tự động</b>: edit xong, dytool lấy vài khung đẹp nhất từ video gốc, xoá chữ Trung có sẵn, AI (nếu đã cài
-      ở Cài đặt › AI) chọn khung hợp caption nhất và viết 1 dòng chữ ngắn lên ảnh. Trong hộp duyệt video, mục
-      <b>Cover TikTok</b>: bấm khung khác, sửa chữ, đổi kiểu, <b>AI chọn lại</b> hoặc <b>Không dùng cover</b>. Tắt / đổi
-      kiểu mặc định: Cài đặt kênh › <b>Cover · intro · outro</b>.</li>
-    <li>Không đặt được cover trên TikTok Studio thì dytool <b>không đăng</b> và trả video về Chờ duyệt kèm lý do.</li>
+    <li><b>Cover tự động</b> (Facebook và TikTok): edit xong, dytool lấy vài khung đẹp nhất từ video gốc, xoá chữ Trung
+      có sẵn, AI (nếu đã cài ở Cài đặt › AI) chọn khung hợp caption nhất và viết 1 dòng chữ ngắn lên ảnh. Lúc đăng, ảnh
+      này được đặt làm ảnh bìa trên Page Facebook, kênh TikTok và lượt đăng kèm. Trong hộp video, tab
+      <b>Cover</b>: bấm khung khác, sửa chữ, đổi kiểu, <b>AI chọn lại</b> hoặc <b>Không dùng cover</b>; phần
+      <b>xem trước</b> bên dưới cho thấy cover nằm thế nào trên trang kênh TikTok (khung 3:4), kết quả tìm kiếm TikTok
+      và tab Thước phim của Page, cạnh các video khác của kênh. Tắt / đổi kiểu mặc định: Cài đặt kênh ›
+      <b>Cover · intro · outro</b>.</li>
+    <li>Không đặt được cover lúc đăng: mặc định dytool <b>vẫn đăng</b> (không cover) và ghi lý do vào video; chọn
+      <b>Dừng, chờ tôi xem</b> ở Cài đặt kênh › Cover thì dytool không đăng, trả video về Chờ duyệt kèm lý do.
+      TikTok được thử đặt cover 2 lần trước khi coi là lỗi.</li>
     <li><b>Intro / outro tự động</b> (Cài đặt kênh › Cover · intro · outro, dùng cho mọi nền tảng): intro = 1–3 giây
       khoảnh khắc hay nhất của video (khung cover) kèm tiêu đề cover, rồi mới vào video; outro = ảnh kênh, tên kênh và
       lời mời theo dõi trên nền khung cuối làm mờ, giọng lồng tiếng của kênh đọc lời mời (khi máy chủ giọng nói đang
-      bật). Mẫu edit đã có intro / outro video riêng thì dùng video đó. Trong hộp duyệt video, mục <b>Chữ intro · outro</b>: sửa
-      chữ intro, tên kênh, lời mời rồi bấm <b>Lưu &amp; dựng lại video</b> (vài chục giây, không edit / lồng tiếng lại).
+      bật). Mẫu edit đã có intro / outro video riêng thì dùng video đó. Trong hộp video, tab <b>Intro · outro</b>: sửa
+      chữ intro, tên kênh, lời mời (Enter = xuống dòng, khung bên cạnh hiện ngay chữ sẽ ra) rồi bấm <b>Lưu &amp; dựng lại video</b> (vài chục giây, không edit / lồng tiếng lại).
       Chữ intro mặc định theo tiêu đề cover — sửa tiêu đề cover cũng cần dựng lại.</li>
-    <li><b>Cài đặt riêng từng video</b>: trong hộp xem video bấm <b>Cài đặt riêng</b> — đổi cover, intro / outro,
-      phụ đề, lồng tiếng, giọng, tốc độ đọc, lật hình, mẫu caption chỉ cho video đó (ô chưa đổi vẫn theo kênh; nút
-      <b>Theo kênh</b> để bỏ). Video đã edit: bấm <b>Áp dụng</b> thì đổi cover / caption / intro / outro làm ngay, đổi
+    <li><b>Cài đặt riêng từng video</b>: tab <b>Cài đặt riêng</b> trong hộp video — đổi cover, intro / outro,
+      phụ đề, lồng tiếng, giọng, tốc độ đọc, lật hình, mẫu caption chỉ cho video đó (dòng chưa đổi ghi "Theo kênh"; nút ↺ cuối dòng để
+      về theo kênh). Video đã edit: bấm <b>Áp dụng</b> thì đổi cover / caption / intro / outro làm ngay, đổi
       phụ đề / lồng tiếng / giọng / lật hình thì edit lại. Video có cài đặt riêng có nhãn <b>Riêng</b> trong danh sách.</li>
   </ul>
   {% endcall %}

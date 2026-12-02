@@ -1,118 +1,106 @@
-{# Hộp xem lại 1 video (mọi trạng thái): mở từ trang Video, ô Lịch đăng, danh sách lịch. Nạp vào <dialog id="vview"> (base.html) #}
+{# Hộp xem lại 1 video (mọi trạng thái): mở từ trang Video, ô Lịch đăng, danh sách lịch. Nạp vào <dialog id="vview"> (base.html)
+   Bố cục cố định kiểu app (người dùng 2026-12-02: "nút cố định, nút nào không khả dụng thì làm mờ đi chứ đừng cho biến
+   mất"): trái = video + 4 nút luôn có (Edit / Lưu về máy / Chặn tác giả / Xoá); phải = đầu hộp + 5 tab luôn có
+   (Duyệt & caption · Cover · Intro · outro · Cài đặt riêng · Thông tin) — tab / nút không dùng được thì mờ + title nói vì sao.
+   Tab Cover / Intro · outro / Cài đặt riêng nạp lần đầu khi mở (sự kiện "vtab", base.html); tab đang mở được nhớ khi
+   chuyển sang video khác. #}
 {% from "_review_form.html" import review_form with context %}
 {% from "_macros.html" import ai_tag %}
 {% set tt = v.platform == 'tiktok' %}
+{% set base = '/videos/' ~ v.page_id ~ '/' ~ v.id %}
 {% set cls = {'uploaded':'ok','scheduled':'ok','failed':'err','review':'warn','approved':'info','publish_now':'info','schedule_pending':'info','uploading':'info'}.get(v.status, '') %}
+{% set can_reedit = v.status in ('review', 'approved', 'publish_now', 'schedule_pending') and raw %}
+{% set can_own = v.status not in ('uploading', 'scheduled', 'uploaded') %}
+{% set vmeta = v.meta|fromjson if v.meta else {} %}
+{% set cover_ok = cover_on and (edited or raw or has_cover) %}
+{% set why_cover = 'Video đang tắt cover — bật ở tab Cài đặt riêng' if not cover_on else 'Chưa có video trên máy để làm cover' %}
 <div class="vv">
   <div class="vv-left">
-  <div class="vv-media">
-    {% if edited %}
-      <video class="vv-video" src="/media/edited/p{{ v.page_id }}_{{ v.id }}.mp4" controls preload="metadata" playsinline></video>
-      {% if raw %}<div class="seg vv-seg" role="group" aria-label="Xem bản">
-        <button type="button" data-vv-src="/media/edited/p{{ v.page_id }}_{{ v.id }}.mp4" aria-pressed="true">Đã edit</button>
-        <button type="button" data-vv-src="{{ raw_src }}" aria-pressed="false">Bản gốc</button></div>{% endif %}
-    {% elif raw and not raw_src.startswith('/media/preview/') %}
-      <video class="vv-video" src="{{ raw_src }}" controls preload="metadata" playsinline></video>
-      <p class="small muted" style="margin:6px 0 0">Chưa edit xong — đây là video gốc.</p>
-    {% else %}
-      {# chưa tải về (hoặc đã dọn sau khi đăng), hoặc file gốc trên máy là H.265 (WebView2 không hiện hình): phát thẳng
-         bản H.264 trên Douyin qua /media/preview — không lưu file #}
-      {# lần đầu mất 5–10 s (lấy link mới qua backend tải) -> hiện "Đang lấy video…"; lỗi thì hiện đúng lý do máy chủ trả
-         (hỏi lại 2 byte đầu) thay vì khung đen (người dùng 2026-11-26: "lại không xem được") #}
-      <div class="vv-pv">
-        <video class="vv-video" src="/media/preview/{{ v.page_id }}/{{ v.id }}" controls preload="metadata" playsinline
-               onloadeddata="this.parentNode.querySelector('.vv-wait').hidden=true"
-               onerror="const w=this.parentNode.querySelector('.vv-wait'), n=this.parentNode.querySelector('.vv-none'); this.hidden=true; w.hidden=true; n.hidden=false;
-                        fetch(this.src, {headers: {Range: 'bytes=0-1'}}).then(r => r.ok ? '' : r.text()).catch(e => String(e)).then(t => { if (t) n.querySelector('.vv-why').textContent = t; })"></video>
-        <div class="vv-wait"><span class="spin" aria-hidden="true"></span>Đang lấy video gốc từ Douyin… (lần đầu 5–10 giây)</div>
-        <div class="vv-none small muted" hidden><b>Không phát được video gốc từ Douyin.</b>
-          <span class="vv-why">Video có thể đã bị xoá / để riêng tư, hoặc backend tải Douyin chưa chạy.</span>
-          Thử <a href="https://www.douyin.com/video/{{ v.id }}" target="_blank" rel="noopener">mở trên douyin.com</a>.</div>
-      </div>
-    {% endif %}
-  </div>
-  {# việc với chính video này nằm ngay dưới khung video (người dùng 2026-11-30): Edit ngay / Edit lại, Lưu về máy #}
-  {% set can_reedit = v.status in ('review', 'approved', 'publish_now', 'schedule_pending') and raw %}
-  {% set can_own = v.status not in ('uploading', 'scheduled', 'uploaded') %}
-  {% if v.status in ('new', 'downloaded') or can_reedit or edited or can_own %}
-  <div class="vv-under">
-    {% if v.status in ('new', 'downloaded') %}
-      {% with pid=v.page_id, vid=v.id %}{% include "_edit_btn.html" %}{% endwith %}
-    {% elif can_reedit %}
-      <button class="btn sm" hx-post="/videos/{{ v.page_id }}/{{ v.id }}/reedit" hx-target="#vview" hx-swap="innerHTML"
-              hx-disabled-elt="this" data-confirm-ok="Edit lại"
-              hx-confirm="Edit lại video này theo cài đặt kênh hiện tại? Bản edit cũ sẽ được thay, edit xong phải duyệt lại."
-              title="Làm lại bản edit theo cài đặt kênh hiện tại (vd. sau khi đổi giọng, bật giữ tiếng mèo)">
-        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5"/></svg>
-        Edit lại</button>
-    {% endif %}
-    {% if edited %}
-      <button type="button" class="btn sm" data-save-video="{{ v.page_id }}/{{ v.id }}"
-              title="Lưu bản đã edit thành file .mp4 — chọn thư mục / tên file">
+    <div class="vv-media">
+      {% if edited %}
+        <video class="vv-video" src="/media/edited/p{{ v.page_id }}_{{ v.id }}.mp4" controls preload="metadata" playsinline></video>
+      {% elif raw and not raw_src.startswith('/media/preview/') %}
+        <video class="vv-video" src="{{ raw_src }}" controls preload="metadata" playsinline></video>
+      {% else %}
+        {# chưa tải về (hoặc đã dọn sau khi đăng), hoặc file gốc trên máy là H.265 (WebView2 không hiện hình): phát thẳng
+           bản H.264 trên Douyin qua /media/preview — không lưu file. Lỗi thì hiện lý do máy chủ trả (hỏi lại 2 byte đầu) #}
+        <div class="vv-pv">
+          <video class="vv-video" src="/media/preview/{{ v.page_id }}/{{ v.id }}" controls preload="metadata" playsinline
+                 onloadeddata="this.parentNode.querySelector('.vv-wait').hidden=true"
+                 onerror="const w=this.parentNode.querySelector('.vv-wait'), n=this.parentNode.querySelector('.vv-none'); this.hidden=true; w.hidden=true; n.hidden=false;
+                          fetch(this.src, {headers: {Range: 'bytes=0-1'}}).then(r => r.ok ? '' : r.text()).catch(e => String(e)).then(t => { if (t) n.querySelector('.vv-why').textContent = t; })"></video>
+          <div class="vv-wait"><span class="spin" aria-hidden="true"></span>Đang lấy video gốc từ Douyin… (lần đầu 5–10 giây)</div>
+          <div class="vv-none small muted" hidden><b>Không phát được video gốc từ Douyin.</b>
+            <span class="vv-why">Video có thể đã bị xoá / để riêng tư, hoặc backend tải Douyin chưa chạy.</span>
+            Thử <a href="https://www.douyin.com/video/{{ v.id }}" target="_blank" rel="noopener">mở trên douyin.com</a>.</div>
+        </div>
+      {% endif %}
+    </div>
+    {# Đã edit / Bản gốc: luôn có, mờ khi thiếu 1 trong 2 bản #}
+    <div class="seg vv-seg" role="group" aria-label="Xem bản">
+      <button type="button" {% if edited %}data-vv-src="/media/edited/p{{ v.page_id }}_{{ v.id }}.mp4" aria-pressed="true"{% else %}disabled aria-pressed="false" title="Chưa có bản edit"{% endif %}>Đã edit</button>
+      <button type="button" {% if edited and raw %}data-vv-src="{{ raw_src }}"{% else %}disabled title="{{ 'Đang xem bản gốc' if not edited else 'Không còn video gốc trên máy' }}"{% endif %}
+              aria-pressed="{{ 'false' if edited else 'true' }}">Bản gốc</button>
+    </div>
+    {# thanh công cụ của video: 4 nút luôn ở đúng chỗ #}
+    <div class="vv-tools">
+      {% if v.status in ('new', 'downloaded') %}
+        {% with pid=v.page_id, vid=v.id %}{% include "_edit_btn.html" %}{% endwith %}
+      {% else %}
+        <button class="btn sm" {% if can_reedit %}hx-post="{{ base }}/reedit" hx-target="#vview" hx-swap="innerHTML"
+                hx-disabled-elt="this" data-confirm-ok="Edit lại"
+                hx-confirm="Edit lại video này theo cài đặt kênh hiện tại? Bản edit cũ sẽ được thay, edit xong phải duyệt lại."
+                title="Làm lại bản edit theo cài đặt hiện tại"{% else %}disabled
+                title="{{ 'Video đã gửi lên nền tảng' if v.status in ('uploading', 'scheduled', 'uploaded') else 'Không còn video gốc trên máy' }}"{% endif %}>
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5"/></svg>
+          Edit lại</button>
+      {% endif %}
+      <button type="button" class="btn sm" {% if edited %}data-save-video="{{ v.page_id }}/{{ v.id }}" title="Lưu bản đã edit thành file .mp4"{% else %}disabled title="Chưa có bản edit"{% endif %}>
         <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
-        Lưu video về máy…</button>
-    {% endif %}
-    {% if can_own %}
-      <button type="button" class="btn sm {{ 'primary' if own_n }}" hx-get="/videos/{{ v.page_id }}/{{ v.id }}/settings"
-              hx-target="#vv-set" hx-swap="innerHTML" aria-controls="vv-set"
-              title="Đổi cài đặt kênh riêng cho video này (phụ đề, lồng tiếng, cover, intro / outro, caption)">
-        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>
-        Cài đặt riêng{% if own_n %} · {{ own_n }}{% endif %}</button>
-    {% endif %}
+        Lưu về máy</button>
+      <button type="button" class="btn sm" {% if vmeta.nickname %}hx-post="{{ base }}/block-author" hx-target="#vview" hx-swap="innerHTML"
+              hx-disabled-elt="this" data-confirm-ok="Chặn"
+              hx-confirm="Chặn tác giả Douyin “{{ vmeta.nickname }}” cho kênh này? Lần quét sau bỏ qua mọi video của tác giả đó."
+              title="Chặn tác giả “{{ vmeta.nickname }}”"{% else %}disabled title="Không rõ tác giả Douyin"{% endif %}>
+        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="m6.5 6.5 11 11"/></svg>
+        Chặn tác giả</button>
+      <button type="button" class="btn sm danger" {% if v.status in DELETABLE %}hx-post="/videos/delete" hx-vals='{"v": "{{ v.page_id }}:{{ v.id }}"}'
+              hx-swap="none" hx-disabled-elt="this" data-confirm-ok="Xoá"
+              hx-confirm="Xoá video này khỏi danh sách? File trên máy cũng bị xoá. Quét lại nguồn mà Douyin còn trả video này thì nó được thêm lại như video mới."
+              title="Xoá khỏi danh sách video của kênh"{% else %}disabled title="Video đã duyệt / đang đăng / đã đăng — không xoá được"{% endif %}>
+        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>
+        Xoá</button>
+    </div>
   </div>
-  {% endif %}
-  </div>
+
   <div class="vv-info">
-    {% if pos %}
-    {# mở từ danh sách Chờ duyệt: vị trí + video trước / sau (phím K / J), như chế độ duyệt lần lượt của Planable / Gmail #}
-    <div class="vv-nav">
-      <span class="small muted">Chờ duyệt · <b class="num">{{ pos }} / {{ total }}</b></span>
-      <span class="spacer"></span>
+    <div class="vv-head">
+      <div class="vv-head-main">
+        <h2 id="vv-title">{{ v.page_name }} <span class="tag {{ 'tt' if tt }}">{{ 'TikTok' if tt else 'Facebook' }}</span></h2>
+        <div class="vv-head-sub"><span class="pill {{ cls }}">{{ status_vi(v.status, v.platform) }}</span>{{ ai_tag(v) }}
+          {% if pos %}<span class="small muted num" title="Vị trí trong danh sách chờ duyệt">{{ pos }} / {{ total }}</span>{% endif %}</div>
+      </div>
+      {# trước / sau (K / J): luôn có, mờ khi không mở từ danh sách chờ duyệt / hết video #}
       <button type="button" class="btn icon sm ghost" data-vv-key="k" {{ 'disabled' if not prv }} aria-label="Video trước (K)" title="Video trước (K)"
               {% if prv %}hx-get="/videos/{{ prv|replace(':', '/') }}/view?seq={{ seq }}" hx-target="#vview" hx-swap="innerHTML"{% endif %}>
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m10 3.5-4.5 4.5 4.5 4.5"/></svg></button>
       <button type="button" class="btn icon sm ghost" data-vv-key="j" {{ 'disabled' if not nxt }} aria-label="Video sau (J)" title="Video sau (J)"
               {% if nxt %}hx-get="/videos/{{ nxt|replace(':', '/') }}/view?seq={{ seq }}" hx-target="#vview" hx-swap="innerHTML"{% endif %}>
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></button>
-    </div>
-    {% endif %}
-    <div class="row" style="gap:8px; align-items:flex-start">
-      <div style="flex:1; min-width:0">
-        <h2 id="vv-title" style="margin:0 0 4px">{{ v.page_name }} <span class="tag {{ 'tt' if tt }}">{{ 'TikTok' if tt else 'Facebook' }}</span></h2>
-        <span class="pill {{ cls }}">{{ status_vi(v.status, v.platform) }}</span>{{ ai_tag(v) }}
-        {% if v.ai %}<div class="small muted" style="margin-top:4px">Video AI: {{ v.ai }}</div>{% endif %}
-      </div>
-      <button type="button" class="btn icon ghost" data-vv-close aria-label="Đóng">
+      <button type="button" class="btn icon sm ghost" data-vv-close aria-label="Đóng" title="Đóng (Esc)">
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
     </div>
-
-    <div id="vv-set"></div>
-
-    {% set kv %}
-    <dl class="kv" style="margin-top:12px">
-      {% if v.scheduled_at and v.status in ('scheduled', 'schedule_pending', 'approved', 'uploading') %}
-        <dt>Giờ đăng</dt><dd><b class="num">{{ vnt(v.scheduled_at, '%H:%M') }}</b> {{ vnt(v.scheduled_at, '%d/%m/%Y') }}</dd>
-      {% endif %}
-      {% if v.uploaded_at %}<dt>Đã đăng</dt><dd class="num">{{ vnt(v.uploaded_at, '%H:%M %d/%m/%Y') }}</dd>{% endif %}
-      <dt>Gốc</dt><dd><a href="https://www.douyin.com/video/{{ v.id }}" target="_blank" rel="noopener">Douyin ↗</a>
-        <span class="small muted num">· ♥ {{ '{:,}'.format(v.likes or 0) }} · {{ (v.duration or 0)|round|int }}s</span></dd>
-    </dl>
-    {% endset %}
-    {% if not can_review %}{{ kv }}{% endif %}
 
     {% if msg %}<div class="notice vv-msg {{ '' if msg_ok else 'warn' }}" role="status">
       <span>{{ msg }}</span>
       {% if undo %}<button type="button" class="linkbtn" data-vv-key="z" hx-post="/review/undo" hx-vals='{{ undo }}' hx-target="#vview" hx-swap="innerHTML"
               title="Trả video vừa xử lý về như cũ (Z)">Hoàn tác <kbd>Z</kbd></button>{% endif %}</div>{% endif %}
-    {% if done %}<div class="empty-state ok sm" style="margin-top:12px"><b>Đã duyệt hết video chờ duyệt</b>
-      <p>Video edit xong sẽ hiện ở mục Chờ duyệt trên trang Hôm nay.</p></div>{% endif %}
     {% if v.error %}
       {# lỗi kỹ thuật (vd. "Đăng Facebook chưa xong: FileChooser… — kiểm tra…") -> câu dễ hiểu + chi tiết thu gọn #}
       {% set head, hint = (v.error.split(' — ', 1) + [''])[:2] %}
       {% set title, tech = (head.split(': ', 1) + [''])[:2] %}
-      <div class="notice {{ 'err' if v.status == 'failed' else 'warn' }}" style="margin:10px 0 0">
+      <div class="notice vv-err {{ 'err' if v.status == 'failed' else 'warn' }}">
         {% if v.error.startswith('Không thấy bài trên') %}
-        {# lý do lấy đúng như nền tảng báo -> hiện thẳng, không giấu vào "Chi tiết kỹ thuật" #}
         <div><b>{{ title }}</b>{% if tech %}: {{ tech }}{% endif %}{% if hint %}<div class="small" style="margin-top:4px">{{ hint }}</div>{% endif %}</div>
         {% else %}
         <div><b>{{ title }}</b>{% if hint %} — {{ hint }}{% endif %}
@@ -120,76 +108,76 @@
         {% endif %}</div>
     {% endif %}
 
-    {% if can_review %}
-    {# khối duyệt (_review_form.html): duyệt ngay tại đây, hộp tự cập nhật, không rời trang #}
-    {% if not done %}<div style="margin-top:14px">{{ review_form(v, slot, slot_label, suggest, mirror=mirror, auto_pub=auto_pub, seq=seq, nxt=nxt) }}</div>{% endif %}
-    {% if not done and (tt or mirror) and cover_on %}
-    <div hx-get="/videos/{{ v.page_id }}/{{ v.id }}/cover" hx-trigger="load" hx-swap="outerHTML">
-      <p class="small muted" style="margin:14px 0 0"><span class="spin" aria-hidden="true"></span> Đang tải cover…</p></div>
-    {% endif %}
-    {% if not done and has_io %}
-    <div hx-get="/videos/{{ v.page_id }}/{{ v.id }}/autoio" hx-trigger="load" hx-swap="outerHTML"></div>
-    {% endif %}
-    <details class="vv-src"><summary>Thông tin nguồn</summary>{{ kv }}</details>
-    {% elif v.status in ('new', 'downloaded', 'failed') and not v.caption %}
-    {# chưa edit: mô tả Douyin đã dịch sẵn (desc_vi.py) — sửa được, edit dùng đúng bản này cho {desc_vi} của caption #}
-    <form class="vv-desc" hx-post="/videos/{{ v.page_id }}/{{ v.id }}/desc-vi" hx-target="#vview" hx-swap="innerHTML"
-          hx-disabled-elt="find button">
-      <label class="cap-label" for="vv-dvi" style="margin:14px 0 4px">Mô tả dịch sang tiếng Việt
-        <span class="small muted" style="font-weight:400">· dùng làm caption khi edit</span></label>
-      {% if v.desc_vi is none and v.desc %}
-      <p class="small muted" style="margin:0 0 6px"><span class="spin" aria-hidden="true"></span> Đang dịch ở nền… (hoặc bấm Dịch ngay)</p>
-      {% endif %}
-      <textarea id="vv-dvi" name="desc_vi" rows="3" placeholder="{{ 'Video không có mô tả' if not v.desc else 'Chưa có bản dịch' }}">{{ v.desc_vi or '' }}</textarea>
-      <div class="row" style="gap:6px; margin-top:6px">
-        <button class="btn sm" name="act" value="save">Lưu bản dịch</button>
-        {% if v.desc %}<button class="btn sm ghost" name="act" value="redo" title="Dịch lại từ mô tả gốc tiếng Trung (bản đang sửa bị thay)">{{ 'Dịch lại' if v.desc_vi else 'Dịch ngay' }}</button>{% endif %}
-      </div>
-      {% if v.desc %}<details class="vv-src"><summary>Mô tả gốc (tiếng Trung)</summary><div class="vv-cap" lang="zh">{{ v.desc }}</div></details>{% endif %}
-    </form>
-    {% else %}
-    <p class="cap-label" style="margin:14px 0 4px">Caption</p>
-    <div class="vv-cap">{{ v.caption or v.desc_vi or v.desc or '—' }}</div>
-    {% if v.status in ('review', 'approved', 'publish_now', 'schedule_pending') %}
-    <p class="hint">Video chưa có bản edit trên máy nên chưa duyệt được ở đây.</p>
-    {% endif %}
-    {% endif %}
+    <div class="vv-tabs" role="tablist" aria-label="Phần của video">
+      <button type="button" role="tab" data-vtab="main" aria-selected="true">{{ 'Duyệt' if can_review else 'Caption' }}</button>
+      <button type="button" role="tab" data-vtab="cover" aria-selected="false" {% if not cover_ok %}disabled title="{{ why_cover }}"{% endif %}>Cover</button>
+      <button type="button" role="tab" data-vtab="io" aria-selected="false" {% if not has_io %}disabled title="Video không có intro / outro tự động — bật ở tab Cài đặt riêng rồi Áp dụng"{% endif %}>Intro · outro</button>
+      <button type="button" role="tab" data-vtab="own" aria-selected="false">Cài đặt riêng{% if own_n %} <span class="count">{{ own_n }}</span>{% endif %}</button>
+      <button type="button" role="tab" data-vtab="info" aria-selected="false">Thông tin</button>
+    </div>
 
-    <div class="row" style="gap:6px; margin-top:14px; flex-wrap:wrap">
-      {% if v.status == 'scheduled' %}
-        {% if tt %}
-          <a class="btn sm" target="_blank" rel="noopener" href="https://www.tiktok.com/tiktokstudio/content">Xem trong TikTok Studio ↗</a>
-        {% else %}
-          <a class="btn sm" target="_blank" rel="noopener"
-             href="https://business.facebook.com/latest/posts/scheduled_posts?asset_id={{ v.asset_id }}">Xem bài đã lên lịch trên Facebook ↗</a>
+    <div class="vv-panel" data-panel="main" role="tabpanel">
+      {% if done %}<div class="empty-state ok sm"><b>Đã duyệt hết video chờ duyệt</b></div>{% endif %}
+      {% if can_review %}
+        {% if not done %}{{ review_form(v, slot, slot_label, suggest, mirror=mirror, auto_pub=auto_pub, seq=seq, nxt=nxt) }}{% endif %}
+      {% elif v.status in ('new', 'downloaded', 'failed') and not v.caption %}
+        {# chưa edit: mô tả Douyin đã dịch sẵn (desc_vi.py) — sửa được, edit dùng đúng bản này cho {desc_vi} của caption #}
+        <form class="vv-desc" hx-post="{{ base }}/desc-vi" hx-target="#vview" hx-swap="innerHTML" hx-disabled-elt="find button">
+          <label class="cap-label" for="vv-dvi" style="margin:0 0 4px">Mô tả tiếng Việt <span class="small muted" style="font-weight:400">· dùng làm caption khi edit</span></label>
+          {% if v.desc_vi is none and v.desc %}
+          <p class="small muted" style="margin:0 0 6px"><span class="spin" aria-hidden="true"></span> Đang dịch ở nền…</p>
+          {% endif %}
+          <textarea id="vv-dvi" name="desc_vi" rows="4" placeholder="{{ 'Video không có mô tả' if not v.desc else 'Chưa có bản dịch' }}">{{ v.desc_vi or '' }}</textarea>
+          <div class="row" style="gap:6px; margin-top:8px">
+            <button class="btn sm primary" name="act" value="save">Lưu bản dịch</button>
+            <button class="btn sm" name="act" value="redo" {{ 'disabled' if not v.desc }}>{{ 'Dịch lại' if v.desc_vi else 'Dịch ngay' }}</button>
+          </div>
+          {% if v.desc %}<p class="cap-label" style="margin:16px 0 4px">Mô tả gốc</p><div class="vv-cap" lang="zh">{{ v.desc }}</div>{% endif %}
+        </form>
+      {% else %}
+        <p class="cap-label" style="margin:0 0 4px">Caption</p>
+        <div class="vv-cap">{{ v.caption or v.desc_vi or v.desc or '—' }}</div>
+        {% if v.status in ('review', 'approved', 'publish_now', 'schedule_pending') %}
+        <p class="small muted">Video chưa có bản edit trên máy nên chưa duyệt được ở đây.</p>
         {% endif %}
-      {% elif v.status == 'uploaded' and post_url(v.fb_url) %}
-        <a class="btn sm" target="_blank" rel="noopener" href="{{ post_url(v.fb_url) }}">Xem bài đã đăng ↗</a>
-      {% elif v.status == 'uploaded' %}
-        <button class="btn sm ghost" hx-post="/pages/{{ v.page_id }}/fetch-links" hx-swap="outerHTML" hx-disabled-elt="this"
-                title="Đọc danh sách bài trên {{ 'TikTok Studio' if tt else 'Facebook' }} để lấy link bài này (tự làm vài phút sau giờ đăng)">Lấy link bài</button>
-        {% if not tt %}<a class="btn sm ghost" target="_blank" rel="noopener"
-           href="https://business.facebook.com/latest/posts/published_posts?asset_id={{ v.asset_id }}">Bài đã đăng trên Facebook ↗</a>{% endif %}
-      {% endif %}
-      {% if v.status == 'uploaded' and v.error and v.error.startswith('Không thấy bài trên') %}
-        <button class="btn sm ghost" hx-post="/videos/{{ v.page_id }}/{{ v.id }}/dismiss-missing" hx-swap="outerHTML"
-                hx-disabled-elt="this" title="Đã kiểm tra trên nền tảng — ẩn cảnh báo này">Bỏ cảnh báo</button>
-      {% endif %}
-      {% set vmeta = v.meta|fromjson if v.meta else {} %}
-      {% if vmeta.nickname %}
-        <button class="btn sm ghost" hx-post="/videos/{{ v.page_id }}/{{ v.id }}/block-author" hx-target="#vview" hx-swap="innerHTML"
-                hx-disabled-elt="this" data-confirm-ok="Chặn"
-                hx-confirm="Chặn tác giả Douyin “{{ vmeta.nickname }}” cho kênh này? Lần quét sau bỏ qua mọi video của tác giả đó."
-                title="Thêm tác giả vào danh sách chặn của kênh">Chặn tác giả “{{ vmeta.nickname|truncate(18, true, '…') }}”</button>
-      {% endif %}
-      {% if v.status in DELETABLE %}
-        <button class="btn sm ghost danger" hx-post="/videos/delete" hx-vals='{"v": "{{ v.page_id }}:{{ v.id }}"}'
-                hx-swap="none" hx-disabled-elt="this" data-confirm-ok="Xoá"
-                hx-confirm="Xoá video này khỏi danh sách? File trên máy cũng bị xoá. Quét lại nguồn mà Douyin còn trả video này thì nó được thêm lại như video mới."
-                title="Xoá khỏi danh sách video của kênh. Muốn chắc chắn không lấy lại video này thì dùng Bỏ (giữ trong mục Đã bỏ)">Xoá</button>
       {% endif %}
     </div>
-    {% if v.status == 'scheduled' and not tt %}
-    {% endif %}
+
+    <div class="vv-panel" data-panel="cover" role="tabpanel" hidden
+         {% if cover_ok %}hx-get="{{ base }}/cover" hx-trigger="vtab once" hx-swap="innerHTML"{% endif %}>
+      <p class="small muted"><span class="spin" aria-hidden="true"></span> Đang tải cover…</p></div>
+    <div class="vv-panel" data-panel="io" role="tabpanel" hidden
+         {% if has_io %}hx-get="{{ base }}/autoio" hx-trigger="vtab once" hx-swap="innerHTML"{% endif %}>
+      <p class="small muted"><span class="spin" aria-hidden="true"></span> Đang tải…</p></div>
+    <div class="vv-panel" data-panel="own" role="tabpanel" hidden id="vv-set"
+         hx-get="{{ base }}/settings" hx-trigger="vtab once" hx-swap="innerHTML">
+      <p class="small muted"><span class="spin" aria-hidden="true"></span> Đang tải…</p></div>
+
+    <div class="vv-panel" data-panel="info" role="tabpanel" hidden>
+      <dl class="kv">
+        <dt>Trạng thái</dt><dd>{{ status_vi(v.status, v.platform) }}</dd>
+        <dt>Giờ đăng</dt><dd>{% if v.scheduled_at %}<b class="num">{{ vnt(v.scheduled_at, '%H:%M') }}</b> {{ vnt(v.scheduled_at, '%d/%m/%Y') }}{% else %}<span class="muted">—</span>{% endif %}</dd>
+        <dt>Đã đăng</dt><dd class="num">{{ vnt(v.uploaded_at, '%H:%M %d/%m/%Y') if v.uploaded_at else '—' }}</dd>
+        <dt>Gốc</dt><dd><a href="https://www.douyin.com/video/{{ v.id }}" target="_blank" rel="noopener">Douyin ↗</a>
+          <span class="small muted num">· ♥ {{ '{:,}'.format(v.likes or 0) }} · {{ (v.duration or 0)|round|int }}s</span></dd>
+        <dt>Tác giả</dt><dd>{{ vmeta.nickname or '—' }}</dd>
+        {% if v.ai %}<dt>Video AI</dt><dd>{{ v.ai }}</dd>{% endif %}
+      </dl>
+      {# link nền tảng: luôn đủ nút, mờ khi chưa có #}
+      {% set purl = post_url(v.fb_url) if v.status == 'uploaded' else '' %}
+      <div class="vv-links">
+        <a class="btn sm {{ 'is-off' if not purl }}" {% if purl %}href="{{ purl }}" target="_blank" rel="noopener"{% else %}aria-disabled="true" title="Chưa có link bài"{% endif %}>Xem bài đã đăng ↗</a>
+        {% if tt %}
+        <a class="btn sm" target="_blank" rel="noopener" href="https://www.tiktok.com/tiktokstudio/content">TikTok Studio ↗</a>
+        {% else %}
+        <a class="btn sm" target="_blank" rel="noopener"
+           href="https://business.facebook.com/latest/posts/{{ 'scheduled_posts' if v.status == 'scheduled' else 'published_posts' }}?asset_id={{ v.asset_id }}">Business Suite ↗</a>
+        {% endif %}
+        <button class="btn sm" {% if v.status == 'uploaded' and not purl %}hx-post="/pages/{{ v.page_id }}/fetch-links" hx-swap="outerHTML" hx-disabled-elt="this"
+                title="Đọc danh sách bài trên nền tảng để lấy link bài này"{% else %}disabled title="{{ 'Đã có link' if purl else 'Chỉ dùng cho video đã đăng' }}"{% endif %}>Lấy link bài</button>
+        <button class="btn sm ghost" {% if v.status == 'uploaded' and v.error and v.error.startswith('Không thấy bài trên') %}hx-post="{{ base }}/dismiss-missing" hx-swap="outerHTML"
+                hx-disabled-elt="this" title="Đã kiểm tra trên nền tảng — ẩn cảnh báo"{% else %}disabled title="Không có cảnh báo"{% endif %}>Bỏ cảnh báo</button>
+      </div>
+    </div>
   </div>
 </div>

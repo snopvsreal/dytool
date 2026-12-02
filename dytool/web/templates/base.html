@@ -347,13 +347,29 @@
       const html = await r.text(); if (my !== window.__dyVvOpen) return;
       d.innerHTML = html;
       if (window.htmx) htmx.process(d);       // khối duyệt trong hộp gửi bằng hx-post: phải cho htmx biết phần tử mới
+      selTab(d, window.__dyVvTab);
       if (!d.open) d.showModal();
+    };
+    // tab trong hộp (Duyệt · Cover · Intro · outro · Cài đặt riêng · Thông tin): tab luôn có, tab mờ (disabled) không
+    // chọn được; tab đang mở được nhớ khi sang video khác (không dùng được ở video đó thì về tab đầu). Tab nạp sau
+    // (hx-trigger="vtab once") được nạp lần đầu khi mở.
+    const selTab = (d, name, remember) => {
+      const tabs = [...d.querySelectorAll('[data-vtab]')]; if (!tabs.length) return;
+      const t = tabs.find(x => x.dataset.vtab === name && !x.disabled) || tabs[0];
+      tabs.forEach(x => { x.setAttribute('aria-selected', x === t); x.tabIndex = x === t ? 0 : -1; });
+      d.querySelectorAll('.vv-panel').forEach(p => {
+        const on = p.dataset.panel === t.dataset.vtab; p.hidden = !on;
+        if (on && window.htmx) htmx.trigger(p, 'vtab');
+      });
+      if (remember) window.__dyVvTab = t.dataset.vtab;
     };
     document.addEventListener('click', (e) => {
       const t = e.target.closest('[data-vview]');
       const inner = e.target.closest('a[href], button, input, select');      // nút / link khác nằm trong ô thì để nó chạy
       if (t && (!inner || inner === t || !t.contains(inner))) { e.preventDefault(); openView(t.dataset.vview, t.dataset.vseq); return; }
       const d = dlg();
+      const tb = e.target.closest('[data-vtab]');
+      if (tb && d && d.contains(tb) && !tb.disabled) { selTab(d, tb.dataset.vtab, true); return; }
       if (d && d.open && (e.target.closest('[data-vv-close]') || e.target === d)) d.close();   // nút × hoặc bấm nền mờ
       const sw = e.target.closest('[data-vv-src]');            // Đã edit / Bản gốc trong hộp
       if (sw) {
@@ -424,6 +440,9 @@
     // nội dung hộp đổi (duyệt xong mở video kế…): đưa focus vào hộp để phím tắt / trình đọc màn hình theo kịp
     document.addEventListener('htmx:afterSwap', (e) => {
       if (e.target.id === 'vview') { e.target.querySelectorAll('video').forEach(v => v.pause()); e.target.focus(); }
+    });
+    document.addEventListener('htmx:afterSettle', (e) => {
+      if (e.target.id === 'vview') selTab(e.target, window.__dyVvTab);
     });
   }
   if (!window.__dyShell) {
@@ -603,6 +622,7 @@
       const top = tb ? tb.getBoundingClientRect().bottom : r.top, st = document.documentElement.style;
       st.setProperty('--pg-l', Math.max(0, r.left) + 'px');
       st.setProperty('--pg-t', Math.max(0, top) + 'px');
+      st.setProperty('--pg-tb', Math.max(0, top - r.top) + 'px');     // cao thanh trên (phần tử position: sticky trong trang)
       st.setProperty('--pg-r', Math.max(0, innerWidth - r.right) + 'px');
       st.setProperty('--pg-b', Math.max(0, innerHeight - r.bottom) + 'px');
     };

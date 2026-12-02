@@ -77,8 +77,9 @@
       <button class="btn sm" hx-post="/videos/{{ v.page_id }}/{{ v.id }}/retry" hx-swap="outerHTML">Thử lại</button>
     {% elif v.status == 'review' %}<button type="button" class="btn sm" data-vview="{{ v.page_id }}:{{ v.id }}" data-vseq="0" title="Xem video và duyệt ngay tại đây">Duyệt</button>
     {% elif v.status in ('new', 'downloaded') %}{% with pid=v.page_id, vid=v.id, compact=true %}{% include "_edit_btn.html" %}{% endwith %}
+    {% else %}<button type="button" class="btn sm ghost" data-vview="{{ v.page_id }}:{{ v.id }}" title="Mở video">Mở</button>
     {% endif %}</td>
-    <td class="del-c">{% if v.status in DELETABLE %}{% with pid=v.page_id, vid=v.id %}{% include "_del_btn.html" %}{% endwith %}{% endif %}</td>
+    <td class="del-c">{% with pid=v.page_id, vid=v.id, off=v.status not in DELETABLE %}{% include "_del_btn.html" %}{% endwith %}</td>
   </tr>
   {% else %}
   <tr><td colspan="8">{% if cur or q or ch %}{% call empty('search', 'Không có video nào khớp bộ lọc', act='<a class="btn sm" href="/queue">Bỏ lọc</a>') %}{% endcall %}

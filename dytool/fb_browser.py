@@ -202,6 +202,102 @@ def _fill_caption(page, caption: str, log_dir: Path, stamp: str) -> None:
     raise _stuck(page, log_dir, stamp, "Điền mô tả", "đã gõ nhưng ô mô tả không có chữ (Facebook chặn gõ / sai ô)")
 
 
+# ---------- ảnh cover (ảnh thu nhỏ) của thước phim — người dùng 2026-12-02 "up video có cover trên facebook" ----------
+# CHƯA thử trên Facebook thật (máy chưa có Page): dò theo nhãn Việt + Anh, đặt file thẳng vào ô chọn ẢNH (bỏ ô nhận
+# video — ô "Thêm video" cũng là input[type=file]), xác nhận bằng ảnh blob / data mới hiện trên trang.
+L_COVER = ("Ảnh thu nhỏ", "Ảnh bìa", "Chỉnh sửa ảnh thu nhỏ", "Chỉnh sửa ảnh bìa", "Thumbnail", "Edit thumbnail",
+           "Cover", "Cover image", "Edit cover", "Chọn ảnh thu nhỏ", "Choose thumbnail")
+L_UPLOAD_IMG = ("Tải ảnh lên", "Tải lên hình ảnh", "Tải hình ảnh lên", "Thêm ảnh", "Upload image", "Upload photo",
+                "Add image", "Upload")
+L_COVER_SAVE = ("Lưu", "Save", "Xong", "Done", "Áp dụng", "Apply", "Xác nhận", "Confirm")
+
+_IMG_INPUT_JS = """() => {
+  document.querySelectorAll('[data-dy-img]').forEach(e => e.removeAttribute('data-dy-img'));
+  const ins = [...document.querySelectorAll('input[type=file]')].filter(i => {
+    const a = (i.accept || '').toLowerCase();
+    return a && !a.includes('video') && (a.includes('image') || /\\.(jpe?g|png)/.test(a)); });
+  if (ins.length) ins[ins.length - 1].setAttribute('data-dy-img', '1');
+  return ins.length;
+}"""
+_BLOB_IMGS_JS = """() => [...document.querySelectorAll('img')].filter(i => {
+  const r = i.getBoundingClientRect();
+  return r.width > 30 && r.height > 30 && /^(blob:|data:image)/.test(i.currentSrc || i.src || ''); }).length"""
+
+
+def _img_input(page):
+    try:
+        return page.locator("[data-dy-img]").first if page.evaluate(_IMG_INPUT_JS) else None
+    except Exception:       # noqa: BLE001
+        return None
+
+
+def _visible_first(loc):
+    try:
+        n = min(loc.count(), 8)
+    except Exception:       # noqa: BLE001
+        return None
+    for i in range(n):
+        el = loc.nth(i)
+        try:
+            if el.is_visible() and el.is_enabled():
+                return el
+        except Exception:       # noqa: BLE001
+            continue
+    return None
+
+
+def _set_cover_fb(page, cover: Path, log_dir: Path, stamp: str) -> str | None:
+    """Đặt ảnh cover cho thước phim. None = xong; "no_ui" = bước này không có mục ảnh thu nhỏ (thử lại ở bước sau);
+    chuỗi khác = lý do không đặt được."""
+    if not cover.is_file():
+        return f"không thấy file cover {cover.name}"
+    path = str(cover.resolve())
+    before = page.evaluate(_BLOB_IMGS_JS)
+    inp = _img_input(page)
+    if inp is None:
+        opener = (_visible_first(page.get_by_role("button", name=_names(L_COVER)))
+                  or _visible_first(page.get_by_text(_names(L_COVER))))
+        if opener is None:
+            return "no_ui"
+        try:
+            opener.scroll_into_view_if_needed(timeout=5000)
+            opener.click(timeout=10_000)
+        except Exception as e:      # noqa: BLE001
+            return f"không bấm được mục ảnh thu nhỏ ({type(e).__name__})"
+        page.wait_for_timeout(1500)
+        inp = _img_input(page)
+    try:
+        if inp is not None:
+            inp.set_input_files(path, timeout=60_000)
+        else:
+            up = _visible_first(page.get_by_role("button", name=_names(L_UPLOAD_IMG)))
+            if up is None:
+                return "mở được mục ảnh thu nhỏ nhưng không thấy nút Tải ảnh lên"
+            with page.expect_file_chooser(timeout=20_000) as fc:
+                up.click()
+            fc.value.set_files(path, timeout=60_000)
+    except Exception as e:      # noqa: BLE001
+        return f"không đưa được ảnh vào Facebook ({type(e).__name__})"
+    page.wait_for_timeout(3000)
+    # hộp cắt / xem trước ảnh (nếu có): bấm Lưu / Xong TRONG hộp — nút cùng tên ngoài hộp có thể là bước khác của bài
+    btn = _visible_first(page.locator("[role=dialog]").get_by_role("button", name=_names(L_COVER_SAVE)))
+    if btn is not None:
+        try:
+            btn.click(timeout=10_000)
+            page.wait_for_timeout(2000)
+        except Exception:       # noqa: BLE001
+            pass
+    try:
+        page.screenshot(path=str(log_dir / f"{stamp}_cover.png"))
+    except Exception:       # noqa: BLE001
+        pass
+    for _ in range(10):
+        if page.evaluate(_BLOB_IMGS_JS) > before:
+            return None
+        page.wait_for_timeout(1000)
+    return "đã đưa ảnh lên nhưng ảnh thu nhỏ trên trang không đổi (xem ảnh *_cover.png trong data/fb_logs)"
+
+
 def _ui_lang(page) -> str:
     try:
         return page.evaluate("() => document.documentElement.lang || navigator.language || ''") or "?"
@@ -421,6 +517,21 @@ def publish(data_dir: Path, video: Path, caption: str, cfg: dict, dry_run: bool 
                     det.click()
                 page.wait_for_timeout(500)
 
+            # ảnh cover: thử ở bước Chi tiết; bước này không có mục ảnh thu nhỏ thì thử ở từng bước sau (Chỉnh sửa…)
+            cover = cfg.get("cover")
+            cover_err = "no_ui" if cover else None
+
+            def try_cover():
+                nonlocal cover_err
+                if cover_err != "no_ui":
+                    return
+                progress.check()
+                progress.step("Đặt ảnh cover")
+                cover_err = _set_cover_fb(page, Path(cover), log_dir, stamp)
+                if cover_err and cover_err != "no_ui":
+                    print(f"Chưa đặt được cover: {cover_err}", flush=True)
+            try_cover()
+
             # Chi tiết -> (Chỉnh sửa) -> Chia sẻ: bấm Tiếp tới khi hiện lựa chọn "Chia sẻ ngay". Không chờ 1 nút cố định của
             # bước giữa ("Âm thanh") — Facebook hay đổi / bỏ bước đó (trước: chờ "Âm thanh" 60 s rồi Timeout)
             share_now = _btn(page, L_SHARE_NOW).first
@@ -431,14 +542,22 @@ def publish(data_dir: Path, video: Path, caption: str, cfg: dict, dry_run: bool 
                     n2.click()
                     clicks += 1
                     page.wait_for_timeout(2500)
+                    try_cover()
                     continue
                 if time.time() > deadline:
                     raise _stuck(page, log_dir, stamp, "Sang bước Chia sẻ", "không thấy lựa chọn Chia sẻ ngay")
                 page.wait_for_timeout(1500)
+            if cover_err == "no_ui":
+                cover_err = "không thấy mục ảnh thu nhỏ / ảnh bìa trong trình đăng thước phim"
+            group_info = {}
+            if cover_err:
+                if cfg.get("cover_fail") == "stop":
+                    raise FBError(f"Không đặt được ảnh cover: {cover_err} — chưa đăng gì. Muốn đăng không cover: mở "
+                                  "video, bấm “Không dùng cover” (hoặc Cài đặt kênh › Cover: vẫn đăng khi lỗi)")
+                group_info["cover_error"] = cover_err[:300]
             share_now.click()
             if schedule_at:
                 _set_schedule(page, schedule_at, log_dir, stamp)
-            group_info = {}
             if cfg.get("groups"):
                 try:
                     group_info["groups"] = _set_groups(page, cfg["groups"], cfg.get("group_text", ""))

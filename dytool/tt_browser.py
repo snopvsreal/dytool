@@ -498,12 +498,56 @@ def _check_description(page, caption: str) -> None:
         raise TTError(f"Điền mô tả TikTok không được (ô mô tả đang là “{got[:80]}”) — dừng, chưa đăng gì")
 
 
+def _close_cover_dialog(page) -> None:
+    """Đóng hộp Edit cover còn mở (đặt cover hỏng giữa chừng) — nút Cancel / Huỷ CHỈ trong hộp (role=dialog / modal:
+    nút cùng tên ngoài hộp có thể là huỷ cả bài), không có thì Escape."""
+    import re
+    names = re.compile(r"^\s*(cancel|huỷ|hủy|close|đóng)\s*$", re.I)
+    box = page.locator("[role=dialog], [class*=Modal], [class*=modal]")
+    for loc in box.get_by_role("button", name=names).all():
+        try:
+            if loc.is_visible() and loc.is_enabled():
+                loc.click(timeout=5000)
+                page.wait_for_timeout(1200)
+                return
+        except Exception:
+            continue
+    try:
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(800)
+    except Exception:
+        pass
+
+
+def _apply_cover(page, cover: Path, shot: Path | None, fail: str, info: dict) -> None:
+    """Đặt cover, thử lại 1 lần (đóng hộp, mở lại) khi TikTok không nhận. Vẫn hỏng: fail="stop" -> TTError (chưa đăng
+    gì); fail="post" -> đóng hộp, ghi info["cover_error"], đăng tiếp không cover (người dùng 2026-12-02)."""
+    from . import progress
+    err = None
+    for attempt in range(2):
+        progress.check()
+        try:
+            _set_cover(page, cover, shot)
+            return
+        except TTError as e:
+            err = e
+            print(f"Đặt cover lần {attempt + 1} chưa được: {e}", flush=True)
+            _close_cover_dialog(page)
+            _dismiss_overlays(page)
+    if fail == "stop":
+        raise err
+    info["cover_error"] = str(err).replace(" — chưa đăng gì", "")[:300]
+    progress.step("Không đặt được cover — đăng tiếp không cover")
+
+
 def publish(acc_dir: Path, video: Path, caption: str, schedule_at: dt.datetime | None = None,
-            dry_run: bool = False, headless: bool = False, expect_user: str = "", cover: Path | None = None) -> dict:
+            dry_run: bool = False, headless: bool = False, expect_user: str = "", cover: Path | None = None,
+            cover_fail: str = "stop") -> dict:
     """Đăng (hoặc hẹn giờ) 1 video lên TikTok. dry_run=True: điền hết form rồi DỪNG trước nút Post.
     schedule_at: giờ VN (naive) — phải sau ít nhất 20 phút và trong 10 ngày (giới hạn của TikTok).
     expect_user: @tên kênh đã lưu — hồ sơ đang đăng nhập kênh khác (đổi hồ sơ / đăng nhập nhầm) thì dừng.
-    cover: ảnh bìa (cover.py) — đặt ngay sau khi video tải lên xong; không đặt được -> TTError, không đăng."""
+    cover: ảnh bìa (cover.py) — đặt ngay sau khi video tải lên xong (thử 2 lần). Không đặt được: cover_fail="stop" ->
+    TTError, không đăng; "post" -> đăng không cover, kết quả có "cover_error"."""
     from playwright.sync_api import sync_playwright
     from tiktok_uploader import upload as tu
     from . import progress
@@ -521,7 +565,9 @@ def publish(acc_dir: Path, video: Path, caption: str, schedule_at: dt.datetime |
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
         real_post = tu._post_video
         real_cover = tu._set_cover
-        tu._set_cover = lambda p, path: _set_cover(p, Path(path), log_dir / f"{stamp}_{video.stem}_cover.png")
+        info: dict = {}
+        tu._set_cover = lambda p, path: _apply_cover(p, Path(path), log_dir / f"{stamp}_{video.stem}_cover.png",
+                                                     cover_fail, info)
         real = {n: getattr(tu, n) for n in ("_set_interactivity", "_set_description", "_set_schedule_video")}
 
         def guarded(name):
@@ -579,9 +625,10 @@ def publish(acc_dir: Path, video: Path, caption: str, schedule_at: dt.datetime |
                                     headless=headless)
             if dry_run:
                 page.screenshot(path=str(log_dir / f"{stamp}_{video.stem}_dryrun.png"), full_page=True)
-                return {"status": "dry_run"}
+                return {"status": "dry_run", **info}
             print(f"TikTok xác nhận: {result.get('done')}", flush=True)
-            return {"status": "scheduled" if sched else "published", "url": page.url, "confirm": result.get("done")}
+            return {"status": "scheduled" if sched else "published", "url": page.url, "confirm": result.get("done"),
+                    **info}
         except Exception as e:
             try:
                 page.screenshot(path=str(log_dir / f"{stamp}_{video.stem}_error.png"), full_page=True)

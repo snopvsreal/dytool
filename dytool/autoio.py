@@ -17,7 +17,7 @@ import hashlib
 import subprocess
 from pathlib import Path
 
-from .cover import FONT, clean_title
+from .cover import FONT, clean_lines, plain_lines
 
 FONT_BOLD = FONT.with_name("BeVietnamPro-Bold.ttf")
 CTA_DEFAULT = "Theo dõi {kenh} để xem thêm nhé"
@@ -37,7 +37,7 @@ def plan(data: Path, page, s: dict, vid: str, dub_cfg: dict | None = None, log=N
         st = cover.state(data, page["id"], vid)
         if st and st.get("cands"):
             k = min(int(st.get("pick") or 0), len(st["cands"]) - 1)
-            title = "" if st.get("style") == "plain" else clean_title(st.get("title") or "")
+            title = "" if st.get("style") == "plain" else clean_lines(st.get("title") or "")
             out["intro"] = {"t": max(0.0, float(st["cands"][k]["t"]) - 0.4),
                             "dur": max(1.0, min(3.0, float(s.get("auto_intro_dur") or 1.6))), "title": title}
         else:
@@ -66,7 +66,7 @@ def add_voice(data: Path, page, s: dict, auto: dict, dub_cfg: dict | None, log=N
         return ""
     try:
         progress.step("Đọc lời mời outro")
-        w = _voice(data, page, s, o["cta"], dub_cfg, start=True)
+        w = _voice(data, page, s, ", ".join(o["cta"].split("\n")), dub_cfg, start=True)
     except progress.Cancelled:
         raise
     except Exception as e:      # noqa: BLE001 — outro không giọng vẫn dùng được
@@ -203,7 +203,7 @@ def texts(data: Path, pid: int, vid: str) -> dict | None:
         return None
     a, t = st["auto"], st.get("texts") or {}
     cst = cover.state(data, pid, vid) or {}
-    cover_title = "" if cst.get("style") == "plain" else clean_title(cst.get("title") or "")
+    cover_title = "" if cst.get("style") == "plain" else clean_lines(cst.get("title") or "")
     out = {"has_intro": bool(a.get("intro")), "has_outro": bool(a.get("outro")),
            "intro_title": t.get("intro_title") if t.get("intro_title") is not None else cover_title,
            "intro_own": t.get("intro_title") is not None,
@@ -224,11 +224,11 @@ def set_texts(data: Path, pid: int, vid: str, intro_title: str | None = None, ou
         raise ValueError("Video này không có intro / outro tự động")
     t = st.setdefault("texts", {})
     if intro_title is not None:
-        t["intro_title"] = clean_title(intro_title)[:60]
+        t["intro_title"] = clean_lines(intro_title, 40)
     if outro_name is not None:
-        t["outro_name"] = " ".join(outro_name.split())[:60]
+        t["outro_name"] = plain_lines(outro_name, 60, 2)
     if outro_cta is not None:
-        t["outro_cta"] = " ".join(outro_cta.split())[:120]
+        t["outro_cta"] = plain_lines(outro_cta, 120, 3)
     _save(data, pid, vid, st)
 
 
@@ -365,6 +365,8 @@ def rerender(data: Path, page, vid: str, s: dict, dub_cfg: dict | None, still_ok
 # ---------------- lớp vẽ bằng Pillow ----------------
 
 def _wrap(draw, text: str, font, maxw: float) -> list[str]:
+    if "\n" in text:                     # xuống dòng người dùng gõ (hộp Chữ intro · outro) = bắt buộc
+        return [l for part in text.split("\n") for l in _wrap(draw, part, font, maxw)]
     lines, cur = [], ""
     for w in text.split():
         t = (cur + " " + w).strip()

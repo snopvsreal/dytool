@@ -105,8 +105,9 @@ DEFAULT_PAGE_SETTINGS = {
     "block_authors": "",            # tác giả Douyin bị chặn: mỗi dòng 1 tên hiển thị / uid / sec_uid
     "block_words": "",              # từ bị chặn trong mô tả: mỗi dòng 1 từ (không phân biệt hoa thường)
     "caption_ai": False,            # AI viết caption + hashtag lúc edit (thay {desc_vi} trong mẫu caption) — ai_caption.py
-    "tt_cover": True,               # tự làm ảnh cover cho TikTok lúc edit (cover.py) — kênh TikTok / Page đăng kèm TikTok
+    "tt_cover": True,               # tự làm ảnh cover lúc edit (cover.py) + đặt khi đăng Facebook / TikTok / đăng kèm
     "tt_cover_style": "frame",      # frame = chữ trên khung | band = chữ trên dải màu | plain = chỉ khung hình
+    "cover_fail": "post",           # đăng mà không đặt được cover: post = vẫn đăng không cover + cảnh báo | stop = dừng
     "auto_intro": False,            # intro "hook" tự động: khoảnh khắc khung cover + tiêu đề cover (autoio.py)
     "auto_intro_dur": 1.6,          # giây
     "auto_outro": False,            # outro tự động: ảnh kênh + tên kênh + câu kêu gọi, giọng kênh đọc
