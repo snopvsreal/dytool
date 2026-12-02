@@ -182,6 +182,62 @@ def _translate(tabs: list[dict]) -> list[dict]:
     return res
 
 
+# ---- giám sát cả khi Chạy tự động TẮT (người dùng 2026-12-02: "không bật chạy tự động là tool không dịch captcha") ----
+# Trước: luồng đọc chỉ chạy khi worker tự phát hiện captcha lúc quét nguồn (worker.captcha). Tắt chạy tự động = không quét
+# = người dùng mở cửa sổ douyin.com gặp captcha mà không có bản dịch; mở lại app thì mất trạng thái. Giờ: cửa sổ hồ sơ
+# Douyin đang mở -> luồng đọc chạy (chỉ đọc chữ, 3 s / lần); thấy captcha -> hook "found" (app mở cửa sổ nổi hướng dẫn),
+# captcha biến mất -> hook "gone" (app kiểm tra lại Douyin hết chặn chưa, tự quét tiếp).
+hooks: dict = {"found": None, "gone": None}
+_seen = False
+_monitor: threading.Thread | None = None
+
+
+def seen() -> bool:
+    """Đang thấy captcha trong cửa sổ douyin.com (dù worker có tự phát hiện hay không)."""
+    return _seen
+
+
+def douyin_window_open(data_dir: Path) -> bool:
+    from . import browsers
+    try:
+        choice = browsers.get_choice(Path(data_dir))
+        return bool(choice) and browsers._running_cdp(browsers.PROFILES_DIR / choice["profile_id"]) is not None
+    except Exception:       # noqa: BLE001
+        return False
+
+
+def start_monitor(data_dir: Path, worker_flag) -> None:
+    """Luồng giám sát nhẹ (4 s / lần, chỉ xem khoá file hồ sơ): worker đang bị captcha HOẶC cửa sổ Douyin đang mở ->
+    bật luồng đọc câu hỏi. worker_flag() = worker.captcha is not None."""
+    global _monitor
+    if _monitor and _monitor.is_alive():
+        return
+    data_dir = Path(data_dir)
+
+    def active() -> bool:
+        return bool(worker_flag()) or douyin_window_open(data_dir)
+
+    def loop():
+        while True:
+            try:
+                if active():
+                    ensure_watch(data_dir, active)
+            except Exception as e:      # noqa: BLE001
+                print("captcha-monitor:", e, flush=True)
+            time.sleep(4)
+    _monitor = threading.Thread(target=loop, daemon=True, name="captcha-monitor")
+    _monitor.start()
+
+
+def _fire(name: str) -> None:
+    fn = hooks.get(name)
+    if fn:
+        try:
+            fn()
+        except Exception as e:      # noqa: BLE001
+            print(f"captcha hook {name}:", e, flush=True)
+
+
 def snapshot() -> dict:
     with _lock:
         return {"tabs": list(_state["tabs"]), "at": _state["at"], "err": _state["err"]}
@@ -224,7 +280,15 @@ def _watch(data_dir: Path, active) -> None:
                     err = f"Chưa đọc được captcha ({type(e).__name__}) — thử lại sau vài giây"
                 with _lock:
                     _state.update(tabs=tabs, at=time.time(), err=err)
+                global _seen
+                if tabs and not _seen:
+                    _seen = True
+                    _fire("found")
+                elif _seen and not tabs and b is not None:      # đọc được trang mà không còn khung captcha = đã giải
+                    _seen = False
+                    _fire("gone")
                 _pump(b, 3000)
     finally:
+        _seen = False
         with _lock:
             _state.update(tabs=[], err="")

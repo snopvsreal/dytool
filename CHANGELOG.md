@@ -8,6 +8,14 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.6.21] — 2026-12-02
+
+**Dịch captcha Douyin cả khi Chạy tự động tắt**
+
+- 🛠️ Cửa sổ Douyin đang mở mà hiện captcha là dytool tự dịch câu hỏi sang tiếng Việt và mở hướng dẫn — không cần bật Chạy tự động (trước chỉ dịch khi dytool tự phát hiện captcha lúc quét nguồn).
+- ✨ Giải captcha xong (khung captcha biến mất) dytool tự kiểm tra lại và quét tiếp kênh vừa bị dừng — không cần bấm "Đã giải xong".
+- 🛠️ Bấm Quét nguồn khi đang bị captcha: kiểm tra ngay (trước có lúc lượt quét im lặng không làm gì); vẫn bị chặn thì báo rõ và mở cửa sổ Douyin.
+
 ## [0.6.20] — 2026-12-02
 
 **Đăng video lớn · soát an toàn đăng bài · giao diện đồng đều**

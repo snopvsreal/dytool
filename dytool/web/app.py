@@ -136,6 +136,19 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     _upd.log_hook = store.log
     _upd.quit_hook = lambda: app.state.quit_app and app.state.quit_app()
     worker.on_captcha = lambda: _open_float()
+    from .. import captcha as _captcha
+    def _captcha_found():
+        """Thấy captcha trong cửa sổ douyin.com (cả khi Chạy tự động tắt / dytool chưa tự phát hiện): mở hướng dẫn + dịch."""
+        if not worker.captcha:
+            store.log("Thấy captcha Douyin trong cửa sổ douyin.com — đã mở hướng dẫn + bản dịch tiếng Việt", "warn")
+        _open_float()
+
+    def _captcha_gone():
+        """Khung captcha vừa biến mất (đã giải): dytool đang ghi nhận bị chặn thì kiểm tra lại ngay ở luồng riêng."""
+        if worker.captcha:
+            threading.Thread(target=lambda: worker.check_captcha(force=True), daemon=True, name="captcha-recheck").start()
+    _captcha.hooks.update(found=_captcha_found, gone=_captcha_gone)
+    _captcha.start_monitor(data, lambda: worker.captcha is not None)
     if autostart:
         worker.start()          # tự bật chạy tự động khi mở giao diện
         from .. import updates
@@ -1462,6 +1475,11 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         need_key = not ai.ready()
         # "Cần bạn xử lý": gom mọi việc người dùng phải làm vào 1 chỗ
         todo = []
+        from .. import captcha as _cap
+        if not worker.captcha and _cap.seen():     # thấy captcha trong cửa sổ douyin.com, dytool chưa tự phát hiện
+            todo.append({"kind": "dy", "n": None, "captcha": True, "captcha_since": time.time(),
+                         "title": "Douyin đang hiện captcha trong cửa sổ douyin.com",
+                         "sub": "Giải trong cửa sổ đó — câu hỏi đã dịch ở dưới."})
         if worker.captcha:      # Douyin đòi xác minh: đứng đầu — tìm kiếm của mọi kênh đang ngừng
             todo.append({"kind": "dy", "n": None, "captcha": True, "captcha_since": worker.captcha["since"], "title": "Douyin cần bạn xác minh (captcha)",
                          "sub": f"Từ {vn_fmt(worker.captcha['since'], '%H:%M')} — tìm video của mọi kênh đang tạm ngừng. "
@@ -1692,10 +1710,15 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         _open_float()               # app desktop: hướng dẫn + câu hỏi đã dịch nổi cạnh cửa sổ douyin.com
         return HTMLResponse('<span class="small muted">Đã mở cửa sổ douyin.com — giải captcha ở đó</span>')
 
+    def _captcha_on() -> bool:
+        """Đang có captcha cần giải: dytool tự phát hiện lúc quét, hoặc đang thấy trong cửa sổ douyin.com."""
+        from .. import captcha
+        return worker.captcha is not None or captcha.seen()
+
     def _open_float(demo: bool = False) -> bool:
         """Cửa sổ nổi Xác minh Douyin (desktop.py gán app.state.open_float). Trình duyệt thường / chưa bị captcha -> False.
         demo: xem thử với câu hỏi mẫu (Cài đặt › Douyin), không cần đang bị captcha."""
-        if not app.state.open_float or not (demo or worker.captcha):
+        if not app.state.open_float or not (demo or _captcha_on()):
             return False
         try:
             app.state.open_float("/captcha/float?demo=1" if demo else "/captcha/float")
@@ -1738,7 +1761,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
 
     @app.get("/captcha/float/state")
     def captcha_float_state():
-        return JSONResponse({"active": worker.captcha is not None})
+        return JSONResponse({"active": _captcha_on()})
 
     @app.post("/captcha/float/close")
     def captcha_float_close():
@@ -1751,9 +1774,9 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         """Câu hỏi captcha đang hiện trong cửa sổ douyin.com + bản dịch tiếng Việt (luồng nền captcha.py đọc 3 s / lần —
         ở đây chỉ lấy kết quả có sẵn, không chờ trình duyệt)."""
         from .. import captcha
-        if not worker.captcha:
+        if not _captcha_on():
             return HTMLResponse("")
-        captcha.ensure_watch(data, lambda: worker.captcha is not None)
+        captcha.ensure_watch(data, lambda: worker.captcha is not None or captcha.douyin_window_open(data))
         return render(request, "_captcha_q.html", snap=captcha.snapshot())
 
     @app.post("/douyin/captcha/check")

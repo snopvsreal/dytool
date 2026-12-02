@@ -332,7 +332,15 @@ class Worker:
                         else:
                             self.store.log(f"[{scan['name']}] Quét nguồn thủ công", page_id=scan["id"])
                             self._tdl_retry_at = 0      # người dùng bấm: thử bật backend tải lại ngay
-                            self._scan(scan)
+                            if self.captcha and not self.check_captcha(force=True):   # bấm tay: kiểm tra ngay
+                                self.captcha["pages"] = sorted({*self.captcha.get("pages", []), scan["id"]})
+                                self.store.log(f"[{scan['name']}] Douyin vẫn đòi xác minh — chưa quét. Giải captcha trong "
+                                               "cửa sổ douyin.com, xong dytool tự quét kênh này", "warn", scan["id"])
+                                self.open_captcha_window()
+                                if self.on_captcha:
+                                    self.on_captcha()
+                            else:
+                                self._scan(scan)
                     except progress.Cancelled:
                         pass
                     except Exception as e:
@@ -860,6 +868,7 @@ class Worker:
                     pause(random.uniform(4, 8))
                     if self._search_blocked() and not self._captcha_rotate(pause):
                         self._need_captcha()
+                        self.captcha["pages"] = sorted({*self.captcha.get("pages", []), page["id"]})
                         stopped_at = i
                         break
                     empty.append(name)              # Douyin không có video nào cho từ khoá này
@@ -1054,9 +1063,16 @@ class Worker:
         self._canary_ok_at = 0.0
         if self._search_blocked():
             return False
+        pages = self.captcha.get("pages", [])
         self.captcha = None
         self._last_scan.clear()                 # quét tiếp ngay (nguồn chưa quét được đứng đầu)
         self.store.log("Douyin đã hết đòi xác minh — quét nguồn tiếp")
+        if not self._loop_alive():              # Chạy tự động tắt: quét lại kênh bị dừng vì captcha (lúc bấm Quét nguồn)
+            for pid in pages:
+                try:
+                    self.scan_now(pid)
+                except RuntimeError:
+                    pass
         return True
 
     @staticmethod
