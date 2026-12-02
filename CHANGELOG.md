@@ -8,6 +8,21 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.6.20] — 2026-12-02
+
+**Đăng video lớn · soát an toàn đăng bài · giao diện đồng đều**
+
+- 🛠️ Video trên 50 MB đăng được lên Facebook và TikTok (trước báo lỗi "Cannot transfer files larger than 50Mb", chưa đăng gì). Video đang ở Chờ duyệt vì lỗi này: bấm Duyệt lại.
+- 🛠️ Khôi phục bản sao lưu không tự đăng lại bài: video đang chờ đăng trong bản sao lưu về Chờ duyệt kèm lời nhắc kiểm tra trên Facebook / TikTok.
+- 🛠️ Bật Chạy tự động đúng lúc đang "Đăng ngay" không còn đánh dấu nhầm video đang đăng. Nút Hoàn tác kịp cả khi Chạy tự động đang bật.
+- 🛠️ An toàn hơn khi đăng: TikTok không đọc được tên kênh thì dừng; Facebook kiểm tra bản quyền không báo "an toàn" thì dừng (chưa đăng gì); kiểm tra đúng Page chặt hơn.
+- ✨ Cover Facebook thành **thử nghiệm, mặc định tắt** — bật ở Cài đặt kênh › Cover › "Đặt cover cả khi đăng Facebook". TikTok vẫn đặt cover như cũ.
+- 🛠️ Nút Thử lại đăng kèm TikTok hỏi lại trước khi đăng. Đổi Cài đặt riêng của video đã duyệt thì video về Chờ duyệt. Chép cài đặt kênh không chép Tự đăng / Tự lên lịch.
+- 🛠️ Chữ cover / intro nhiều dòng không còn bị cắt dòng cuối. Tab Cover khoá khi video đã gửi lên nền tảng.
+- 🛠️ Bảo mật: bỏ lệnh `dytool ui --lan` (mở toàn quyền không mật khẩu); máy chủ cho điện thoại chỉ nhận địa chỉ IP mạng nhà, mật khẩu tối thiểu 8 ký tự; cập nhật chỉ tải file từ đúng kho GitHub.
+- 🎨 Mọi hộp nổi (Nhật ký, Chạy tự động, Tìm) nằm giữa vùng trang. Tiêu đề trang cùng một vị trí ở mọi trang, nút cùng cỡ. Trang kênh: nút Nhật ký dạng hộp nổi, đầu trang gọn hơn ở cửa sổ nhỏ.
+- 🎨 Giọng nói: máy chủ tắt thì các mục vẫn hiện (mờ đi) thay vì biến mất. Lịch đăng thấy đủ 7 ngày ở màn 1280px. Trang Proxy gọn hơn. Bớt chú thích thừa.
+
 ## [0.6.19] — 2026-12-02
 
 **Sửa lỗi xem bản gốc video**

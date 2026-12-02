@@ -109,7 +109,7 @@
           <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="m.5.5 9 9M9.5.5l-9 9"/></svg></button>
       </div>
     {% endif %}
-    <main>
+    <main class="{% block main_class %}{% endblock %}">
     {% if setup_failed and request.url.path in ('/', '/settings') %}
     {# cập nhật im lặng mà bước cài thư viện lỗi: trước không ai biết, app chạy hỏng ngầm #}
     <div class="notice warn" role="alert">Lần cài thư viện gần nhất chưa xong ({{ setup_failed.splitlines()|last|truncate(140) }}).
@@ -194,7 +194,13 @@
     document.addEventListener('pointerup', () => { setTimeout(() => { pressing = false; }, 400); }, true);
     document.addEventListener('pointercancel', () => { pressing = false; }, true);
     document.addEventListener('input', (e) => {          // sửa ở form KHÔNG tự lưu = chưa lưu -> đừng vẽ lại đè mất
-      if (!e.target.closest('form[hx-trigger="autosave"], #palette')) dirty = true;
+      const t = e.target;
+      if (t.closest('form[hx-trigger="autosave"], #palette')) return;
+      // hộp nổi ngoài <main> (hộp xem video, Cài đặt kênh…) không bị vẽ lại -> sửa trong đó không cần chặn; công tắc /
+      // tab tự gửi (hx-post…) hoặc nằm ngoài form (tab xem trước cover) cũng không phải "sửa chưa lưu"
+      if (t.closest('dialog') && !t.closest('main')) return;
+      if (/^(checkbox|radio)$/.test(t.type) && (!t.form || t.matches('[hx-post],[hx-get],[hx-put]'))) return;
+      dirty = true;
     }, true);
     document.addEventListener('htmx:afterSettle', (e) => { if (e.detail.boosted) dirty = false; });
     document.addEventListener('htmx:afterRequest', (e) => {   // gửi form xong (POST) = đã lưu; GET xem trước thì chưa
@@ -218,6 +224,8 @@
       const main = document.querySelector('main'), nmain = doc.querySelector('main');
       if (!main || !nmain) return;
       const open = [...main.querySelectorAll('details')].map(d => d.open);
+      // vùng tự cuộn bên trong trang (bảng video trang kênh, danh sách nguồn…: data-keep-scroll="<tên>") giữ vị trí cuộn
+      const keep = {}; main.querySelectorAll('[data-keep-scroll]').forEach(el => { keep[el.dataset.keepScroll] = [el.scrollTop, el.scrollLeft]; });
       const nav = document.querySelector('nav.side'), nnav = doc.querySelector('nav.side');
       if (nav && nnav) {
         const rc = nnav.querySelector('#runcard'), cur = nav.querySelector('#runcard');
@@ -231,6 +239,7 @@
       htmx.swap(main, nmain.outerHTML, { swapStyle: 'outerHTML' });
       const ds = [...document.querySelectorAll('main details')];
       if (ds.length === open.length) ds.forEach((d, i) => { d.open = open[i]; });
+      document.querySelectorAll('main [data-keep-scroll]').forEach(el => { const t = keep[el.dataset.keepScroll]; if (t) { el.scrollTop = t[0]; el.scrollLeft = t[1]; } });
       const app = document.querySelector('.app'); if (app) app.dataset.rev = doc.querySelector('.app')?.dataset.rev || v;
     };
     window.__dyLiveNow = () => { dirty = false; refresh(''); };    // vẽ lại ngay (vd. vừa xoá video)
@@ -375,7 +384,18 @@
       if (sw) {
         // nút nằm DƯỚI khung video (0.6.18 chuyển ra ngoài .vv-media -> tìm theo .vv-left; trước chỉ tìm .vv-media = bấm không ăn)
         const vd = (sw.closest('.vv-left') || sw.closest('.vv-media'))?.querySelector('.vv-media video');
-        if (vd) { vd.hidden = false; vd.src = sw.dataset.vvSrc; vd.play().catch(() => {}); }
+        if (vd) {
+          // đổi bản: hiện "đang tải" tới khi có hình (bản gốc từ Douyin mất 5–10 s), lỗi thì nói rõ thay vì khung đen
+          const m = vd.closest('.vv-media');
+          m.querySelector('.vv-err')?.remove();
+          m.classList.add('vv-loading');
+          const ok = () => { m.classList.remove('vv-loading'); vd.removeEventListener('error', bad); };
+          const bad = () => { m.classList.remove('vv-loading'); vd.removeEventListener('loadeddata', ok);
+            m.insertAdjacentHTML('beforeend', '<div class="vv-err small muted">Không phát được bản này — video gốc có thể đã bị xoá trên Douyin, hoặc backend tải Douyin chưa chạy.</div>'); };
+          vd.addEventListener('loadeddata', ok, { once: true });
+          vd.addEventListener('error', bad, { once: true });
+          vd.hidden = false; vd.src = sw.dataset.vvSrc; vd.play().catch(() => {});
+        }
         sw.parentElement.querySelectorAll('[data-vv-src]').forEach(x => x.setAttribute('aria-pressed', x === sw));
       }
     });

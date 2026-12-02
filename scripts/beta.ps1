@@ -54,7 +54,8 @@ if ($FreshData -or -not (Test-Path "$data\app.db")) {
     New-Item -ItemType Directory -Force -Path $data | Out-Null
     # app.db: sao luu bang sqlite (app chinh co the dang ghi) + tat moi kenh trong ban beta
     $py = "import sqlite3,sys; s=sqlite3.connect(sys.argv[1]); d=sqlite3.connect(sys.argv[2]); s.backup(d); " +
-          "d.execute('UPDATE pages SET enabled=0'); d.commit(); print('  app.db:', d.execute('select count(*) from pages').fetchone()[0], 'kenh (da tat)')"
+          "d.execute('UPDATE pages SET enabled=0'); d.execute('UPDATE videos SET status=? WHERE status IN (?,?,?,?)', ('review','approved','publish_now','schedule_pending','uploading')); " +
+          "d.execute('UPDATE crossposts SET status=? WHERE status IN (?,?)', ('failed','pending','uploading')); d.commit(); print('  app.db:', d.execute('select count(*) from pages').fetchone()[0], 'kenh (da tat)')"
     & "$Main\.venv\Scripts\python.exe" -c $py "$Main\data\app.db" "$data\app.db"
     if ($LASTEXITCODE -ne 0) { throw "Chep app.db that bai" }
     if (Test-Path "$Main\config.yaml") { Copy-Item "$Main\config.yaml" "$Target\config.yaml" -Force }

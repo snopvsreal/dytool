@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Hướng dẫn{% endblock %}
 {% block crumb %}Hệ thống › <b>Hướng dẫn</b>{% endblock %}
+{% block main_class %}fit{% endblock %}
 {% block body %}
 {# Trang Hướng dẫn (người dùng 2026-11-26: "thêm 1 mục tutorial vào trong app"):
    Bắt đầu = các bước thiết lập lần đầu, tự đánh dấu theo trạng thái thật (app.guide) + hướng dẫn theo chủ đề.
@@ -18,8 +19,8 @@
 </div>
 </div>
 
-<div class="guide">
-<div class="g-main">
+<div class="guide fit-fill-row">
+<div class="g-main" data-keep-scroll="guide">
   <section class="card g-start" id="bat-dau" aria-labelledby="h-start">
     <div class="g-start-h">
       <h2 id="h-start">Bắt đầu</h2>
@@ -182,8 +183,9 @@
       lên Facebook thành công sẽ được đăng lên TikTok cùng giờ.</li>
     <li><b>Cover tự động</b> (Facebook và TikTok): edit xong, dytool lấy vài khung đẹp nhất từ video gốc, xoá chữ Trung
       có sẵn, AI (nếu đã cài ở Cài đặt › AI) chọn khung hợp caption nhất và viết 1 dòng chữ ngắn lên ảnh. Lúc đăng, ảnh
-      này được đặt làm ảnh bìa trên Page Facebook, kênh TikTok và lượt đăng kèm. Trong hộp video, tab
-      <b>Cover</b>: bấm khung khác, sửa chữ, đổi kiểu, <b>AI chọn lại</b> hoặc <b>Không dùng cover</b>; phần
+      này được đặt làm ảnh bìa trên kênh TikTok và lượt đăng kèm TikTok; Page Facebook chỉ khi bật
+      <b>Đặt cover cả khi đăng Facebook</b> (thử nghiệm) ở Cài đặt kênh › Cover. Trong hộp video, tab
+      <b>Cover</b>: bấm khung khác, sửa chữ, đổi kiểu, <b>AI chọn lại</b> hoặc tắt <b>Dùng khi đăng</b>; phần
       <b>xem trước</b> bên dưới cho thấy cover nằm thế nào trên trang kênh TikTok (khung 3:4), kết quả tìm kiếm TikTok
       và tab Thước phim của Page, cạnh các video khác của kênh. Tắt / đổi kiểu mặc định: Cài đặt kênh ›
       <b>Cover · intro · outro</b>.</li>

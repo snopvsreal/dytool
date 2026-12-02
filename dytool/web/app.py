@@ -49,6 +49,7 @@ def status_vi(status: str, platform: str | None = None) -> str:
 # hiện ở Hộp duyệt: chờ duyệt + đã duyệt nhưng CHƯA gửi lên nền tảng (đổi giờ / giữ lại / bỏ được)
 REVIEWABLE = "('review', 'approved', 'publish_now', 'schedule_pending')"
 QUEUED = ("approved", "publish_now", "schedule_pending")
+COVER_LOCKED = ("uploading", "scheduled", "uploaded")     # cover đã / đang dùng để đăng -> không sửa
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
@@ -104,7 +105,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         resp = await call_next(request)
         if request.method == "POST" and resp.status_code < 400 and not worker._loop_alive():
             if store.one("SELECT 1 FROM videos WHERE status IN ('publish_now','schedule_pending') LIMIT 1"):
-                worker.upload_now(delay=8)
+                worker.upload_now(delay=10)   # > worker.UNDO_GRACE
         return resp
     app.middleware("http")(_kick_uploads)
     app.middleware("http")(_request_guard(lan))
@@ -458,6 +459,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             ctx["presets"] = voice_presets.catalog()
         ctx.setdefault("profiles", [])
         ctx.setdefault("history", [])
+        ctx.setdefault("pron", [])
         ctx["usage"] = _voice_usage()
         if not tab:
             ctx["idle_choices"] = services.IDLE_CHOICES
@@ -1650,9 +1652,11 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         return updates_partial(request, msg=f"{label}: {why}" if why else "")
 
     @app.get("/partials/log", response_class=HTMLResponse)
-    def log_partial(request: Request):
-        logs = store.q("SELECT * FROM logs ORDER BY id DESC LIMIT 40")
-        return render(request, "_log.html", logs=logs)
+    def log_partial(request: Request, page: int = 0):
+        """Nhật ký (hộp Nhật ký trang Hôm nay = mọi kênh; trang kênh ?page=<id> = chỉ kênh đó, 100 dòng)."""
+        logs = (store.q("SELECT * FROM logs WHERE page_id=? ORDER BY id DESC LIMIT 100", (page,)) if page
+                else store.q("SELECT * FROM logs ORDER BY id DESC LIMIT 40"))
+        return render(request, "_log.html", logs=logs, full=bool(page))
 
     @app.get("/partials/progress", response_class=HTMLResponse)
     def progress_partial(request: Request):
@@ -2844,14 +2848,16 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     @app.post("/pages/{pid}/copy-settings")
     def copy_settings(pid: int, to: int = Form(...), with_sources: str = Form(None)):
         """Sao chép cài đặt kênh (lịch, edit, giọng, caption, lọc) sang kênh khác. Không chép đăng kèm TikTok / nhóm
-        (riêng từng Page)."""
+        (riêng từng Page) và Tự đăng / Tự lên lịch."""
         src = store.one("SELECT * FROM pages WHERE id=?", (pid,))
         dst = store.one("SELECT * FROM pages WHERE id=?", (to,))
         if not src or not dst or src["id"] == dst["id"]:
             return PlainTextResponse("Chọn 1 kênh khác để chép sang", 400)
         s, d = store.page_settings(src), store.page_settings(dst)
         for k, v in s.items():
-            if k not in ("tiktok_mirror", "share_groups", "group_text"):
+            # không chép: đăng kèm / nhóm (riêng từng Page) và chế độ tự đăng / tự lên lịch (bật nhầm sang kênh khác
+            # = video kênh đó tự đăng không qua duyệt — người dùng tự bật ở từng kênh)
+            if k not in ("tiktok_mirror", "share_groups", "group_text", "auto_publish", "auto_schedule"):
                 d[k] = v
         store.save_page_settings(to, d)
         n = 0
@@ -3540,7 +3546,9 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         d = cover.folder(data, pid, vid)
         ver = int((d / "cover.jpg").stat().st_mtime) if st and (d / "cover.jpg").is_file() else 0
         from .. import autoio
+        row = _cover_row(pid, vid)
         return render(request, "_cover.html", pid=pid, vid=vid, st=st, ver=ver, err=err, styles=cover.STYLES,
+                      locked=bool(row) and row["status"] in COVER_LOCKED,
                       job=autoio.job(pid, vid), pv=_cover_preview(pid, vid) if st else None,
                       has_raw=(data / "raw" / f"{vid}.mp4").is_file())
 
@@ -3598,6 +3606,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         row = _cover_row(pid, vid)
         if not row:
             return PlainTextResponse("Không tìm thấy video", 404)
+        if row["status"] in COVER_LOCKED:
+            return PlainTextResponse("Video đang / đã gửi lên nền tảng — cover không sửa được nữa", 400)
         try:
             if act in ("make", "ai"):
                 # AI / tạo lại mất 10–30 s -> việc nền qua bảng tiến trình (người dùng 2026-12-01)
@@ -3914,6 +3924,11 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             parts.append("intro / outro")
         if not parts:
             return "Đã lưu", True
+        # video đã duyệt (chờ đăng / chờ gửi lịch) mà nội dung sắp đổi -> về Chờ duyệt TRƯỚC khi đổi: worker không đăng
+        # bản đang sửa dở, người dùng xem lại bản mới rồi mới duyệt
+        back = store.set_video_if(vid, pid, QUEUED, status="review")
+        if back:
+            store.log(f"[{page['name']}] {vid}: đổi Cài đặt riêng -> về Chờ duyệt (duyệt lại bản mới)", page_id=pid)
 
         def still_ok():
             r = store.one("SELECT status FROM videos WHERE id=? AND page_id=?", (vid, pid))
@@ -3952,7 +3967,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         why = _video_job(page, vid, "Áp dụng cài đặt riêng", fn)
         if why:
             return why, False
-        return "Đã lưu — đang áp dụng (" + ", ".join(parts) + "), xem ở bảng tiến trình", True
+        return ("Đã lưu — đang áp dụng (" + ", ".join(parts) + "), xem ở bảng tiến trình"
+                + (". Video đã về Chờ duyệt: duyệt lại sau khi xem bản mới" if back else ""), True)
 
     def _reedit(pid: int, vid: str, row, why: str) -> str:
         """Đưa video đã edit (chưa gửi lên nền tảng) về Đã tải + hàng chờ Edit ngay. Trả lỗi ("" = được)."""
@@ -4136,8 +4152,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             port = _remote.DEFAULT_PORT
         if not 1024 <= port <= 65535 or port == _LOCAL_PORT:
             msg, err = "Cổng phải từ 1024 tới 65535 và khác cổng của app", True
-        elif pw and len(pw) < 6:
-            msg, err = "Mật khẩu cần ít nhất 6 ký tự", True
+        elif pw and len(pw) < 8:
+            msg, err = "Mật khẩu cần ít nhất 8 ký tự", True
         elif on and not (pw or d.get("password")):
             msg, err = "Đặt mật khẩu trước khi bật", True
         else:
@@ -4194,6 +4210,9 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             shutil.rmtree(tmp, ignore_errors=True)
         store.log(f"Khôi phục dữ liệu từ bản sao lưu (bản {r['from_version'] or '?'}, {r['files']} file) — dữ liệu cũ "
                   f"đã sao lưu ở {r['auto_backup']}")
+        if r.get("held"):
+            store.log(f"{r['held']} video đang chờ đăng trong bản sao lưu đã được đưa về Chờ duyệt — kiểm tra trên "
+                      "Facebook / TikTok trước khi duyệt lại", "warn")
         return HTMLResponse(f'<div class="notice" role="status">Đã khôi phục ({r["files"]} file kèm theo). Dữ liệu trước '
                             f'đó đã được sao lưu ở <code>{r["auto_backup"]}</code>. Đăng nhập lại các tài khoản ở trang '
                             f'Tài khoản.</div>')

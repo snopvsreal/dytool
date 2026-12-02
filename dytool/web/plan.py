@@ -256,7 +256,6 @@ def channel_overview(store, page_settings, pid: int) -> dict:
         "today_n": n_today, "cap": cap, "today_pct": min(100, round(100 * n_today / cap)),
         "days": days, "top": top, "cap_pct": round(100 * cap / top),
         "sources": sources,
-        "logs": store.q("SELECT * FROM logs WHERE page_id=? ORDER BY id DESC LIMIT 15", (pid,)),
         "next_slot": vn_fmt(store.next_free_slot(pid, s["schedule_slots"], cap), "%H:%M %d/%m") if s["schedule_slots"] else "",
         "t_today": t_today,
     }

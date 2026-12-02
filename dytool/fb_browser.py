@@ -5,6 +5,8 @@ Trình duyệt = hồ sơ trình duyệt nhúng (nhân ShardX) gắn với tài 
 import time
 from pathlib import Path
 
+from . import browsers
+
 STATE = "fb_state.json"   # bản sao cookie phiên sau khi đăng nhập (nhạy cảm, nằm trong data/ đã .gitignore)
 LOGIN_STATE = "login_state.json"   # bước đăng nhập hiện tại cho thanh tiến trình trên giao diện (loginstate.py)
 
@@ -123,6 +125,16 @@ DONE_PHRASES = ("đang xử lý thước phim", "đã được chia sẻ", "đã
                 "has been scheduled", "was scheduled")
 
 
+def _url_asset(url: str) -> str:
+    """Giá trị asset_id trên địa chỉ Business Suite (so khớp đúng cả số, không tìm chuỗi con: asset_id=12 nằm trong
+    asset_id=123)."""
+    from urllib.parse import parse_qs, urlsplit
+    try:
+        return (parse_qs(urlsplit(url).query).get("asset_id") or [""])[0]
+    except ValueError:
+        return ""
+
+
 def _names(labels):
     import re
     return re.compile("^(" + "|".join(re.escape(x) for x in labels) + ")$", re.I)
@@ -207,8 +219,6 @@ def _fill_caption(page, caption: str, log_dir: Path, stamp: str) -> None:
 # video — ô "Thêm video" cũng là input[type=file]), xác nhận bằng ảnh blob / data mới hiện trên trang.
 L_COVER = ("Ảnh thu nhỏ", "Ảnh bìa", "Chỉnh sửa ảnh thu nhỏ", "Chỉnh sửa ảnh bìa", "Thumbnail", "Edit thumbnail",
            "Cover", "Cover image", "Edit cover", "Chọn ảnh thu nhỏ", "Choose thumbnail")
-L_UPLOAD_IMG = ("Tải ảnh lên", "Tải lên hình ảnh", "Tải hình ảnh lên", "Thêm ảnh", "Upload image", "Upload photo",
-                "Add image", "Upload")
 L_COVER_SAVE = ("Lưu", "Save", "Xong", "Done", "Áp dụng", "Apply", "Xác nhận", "Confirm")
 
 _IMG_INPUT_JS = """() => {
@@ -246,17 +256,64 @@ def _visible_first(loc):
     return None
 
 
+L_COVER_CLOSE = ("Huỷ", "Hủy", "Cancel", "Đóng", "Close")
+_DIALOGS_JS = """() => [...document.querySelectorAll('[role=dialog]')].filter(d => {
+  const r = d.getBoundingClientRect(); return r.width > 0 && r.height > 0; }).length"""
+
+
+def _top_dialog(page):
+    """Hộp thoại đang hiện TRÊN CÙNG (mở sau cùng) — chỉ tìm nút Lưu / Huỷ trong đó, không tìm cả trang."""
+    loc = page.locator("[role=dialog]")
+    try:
+        n = loc.count()
+    except Exception:       # noqa: BLE001
+        return None
+    for i in range(n - 1, -1, -1):
+        d = loc.nth(i)
+        try:
+            if d.is_visible():
+                return d
+        except Exception:       # noqa: BLE001
+            continue
+    return None
+
+
+def _close_new_dialog(page, base: int) -> None:
+    """Đặt cover lỗi giữa chừng: hộp cover mở thêm (so với `base`) còn che trang -> đóng bằng nút Huỷ / Đóng CỦA HỘP
+    ĐÓ (không Escape: có thể hỏi bỏ cả bài). Không có hộp mới thì thôi."""
+    for _ in range(2):
+        try:
+            if page.evaluate(_DIALOGS_JS) <= base:
+                return
+        except Exception:       # noqa: BLE001
+            return
+        d = _top_dialog(page)
+        btn = _visible_first(d.get_by_role("button", name=_names(L_COVER_CLOSE))) if d is not None else None
+        if btn is None:
+            return
+        try:
+            btn.click(timeout=5000)
+            page.wait_for_timeout(1000)
+        except Exception:       # noqa: BLE001
+            return
+
+
 def _set_cover_fb(page, cover: Path, log_dir: Path, stamp: str) -> str | None:
     """Đặt ảnh cover cho thước phim. None = xong; "no_ui" = bước này không có mục ảnh thu nhỏ (thử lại ở bước sau);
-    chuỗi khác = lý do không đặt được."""
+    chuỗi khác = lý do không đặt được (hộp cover đã mở thì được đóng lại để bước đăng tiếp tục được).
+    An toàn: chỉ đưa file vào input[type=file] CHỈ nhận ảnh (không bao giờ ô nhận video, không bấm nút "Upload" chung
+    chung rồi chọn file qua hộp chọn file — ô đó có thể là ô video); nút Lưu chỉ tìm trong hộp thoại trên cùng."""
     if not cover.is_file():
         return f"không thấy file cover {cover.name}"
     path = str(cover.resolve())
-    before = page.evaluate(_BLOB_IMGS_JS)
+    try:
+        base = page.evaluate(_DIALOGS_JS)
+        before = page.evaluate(_BLOB_IMGS_JS)
+    except Exception as e:      # noqa: BLE001
+        return f"không đọc được trang ({type(e).__name__})"
     inp = _img_input(page)
     if inp is None:
-        opener = (_visible_first(page.get_by_role("button", name=_names(L_COVER)))
-                  or _visible_first(page.get_by_text(_names(L_COVER))))
+        opener = _visible_first(page.get_by_role("button", name=_names(L_COVER)))
         if opener is None:
             return "no_ui"
         try:
@@ -266,36 +323,43 @@ def _set_cover_fb(page, cover: Path, log_dir: Path, stamp: str) -> str | None:
             return f"không bấm được mục ảnh thu nhỏ ({type(e).__name__})"
         page.wait_for_timeout(1500)
         inp = _img_input(page)
+        if inp is None:
+            _close_new_dialog(page, base)
+            return "mở được mục ảnh thu nhỏ nhưng không thấy ô chọn ảnh"
     try:
-        if inp is not None:
-            inp.set_input_files(path, timeout=60_000)
-        else:
-            up = _visible_first(page.get_by_role("button", name=_names(L_UPLOAD_IMG)))
-            if up is None:
-                return "mở được mục ảnh thu nhỏ nhưng không thấy nút Tải ảnh lên"
-            with page.expect_file_chooser(timeout=20_000) as fc:
-                up.click()
-            fc.value.set_files(path, timeout=60_000)
+        browsers.set_files(page, inp, path, timeout=60_000)
     except Exception as e:      # noqa: BLE001
+        _close_new_dialog(page, base)
         return f"không đưa được ảnh vào Facebook ({type(e).__name__})"
     page.wait_for_timeout(3000)
-    # hộp cắt / xem trước ảnh (nếu có): bấm Lưu / Xong TRONG hộp — nút cùng tên ngoài hộp có thể là bước khác của bài
-    btn = _visible_first(page.locator("[role=dialog]").get_by_role("button", name=_names(L_COVER_SAVE)))
-    if btn is not None:
-        try:
-            btn.click(timeout=10_000)
-            page.wait_for_timeout(2000)
-        except Exception:       # noqa: BLE001
-            pass
+    # hộp cắt / xem trước ảnh (nếu có) mở THÊM so với lúc đầu: bấm Lưu / Xong trong hộp trên cùng đó. Không có hộp mới
+    # thì không bấm gì (trình đăng cũng có thể là 1 hộp thoại — nút "Lưu" của nó không phải của ảnh)
+    try:
+        grew = page.evaluate(_DIALOGS_JS) > base
+    except Exception:       # noqa: BLE001
+        grew = False
+    if grew:
+        d = _top_dialog(page)
+        btn = _visible_first(d.get_by_role("button", name=_names(L_COVER_SAVE))) if d is not None else None
+        if btn is not None:
+            try:
+                btn.click(timeout=10_000)
+                page.wait_for_timeout(2000)
+            except Exception:       # noqa: BLE001
+                pass
     try:
         page.screenshot(path=str(log_dir / f"{stamp}_cover.png"))
     except Exception:       # noqa: BLE001
         pass
     for _ in range(10):
-        if page.evaluate(_BLOB_IMGS_JS) > before:
-            return None
+        try:
+            if page.evaluate(_BLOB_IMGS_JS) > before:
+                return None
+        except Exception:       # noqa: BLE001
+            break
         page.wait_for_timeout(1000)
-    return "đã đưa ảnh lên nhưng ảnh thu nhỏ trên trang không đổi (xem ảnh *_cover.png trong data/fb_logs)"
+    _close_new_dialog(page, base)
+    return "đã đưa ảnh lên nhưng không thấy ảnh thu nhỏ mới trên trang (xem ảnh *_cover.png trong data/fb_logs)"
 
 
 def _ui_lang(page) -> str:
@@ -486,7 +550,7 @@ def publish(data_dir: Path, video: Path, caption: str, cfg: dict, dry_run: bool 
             page.wait_for_timeout(2000)
             # an toàn: Business Suite phải vẫn ở đúng Page (asset_id trên địa chỉ — tài khoản không quản lý Page đó thì
             # Business Suite tự chuyển sang Page khác) VÀ có tên Page trên trang
-            if f"asset_id={asset_id}" not in page.url:
+            if _url_asset(page.url) != str(asset_id):
                 raise FBError(f"Business Suite đã chuyển sang Page khác (không còn asset_id {asset_id}) — dừng để "
                               f"tránh đăng nhầm. Tài khoản này còn quản lý Page '{page_name}' không?")
             if page.get_by_text(page_name, exact=True).count() == 0:
@@ -496,7 +560,8 @@ def publish(data_dir: Path, video: Path, caption: str, cfg: dict, dry_run: bool 
                 _btn(page, L_ADD_VIDEO).first.click()
             # gắn file chỉ xong khi Facebook xử lý xong sự kiện chọn file: video ~20 MB mất ~35 s (đo trên nhân
             # ShardX) — mặc định 30 s của Playwright làm lỗi "FileChooser.set_files: Timeout 30000ms exceeded"
-            fc.value.set_files(str(video.resolve()), timeout=600_000)
+            # file > 40 MB: qua CDP bằng đường dẫn (Playwright chặn gửi file > 50 MB tới trình duyệt nối qua CDP)
+            browsers.set_files(page, fc.value.element, video, timeout=600_000)
             progress.step("Tải video lên Facebook")
             # chờ upload xong: nút Tiếp cuối trang bật lên
             nxt = _btn(page, L_NEXT).last
@@ -553,7 +618,7 @@ def publish(data_dir: Path, video: Path, caption: str, cfg: dict, dry_run: bool 
             if cover_err:
                 if cfg.get("cover_fail") == "stop":
                     raise FBError(f"Không đặt được ảnh cover: {cover_err} — chưa đăng gì. Muốn đăng không cover: mở "
-                                  "video, bấm “Không dùng cover” (hoặc Cài đặt kênh › Cover: vẫn đăng khi lỗi)")
+                                  "video, tab Cover tắt “Dùng khi đăng” (hoặc Cài đặt kênh › Cover: vẫn đăng khi lỗi)")
                 group_info["cover_error"] = cover_err[:300]
             share_now.click()
             if schedule_at:
@@ -576,9 +641,11 @@ def publish(data_dir: Path, video: Path, caption: str, cfg: dict, dry_run: bool 
             if verdict != "safe" and any(w in page.inner_text("body").lower() for w in COPYRIGHT_WARN):
                 verdict = "copyright_issue"
             page.screenshot(path=str(log_dir / f"{stamp}_{video.stem}_share.png"))
-            if verdict == "copyright_issue" and not cfg.get("post_on_copyright_issue", False):
-                raise FBError("Sau 4 phút Facebook chưa báo 'an toàn để đăng' (có thể vướng bản quyền, hoặc kiểm tra "
-                              "lâu) — chưa đăng; xem ảnh *_share.png trong data/fb_logs rồi duyệt lại nếu ổn")
+            # không rõ (không thấy câu "an toàn để đăng" lẫn chữ bản quyền) cũng DỪNG: không biết video có vướng gì
+            if verdict != "safe" and not cfg.get("post_on_copyright_issue", False):
+                why = "có thể vướng bản quyền" if verdict == "copyright_issue" else "không đọc được kết quả kiểm tra"
+                raise FBError(f"Sau 4 phút Facebook chưa báo 'an toàn để đăng' ({why}, hoặc kiểm tra lâu) — chưa đăng; "
+                              "xem ảnh *_share.png trong data/fb_logs rồi duyệt lại nếu ổn")
             if dry_run:
                 return {"status": "dry_run", "copyright": verdict, **group_info}
 
@@ -820,7 +887,7 @@ def read_tab(acc_dir: Path, asset_id: str, page_name: str = "", tab: str = "publ
             page.on("response", on_resp)
             url = (SCHEDULED if tab == "scheduled" else PUBLISHED).format(asset_id=asset_id)
             page.goto(url, wait_until="domcontentloaded", timeout=NAV_MS)
-            if f"asset_id={asset_id}" not in page.url:
+            if _url_asset(page.url) != str(asset_id):
                 raise FBError(f"Business Suite không mở được Page {page_name or asset_id} (tài khoản còn quản lý Page?)")
             posts: list[dict] = []
             prev = -1

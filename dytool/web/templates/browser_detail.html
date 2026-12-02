@@ -1,16 +1,17 @@
 {% extends "base.html" %}
 {% block title %}{{ prof.name }} · Hồ sơ trình duyệt{% endblock %}
 {% block crumb %}Hệ thống › <a href="/browsers">Trình duyệt</a> › <b>{{ prof.name }}</b>{% endblock %}
+{% block main_class %}fit{% endblock %}
 {% block body %}
 {% set active = 'profiles' %}{% include "_btabs.html" %}
 {% set saved = request.query_params.get('saved') %}
 
-<div class="settings">
+<div class="settings fit-fill-row">
 <nav class="toc" aria-label="Mục cài đặt hồ sơ">
   <a href="#chung">Chung</a><a href="#mang">Proxy · mạng</a><a href="#van-tay">Dấu vân tay</a><a href="#cookie">Cookie</a>
   <a href="#khoi-dong">Khởi động</a><a href="#tien-ich">Tiện ích</a><a href="#bookmark">Bookmark</a><a href="#nang-cao">Nâng cao</a>
 </nav>
-<div>
+<div data-keep-scroll="brd">
 
 <div class="card" style="margin-bottom:16px">
   <div class="row" style="gap:8px; flex-wrap:wrap">

@@ -3,7 +3,7 @@
    Vừa xong (< 15 s): nạp lại khung xem video + khối cover / chữ intro · outro. #}
 {% set active = job and job.state in ('waiting', 'running') %}
 <div class="notice {{ 'warn' if job and job.state == 'error' else '' }} io-status" role="status" style="margin:8px 0 0"
-     {% if active %}hx-get="/videos/{{ pid }}/{{ vid }}/io-status" hx-trigger="every 2s[!document.hidden]" hx-swap="outerHTML"{% endif %}>
+     {% if active %}hx-get="/videos/{{ pid }}/{{ vid }}/io-status" hx-trigger="every 2s[!document.hidden && this.offsetParent !== null]" hx-swap="outerHTML"{% endif %}>
   {% if job and job.state == 'waiting' %}<span class="spin" aria-hidden="true"></span> {{ job.msg }} — chờ việc đang chạy xong (xem bảng tiến trình)
   {% elif active %}<span class="spin" aria-hidden="true"></span> {{ job.msg }}… {{ (now_ts - job.at)|int }} s · xem chi tiết ở bảng tiến trình
   {% elif job and job.state == 'done' %}{{ job.msg }}

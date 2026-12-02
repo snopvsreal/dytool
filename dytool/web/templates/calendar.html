@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Lịch đăng{% endblock %}
 {% block crumb %}Làm việc › <b>Lịch đăng</b>{% endblock %}
+{% block main_class %}fit{% endblock %}
 {% block body %}
 {% from "_macros.html" import empty, plat_icon, chan_av %}
 {% set pq = ('&page=' ~ cur_page) if cur_page else '' %}
@@ -68,8 +69,8 @@
 
 {% else %}
 {# ---- lưới tuần ---- #}
-<div class="cal-wrap">
-  <div class="cal-scroll">
+<div class="cal-wrap fit-fill-row">
+  <div class="cal-scroll" data-keep-scroll="cal">
     {% if not w.rows %}
       {% set first = chans[0] if chans else none %}
       {% call empty('calendar', 'Chưa có khung giờ đăng nào',

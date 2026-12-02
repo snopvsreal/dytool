@@ -100,6 +100,7 @@ def restore(store, data: Path, zip_path: Path, version: str = "") -> dict:
         with store.lock:
             src.backup(store.conn)
             store.migrate()         # bản sao lưu từ bản dytool cũ: thêm cột còn thiếu
+            held = store.hold_uploads()     # video chờ đăng trong bản sao lưu có thể đã đăng rồi -> không tự đăng
         src.close()
         n = 0
         for name in names:
@@ -112,4 +113,4 @@ def restore(store, data: Path, zip_path: Path, version: str = "") -> dict:
             target.write_bytes(z.read(name))
             n += 1
     db_new.unlink(missing_ok=True)
-    return {"auto_backup": str(kept), "files": n, "from_version": man.get("version", ""), "created": man.get("created")}
+    return {"auto_backup": str(kept), "files": n, "held": held, "from_version": man.get("version", ""), "created": man.get("created")}

@@ -22,23 +22,33 @@
 {# ---------- Phần chính: video của kênh ---------- #}
 <div id="ch-videos">
 <div class="ch-layout">
-<div style="min-width:0">
-{# đầu kênh nằm trong cột trái -> cột tổng quan bên phải bắt đầu ngay đỉnh trang, vừa 1 màn hình #}
+{# Lưới 2 cột × 2 hàng (người dùng 2026-12-02: "nét kẻ không ngang nhau", "bảng video đứng lại, cuộn cả trang xấu"):
+   hàng 1 = đầu kênh + tìm + tab lọc | thẻ Hôm nay (cùng cao --ch-card -> vạch dưới tab = đáy thẻ Hôm nay);
+   hàng 2 = bảng video (tự cuộn, dòng tiêu đề đứng yên) | Nhịp đăng + Nguồn video (đỉnh bảng = đỉnh Nhịp đăng,
+   đáy bảng = đáy Nguồn). Trang không cuộn. Cửa sổ ≤ 1100px: xếp dọc, cuộn trang như cũ. #}
+<div class="ch-main-col">
+<div class="ch-top">
 <div class="head ch-head">
   {{ chan_av(page.id, page.name, tt, color, size=48, cls='ch-head-av') }}
-  <div style="min-width:0">
-    <div class="row" style="gap:10px"><h1 class="trunc" style="max-width:none">{{ page.name }}</h1>
+  <div class="ch-head-main">
+    <div class="row" style="gap:10px; flex-wrap:nowrap; min-width:0"><h1 class="trunc" style="max-width:none">{{ page.name }}</h1>
       {{ pill(page) }}</div>
     <p class="sub">
-      {% if tt %}Kênh TikTok · tài khoản {{ page.acc_name }}{% if page.profile_id %} · <a href="https://www.tiktok.com/@{{ page.profile_id }}" target="_blank" rel="noopener">mở kênh ↗</a>{% endif %}
-      {% else %}Facebook Page · tài khoản {{ page.acc_name }} · <a href="https://www.facebook.com/profile.php?id={{ page.profile_id }}" target="_blank" rel="noopener">mở Page ↗</a>{% endif %}
+      {% if tt %}Kênh TikTok · {{ page.acc_name }}{% if page.profile_id %} · <a href="https://www.tiktok.com/@{{ page.profile_id }}" target="_blank" rel="noopener">mở kênh ↗</a>{% endif %}
+      {% else %}Page Facebook · {{ page.acc_name }} · <a href="https://www.facebook.com/profile.php?id={{ page.profile_id }}" target="_blank" rel="noopener">mở Page ↗</a>{% endif %}
     </p>
   </div>
-  <div class="spacer"></div>
-  <form method="post" action="/pages/{{ page.id }}/scan"><button class="btn">Quét nguồn ngay</button></form>
+  <div class="ch-head-acts">
+  {# Nhật ký kênh = hộp nổi (người dùng 2026-12-02: "làm 1 nút, bấm hiện popup"; trước là thẻ thu gọn cuối cột phải) #}
+  <button type="button" class="btn ch-log-btn" aria-haspopup="dialog" aria-controls="chlogpop" title="Nhật ký kênh"
+          onclick="const d=document.getElementById('chlogpop'); d.showModal(); htmx.trigger(d.querySelector('.log'), 'logpop-open')">
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>
+    <span class="ch-log-t">Nhật ký</span></button>
+  <form method="post" action="/pages/{{ page.id }}/scan"><button class="btn" title="Quét các nguồn của kênh ngay bây giờ">Quét nguồn</button></form>
   {# Cài đặt kênh = hộp nổi trên nền mờ (<dialog id="chset"> ở base.html — người dùng 2026-11-30), chỉ icon bánh răng #}
   <button type="button" class="btn icon" data-ch-set="{{ page.id }}" title="Cài đặt kênh" aria-label="Cài đặt kênh {{ page.name }}">
     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
+  </div>
 </div>
   {% set keep = ('&q=' ~ vids.q|urlencode if vids.q else '') ~ ('&sort=' ~ vids.sort if vids.sort else '') %}
   <form method="get" action="/pages/{{ page.id }}" class="toolbar" role="search">
@@ -55,18 +65,20 @@
   </form>
   {# 1 dòng: tab gọn, số 0 không hiện; cửa sổ quá hẹp thì cuộn ngang (không xuống 2 dòng) #}
   <div class="filters ch-filters" role="navigation" aria-label="Lọc video theo trạng thái">
-    <a class="pill {{ 'on' if not vids.st }}" {{ 'aria-current=page' if not vids.st }} href="/pages/{{ page.id }}?{{ keep[1:] }}">Tất cả<span class="count">{{ vids.all_n }}</span></a>
+    <a class="pill {{ 'on' if not vids.st }}" {{ 'aria-current=page' if not vids.st }} href="/pages/{{ page.id }}?{{ keep[1:] }}">Tất cả{% if vids.all_n %}<span class="count">{{ vids.all_n }}</span>{% endif %}</a>
     {% for g in vids.groups if g.n or g.key in ('review', 'queued', 'uploaded', 'ai') %}
       <a class="pill {{ 'on' if vids.st == g.key }}" {{ 'aria-current=page' if vids.st == g.key }} href="/pages/{{ page.id }}?st={{ g.key }}{{ keep }}">{{ g.label }}{% if g.n %}<span class="count{{ ' err' if g.key == 'failed' }}">{{ g.n }}</span>{% endif %}</a>
     {% endfor %}
   </div>
+</div>
 
+<div class="ch-list">
   {% set nd = vids.videos|selectattr('status', 'in', DELETABLE)|list|length %}
   <div data-bulk>
-  <div class="card table-card">
+  <div class="card table-card" data-keep-scroll="ch-table">
   <table class="ch-vtable">
     {% set sbase = '/pages/' ~ page.id ~ '?' ~ ('st=' ~ vids.st ~ '&' if vids.st else '') ~ ('q=' ~ vids.q|urlencode if vids.q else '') %}
-    <tr><th class="vsel-c">{% if nd %}<input type="checkbox" class="vsel-all" aria-label="Chọn mọi video xoá được ở trang này" title="Chọn mọi video xoá được ở trang này">{% endif %}</th><th>Video</th>
+    <tr><th class="vsel-c"><input type="checkbox" class="vsel-all" {{ "disabled" if not nd }} aria-label="Chọn mọi video xoá được ở trang này" title="Chọn mọi video xoá được ở trang này"></th><th>Video</th>
       {{ like_th(vids.sort, sbase.rstrip('&'), '80px') }}
       <th style="width:118px">Trạng thái</th>
       {{ sort_th('Thời điểm', 'time', 'time_old', vids.sort, sbase.rstrip('&'), '104px') }}
@@ -75,7 +87,7 @@
     {% for v in vids.videos %}
     {% set cls = {'uploaded':'ok','scheduled':'ok','failed':'err','review':'warn','approved':'info','publish_now':'info','schedule_pending':'info','uploading':'info'}.get(v.status, '') %}
     <tr>
-      <td class="vsel-c">{% if v.status in DELETABLE %}<input type="checkbox" class="vsel" name="v" value="{{ page.id }}:{{ v.id }}" aria-label="Chọn video {{ v.id }}">{% endif %}</td>
+      <td class="vsel-c">{% if v.status in DELETABLE %}<input type="checkbox" class="vsel" name="v" value="{{ page.id }}:{{ v.id }}" aria-label="Chọn video {{ v.id }}">{% else %}<input type="checkbox" class="vsel-off" disabled aria-label="Video đã duyệt / đã đăng — không xoá được" title="Video đã duyệt / đang đăng / đã đăng — không xoá được">{% endif %}</td>
       <td><button type="button" class="vv-open" data-vview="{{ page.id }}:{{ v.id }}" title="Xem lại video, caption, giờ đăng">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l7-4.5z"/></svg>
           {{ vtitle(v) }}{{ ai_tag(v) }}</button>
@@ -122,6 +134,7 @@
   </nav>
   {% endif %}
 </div>
+</div>
 
 {# ---------- cột phải: hôm nay, nhịp đăng, nguồn, nhật ký ----------
    Người dùng 2026-12-02: "lúc nào bấm vào cũng bao quát được hết" -> cột dính, cao đúng vùng trang: Hôm nay + Nhịp đăng
@@ -132,8 +145,8 @@
     <div class="ch-now-n"><span class="big-n">{{ o.today_n }}</span><span class="muted">/ {{ o.cap }} bài</span>
       <div class="ch-bar"><span style="width:{{ o.today_pct }}%; background:{{ color }}"></span></div></div>
     <dl class="kv">
-      <dt>Khung trống kế tiếp</dt><dd>{{ o.next_slot or '—' }}</dd>
-      <dt class="ov-opt">Duyệt</dt><dd class="ov-opt">{{ 'tự đăng' if s.auto_publish else 'bạn duyệt' }}{{ ' · tự xếp lịch' if s.auto_schedule }}</dd>
+      <dt>Khung kế tiếp</dt><dd>{{ o.next_slot or '—' }}</dd>
+      <dt class="ov-opt">Duyệt</dt><dd class="ov-opt">{{ 'tự đăng' if s.auto_publish else 'bạn duyệt' }}{{ ' · tự xếp' if s.auto_schedule }}</dd>
       <dt>Đăng 30 ngày</dt><dd>{{ o.month_n }} video</dd>
       {% if mirror_to %}<dt>Đăng kèm sang</dt><dd><a href="/pages/{{ mirror_to.id }}">{{ mirror_to.name }}</a></dd>{% endif %}
       {% if mirrored_by %}<dt>Nhận đăng kèm từ</dt><dd>{% for m in mirrored_by %}<a href="/pages/{{ m.id }}">{{ m.name }}</a>{{ ', ' if not loop.last }}{% endfor %}</dd>{% endif %}
@@ -153,13 +166,13 @@
     </div>
     <div class="pace-x" aria-hidden="true">{% for d in o.days %}<span class="{{ 'today' if d.today }}">{{ d.date[:2] }}</span>{% endfor %}</div>
     <div class="pace-legend"><span><i style="background:{{ color }}"></i>Đã đăng</span>
-      <span><i class="sch" style="background:{{ color }}"></i>Hẹn giờ</span><span><i class="cap"></i>Giới hạn / ngày</span></div>
+      <span><i class="sch" style="background:{{ color }}"></i>Hẹn giờ</span><span title="Giới hạn bài / ngày"><i class="cap"></i>Giới hạn</span></div>
   </section>
 
   <section class="card ch-src" aria-labelledby="h-src">
     <div class="card-h"><h2 id="h-src">Nguồn video</h2>{% if o.sources %}<span class="count">{{ o.sources|length }}</span>{% endif %}<span class="spacer"></span>
       <button type="button" class="linkbtn" data-ch-set="{{ page.id }}" data-tab="nguon">Sửa</button></div>
-    <div class="ov-list">
+    <div class="ov-list" data-keep-scroll="ch-src">
     {% for src in o.sources %}
     <div class="ov-src {{ 'off' if not src.enabled }}" title="{{ src.value }}{{ ' — ' ~ src.vi if src.vi }}">
       {{ kw2(src.value, src.vi, src.kind) }}
@@ -173,15 +186,19 @@
     </div>
   </section>
 
-  <details class="card fold" aria-labelledby="h-log">
-    <summary id="h-log">Nhật ký kênh</summary>
-    <div class="ov-log" style="margin-top:8px">
-      {% for l in o.logs %}<div class="{{ l.level }}"><time>{{ vnt(l.ts, '%H:%M %d/%m') }}</time>{{ l.msg }}</div>
-      {% else %}<p class="muted small">Chưa có nhật ký.</p>{% endfor %}
-    </div>
-  </details>
 </aside>
 </div>
 </div>
 
+{# Nhật ký kênh: chỉ tải khi mở, làm mới 5 s / lần khi đang mở (giống hộp Nhật ký trang Hôm nay). Nằm trong <main> ->
+   trang tự làm mới hoãn lại khi hộp mở #}
+<dialog class="runpop logpop" id="chlogpop" aria-labelledby="chlp-title" onclick="if (event.target === this) this.close()">
+  <header class="rp-head">
+    <div class="rp-title"><h2 id="chlp-title">Nhật ký · {{ page.name }}</h2></div>
+    <button type="button" class="rp-x" aria-label="Đóng" title="Đóng (Esc)" onclick="this.closest('dialog').close()">
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m3.5 3.5 9 9m0-9-9 9"/></svg></button>
+  </header>
+  <div class="log" hx-get="/partials/log?page={{ page.id }}" hx-swap="innerHTML"
+       hx-trigger="logpop-open, every 5s [this.closest('dialog').open && !document.hidden]"></div>
+</dialog>
 {% endblock %}

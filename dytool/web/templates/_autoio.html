@@ -49,7 +49,7 @@
           </div>
           <div class="io-fields">
             <label for="io-name-{{ vid }}">Tên kênh</label>
-            <textarea id="io-name-{{ vid }}" name="outro_name" rows="1" maxlength="130" data-io-src="outro_name" {{ 'disabled' if not t.has_outro }}>{{ t.outro_name }}</textarea>
+            <textarea id="io-name-{{ vid }}" class="io-oneline" name="outro_name" rows="1" maxlength="130" data-io-src="outro_name" {{ 'disabled' if not t.has_outro }}>{{ t.outro_name }}</textarea>
             <label for="io-cta-{{ vid }}">Lời mời theo dõi</label>
             <textarea id="io-cta-{{ vid }}" name="outro_cta" rows="3" maxlength="370" data-io-src="outro_cta"
                       placeholder="Enter = xuống dòng" {{ 'disabled' if not t.has_outro }}>{{ t.outro_cta }}</textarea>

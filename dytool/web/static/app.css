@@ -2363,3 +2363,203 @@ dialog.vview { width: min(1100px, calc(100vw - var(--pg-l, 0px) - var(--pg-r, 0p
 .ch-src .ov-src > .small.muted:empty { display: none; }
 .ch-layout .ch-head { margin-bottom: 16px; }
 .ov-src-r { display: flex; flex-direction: column; align-items: flex-end; text-align: right; white-space: nowrap; gap: 1px; }
+
+/* ---- trang kênh: cân đều (người dùng 2026-12-02: "cân bằng lại giao diện cho bằng nhau cho đỡ OCD") ----
+   - đầu trang: tên kênh co lại ("…"), 3 nút Nhật ký · Quét nguồn ngay · ⚙ luôn 1 hàng, cùng cao
+   - cột phải: khoảng trên = khoảng dưới (--ch-gap tính từ thanh trên / thanh trạng thái), 3 thẻ cách nhau đều 12px,
+     Hôm nay và Nhịp đăng CAO BẰNG NHAU (biểu đồ co giãn lấp thẻ), Nguồn video lấp phần còn lại */
+main:has(> #ch-videos) { --ch-card: 184px; padding-top: var(--ch-gap); }
+.ch-head { flex-wrap: nowrap; }
+.ch-head-main { flex: 1; min-width: 0; }
+.ch-head-main .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ch-head-acts { display: flex; align-items: center; gap: 8px; flex: none; }
+.ch-head-acts form { margin: 0; }
+.ch-head-acts .btn { height: 38px; }
+.ch-head-acts .btn.icon { width: 38px; }
+.ch-side > .card + .card, .ch-side > .card { margin: 0; }
+.ch-now .kv dd { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+@media (min-width: 1101px) {
+  .ch-layout > .ch-side { top: calc(var(--pg-tb, 56px) + var(--ch-gap)); gap: 12px;
+    height: calc(100vh - var(--pg-t, 60px) - var(--pg-b, 30px) - 2 * var(--ch-gap)); max-height: none; }
+  .ch-side > .ch-now, .ch-side > .ch-pace { height: var(--ch-card); overflow: hidden; }
+  .ch-side > .ch-pace { display: flex; flex-direction: column; }
+  .ch-pace .pace { flex: 1; height: auto; min-height: 40px; }
+}
+@media (min-width: 1101px) and (max-height: 820px) {
+  main:has(> #ch-videos) { --ch-card: 140px; }
+}
+/* Hôm nay: số + thanh ở trên, các dòng số liệu dồn đáy thẻ (thẻ cao bằng Nhịp đăng, không hở khoảng trống giữa) */
+@media (min-width: 1101px) {
+  .ch-side > .ch-now { display: flex; flex-direction: column; }
+  .ch-now .kv { margin-top: auto; }
+}
+.ch-pace .pace-legend { flex-wrap: nowrap; gap: 12px; white-space: nowrap; }
+
+/* ---- trang kênh: LƯỚI 2 cột × 2 hàng, trang không cuộn, bảng video tự cuộn (người dùng 2026-12-02: "nét kẻ không ngang
+   nhau khó chịu", "bảng video làm cho đứng lại, cuộn cả trang xấu"). Mép trùng nhau từng cặp:
+   đỉnh đầu kênh = đỉnh Hôm nay · vạch dưới tab lọc = đáy Hôm nay · đỉnh bảng = đỉnh Nhịp đăng · đáy bảng (hoặc thanh
+   chọn) = đáy Nguồn video. Khoảng trên = khoảng dưới = --ch-gap. Đè các quy tắc "cột dính" phía trên. ---- */
+@media (min-width: 1101px) {
+  main:has(> #ch-videos) { padding-bottom: var(--ch-gap); }
+  .ch-layout { height: calc(100vh - var(--pg-t, 60px) - var(--pg-b, 30px) - 2 * var(--ch-gap));
+    grid-template-rows: var(--ch-card) minmax(0, 1fr); row-gap: 12px; align-items: stretch; }
+  .ch-main-col { display: contents; }
+  .ch-top { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; justify-content: space-between;
+    min-width: 0; min-height: 0; }
+  .ch-top > .ch-head, .ch-top > .toolbar, .ch-top > .ch-filters { margin: 0; }
+  .ch-list { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .ch-list > [data-bulk] { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .ch-list .table-card { flex: 1; min-height: 0; overflow: auto; margin: 0; }
+  .ch-list .bulk-bar { position: static; flex: none; margin: 12px 0 0; }
+  .ch-list .pager { flex: none; margin: 12px 0 0; }
+  /* dòng tiêu đề bảng đứng yên khi cuộn bảng */
+  .ch-list .ch-vtable tr:first-child th { position: sticky; top: 0; z-index: 2; background: var(--surface);
+    box-shadow: inset 0 -1px 0 var(--line); }
+  .ch-layout > .ch-side { grid-column: 2; grid-row: 1 / span 2; position: static; height: auto; max-height: none;
+    display: grid; grid-template-rows: var(--ch-card) var(--ch-card) minmax(0, 1fr); gap: 12px; overflow: hidden; }
+  .ch-side > .ch-now, .ch-side > .ch-pace { height: auto; }
+  .ch-side > .ch-src { min-height: 0; }
+}
+@media (min-width: 1101px) and (max-height: 820px) {
+  main:has(> #ch-videos) { --ch-card: 164px; }
+}
+
+/* =====================================================================================================================
+   TRANG VỪA MÀN HÌNH, VÙNG DANH SÁCH TỰ CUỘN (người dùng 2026-12-02: "sửa lại tất cả các giao diện khác với logic tương
+   tự" trang kênh — trang không cuộn, phần đầu đứng yên, chỉ danh sách / bảng cuộn bên trong, mép trên = mép dưới).
+   Trang bật bằng {% block main_class %}fit{% endblock %} -> <main class="fit">. Con trực tiếp của main xếp dọc:
+   - phần đầu (tiêu đề, tìm, tab…) cố định;
+   - .fit-fill        = 1 vùng tự cuộn lấp phần còn lại (Trình duyệt, Giọng nói);
+   - .fit-list        = bảng tự cuộn + thanh chọn dưới bảng (Video, Tất cả kênh);
+   - .fit-fill-row    = lưới nhiều cột cao hết phần còn lại, mỗi cột tự cuộn (Lịch đăng, Cài đặt, Hướng dẫn);
+   - .table-card / .platforms con trực tiếp của main = lấp phần còn lại (Lịch đăng dạng danh sách, Tài khoản).
+   Khoảng trên = khoảng dưới = --pg-gap (dùng chung với Hôm nay / trang kênh). Dòng tiêu đề bảng đứng yên.
+   Cửa sổ ≤ 1100px rộng hoặc ≤ 560px cao: trang cuộn như cũ. Vùng tự cuộn mới: thêm data-keep-scroll để cập nhật
+   trực tiếp không làm nhảy về đầu.
+   ===================================================================================================================== */
+:root { --pg-gap: 20px; }
+main:has(> #ch-videos) { --ch-gap: var(--pg-gap); }
+@media (min-width: 1101px) and (min-height: 561px) {
+  main.fit { height: calc(100vh - var(--pg-t, 60px) - var(--pg-b, 30px)); flex: none;
+    padding-top: var(--pg-gap); padding-bottom: var(--pg-gap); display: flex; flex-direction: column; overflow: auto; }
+  /* phần cố định quá cao (trang Proxy nhiều ô nhập, cửa sổ thấp): KHÔNG cắt nội dung — vùng cuộn giữ tối thiểu, thiếu
+     chỗ thì cả trang cuộn như trước */
+  main.fit > * { flex: none; }
+  main.fit > .head { margin-bottom: 16px; }
+  main.fit > .fit-fill, main.fit > .fit-list, main.fit > .fit-fill-row, main.fit > .table-card, main.fit > .platforms {
+    flex: 1 1 auto; min-height: 180px; margin-bottom: 0; }
+  main.fit > .fit-fill { overflow: auto; }
+  main.fit > .table-card { overflow: auto; }
+  .fit-list { display: flex; flex-direction: column; }
+  .fit-list > .table-card { flex: 1; min-height: 0; overflow: auto; margin: 0; }
+  .fit-list > .bulk-bar { position: static; flex: none; margin: 12px 0 0; }
+  main.fit > .pager { margin: 12px 0 0; }
+  main.fit .fit-list table tr:first-child th, main.fit > .table-card table tr:first-child th {
+    position: sticky; top: 0; z-index: 2; background: var(--surface); box-shadow: inset 0 -1px 0 var(--line); }
+  /* lưới nhiều cột: cột cao bằng nhau (mép dưới thẳng hàng), mỗi cột tự cuộn */
+  .fit-fill-row { align-items: stretch; }
+  .fit-fill-row > * { min-height: 0; overflow: auto; }
+  /* Lịch đăng: lưới tuần cuộn, hàng ngày đứng yên; cột Chưa xếp lịch cùng đỉnh / đáy */
+  .cal-wrap.fit-fill-row > .cal-scroll { overflow: auto; }
+  .cal-wrap.fit-fill-row .cal-hd { position: sticky; top: 0; z-index: 2; }
+  .cal-wrap.fit-fill-row > .cal-pend { align-self: stretch; }
+  /* Tài khoản: 2 cột Facebook / TikTok cao hết trang, mỗi cột tự cuộn */
+  main.fit > .platforms { align-items: stretch; }
+  main.fit > .platforms > .platform { min-height: 0; overflow: auto; }
+  /* Cài đặt / Hướng dẫn: cột nội dung cuộn, tiêu đề + mục lục đứng yên */
+  .set-wrap.fit-fill-row > .g-toc, .guide.fit-fill-row > .g-toc { position: static; overflow: auto; }
+  .set-wrap.fit-fill-row > .settings-page > .head { position: sticky; top: 0; z-index: 3; background: var(--surface);
+    margin: 0 0 16px; padding-bottom: 8px; }
+  .set-wrap.fit-fill-row .section, .set-wrap.fit-fill-row .set-row[id] { scroll-margin-top: 64px; }
+  .guide.fit-fill-row .g-topic { scroll-margin-top: 8px; }
+}
+/* Tài khoản: thẻ cuối mỗi cột kéo tới đáy -> 2 cột Facebook / TikTok kết thúc cùng 1 đường */
+@media (min-width: 1101px) and (min-height: 561px) {
+  main.fit > .platforms > .platform { display: flex; flex-direction: column; }
+  main.fit > .platforms > .platform > :last-child { flex: 1 0 auto; }
+  /* Trình duyệt: thanh chọn cách lưới hồ sơ như các khối khác */
+  main.fit > .bulk-bar { margin-bottom: 16px; }
+  .settings.fit-fill-row > .toc { position: static; }
+}
+@media (min-width: 1101px) and (min-height: 561px) {
+  /* Lịch đăng: cột giờ đứng yên khi cuộn ngang (cửa sổ hẹp không đủ 7 ngày), ô góc trên trái đứng yên cả 2 chiều */
+  .cal-wrap.fit-fill-row .cal-slot { position: sticky; left: 0; z-index: 1; background: var(--sunken); }
+  .cal-wrap.fit-fill-row .cal-hd:first-child { left: 0; z-index: 3; background: var(--sunken); }
+}
+@media (min-width: 1101px) and (min-height: 561px) {
+  /* .cal-grid { overflow: hidden } biến lưới thành khung cuộn riêng -> sticky bên trong không bám vào .cal-scroll */
+  .cal-wrap.fit-fill-row .cal-grid { overflow: visible; }
+}
+
+/* =====================================================================================================================
+   SOÁT GIAO DIỆN (review 2026-12-02, người dùng: "sửa cả A, B, C")
+   ===================================================================================================================== */
+/* khối khoá bằng <fieldset disabled> (tab Cover khi video đã gửi, Giọng nói khi máy chủ tắt): bỏ khung mặc định, mờ đi */
+fieldset.cv-row, fieldset.vs-lock { border: 0; padding: 0; margin: 0; min-width: 0; }
+fieldset.vs-lock[disabled], fieldset.cv-row[disabled] { opacity: .55; }
+fieldset.vs-lock[disabled] a { pointer-events: none; }
+.vs-status .hint:empty { display: none; }
+/* ô chọn của dòng không xoá được: mờ, không biến mất */
+input.vsel-off, input.vsel-all:disabled { opacity: .35; cursor: not-allowed; }
+/* hộp xem: đổi Đã edit / Bản gốc -> đang tải / lỗi */
+.vv-media { position: relative; }
+.vv-media.vv-loading::after { content: "Đang tải video…"; position: absolute; inset: auto 0 50% 0; text-align: center;
+  color: #fff; font-size: 13px; text-shadow: 0 1px 3px #000; pointer-events: none; }
+.vv-media .vv-err { position: absolute; left: 12px; right: 12px; bottom: 56px; padding: 8px 10px; background: #000c;
+  color: #fff; }
+/* mọi hộp nổi nằm giữa VÙNG TRANG như hộp xem video / Cài đặt kênh (trước: Chạy tự động, Nhật ký, Tìm căn giữa cả cửa
+   sổ, làm mờ cả menu) */
+dialog.runpop, dialog.palette {
+  position: fixed; inset: var(--pg-t, 0px) var(--pg-r, 0px) var(--pg-b, 0px) var(--pg-l, 0px);
+  max-width: calc(100vw - var(--pg-l, 0px) - var(--pg-r, 0px) - 32px);
+  max-height: calc(100vh - var(--pg-t, 0px) - var(--pg-b, 0px) - 24px); }
+dialog.runpop { margin: auto; }
+dialog.palette { margin: 8vh auto auto; height: fit-content; }
+dialog.runpop::backdrop, dialog.palette::backdrop {
+  inset: var(--pg-t, 0px) var(--pg-r, 0px) var(--pg-b, 0px) var(--pg-l, 0px); background: #0d1311a6; backdrop-filter: blur(2px); }
+/* Nhật ký: chữ thường như phần còn lại của app, hộp cao đủ đọc */
+.logpop .log { font-family: inherit; font-size: 13px; line-height: 1.7; min-height: min(56vh, 520px); }
+/* hộp Cập nhật: chữ thường, số phiên bản không bị ngắt giữa */
+.upd-list td.mono { font-family: inherit; word-break: normal; overflow-wrap: anywhere; }
+/* nút: 3 cỡ thống nhất (38 / 32 / icon vuông) — nút "lớn" chỉ đậm hơn, không cao hơn nút bên cạnh */
+.btn.lg { min-height: 38px; padding: 7px 18px; font-size: 14.5px; }
+.btn.sm.icon { width: 32px; padding: 0; }
+/* tiêu đề trang cùng 1 vị trí ở mọi trang (Lịch đăng lệch 5px vì nút cao hơn chữ; Hôm nay lề 32 thay vì 40) */
+main > .head h1, main .today-hero h1 { min-height: 38px; display: flex; align-items: center; }
+@media (min-width: 1101px) { main:has(> .today) { padding-left: 40px; padding-right: 40px; } }
+/* menu trái vừa cửa sổ thấp (1280×720 tràn 8px) */
+@media (max-height: 760px) { nav.side { padding-top: 10px; padding-bottom: 6px; } }
+/* thanh tab nhiều mục (Giọng nói 10 tab): 1 hàng, lướt ngang thay vì xuống 2 dòng */
+main.fit > nav.filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+main.fit > nav.filters > a { flex: none; white-space: nowrap; }
+/* Lịch tuần: cột Chưa xếp lịch hẹp lại (trống thì hẹp hơn nữa) để thấy đủ 7 ngày ở 1280px */
+@media (max-width: 1500px) { .cal-wrap { grid-template-columns: minmax(0, 1fr) 240px; } }
+.cal-wrap:has(> .cal-pend > .empty-state) { grid-template-columns: minmax(0, 1fr) 200px; }
+@media (max-width: 1500px) { .cal-grid { grid-template-columns: 52px repeat(7, minmax(84px, 1fr)); min-width: 640px; } }
+/* Nhịp đăng: chữ cạnh ngày hôm nay ẩn để không dính vào nhau */
+.pace-x .today + span, .pace-x span:has(+ .today) { visibility: hidden; }
+/* trạng thái "Tắt" cũng có chấm như các trạng thái khác */
+.pill.off::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--t3); flex: none; }
+/* huy hiệu nền tảng nhỏ lại, không che chữ cái trên ảnh kênh */
+.chan-av-badge { width: calc(var(--av) * .36); height: calc(var(--av) * .36); right: -3px; bottom: -3px; }
+/* ô 1 dòng (tên kênh ở tab Intro · outro) không có góc kéo */
+textarea.io-oneline { resize: none; overflow: hidden; }
+/* trang kênh ở cửa sổ hẹp: nút Nhật ký chỉ còn icon để tên kênh đủ chỗ; tab lọc gọn lại, lướt ngang nếu vẫn thiếu */
+@media (max-width: 1440px) {
+  .ch-log-btn { width: 38px; padding: 0; }
+  .ch-log-btn .ch-log-t { display: none; }
+  .ch-filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .ch-filters a.pill { flex: none; padding-left: 9px; padding-right: 9px; }
+}
+.px-add { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; margin-bottom: 16px; }
+.px-add > details { margin: 0; }
+.px-add > details[open] { grid-column: 1 / -1; }
+@media (max-width: 900px) { .px-add { grid-template-columns: minmax(0, 1fr); } }
+.card.tabpanel[hidden] + .card.tabpanel { margin-top: 0; }   /* Cài đặt kênh: thẻ không nhảy 14px khi đổi tab */
+/* Cài đặt › AI: luôn 3 cột (trước: 1440px ra 2 cột + 1 ô trống, 1280px lại 3 cột) */
+@media (min-width: 900px) { .ai-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.ai-acts { flex-wrap: wrap; }
+.vs-name > label, .vs-name > span:not(.vs-sub) { font-size: 13.5px; line-height: 20px; font-weight: 500; color: var(--t1); }   /* nhãn Cài đặt riêng cùng 1 kiểu */
+main > .head:not(.ch-head) { align-items: flex-start; }   /* tiêu đề trang cùng độ cao ở mọi trang (Lịch đăng lệch 3px) */
+fieldset.vs-lock[disabled] summary, fieldset.vs-lock[disabled] label { pointer-events: none; }

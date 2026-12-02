@@ -235,7 +235,9 @@ nhất); `Store._upgrade_sources` đổi nguồn từ khoá kiểu cũ (còn `pu
 " là xuống dòng bắt buộc; ô chữ cover / intro / tên kênh / lời mời là textarea; tab Intro · outro có khung 9:16 xem trước trực tiếp (nền intro = `c<k>.jpg` khung cover đã xoá chữ — route `/media/cover` nhận `[tc]\d.jpg`; dòng cuối vàng như video thật); giọng đọc lời mời đổi "
 " thành ", ".
 
-**Trang kênh: cột tổng quan luôn thấy hết** (người dùng 2026-12-02: "lúc nào bấm vào cũng bao quát được hết hôm nay, nhịp đăng, nguồn video"): đầu kênh (`.ch-head`) nằm TRONG cột trái của `.ch-layout` để cột phải bắt đầu ngay đỉnh trang; cột phải `position: sticky` (top = `--pg-tb` chiều cao thanh trên, base.html đo) cao đúng vùng trang; Hôm nay (`.ch-now`) + Nhịp đăng (`.ch-pace`, biểu đồ 84px) cố định, Nguồn video (`.ch-src .ov-list`) lấp phần còn lại và tự cuộn, mỗi nguồn 2 dòng (số liệu + loại · lần quét ở cột phải `.ov-src-r`, chữ dài cắt "…", đủ chữ ở title). Màn thấp (≤ 820px cao): biểu đồ 46px, bỏ chú giải + dòng "Duyệt" (`.ov-opt`). Cửa sổ ≤ 1100px rộng: cột xuống dưới bảng như cũ. Thêm khối vào cột này thì thử lại ở 1280 × 720.
+**Trang kênh: cột tổng quan luôn thấy hết** (người dùng 2026-12-02: "lúc nào bấm vào cũng bao quát được hết hôm nay, nhịp đăng, nguồn video"): đầu kênh (`.ch-head`) nằm TRONG cột trái của `.ch-layout` để cột phải bắt đầu ngay đỉnh trang; cột phải `position: sticky` (top = `--pg-tb` chiều cao thanh trên, base.html đo) cao đúng vùng trang; Hôm nay (`.ch-now`) + Nhịp đăng (`.ch-pace`, biểu đồ 84px) cố định, Nguồn video (`.ch-src .ov-list`) lấp phần còn lại và tự cuộn, mỗi nguồn 2 dòng (số liệu + loại · lần quét ở cột phải `.ov-src-r`, chữ dài cắt "…", đủ chữ ở title). Màn thấp (≤ 820px cao): biểu đồ 46px, bỏ chú giải + dòng "Duyệt" (`.ov-opt`). Cửa sổ ≤ 1100px rộng: cột xuống dưới bảng như cũ. Thêm khối vào cột này thì thử lại ở 1280 × 720. **Nhật ký kênh = nút "Nhật ký" ở đầu trang → hộp nổi `#chlogpop`** (người dùng 2026-12-02; thẻ thu gọn cuối cột phải đã bỏ) — `/partials/log?page=<id>` (100 dòng, có ngày), làm mới 5 s / lần khi mở. **Cân đều** (khối "trang kênh: cân đều" cuối app.css): `main:has(> #ch-videos)` đặt `--ch-gap` (28px; màn ≤ 820px cao 20px) = khoảng đỉnh trang VÀ khoảng đáy cột phải; Hôm nay + Nhịp đăng cao bằng nhau `--ch-card` (184px / 140px), biểu đồ `flex: 1` tự co, số liệu Hôm nay dồn đáy thẻ; thẻ cách nhau 12px; 3 nút đầu trang (Nhật ký · Quét nguồn · ⚙) 1 hàng cao 38px, tên kênh co "…". Đo bằng getBoundingClientRect ở 1280×720 / 1440×860 / 1804×950. **Lưới cố định, trang không cuộn** (người dùng 2026-12-02: "nét kẻ không ngang nhau", "bảng video đứng lại, cuộn cả trang xấu"; khối "LƯỚI 2 cột × 2 hàng" cuối app.css, ≥ 1101px): `.ch-layout` cao đúng vùng trang, hàng 1 = `.ch-top` (đầu kênh + tìm + tab lọc, `justify-content: space-between`) | Hôm nay, hàng 2 = `.ch-list` (bảng tự cuộn, dòng tiêu đề `position: sticky`, thanh chọn + phân trang dưới bảng) | Nhịp đăng + Nguồn (`.ch-side` lưới `--ch-card --ch-card 1fr`, `.ch-main-col { display: contents }`). Mép trùng từng pixel: vạch dưới tab = đáy Hôm nay, đỉnh bảng = đỉnh Nhịp đăng, đáy thanh chọn = đáy Nguồn. Màn thấp `--ch-card` 164px (đủ chỗ cho đầu kênh + tìm + tab). Cập nhật trực tiếp giữ vị trí cuộn của phần tử `[data-keep-scroll]` (bảng, danh sách nguồn) — vùng tự cuộn mới thì thêm thuộc tính này.
+
+**Mọi trang vừa 1 màn hình** (người dùng 2026-12-02: "sửa tất cả các giao diện khác với logic tương tự" trang kênh): trang bật bằng `{% block main_class %}fit{% endblock %}` (base.html `<main class="…">`), khối "TRANG VỪA MÀN HÌNH" cuối app.css: phần đầu cố định, `.fit-fill` (1 vùng cuộn — Trình duyệt, Giọng nói), `.fit-list` (bảng cuộn + thanh chọn — Video, Tất cả kênh), `.fit-fill-row` (nhiều cột cao bằng nhau, mỗi cột cuộn — Lịch đăng, Cài đặt, Hướng dẫn, chi tiết hồ sơ trình duyệt), `.table-card` / `.platforms` con trực tiếp của main tự lấp (Lịch dạng danh sách, Proxy / Tiện ích / Thùng rác, Tài khoản — thẻ cuối mỗi cột kéo tới đáy). Dòng tiêu đề bảng `sticky`; Lịch tuần: hàng ngày + cột giờ sticky (`.cal-grid` phải `overflow: visible`). Khoảng trên = dưới = `--pg-gap` 20px (cả Hôm nay, trang kênh). `main.fit` `overflow: auto` + vùng cuộn tối thiểu 180px: phần cố định quá cao (trang Proxy, cửa sổ thấp) thì trang cuộn chứ KHÔNG cắt nội dung (lần đầu để `hidden` đã cắt mất nửa trang Proxy). Chỉ bật khi cửa sổ > 1100 × 560. Trang mới: thêm `main_class fit` + đánh dấu vùng cuộn + `data-keep-scroll`, chạy đo (mọi trang: pageScroll 0, cách thanh trên = cách thanh dưới) ở 1280×720 / 1440×860 / 1804×950.
 
 ## Bài học — đừng lặp lại
 
@@ -315,6 +317,40 @@ nhất); `Store._upgrade_sources` đổi nguồn từ khoá kiểu cũ (còn `pu
 - Lịch đã quá giờ (tool tắt lúc đó) → **không tự đăng**, trả về `review`.
 - **Model AI trong tiến trình** (Whisper + RapidOCR ~2,2 GB RAM, ECAPA) nạp bằng `lru_cache` → `worker.release_models()` xoá cache khi rảnh > 5 phút / tắt chạy tự động / hết hàng Edit ngay. Model mới nạp bằng `lru_cache` thì thêm vào danh sách đó.
 - Khởi động lại server khi worker đang chạy giết Demucs (SIGTERM) → worker tự đưa video về `downloaded`.
+
+**Soát toàn app (2026-12-02, Codex + 3 reviewer; người dùng "sửa cả A, B, C")** — đừng làm ngược lại:
+- Khôi phục bản sao lưu / dựng app beta: `store.hold_uploads()` đưa video approved / publish_now / schedule_pending /
+  uploading về Chờ duyệt (+ lời nhắc kiểm tra), đăng kèm pending → failed — bản sao lưu cũ có thể chứa bài ĐÃ đăng sau đó.
+- `worker._recover_once`: khôi phục video "đang đăng" CHỈ 1 lần / tiến trình, trước luồng làm việc đầu tiên (gọi lại lúc
+  bật Chạy tự động khi luồng bấm tay đang đăng = đánh dấu nhầm → đăng trùng). Nhận việc đăng: đọc lại video sau
+  `set_video_if` (giờ đổi → trả việc), đăng kèm nhận bằng `store.claim_crosspost` (pending + đúng giờ). `UNDO_GRACE` 8 s:
+  video vừa duyệt chưa được nhặt (Hoàn tác kịp cả khi Chạy tự động bật); `_kick_uploads` hẹn 10 s.
+- TikTok không đọc được tên kênh → DỪNG (trước: vẫn đăng). Facebook kiểm tra bản quyền không ra "an toàn" (kể cả không
+  rõ) → DỪNG. So `asset_id` bằng `fb_browser._url_asset` (đúng cả số, không tìm chuỗi con).
+- **Cover Facebook = thử nghiệm, mặc định TẮT** (`fb_cover`, Cài đặt kênh › Cover): `_set_cover_fb` chỉ đưa file vào
+  input nhận ẢNH, không bấm nút "Upload" chung, nút Lưu / Huỷ chỉ trong hộp thoại MỞ THÊM trên cùng (`_top_dialog`,
+  so số hộp trước / sau), lỗi giữa chừng thì đóng hộp đó. TikTok `_apply_cover`: lỗi khi dọn hộp không làm hỏng chế độ "vẫn đăng".
+- Nút Thử lại đăng kèm hỏi lại (lỗi "KIỂM TRA" = bài có thể đã lên). Áp Cài đặt riêng lên video đã duyệt → về Chờ
+  duyệt trước khi đổi. Chép cài đặt kênh KHÔNG chép `auto_publish` / `auto_schedule`. Tab Cover khoá khi video
+  uploading / scheduled / uploaded (`COVER_LOCKED`).
+- `dytool ui --lan` đã bỏ (mở toàn quyền không mật khẩu) → máy chủ Điện thoại; `remote.Gate` chỉ nhận Host là IP mạng
+  nhà, mật khẩu ≥ 8. Cập nhật: `updates.ALLOWED_DL` (link tải phải thuộc đúng kho GitHub), dytool bắt buộc có SHA256,
+  `_hold_for_quit` giữ `_busy` + kiểm lại "đang đăng" ngay trước khi đóng app áp bản mới.
+- Lấy link bài chỉ xoá cảnh báo "Không thấy bài…" (giữ cảnh báo cover). Chữ cover / intro nhiều dòng: nhỏ chữ dần và cho
+  thêm dòng, KHÔNG cắt dòng người dùng gõ; intro giống hệt chữ cover thì vẫn theo cover.
+- Giao diện: `dirty` (dừng cập nhật trực tiếp) bỏ qua ô trong hộp nổi ngoài `<main>` và checkbox / radio tự gửi hoặc
+  ngoài form; giữ cả `scrollLeft`; io-status chỉ hỏi khi đang hiện. Khối "SOÁT GIAO DIỆN" cuối app.css: mọi hộp nổi
+  (runpop, palette, logpop) giữa vùng trang; nút 3 cỡ (.btn.lg cao bằng .btn); tiêu đề trang cùng vị trí mọi trang
+  (đo: h1 cách lề trái main 40px, cách thanh trên 20px); Giọng nói khi máy chủ tắt = form mờ (`fieldset.vs-lock`),
+  không biến mất; ô chọn dòng không xoá được = mờ (`.vsel-off`); Proxy: 2 ô Thêm thu gọn cạnh nhau.
+
+- **Video > 50 MB không đăng được** (người dùng 2026-12-02, video 1:16: "FileChooser.set_files: Cannot transfer files
+  larger than 50Mb to a browser not co-located with the server"): trình duyệt ShardX nối qua `connect_over_cdp` nên
+  Playwright gửi cả nội dung file, chặn > 50 MB. Mọi chỗ đưa file vào trang dùng `browsers.set_files` (file > 40 MB ->
+  CDP `DOM.setFileInputFiles` bằng ĐƯỜNG DẪN, tìm ô qua thuộc tính đánh dấu, cả iframe cùng nguồn): video Facebook, ảnh
+  cover Facebook / TikTok, video TikTok (`tt_browser._set_video` thay hàm của tiktok-uploader). Đã thử với Chromium nối
+  qua CDP + file 70 MB (ô thường, qua hộp chọn file, trong iframe). Thêm chỗ tải file mới: dùng hàm này, đừng
+  `set_input_files` / `set_files` thẳng.
 
 ## Quy tắc an toàn
 

@@ -296,13 +296,13 @@ def compose(img, title: str, style: str = "frame"):
         return im
     d = ImageDraw.Draw(im)
     size, lines = 116, []
-    while size >= 72:
+    while size >= 44:       # cỡ lớn: ≤ 3 dòng; nhỏ dần thì cho thêm dòng (tới 6) — KHÔNG cắt mất dòng người dùng gõ
         font = ImageFont.truetype(str(FONT), size)
         lines = _wrap(d, title, font, 920)
-        if len(lines) <= 3 and all(d.textlength(l, font=font) <= 960 for l in lines):
+        if len(lines) <= (3 if size >= 80 else 6) and all(d.textlength(l, font=font) <= 960 for l in lines):
             break
-        size -= 8
-    lines = lines[:3]
+        size -= 6
+    lines = lines[:6]
     lh = int(size * 1.16)
     if style == "band":
         pad = 34

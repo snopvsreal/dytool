@@ -107,6 +107,7 @@ DEFAULT_PAGE_SETTINGS = {
     "caption_ai": False,            # AI viết caption + hashtag lúc edit (thay {desc_vi} trong mẫu caption) — ai_caption.py
     "tt_cover": True,               # tự làm ảnh cover lúc edit (cover.py) + đặt khi đăng Facebook / TikTok / đăng kèm
     "tt_cover_style": "frame",      # frame = chữ trên khung | band = chữ trên dải màu | plain = chỉ khung hình
+    "fb_cover": False,              # đặt cover cả khi đăng Facebook (thử nghiệm: chưa chạy trên Facebook thật)
     "cover_fail": "post",           # đăng mà không đặt được cover: post = vẫn đăng không cover + cảnh báo | stop = dừng
     "auto_intro": False,            # intro "hook" tự động: khoảnh khắc khung cover + tiêu đề cover (autoio.py)
     "auto_intro_dur": 1.6,          # giây
@@ -330,6 +331,37 @@ class Store:
         cols = ", ".join(f"{k}=?" for k in fields)
         self.x(f"UPDATE crossposts SET {cols} WHERE video_id=? AND src_page_id=? AND dst_page_id=?",
                (*fields.values(), video_id, src_page_id, dst_page_id))
+
+    HELD_NOTE = ("Dữ liệu vừa được khôi phục từ bản sao lưu — KIỂM TRA trên {where} xem bài đã lên chưa rồi mới duyệt "
+                 "lại (tool không tự đăng bài từ bản sao lưu để tránh đăng trùng)")
+
+    def hold_uploads(self) -> int:
+        """Sau khi khôi phục bản sao lưu (hoặc chép CSDL sang app beta): video đang chờ đăng trong bản sao lưu có thể
+        ĐÃ đăng sau lúc sao lưu -> về Chờ duyệt kèm lời nhắc; đăng kèm chưa xong -> Lỗi kèm lời nhắc. Trả số video."""
+        n = 0
+        with self.lock:
+            for v in self.conn.execute(
+                    "SELECT v.id, v.page_id, p.platform FROM videos v JOIN pages p ON p.id=v.page_id WHERE v.status IN "
+                    "('approved','publish_now','schedule_pending','uploading')").fetchall():
+                where = "TikTok" if v["platform"] == "tiktok" else "Facebook"
+                self.conn.execute("UPDATE videos SET status='review', scheduled_at=NULL, error=?, updated_at=? "
+                                  "WHERE id=? AND page_id=?",
+                                  (self.HELD_NOTE.format(where=where), int(time.time()), v["id"], v["page_id"]))
+                n += 1
+            self.conn.execute("UPDATE crossposts SET status='failed', error=?, updated_at=? WHERE status IN "
+                              "('pending','uploading')", (self.HELD_NOTE.format(where="TikTok"), int(time.time())))
+            self.conn.commit()
+        return n
+
+    def claim_crosspost(self, video_id: str, src_page_id: int, dst_page_id: int, scheduled_at) -> bool:
+        """Nhận lượt đăng kèm để đăng: pending -> uploading, chỉ khi còn pending với đúng giờ đã đọc (nguyên tử)."""
+        with self.lock:
+            cur = self.conn.execute(
+                "UPDATE crossposts SET status='uploading', updated_at=? WHERE video_id=? AND src_page_id=? AND "
+                "dst_page_id=? AND status='pending' AND scheduled_at IS ?",
+                (int(time.time()), video_id, src_page_id, dst_page_id, scheduled_at))
+            self.conn.commit()
+            return cur.rowcount > 0
 
     # ---- videos ----
     def add_video(self, page_id: int, v: dict, source: str) -> bool:

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Giọng nói{% endblock %}
 {% block crumb %}Hệ thống › <b>Giọng nói</b>{% endblock %}
+{% block main_class %}fit{% endblock %}
 {% block body %}
 {% set st = info.state %}
 {% macro lang_opts(sel) %}{% for k, l in va.LANGS %}<option value="{{ k }}" {{ 'selected' if sel == k }}>{{ l }}</option>{% endfor %}
@@ -16,13 +17,16 @@
     <a href="/voicestudio{{ '?tab=' ~ k if k }}" class="pill {{ 'on' if tab == k }}" {{ 'aria-current=page' if tab == k }}>{{ label }}</a>
   {% endfor %}
 </nav>
+<div class="fit-fill" data-keep-scroll="vs">
 
-{% if tab in ('speak', 'batch', 'voices', 'history', 'pron') and st != 'ok' %}
+{# máy chủ giọng nói tắt: vẫn vẽ đủ mục, mờ đi (fieldset disabled) — không để form biến mất (review 2026-12-02) #}
+{% set vs_off = tab in ('speak', 'batch', 'voices', 'history', 'pron') and st != 'ok' %}
+{% if vs_off %}
   {% include "_vs_status.html" %}
   <div hx-get="/partials/vs-ready" hx-trigger="every 3s [!document.hidden]" hx-swap="none"></div>
-  <p class="hint">Bật máy chủ giọng nói để dùng mục này.</p>
-
-{% elif tab in ('speak', 'batch', 'voices', 'history', 'pron') and err %}
+{% endif %}
+<fieldset class="vs-lock" {{ 'disabled' if vs_off }}>
+{% if tab in ('speak', 'batch', 'voices', 'history', 'pron') and err and not vs_off %}
   {% from "_macros.html" import empty %}
   {% call empty('box', 'Không lấy được dữ liệu giọng nói', act='<a class="btn sm" href="/voicestudio?tab=' ~ tab ~ '">Thử lại</a>') %}{{ err }}{% endcall %}
 
@@ -510,6 +514,7 @@
     </div>
   </section>
 {% endif %}
+</fieldset>
 <script>
   (() => {   // Đọc hàng loạt: đếm dòng, mở file, chọn nguồn giọng
     const f = document.getElementById('bt-form');
@@ -590,4 +595,5 @@
     });
   })();
 </script>
+</div>
 {% endblock %}

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Tài khoản{% endblock %}
 {% block crumb %}Hệ thống › <b>Tài khoản</b>{% endblock %}
+{% block main_class %}fit{% endblock %}
 {% block body %}
 <div class="head">
   <div><h1>Tài khoản</h1>
@@ -50,7 +51,8 @@
          confirm() -> bấm Huỷ vẫn bị xoá. hx-confirm: Huỷ = htmx không gửi gì #}
       <form method="post" action="/accounts/{{ a.id }}/delete"
             hx-confirm="Xoá tài khoản {{ a.name }} khỏi tool? Xoá luôn các kênh của nó cùng mọi video, lịch đăng chưa gửi và cài đặt kênh trong tool. Bài đã đăng / đã hẹn giờ trên {{ 'TikTok' if tt else 'Facebook' }} không bị ảnh hưởng.">
-        <button class="btn sm ghost danger" aria-label="Xoá tài khoản {{ a.name }}" title="Xoá khỏi tool">Xoá</button></form>
+        <button class="btn sm icon ghost danger" aria-label="Xoá tài khoản {{ a.name }}" title="Xoá tài khoản khỏi tool">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button></form>
     </div>
   </div>
   <div hx-get="/partials/login/fb/{{ a.id }}" hx-trigger="load, every 1s [!document.hidden]" hx-swap="innerHTML"
@@ -64,11 +66,11 @@
     <tr>
       <td><a href="/pages/{{ p.id }}" class="acc-page">{{ chan_av(p.id, p.name, tt, size=28) }}<span class="acc-pn"><b>{{ p.name }}</b>{% if tt and p.profile_id %}<span class="small muted">@{{ p.profile_id }}</span>{% endif %}</span></a>
         {% if tt %}{% set used = mirrors.get(p.id, []) %}
-          <div class="small muted acc-pmeta">{% if used %}Đăng kèm cho {{ used|join(', ') }}{% else %}Chưa Page nào đăng kèm vào kênh này{% endif %}</div>
+          <div class="small muted acc-pmeta">{% if used %}Đăng kèm cho {{ used|join(', ') }}{% endif %}</div>
         {% endif %}</td>
       <td class="cell-end">
         {% if p.enabled %}<span class="pill ok">{{ 'Kênh riêng đang bật' if tt else 'Đang bật' }}</span>
-        {% else %}<span class="pill">{{ 'Kênh riêng tắt' if tt else 'Tắt' }}</span>{% endif %}
+        {% else %}<span class="pill off">{{ 'Kênh riêng tắt' if tt else 'Tắt' }}</span>{% endif %}
         <a class="btn sm" href="/pages/{{ p.id }}#nguon" style="margin-left:6px">Cài đặt</a></td>
     </tr>
     {% endfor %}

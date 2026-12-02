@@ -11,6 +11,8 @@ import json
 import time
 from pathlib import Path
 
+from . import browsers
+
 LOGIN_STATE = "login_state.json"
 TZ = "Asia/Ho_Chi_Minh"     # giờ dytool tính lịch; ô hẹn giờ TikTok dùng múi giờ của hồ sơ trình duyệt
 
@@ -314,7 +316,7 @@ def _set_cover(page, cover: Path, shot: Path | None = None) -> None:
     for _attempt in range(3):
         page.wait_for_timeout(3000)
         try:
-            file_input.set_input_files(path, timeout=15000)
+            browsers.set_files(page, file_input, path, timeout=15000)
         except Exception as e:
             raise TTError(f"Không tải được ảnh cover lên TikTok Studio ({type(e).__name__}) — chưa đăng gì") from e
         for _ in range(16):
@@ -365,7 +367,29 @@ def _set_cover(page, cover: Path, shot: Path | None = None) -> None:
             print("Đã đặt ảnh cover", flush=True)
             return
     raise TTError("Đã chọn ảnh cover nhưng TikTok Studio không đổi ảnh bìa — chưa đăng gì. Muốn đăng không cover: "
-                  "mở video, bấm “Không dùng cover”")
+                  "mở video, tab Cover tắt “Dùng khi đăng”")
+
+
+def _set_video(page, path: str, tries: int = 3) -> None:
+    """Thay tiktok_uploader._set_video: đưa video qua browsers.set_files — video > 50 MB không bị Playwright chặn
+    ("Cannot transfer files larger than 50Mb…", trình duyệt ShardX nối qua CDP). Còn lại giống hàm gốc."""
+    from playwright.sync_api import TimeoutError as PWTimeout
+    from tiktok_uploader import config
+    from tiktok_uploader.upload import FailedToUpload
+    last = None
+    for _ in range(max(1, tries)):
+        try:
+            box = page.locator(f"xpath={config.selectors.upload.upload_video}")
+            browsers.set_files(page, box, path, timeout=600_000)
+            page.locator(f"xpath={config.selectors.upload.process_confirmation}").wait_for(
+                state="attached", timeout=config.explicit_wait * 1000)
+            return
+        except PWTimeout as e:
+            last = e
+            print(f"Chờ TikTok nhận video quá lâu, thử lại: {e}", flush=True)
+        except Exception as e:      # noqa: BLE001
+            raise FailedToUpload(e) from e
+    raise FailedToUpload(last)
 
 
 def _set_schedule(page, when_utc: dt.datetime) -> None:
@@ -532,8 +556,13 @@ def _apply_cover(page, cover: Path, shot: Path | None, fail: str, info: dict) ->
         except TTError as e:
             err = e
             print(f"Đặt cover lần {attempt + 1} chưa được: {e}", flush=True)
-            _close_cover_dialog(page)
-            _dismiss_overlays(page)
+            # dọn hộp Edit cover: lỗi khi dọn không được làm hỏng chế độ "vẫn đăng" — hộp nào còn che form thì bước
+            # kiểm tra trước nút Post (_dismiss_overlays / last_check) sẽ dừng, chưa đăng gì
+            for fn in (_close_cover_dialog, _dismiss_overlays):
+                try:
+                    fn(page)
+                except Exception as e2:     # noqa: BLE001
+                    print(f"Dọn hộp cover: {type(e2).__name__}: {e2}", flush=True)
     if fail == "stop":
         raise err
     info["cover_error"] = str(err).replace(" — chưa đăng gì", "")[:300]
@@ -568,7 +597,8 @@ def publish(acc_dir: Path, video: Path, caption: str, schedule_at: dt.datetime |
         info: dict = {}
         tu._set_cover = lambda p, path: _apply_cover(p, Path(path), log_dir / f"{stamp}_{video.stem}_cover.png",
                                                      cover_fail, info)
-        real = {n: getattr(tu, n) for n in ("_set_interactivity", "_set_description", "_set_schedule_video")}
+        real = {n: getattr(tu, n) for n in ("_set_interactivity", "_set_description", "_set_schedule_video",
+                                            "_set_video")}
 
         def guarded(name):
             def run(p, *a, **kw):
@@ -580,6 +610,9 @@ def publish(acc_dir: Path, video: Path, caption: str, schedule_at: dt.datetime |
                     _fill_description(p, caption[:2200])
                     _dismiss_overlays(p)
                     _check_description(p, caption[:2200])
+                    return None
+                if name == "_set_video":
+                    _set_video(p, kw.get("path") or (a[0] if a else ""), kw.get("num_retries", 3))
                     return None
                 if name == "_set_schedule_video":
                     _set_schedule(p, a[0] if a else kw["schedule"])
@@ -598,8 +631,9 @@ def publish(acc_dir: Path, video: Path, caption: str, schedule_at: dt.datetime |
                 if who and who.lstrip("@").lower() != expect_user.lstrip("@").lower():
                     raise TTError(f"Hồ sơ trình duyệt đang đăng nhập @{who}, không phải kênh @{expect_user.lstrip('@')} "
                                   "— dừng để tránh đăng nhầm kênh. Đăng nhập lại đúng kênh ở Tài khoản & kênh")
-                if not who:
-                    print("Không đọc được tên kênh để đối chiếu — vẫn đăng", flush=True)
+                if not who:     # không biết đang đăng nhập kênh nào -> dừng (có thể là kênh khác)
+                    raise TTError("Không đọc được tên kênh TikTok đang đăng nhập để đối chiếu — dừng để tránh đăng nhầm "
+                                  "kênh, chưa đăng gì. Thử lại sau, hoặc vào Tài khoản bấm Cập nhật tên & ảnh")
             progress.step("Tải video lên + điền mô tả" + (" + hẹn giờ" if sched else ""))
             def last_check(p):         # ngay trước nút cuối: đúng Now / Schedule như yêu cầu, không còn hộp che
                 _dismiss_overlays(p)

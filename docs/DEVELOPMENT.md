@@ -33,7 +33,7 @@ nohup caffeinate -i uv run dytool ui --autostart > data/ui.log 2>&1 &   # chạy
 
 | Lệnh | Việc |
 |---|---|
-| `dytool ui [--autostart] [--lan]` | Giao diện web (`--lan`: mở từ điện thoại cùng wifi) |
+| `dytool ui [--autostart]` | Giao diện web (mở từ điện thoại: Cài đặt › Điện thoại — có mật khẩu; `--lan` cũ đã bỏ) |
 | `dytool douyin-login` | Đăng nhập douyin.com, lưu cookie vào `config.yaml` |
 | `dytool edit-file video.mp4` | Edit thử 1 file theo `config.yaml` |
 | `dytool tt-dryrun <id tài khoản> video.mp4` | Thử đăng TikTok tới trước nút Post (không đăng thật) |

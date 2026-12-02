@@ -14,7 +14,7 @@
   {% if not tt %}<button type="button" role="tab" data-tab="kem">Đăng kèm · nhóm</button>{% endif %}
   <button type="button" role="tab" data-tab="loc">Lọc video</button>
   <span class="spacer"></span>
-  <span id="save-status" class="small muted" aria-live="polite">Thay đổi được tự lưu</span>
+  <span id="save-status" class="small muted" aria-live="polite"></span>
 </nav>
 
 <div class="ch-body">
@@ -101,7 +101,7 @@
       <label class="check"><input type="checkbox" name="auto_publish" {{ 'checked' if s.auto_publish }}>
         <span>Tự đăng, không cần duyệt</span></label>
       <label class="check"><input type="checkbox" name="auto_schedule" {{ 'checked' if s.auto_schedule }}>
-        <span>Tự lên lịch: video đã duyệt tự xếp vào khung giờ trống tiếp theo{% if tt %} (TikTok nhận lịch trong 10 ngày tới){% endif %}</span></label>
+        <span>Tự xếp video đã duyệt vào khung giờ trống</span></label>
       <label for="slots">Khung giờ đăng mỗi ngày</label>
       <input type="text" autocomplete="off" id="slots" name="schedule_slots" value="{{ s.schedule_slots }}" placeholder="07:00, 11:30, 19:30, 21:00">
       <div class="grid g3" style="gap:0 12px">
@@ -116,14 +116,15 @@
       <label for="cap" style="margin-top:0">Mẫu caption — <code>{desc_vi}</code> là mô tả gốc đã dịch</label>
       <textarea autocomplete="off" id="cap" name="caption_template">{{ s.caption_template }}</textarea>
       <label class="check" style="margin-top:12px"><input type="checkbox" name="caption_ai" {{ 'checked' if s.caption_ai }}>
-        <span>AI viết caption hấp dẫn + hashtag thay cho bản dịch thô (chỗ <code>{desc_vi}</code>) — cần cài AI ở Cài đặt › AI;
-          AI lỗi thì dùng bản dịch như cũ. Ở khối duyệt video cũng có nút <b>AI viết lại</b>.</span></label>
+        <span>AI viết caption + hashtag thay bản dịch thô</span></label>
     </section>
 
     <section class="card tabpanel" data-panel="cover" role="tabpanel" hidden>
       <h2>Cover</h2>
       <label class="check"><input type="checkbox" name="tt_cover" {{ 'checked' if s.tt_cover }}>
-        <span>Tự làm ảnh cover và đặt khi đăng {{ 'TikTok' if tt else 'Facebook' }}{% if not tt and s.tiktok_mirror|int %} + đăng kèm TikTok{% endif %}</span></label>
+        <span>Tự làm ảnh cover{{ ' và đặt khi đăng TikTok' if tt }}{% if not tt and s.tiktok_mirror|int %} và đặt khi đăng kèm TikTok{% endif %}</span></label>
+      {% if not tt %}<label class="check"><input type="checkbox" name="fb_cover" {{ 'checked' if s.fb_cover }}>
+        <span>Đặt cover cả khi đăng Facebook <span class="pill warn">Thử nghiệm</span></span></label>{% endif %}
       <div class="grid g2" style="gap:0 12px">
         <div><label for="f-tt_cover_style">Kiểu cover</label>
           <select id="f-tt_cover_style" name="tt_cover_style">
@@ -183,7 +184,8 @@
             {% if c.error %}<div class="err-text">{{ c.error[:160] }}</div>{% endif %}</td>
           <td style="text-align:right; padding-right:0">{% if c.status == 'failed' %}
             <button type="button" class="btn sm" hx-post="/crossposts/{{ c.src_page_id }}/{{ c.dst_page_id }}/{{ c.video_id }}/retry"
-                    hx-swap="outerHTML" hx-target="this">Thử lại</button>{% endif %}</td>
+                    hx-swap="outerHTML" hx-target="this" data-confirm-ok="Đăng lại"
+                    hx-confirm="{{ 'Lỗi xảy ra lúc đang đăng — bài CÓ THỂ ĐÃ LÊN TikTok. Kiểm tra trên TikTok trước, đăng lại sẽ bị trùng nếu bài đã có.' if c.error and 'KIỂM TRA' in c.error else 'Đăng lại video này lên TikTok?' }}">Thử lại</button>{% endif %}</td>
         </tr>
         {% endfor %}
       </table>
@@ -209,11 +211,9 @@
 </div>
       </div>
       <label class="check" style="margin-top:12px"><input type="checkbox" name="skip_reup" {{ 'checked' if s.skip_reup }}>
-        <span>Bỏ video reup — ảnh bìa gần giống và cùng độ dài với video đã có của kênh (cùng clip do tài khoản khác
-          đăng lại)</span></label>
+        <span>Bỏ video reup (trùng clip kênh đã có)</span></label>
       <label class="check" style="margin-top:12px"><input type="checkbox" name="skip_ai" {{ 'checked' if s.skip_ai }}>
-        <span>Bỏ qua video làm bằng AI — Douyin gắn nhãn "nội dung do AI tạo", hoặc mô tả / hashtag ghi AI
-          (#AI, 即梦, 可灵, AI生成…)</span></label>
+        <span>Bỏ qua video làm bằng AI</span></label>
       <h3 style="margin:18px 0 4px">Danh sách chặn</h3>
       <div class="grid g2" style="gap:0 12px">
         <div><label for="f-block_authors">Tác giả Douyin bị chặn</label>
@@ -258,11 +258,11 @@
       <label class="check"><input type="checkbox" name="subs_enabled" {{ 'checked' if s.subs_enabled }}> Phụ đề tiếng Việt</label>
       <label class="check"><input type="checkbox" name="dub_enabled" {{ 'checked' if s.dub_enabled }}> Lồng tiếng Việt</label>
       <label class="check"><input type="checkbox" name="dub_text_only" {{ 'checked' if s.dub_text_only }}>
-        <span>Lồng tiếng cả video chỉ có chữ, không có lời (đọc phụ đề thành giọng)</span></label>
+        <span>Lồng tiếng cả video chỉ có chữ</span></label>
       <label class="check"><input type="checkbox" name="dub_keep_sfx" {{ 'checked' if s.dub_keep_sfx }}>
-        <span>Giữ tiếng gốc ngoài lời nói (tiếng mèo kêu, tiếng cười, tiếng động…) — chỉ tắt giọng Trung lúc có người nói</span></label>
+        <span>Giữ tiếng gốc ngoài lời nói (mèo kêu, tiếng động…)</span></label>
       <label class="check"><input type="checkbox" name="dub_duck_bg" {{ 'checked' if s.dub_duck_bg }}>
-        <span>Tự giảm nhạc nền: nhạc to hơn giọng đọc thì hạ xuống, và nhỏ đi lúc giọng Việt đang đọc</span></label>
+        <span>Tự giảm nhạc nền khi đang đọc</span></label>
       <label for="dpace">Tốc độ đọc</label>
       <select id="dpace" name="dub_pace">
         <option value="slow" {{ 'selected' if s.dub_pace == 'slow' }}>Chậm rãi — đọc thong thả, câu dịch gọn hơn</option>

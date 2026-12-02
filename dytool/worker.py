@@ -58,6 +58,10 @@ def release_models() -> bool:
     return freed
 
 
+# video vừa được duyệt / đặt lịch: chờ vài giây rồi mới đăng để nút Hoàn tác kịp (cả khi Chạy tự động đang bật)
+UNDO_GRACE = 8
+
+
 class Worker:
     def __init__(self, cfg: dict, store: Store):
         self.cfg = cfg
@@ -125,7 +129,7 @@ class Worker:
             # vừa Tạm dừng khi đang làm 1 việc dài: vòng cũ chưa thoát -> dùng tiếp, KHÔNG tạo vòng thứ 2
             self.store.log("Đã bật chạy tự động")
             return
-        self._recover_uploading()
+        self._recover_once()
         self._thread = threading.Thread(target=self._loop, daemon=True)
         self._thread.start()
         threading.Thread(target=self._warm_backends, daemon=True, name="warm-backends").start()
@@ -155,6 +159,17 @@ class Worker:
 
     UNSURE = ("dytool bị tắt / mất kết nối khi đang đăng — KIỂM TRA trên {where} xem bài đã lên chưa, "
               "chưa có thì duyệt lại (tool không tự đăng lại để tránh đăng trùng)")
+
+    _recovered = False
+
+    def _recover_once(self) -> None:
+        """Khôi phục video 'đang đăng' của lần chạy trước — CHỈ 1 lần / tiến trình, trước khi luồng làm việc đầu tiên
+        (chạy tự động hoặc việc bấm tay) bắt đầu. Gọi lại sau đó (bật Chạy tự động lúc luồng bấm tay đang đăng) sẽ
+        đánh dấu nhầm bài ĐANG đăng thành 'bị tắt giữa chừng' -> người dùng duyệt lại -> đăng trùng."""
+        if Worker._recovered:
+            return
+        Worker._recovered = True
+        self._recover_uploading()
 
     def _recover_uploading(self) -> None:
         """Lần chạy trước bị tắt giữa lúc đăng (app đóng, cập nhật, mất điện): không biết bài đã lên chưa ->
@@ -189,6 +204,7 @@ class Worker:
             return
         if not self._claim_machine_lock():
             raise RuntimeError("Đang có 1 dytool khác chạy trên máy này — làm ở bản đó, hoặc đóng bản kia")
+        self._recover_once()
         self._manual_thread = threading.Thread(target=self._manual_loop, daemon=True)
         self._manual_thread.start()
 
@@ -262,7 +278,8 @@ class Worker:
         Video "approved" (theo cài đặt kênh) KHÔNG tính: cái đó theo hạn mức / chạy tự động."""
         pages = {p["id"]: p for p in self.store.q("SELECT p.*, a.id acc FROM pages p JOIN accounts a ON a.id=p.account_id")}
         for row in self.store.q("SELECT * FROM videos WHERE status IN ('schedule_pending','publish_now') "
-                                "ORDER BY status='schedule_pending' DESC, updated_at"):
+                                "AND updated_at <= ? ORDER BY status='schedule_pending' DESC, updated_at",
+                                (int(time.time()) - UNDO_GRACE,)):
             page = pages.get(row["page_id"])
             if not page or self._no_profile(page["account_id"]):
                 continue
@@ -353,7 +370,7 @@ class Worker:
                                    f"(xem data/tdl_server.log) — video vẫn ở Tìm thấy", "error", page["id"])
                 return
         if self.store.video_settings(page, row)["dub_enabled"]:
-            progress.begin("edit", "Edit + lồng tiếng", page["name"], row["id"], row["desc"] or "")
+            progress.begin("edit", "Edit + lồng tiếng", page["name"], row["id"], row["desc_vi"] or row["desc"] or "")
             self.current = f"Đang bật giọng nói để edit {row['id']}"
             deadline = time.time() + 300
             while True:
@@ -635,7 +652,8 @@ class Worker:
         self._auto_schedule(by_id)
         # 1) gửi lịch lên Facebook/TikTok / đăng ngay / video đã duyệt (nếu kênh còn hạn mức)
         for row in self.store.q("SELECT * FROM videos WHERE status IN ('schedule_pending','publish_now','approved') "
-                                "ORDER BY status='schedule_pending' DESC, status='publish_now' DESC, updated_at"):
+                                "AND updated_at <= ? ORDER BY status='schedule_pending' DESC, status='publish_now' DESC, "
+                                "updated_at", (int(time.time()) - UNDO_GRACE,)):
             page = all_pages.get(row["page_id"]) if row["status"] != "approved" else by_id.get(row["page_id"])
             if page and page["platform"] == "tiktok" and row["status"] == "schedule_pending" \
                     and (row["scheduled_at"] or 0) > time.time() + TT_MAX_AHEAD:
@@ -694,9 +712,9 @@ class Worker:
         out = []
         for pid, vid in self.manual_queue():
             p = all_pages.get(pid)
-            r = self.store.one("SELECT desc FROM videos WHERE id=? AND page_id=?", (vid, pid))
+            r = self.store.one("SELECT desc, desc_vi FROM videos WHERE id=? AND page_id=?", (vid, pid))
             if p and r:
-                out.append({"act": "Edit ngay (bạn bấm)", "page": p["name"], "video": vid, "desc": r["desc"],
+                out.append({"act": "Edit ngay (bạn bấm)", "page": p["name"], "video": vid, "desc": r["desc_vi"] or r["desc"],
                             "when": None})
         for r in self.store.q("SELECT * FROM videos WHERE status IN ('schedule_pending','publish_now','approved') "
                               "ORDER BY status='schedule_pending' DESC, status='publish_now' DESC, updated_at"):
@@ -705,7 +723,7 @@ class Worker:
                 continue
             act = {"schedule_pending": "Gửi lịch lên " + ("TikTok" if p["platform"] == "tiktok" else "Facebook"),
                    "publish_now": "Đăng ngay", "approved": "Đăng (khi tới lượt theo giới hạn)"}[r["status"]]
-            out.append({"act": act, "page": p["name"], "video": r["id"], "desc": r["caption"] or r["desc"],
+            out.append({"act": act, "page": p["name"], "video": r["id"], "desc": r["caption"] or r["desc_vi"] or r["desc"],
                         "when": r["scheduled_at"]})
         for cp in self.store.q("SELECT * FROM crossposts WHERE status='pending' ORDER BY COALESCE(scheduled_at,0)"):
             dst = all_pages.get(cp["dst_page_id"])
@@ -716,7 +734,7 @@ class Worker:
             for r in self.store.q(f"SELECT * FROM videos WHERE status='{st}' ORDER BY likes DESC LIMIT 20"):
                 if r["page_id"] in pages:
                     out.append({"act": act, "page": pages[r["page_id"]]["name"], "video": r["id"],
-                                "desc": r["desc"], "when": None})
+                                "desc": r["desc_vi"] or r["desc"], "when": None})
         for p in pages.values():
             s = self.store.page_settings(p)
             due = self._last_scan.get(p["id"], 0) + float(s["poll_minutes"]) * 60
@@ -1095,7 +1113,7 @@ class Worker:
     def _download(self, page, row):
         self.current = f"Tải video {row['id']} ({page['name']})"
         from . import progress
-        progress.begin("download", "Tải video", page["name"], row["id"], row["desc"] or "")
+        progress.begin("download", "Tải video", page["name"], row["id"], row["desc_vi"] or row["desc"] or "")
         progress.step("Tải video từ Douyin")
         dest = self.data / "raw" / f"{row['id']}.mp4"
         try:
@@ -1151,7 +1169,7 @@ class Worker:
         from .editor import edit
         self.current = f"Edit + lồng tiếng {row['id']} ({page['name']})"
         from . import progress
-        progress.begin("edit", "Edit + lồng tiếng", page["name"], row["id"], row["desc"] or "")
+        progress.begin("edit", "Edit + lồng tiếng", page["name"], row["id"], row["desc_vi"] or row["desc"] or "")
         src = self.data / "raw" / f"{row['id']}.mp4"
         dst = self.data / "edited" / f"p{page['id']}_{row['id']}.mp4"
         s = self.store.video_settings(page, row)       # cài đặt kênh + cài đặt riêng của video
@@ -1281,7 +1299,10 @@ class Worker:
         if not why:
             return None
         msg = f"Đã đăng lên {where} nhưng KHÔNG đặt được ảnh cover: {why}"
-        self.store.log(f"[{page['name']}] {row['id']}: {msg}", "warn", page["id"])
+        try:    # gọi SAU khi bài đã lên: lỗi ở đây không được làm bài bị coi là đăng lỗi (-> duyệt lại = đăng trùng)
+            self.store.log(f"[{page['name']}] {row['id']}: {msg}", "warn", page["id"])
+        except Exception:       # noqa: BLE001
+            pass
         return msg
 
     def _upload(self, page, row):
@@ -1299,6 +1320,15 @@ class Worker:
         # bấm Huỷ lịch / Bỏ thì thôi). Bị tắt giữa chừng -> lần sau _recover_uploading trả về chờ duyệt
         if not self.store.set_video_if(row["id"], page["id"], (row["status"],), status="uploading"):
             return
+        # giữa lúc đọc và lúc nhận việc người dùng có thể đã đổi giờ / caption (cùng trạng thái): đọc lại. Giờ đổi ->
+        # trả việc lại, vòng sau tính lại từ đầu (quá giờ, cửa sổ hẹn giờ); caption đổi -> dùng caption mới
+        fresh = self.store.one("SELECT * FROM videos WHERE id=? AND page_id=?", (row["id"], page["id"]))
+        if fresh is None:
+            return
+        if fresh["scheduled_at"] != row["scheduled_at"]:
+            self.store.set_video_if(row["id"], page["id"], ("uploading",), status=row["status"])
+            return
+        row = fresh
         if page["platform"] == "tiktok":
             return self._upload_tiktok(page, row, when)
         self._upload_fb(page, row, when)
@@ -1382,7 +1412,10 @@ class Worker:
                        f"{src['name']} → {dst['name']}", cp["video_id"], caption)
         video = self.data / "edited" / f"p{src['id']}_{cp['video_id']}.mp4"
         acc_dir = self.store.account_dir(self.data, dst["account_id"])
-        self.store.set_crosspost(*key, status="uploading")    # bị tắt giữa chừng -> _recover_uploading, không đăng lại
+        # nhận việc nguyên tử (chỉ khi còn 'pending' với đúng giờ lúc đọc); bị tắt giữa chừng -> _recover_uploading
+        if not self.store.claim_crosspost(*key, cp["scheduled_at"]):
+            progress.end()
+            return
         try:
             res = tt_browser.publish(acc_dir, video, caption, schedule_at=when, headless=self._tt_headless(),
                                      expect_user=dst["profile_id"] or "",
@@ -1416,7 +1449,10 @@ class Worker:
                                       "groups": groups, "group_text": ps["group_text"],
                                       # ẩn khi đăng; Cài đặt › Gỡ lỗi bật thì hiện (debugmode — người dùng 2026-11-30)
                                       "show_browser": _debug_show(),
-                                      "cover": self._cover_for(page, row), "cover_fail": self._cover_fail(page),
+                                      # cover Facebook = thử nghiệm, chỉ khi kênh bật riêng (review 2026-12-02:
+                                      # bước này chưa chạy trên Facebook thật, dò nút theo chữ có thể bấm nhầm)
+                                      "cover": self._cover_for(page, row) if ps.get("fb_cover") else None,
+                                      "cover_fail": self._cover_fail(page),
                                       **{k: v for k, v in self.cfg.get("facebook", {}).items()
                                          if k in ("post_on_copyright_issue",)}},
                                      schedule_at=when)
@@ -1449,7 +1485,7 @@ class Worker:
     LINK_DELAY = 180                       # đăng xong 3 phút mới đọc link (Facebook còn xử lý thước phim)
     LINK_RETRY = (30 * 60, 3 * 3600)       # không thấy bài: thử lại sau 30 phút, 3 giờ — rồi thôi
     LINK_DAYS = 3
-    _LINK_SQL = ("SELECT v.id, v.page_id, v.caption, v.uploaded_at, v.fb_url, p.platform, p.asset_id, p.profile_id, "
+    _LINK_SQL = ("SELECT v.id, v.page_id, v.caption, v.uploaded_at, v.fb_url, v.error, p.platform, p.asset_id, p.profile_id, "
                  "p.name page_name, p.account_id FROM videos v JOIN pages p ON p.id=v.page_id "
                  "WHERE v.status='uploaded' AND v.uploaded_at>? AND v.uploaded_at<=? ")
 
@@ -1534,7 +1570,10 @@ class Worker:
                 post = found.get(v["id"])
                 if post and post.get("url"):
                     extra = {} if tt else {"uploaded_at": post["created_at"]}   # giờ Facebook đăng thật
-                    if self.store.set_video_if(v["id"], pid, expect=("uploaded",), fb_url=post["url"], error=None,
+                    # chỉ xoá cảnh báo "không thấy bài"; cảnh báo khác (không đặt được cover…) giữ lại
+                    err = v["error"] if "error" in v.keys() else None
+                    keep = None if (err or "").startswith("Không thấy bài") else err
+                    if self.store.set_video_if(v["id"], pid, expect=("uploaded",), fb_url=post["url"], error=keep,
                                                **extra):
                         n += 1
                     self._link_tries.pop(key, None)

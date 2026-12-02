@@ -165,7 +165,7 @@
       <div class="card-h"><h2 id="h-ch">Kênh đang bật</h2><div class="spacer"></div><span class="small muted">hôm nay / giới hạn</span></div>
       {% for c in chans %}
       <a class="ch-row" href="/pages/{{ c.id }}">
-        <span class="ch-av" style="background:{{ c.color }}" aria-hidden="true">{{ c.name[:1]|upper }}</span>
+        <span class="ch-av" style="background:{{ c.color }}" aria-hidden="true">{{ (c.name or '?')[:1]|upper }}</span>
         <span class="ch-main"><b class="trunc">{{ c.name }}</b>
           <span class="small muted">{{ 'TikTok' if c.tt else 'Facebook' }}{% if c.review %} · {{ c.review }} chờ duyệt{% endif %}</span></span>
         <span class="small num muted">{{ c.n }} / {{ c.cap }}</span>

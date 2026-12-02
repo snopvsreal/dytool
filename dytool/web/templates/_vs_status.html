@@ -18,7 +18,7 @@
         {% elif st == 'missing' %}{% set dl = info.download or {} %}{% if dl.phase in ('downloading', 'verifying') %}{{ '%.1f'|format((dl.done or 0) / 1e9) }} / {{ '%.1f'|format((dl.total or 0) / 1e9) }} GB
           <progress max="{{ dl.total or 1 }}" value="{{ dl.done or 0 }}" style="display:block; width:100%; margin-top:6px"></progress>
           {% elif dl.phase == 'error' %}{{ dl.error }}{% else %}Chưa tải model giọng nói (3,3 GB).{% endif %}
-        {% else %}Tự bật khi cần.{% endif %}</p>
+        {% endif %}</p>
       {% if st == 'ok' and m.get('fallback') %}
       <p class="hint" style="margin-top:6px; color:var(--warn)">GPU lỗi, đang đọc bằng CPU.</p>
       <details style="margin-top:4px"><summary class="hint">Chi tiết kỹ thuật</summary><code style="font-size:12px; word-break:break-all">{{ m.fallback }}</code></details>

@@ -10,7 +10,8 @@
   {% if job and job.state in ('waiting', 'running') %}
   <div hx-get="/videos/{{ pid }}/{{ vid }}/io-status" hx-trigger="load" hx-swap="outerHTML" hx-target="this"></div>
   {% endif %}
-  <div class="cv-row">
+  {% if locked %}<p class="small muted" style="margin:0 0 10px">Video đã gửi lên nền tảng — cover không sửa được nữa.</p>{% endif %}
+  <fieldset class="cv-row" {{ 'disabled' if locked }}>
     {% if st %}
     <a class="cv-main {{ 'is-off' if st.off }}" href="{{ media }}cover.jpg?v={{ ver }}" target="_blank" rel="noopener"
        title="Mở ảnh cover cỡ thật">
@@ -73,6 +74,6 @@
       </div>
       {% if st and st.ai_err %}<p class="small muted" style="margin:0">AI: {{ st.ai_err }}</p>{% endif %}
     </div>
-  </div>
+  </fieldset>
   {% if pv %}<p class="cv-lbl" style="margin:18px 0 0">Xem trước trên nền tảng</p>{% include "_cover_preview.html" %}{% endif %}
 </section>

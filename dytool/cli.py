@@ -112,9 +112,11 @@ def cmd_cookie(cfg, args):
 def cmd_ui(cfg, args):
     import uvicorn
     from .web.app import create_app
-    host = "0.0.0.0" if args.lan else "127.0.0.1"
-    con.print(f"Giao diện: http://127.0.0.1:{args.port}" + ("  (mở được từ máy khác cùng wifi)" if args.lan else ""))
-    uvicorn.run(create_app(args.config, autostart=args.autostart, lan=args.lan), host=host, port=args.port,
+    if args.lan:    # mở toàn quyền cho cả mạng KHÔNG mật khẩu (review 2026-12-02) -> bỏ, dùng máy chủ điện thoại có mật khẩu
+        con.print("[yellow]--lan đã bỏ (ai cùng mạng cũng điều khiển được dytool, không cần mật khẩu). Mở từ điện thoại: "
+                  "Cài đặt › Điện thoại (có mật khẩu, chỉ mạng nhà).[/]")
+    con.print(f"Giao diện: http://127.0.0.1:{args.port}")
+    uvicorn.run(create_app(args.config, autostart=args.autostart), host="127.0.0.1", port=args.port,
                 log_level="warning")
 
 
@@ -188,7 +190,7 @@ def main():
     sub.add_parser("fb-check", help="kiểm tra token Facebook").set_defaults(f=cmd_fbcheck)
     p = sub.add_parser("ui", help="mở giao diện web quản lý nhiều tài khoản / Page")
     p.add_argument("--port", type=int, default=8000)
-    p.add_argument("--lan", action="store_true", help="cho phép mở từ điện thoại/máy khác cùng mạng")
+    p.add_argument("--lan", action="store_true", help="(đã bỏ — dùng Cài đặt › Điện thoại)")
     p.add_argument("--autostart", action="store_true", help="tự bật chạy tự động khi mở giao diện")
     p.set_defaults(f=cmd_ui)
     sub.add_parser("fb-login", help="mở trình duyệt để đăng nhập Facebook 1 lần (lưu phiên)").set_defaults(

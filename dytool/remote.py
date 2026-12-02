@@ -121,6 +121,10 @@ class Gate:
             return await self._send(send, 403, "dytool chỉ mở cho máy trong cùng mạng nhà", ctype="text/plain; charset=utf-8")
         hdrs = {k.decode().lower(): v.decode("latin-1") for k, v in scope.get("headers") or []}
         host = hdrs.get("host", "")
+        # chống DNS rebinding: chỉ nhận địa chỉ IP mạng nhà (điện thoại mở bằng http://192.168.x.x:8010), không tên miền
+        if not private_ip(urlsplit("//" + host).hostname or ""):
+            return await self._send(send, 400, "Mở dytool bằng địa chỉ IP trong mạng nhà (vd http://192.168.1.5:8010)",
+                                    ctype="text/plain; charset=utf-8")
         method = scope.get("method", "GET")
         if method not in ("GET", "HEAD", "OPTIONS"):
             src = hdrs.get("origin") or hdrs.get("referer")

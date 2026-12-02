@@ -25,11 +25,11 @@
   {% if pv.tt %}
   <div class="pv-pane pv-grid" data-pane="grid">
     <div class="pv-phone">
-      <div class="pv-head"><span class="pv-av"><b>{{ pv.tt_name[:1] }}</b><img src="/avatars/{{ pid }}" alt="" onerror="this.remove()"></span>
+      <div class="pv-head"><span class="pv-av"><b>{{ (pv.tt_name or '?')[:1] }}</b><img src="/avatars/{{ pid }}" alt="" onerror="this.remove()"></span>
         <span class="pv-name">@{{ pv.tt_name }}</span></div>
       <div class="pv-g3">
         {{ tile(img, True, '0') }}
-        {% for o in pv.others[:5] %}{{ tile(o, False, ['12,4K', '3.180', '45,1K', '890', '7.302'][loop.index0]) }}{% endfor %}
+        {% for o in pv.others[:5] %}{{ tile(o) }}{% endfor %}
         {% for _ in range(5 - pv.others[:5]|length) %}{{ tile('', False, '') }}{% endfor %}
       </div>
     </div>
@@ -40,7 +40,7 @@
         <div class="pv-card is-me">
           {{ tile(img, True, '') }}
           <p class="pv-cap">{{ pv.caption or 'Caption video' }}</p>
-          <p class="pv-by"><span class="pv-av sm"><b>{{ pv.tt_name[:1] }}</b></span>{{ pv.tt_name }}</p>
+          <p class="pv-by"><span class="pv-av sm"><b>{{ (pv.tt_name or '?')[:1] }}</b></span>{{ pv.tt_name }}</p>
         </div>
         <div class="pv-card">
           {{ tile(pv.others[0] if pv.others else '', False, '') }}
@@ -54,11 +54,11 @@
   {% if pv.fb %}
   <div class="pv-pane pv-fb" data-pane="fb">
     <div class="pv-phone">
-      <div class="pv-head"><span class="pv-av"><b>{{ pv.name[:1] }}</b><img src="/avatars/{{ pid }}" alt="" onerror="this.remove()"></span>
+      <div class="pv-head"><span class="pv-av"><b>{{ (pv.name or '?')[:1] }}</b><img src="/avatars/{{ pid }}" alt="" onerror="this.remove()"></span>
         <span class="pv-name">{{ pv.name }}</span><span class="pv-tabname">Thước phim</span></div>
       <div class="pv-g3 r916">
         {{ tile(img, True, '0') }}
-        {% for o in pv.others[:5] %}{{ tile(o, False, ['8,2K', '1.402', '23K', '615', '3.977'][loop.index0]) }}{% endfor %}
+        {% for o in pv.others[:5] %}{{ tile(o) }}{% endfor %}
         {% for _ in range(5 - pv.others[:5]|length) %}{{ tile('', False, '') }}{% endfor %}
       </div>
     </div>

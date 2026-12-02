@@ -833,3 +833,51 @@ def attach(pw, acc_dir: Path, headless: bool):
                 pass
     ctx.close = close                # nơi gọi vẫn dùng ctx.close() như trước
     return ctx
+
+
+# ---------- đưa file vào ô chọn file (input[type=file]) ----------
+# Trình duyệt ShardX được điều khiển qua CDP (connect_over_cdp) -> Playwright coi là "trình duyệt ở máy khác" và GỬI CẢ
+# NỘI DUNG file qua kết nối, giới hạn 50 MB: video dài (người dùng 2026-12-02, video 1:16) lỗi "Cannot transfer files
+# larger than 50Mb to a browser not co-located with the server". Trình duyệt chạy CÙNG máy -> chỉ cần đưa ĐƯỜNG DẪN:
+# lệnh CDP DOM.setFileInputFiles (trình duyệt tự đọc file, không giới hạn dung lượng, vẫn phát sự kiện input / change).
+_DIRECT_MAX = 40 * 1024 * 1024
+_FIND_JS = """(m) => { const find = (d) => {
+  const e = d.querySelector('[data-dy-file="' + m + '"]'); if (e) return e;
+  for (const f of d.querySelectorAll('iframe')) { try { const r = f.contentDocument && find(f.contentDocument);
+    if (r) return r; } catch (_) {} }
+  return null; }; return find(document); }"""
+
+
+def set_files(page, target, path, timeout: float = 600_000) -> None:
+    """Đưa 1 file vào input[type=file]. target = Locator / ElementHandle của ô đó (hoặc FileChooser.element).
+    File nhỏ: cách thường của Playwright; file lớn: qua CDP bằng đường dẫn (xem chú thích trên)."""
+    import uuid
+    p = Path(path).resolve()
+    if p.stat().st_size <= _DIRECT_MAX:
+        target.set_input_files(str(p), timeout=timeout)
+        return
+    el = target.element_handle(timeout=timeout) if hasattr(target, "element_handle") else target
+    mark = uuid.uuid4().hex
+    el.evaluate("(e, m) => e.setAttribute('data-dy-file', m)", mark)
+    frame = el.owner_frame()
+    sessions = [page] + ([frame] if frame is not None and frame != page.main_frame else [])
+    last = "không thấy ô chọn file"
+    for owner in sessions:          # trang chính (cả iframe cùng nguồn), rồi iframe khác tiến trình (nếu có)
+        try:
+            cdp = page.context.new_cdp_session(owner)
+        except Exception as e:      # noqa: BLE001
+            last = f"{type(e).__name__}: {e}"
+            continue
+        try:
+            r = cdp.send("Runtime.evaluate", {"expression": f"({_FIND_JS})({json.dumps(mark)})"})
+            oid = (r.get("result") or {}).get("objectId")
+            if not oid:
+                continue
+            cdp.send("DOM.setFileInputFiles", {"files": [str(p)], "objectId": oid})
+            return
+        except Exception as e:      # noqa: BLE001
+            last = f"{type(e).__name__}: {e}"
+        finally:
+            with contextlib.suppress(Exception):
+                cdp.detach()
+    raise RuntimeError(f"Không đưa được file {p.name} ({p.stat().st_size / 1048576:.0f} MB) vào trình duyệt: {last}")

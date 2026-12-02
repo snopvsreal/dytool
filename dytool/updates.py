@@ -595,8 +595,19 @@ class _Hold:
             lk.release()
 
 
+# Link tải chỉ được trỏ vào đúng kho GitHub của từng thành phần: link + mã SHA256 có thể cùng đến từ Worker
+# (dytool.no1td.app) -> Worker / tên miền bị chiếm cũng không đưa được file của kho khác (review 2026-12-02)
+ALLOWED_DL = (f"https://github.com/{REPO}/releases/download/",
+              "https://github.com/BtbN/FFmpeg-Builds/releases/download/",
+              f"https://codeload.github.com/{TDL_REPO}/zip/")
+
+
 def _download(part: str, url: str, sha256: str, dest: Path, label: str, size: int = 0) -> Path:
     """Tải có tiến độ. sha256 rỗng = không có mã để đối chiếu (chỉ dùng cho mã nguồn codeload của GitHub)."""
+    if not url.startswith(ALLOWED_DL) or ".." in url:
+        raise RuntimeError(f"Link tải {label} không thuộc kho GitHub của nó — không tải ({url[:120]})")
+    if not sha256 and not url.startswith(f"https://codeload.github.com/{TDL_REPO}/zip/"):
+        raise RuntimeError(f"Bản phát hành không có mã SHA256 cho {label} — không cài")
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_name(dest.name + ".part")
     h = hashlib.sha256()
@@ -662,7 +673,7 @@ def _lock_norm(text: str) -> str:
     return re.sub(r'(name = "dytool"\r?\nversion = )"[^"]*"', r'\1""', text)
 
 
-def _apply_dytool_fast(info: dict) -> None:
+def _apply_dytool_fast(info: dict, worker=None) -> None:
     a = info["app"]
     if not re.fullmatch(r"[0-9a-f]{64}", a["sha256"] or ""):
         raise RuntimeError("bản phát hành không công bố mã SHA256 cho gói cập nhật — không cài")
@@ -688,6 +699,15 @@ def _apply_dytool_fast(info: dict) -> None:
         script = ROOT / "scripts" / "apply_update.ps1"
     run = UPD_DIR / "apply_update.ps1"          # chạy bản chép: scripts/ sắp bị thay
     shutil.copy(script, run)
+    release = _hold_for_quit(worker)
+    try:
+        _launch_fast(info, run, libs_changed)
+    except Exception:
+        release()
+        raise
+
+
+def _launch_fast(info: dict, run: Path, libs_changed: bool) -> None:
     plan = {"root": str(ROOT), "stage": str(STAGE), "version": info["version"], "from": installed(),
             "pid": os.getpid(), "uv": _uv(), "variant": _torch_variant(),
             "relaunch": (ROOT / "dytool.exe").exists() and sys.platform == "win32"}
@@ -715,11 +735,12 @@ def _apply_dytool_fast(info: dict) -> None:
     # không có cửa sổ app (chạy `dytool ui`): script tự đóng tiến trình còn lại sau khi chờ
 
 
-def _apply_dytool_installer(info: dict) -> None:
+def _apply_dytool_installer(info: dict, worker=None) -> None:
     a = info.get("setup")
     if not a or not re.fullmatch(r"[0-9a-f]{64}", a["sha256"] or ""):
         raise RuntimeError("bản phát hành không có file cài kèm mã SHA256 — không cài")
     exe = _download("dytool", a["url"], a["sha256"], UPD_DIR / a["file"], "trình cài", a["size"])
+    _hold_for_quit(worker)      # app sắp bị trình cài đóng: giữ khoá tới lúc thoát
     _set("dytool", "installing", "Đang mở trình cài — dytool sẽ tự đóng rồi mở lại khi cài xong")
     args = [str(exe), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/RELAUNCH",
             f"/LOG={UPD_DIR / 'dytool-update.log'}"]
@@ -735,9 +756,26 @@ def _apply_dytool_installer(info: dict) -> None:
 def _do_dytool(worker) -> None:
     info = _latest["dytool"]
     if info.get("app") and info["app"].get("sha256"):
-        _apply_dytool_fast(info)
+        _apply_dytool_fast(info, worker)
     else:
-        _apply_dytool_installer(info)
+        _apply_dytool_installer(info, worker)
+
+
+def _hold_for_quit(worker):
+    """Ngay trước khi đóng app để áp bản mới: giữ khoá `_busy` (không việc đăng nào bắt đầu được nữa) và kiểm tra lại
+    không có bài đang đăng — lúc bấm Cập nhật thì rảnh, nhưng tải gói mất vài phút, trong lúc đó worker có thể đã nhận
+    1 bài (review 2026-12-02). Chờ bài đang đăng xong tối đa 15 phút. Trả hàm nhả khoá (gọi khi áp bản mới lỗi)."""
+    lk = getattr(worker, "_busy", None)
+    if lk is not None:
+        _set("dytool", "installing", "Chờ việc đang làm xong rồi khởi động lại…")
+        if not lk.acquire(timeout=900):
+            raise RuntimeError("dytool vẫn đang tải / edit / đăng video sau 15 phút — cập nhật lại sau")
+    why = busy_reason()
+    if why:
+        if lk is not None:
+            lk.release()
+        raise RuntimeError(why)
+    return (lambda: lk.release()) if lk is not None else (lambda: None)
 
 
 # ---------- backend tải Douyin ----------

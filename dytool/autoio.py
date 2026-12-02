@@ -224,7 +224,14 @@ def set_texts(data: Path, pid: int, vid: str, intro_title: str | None = None, ou
         raise ValueError("Video này không có intro / outro tự động")
     t = st.setdefault("texts", {})
     if intro_title is not None:
-        t["intro_title"] = clean_lines(intro_title, 40)
+        from . import cover
+        cst = cover.state(data, pid, vid) or {}
+        cover_title = "" if cst.get("style") == "plain" else clean_lines(cst.get("title") or "")
+        new = clean_lines(intro_title)          # cùng giới hạn với tiêu đề cover (48 ký tự / dòng, 3 dòng)
+        if new == cover_title:
+            t.pop("intro_title", None)          # chữ y như cover -> vẫn THEO cover (sửa cover thì intro đổi theo)
+        else:
+            t["intro_title"] = new
     if outro_name is not None:
         t["outro_name"] = plain_lines(outro_name, 60, 2)
     if outro_cta is not None:
@@ -385,8 +392,12 @@ def _fit_font(draw, text: str, path: Path, size: int, min_size: int, maxw: float
     while True:
         font = ImageFont.truetype(str(path), size)
         lines = _wrap(draw, text, font, maxw)
-        if size <= min_size or (len(lines) <= max_lines and all(draw.textlength(l, font=font) <= maxw for l in lines)):
-            return font, lines[:max_lines], size
+        fits = all(draw.textlength(l, font=font) <= maxw for l in lines)
+        if len(lines) <= max_lines and fits:
+            return font, lines, size
+        # nhỏ hết mức mà vẫn nhiều dòng: nhỏ thêm (tới 60 %) và cho thêm dòng — KHÔNG cắt mất dòng người dùng gõ
+        if size <= min_size and (size <= min_size * 0.6 or (len(lines) <= max_lines * 2 and fits)):
+            return font, lines[:max_lines * 2], size
         size -= max(2, size // 14)
 
 
