@@ -464,7 +464,7 @@ _DONE_JS = r"""() => {
 }"""
 
 
-def _click_post(page, shot: Path) -> str:
+def _click_post(page, shot: Path, sched: bool = False) -> str:
     """Bấm nút Post / Schedule ĐÚNG 1 LẦN rồi chờ dấu hiệu TikTok đã nhận bài. Không thấy -> TTError "kiểm tra trên
     TikTok" (worker trả video về Chờ duyệt kèm lời nhắc, KHÔNG bấm lại -> không đăng trùng)."""
     from . import progress
@@ -480,6 +480,7 @@ def _click_post(page, shot: Path) -> str:
     btn.scroll_into_view_if_needed()
     progress.no_return()                      # từ đây nút Dừng không ngắt được nữa
     btn.click(timeout=15_000)
+    posted_now = False                        # hộp "Post now" chỉ bấm 1 lần
     deadline = time.time() + 120
     while time.time() < deadline:
         time.sleep(1.5)
@@ -495,7 +496,18 @@ def _click_post(page, shot: Path) -> str:
             return done
         post_now = page.locator(".TUXModal-overlay[data-transition-status=open] button", has_text="Post now")
         if post_now.count():                  # TikTok còn đang kiểm tra nội dung -> hỏi "Post now?"
-            post_now.first.click()
+            if sched:
+                # đang HẸN GIỜ mà TikTok hỏi "Post now": bấm có thể đăng ngay thay vì đúng giờ hẹn (review 2026-12-02)
+                # -> không bấm, dừng. Chưa xác nhận hộp này thì thường chưa đăng, nhưng vẫn nhắc kiểm tra cho chắc
+                try:
+                    page.screenshot(path=str(shot), full_page=True)
+                except Exception:
+                    pass
+                raise TTError("TikTok hỏi “Post now” trong lúc hẹn giờ — dytool KHÔNG bấm (có thể thành đăng ngay). "
+                              f"KIỂM TRA trong TikTok Studio xem bài đã có chưa (ảnh: {shot.parent.name}/{shot.name})")
+            if not posted_now:
+                posted_now = True
+                post_now.first.click()
     try:
         page.screenshot(path=str(shot), full_page=True)
     except Exception:
@@ -569,7 +581,17 @@ def _apply_cover(page, cover: Path, shot: Path | None, fail: str, info: dict) ->
     progress.step("Không đặt được cover — đăng tiếp không cover")
 
 
-def publish(acc_dir: Path, video: Path, caption: str, schedule_at: dt.datetime | None = None,
+_publish_lock = __import__("threading").Lock()
+
+
+def publish(*a, **kw) -> dict:
+    """Đăng 1 video (xem _publish). Khoá: _publish tạm thay hàm của thư viện tiktok-uploader cho cả tiến trình —
+    2 lượt đăng chồng nhau sẽ dùng nhầm hàm của nhau (review 2026-12-02)."""
+    with _publish_lock:
+        return _publish(*a, **kw)
+
+
+def _publish(acc_dir: Path, video: Path, caption: str, schedule_at: dt.datetime | None = None,
             dry_run: bool = False, headless: bool = False, expect_user: str = "", cover: Path | None = None,
             cover_fail: str = "stop") -> dict:
     """Đăng (hoặc hẹn giờ) 1 video lên TikTok. dry_run=True: điền hết form rồi DỪNG trước nút Post.
@@ -652,7 +674,7 @@ def publish(acc_dir: Path, video: Path, caption: str, schedule_at: dt.datetime |
                 def post(p):           # nút Dừng: dừng được tới ngay trước khi bấm Post, sau đó thì không
                     last_check(p)
                     progress.step("Bấm " + ("Schedule" if sched else "Post"))
-                    result["done"] = _click_post(p, log_dir / f"{stamp}_{video.stem}_posted.png")
+                    result["done"] = _click_post(p, log_dir / f"{stamp}_{video.stem}_posted.png", bool(sched))
                 tu._post_video = post
             tu.complete_upload_form(page, str(video.resolve()), caption[:2200], sched, False,
                                     cover_path=str(cover.resolve()) if cover else None, num_retries=2,

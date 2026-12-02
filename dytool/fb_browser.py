@@ -415,6 +415,22 @@ def _time_ok(shown: str, when) -> bool:
     return False
 
 
+_GMT_RE = r"(?:GMT|UTC)\s*([+\-−])\s*(\d{1,2})(?::?(\d{2}))?(?!\d)"
+
+
+def _gmt_offsets(page_or_text) -> set:
+    """Các độ lệch giờ "GMT+07:00" / "UTC+7" / "GMT−5:30" trên trang -> {(giờ có dấu, phút)}."""
+    import re
+    try:
+        text = page_or_text if isinstance(page_or_text, str) else page_or_text.inner_text("body")
+    except Exception:       # noqa: BLE001
+        return set()
+    out = set()
+    for sign, h, m in re.findall(_GMT_RE, text):
+        out.add(((-1 if sign in "-−" else 1) * int(h), int(m or 0)))
+    return out
+
+
 def _set_schedule(page, when, log_dir: Path | None = None, stamp: str = "") -> None:
     """Chọn tab Lên lịch rồi điền ngày/giờ (giờ Việt Nam). Kiểm tra múi giờ của Page là UTC+7.
     Ô ngày gõ theo đúng thứ tự placeholder (dd/mm hay mm/dd); ô giờ 12 giờ (có ô SA/CH, AM/PM) thì gõ giờ 12 + buổi."""
@@ -425,6 +441,14 @@ def _set_schedule(page, when, log_dir: Path | None = None, stamp: str = "") -> N
         if page.get_by_text(re.compile(r"^[A-Z][a-z]+/[A-Za-z_]+$")).count() else ""
     if tz and tz not in FB_TZ_OK:
         raise FBError(f"Múi giờ lên lịch của Page là {tz}, khác giờ Việt Nam — dừng để tránh đăng sai giờ")
+    if not tz:      # giao diện có thể ghi lệch giờ dạng "GMT+07:00" / "UTC+7" thay cho tên vùng
+        offs = _gmt_offsets(page)
+        if offs and offs != {(7, 0)}:
+            bad = sorted(o for o in offs if o != (7, 0))[0]
+            raise FBError(f"Múi giờ lên lịch của Page là GMT{bad[0]:+d}:{bad[1]:02d}, khác giờ Việt Nam (GMT+7) — dừng "
+                          "để tránh đăng sai giờ")
+        if not offs:
+            print("Không đọc được múi giờ lên lịch của Page — vẫn đặt lịch theo giờ Việt Nam", flush=True)
     date = page.locator('input[placeholder*="yyyy" i], input[placeholder*="yy" i]').first
     if not date.count():
         date = page.locator('input[placeholder="dd/mm/yyyy"]').first

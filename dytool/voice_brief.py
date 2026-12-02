@@ -308,7 +308,7 @@ def save_style(entry: dict) -> dict:
     e["created_at"] = time.time()
     with _lock:
         items = [x for x in load_styles() if (x.get("name") or "").lower() != (e["name"] or "").lower()
-                 and x.get("profile_id") != e["profile_id"]]
+                 and not (e["profile_id"] and x.get("profile_id") == e["profile_id"])]
         items.insert(0, e)
         _write(items)
     return e

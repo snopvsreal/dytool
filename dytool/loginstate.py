@@ -53,9 +53,12 @@ def fail(path: Path, msg: str) -> None:
 
 def read(path: Path) -> dict | None:
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        d = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+    if not isinstance(d, dict) or not all(k in d for k in ("state", "steps", "step", "ts")) or not isinstance(d["steps"], list):
+        return None
+    return d
 
 
 def view(path: Path, alive: bool) -> dict | None:

@@ -243,13 +243,17 @@
       const app = document.querySelector('.app'); if (app) app.dataset.rev = doc.querySelector('.app')?.dataset.rev || v;
     };
     window.__dyLiveNow = () => { dirty = false; refresh(''); };    // vẽ lại ngay (vd. vừa xoá video)
+    let inflight = false;       // mạng / máy chậm: không chồng lượt hỏi + vẽ lại (bản cũ về sau đè bản mới)
     setInterval(async () => {
-      if (document.hidden) return;
+      if (document.hidden || inflight) return;
+      inflight = true;
       try {
-        const v = await (await fetch('/partials/rev', { cache: 'no-store' })).text();
-        if (v !== document.querySelector('.app')?.dataset.rev) pending = v;
-      } catch (e) { return; }
-      if (pending && !busy()) { const v = pending; pending = false; refresh(v); }
+        try {
+          const v = await (await fetch('/partials/rev', { cache: 'no-store' })).text();
+          if (v !== document.querySelector('.app')?.dataset.rev) pending = v;
+        } catch (e) { return; }
+        if (pending && !busy()) { const v = pending; pending = false; await refresh(v); }
+      } finally { inflight = false; }
     }, 3000);
   }
   // Hỏi lại (hx-confirm) bằng <dialog id="dy-confirm"> trong trang thay cho confirm() gốc của trình duyệt / WebView2.
@@ -351,9 +355,16 @@
     const openView = async (key, seq) => {
       const [pid, vid] = key.split(':'); const d = dlg(); if (!d) return;
       const my = (window.__dyVvOpen = (window.__dyVvOpen || 0) + 1);      // bấm liền 2 video: chỉ lấy lần bấm sau
-      const r = await fetch(`/videos/${encodeURIComponent(pid)}/${encodeURIComponent(vid)}/view` + (seq ? '?seq=' + encodeURIComponent(seq) : ''));
-      if (!r.ok) { window.__dyToast && window.__dyToast(await r.text()); return; }
-      const html = await r.text(); if (my !== window.__dyVvOpen) return;
+      let r, html;
+      try {
+        r = await fetch(`/videos/${encodeURIComponent(pid)}/${encodeURIComponent(vid)}/view` + (seq ? '?seq=' + encodeURIComponent(seq) : ''));
+        html = await r.text();
+      } catch (e) {       // mất kết nối với dytool: báo thay vì im lặng
+        if (my === window.__dyVvOpen) window.__dyToast && window.__dyToast('Không mở được video — dytool không trả lời, thử lại');
+        return;
+      }
+      if (my !== window.__dyVvOpen) return;      // đã bấm video khác: bỏ cả phản hồi lỗi của lần trước
+      if (!r.ok) { window.__dyToast && window.__dyToast(html || `Không mở được video (lỗi ${r.status})`); return; }
       d.innerHTML = html;
       if (window.htmx) htmx.process(d);       // khối duyệt trong hộp gửi bằng hx-post: phải cho htmx biết phần tử mới
       selTab(d, window.__dyVvTab);
@@ -511,10 +522,24 @@
       const d = chset(); if (!d) return;
       const body = d.querySelector('#chset-body');
       body.innerHTML = '<div class="chset-wait"><span class="spin" aria-hidden="true"></span> Đang mở cài đặt kênh…</div>';
+      body.dataset.want = String(id);           // mở kênh A rồi B khi A chưa tải xong: bỏ phản hồi của A
+      body.dataset.wantTab = tab || '';
       if (!d.open) d.showModal();
       htmx.ajax('GET', `/pages/${id}/settings` + (tab ? '?tab=' + encodeURIComponent(tab) : ''),
                 { target: '#chset-body', select: '#ch-settings-root', swap: 'innerHTML' });
     };
+    document.addEventListener('htmx:beforeSwap', (e) => {
+      if (e.detail.target?.id !== 'chset-body') return;
+      const m = (e.detail.requestConfig?.path || '').match(/^\/pages\/(\d+)\/settings/);
+      const want = e.detail.target.dataset.want;
+      if (m && want && m[1] !== want) {
+        // phản hồi của kênh mở trước: bỏ, rồi tải kênh đang muốn (htmx có thể đã bỏ yêu cầu sau vì trùng đích)
+        e.detail.shouldSwap = false;
+        const tab = e.detail.target.dataset.wantTab;
+        setTimeout(() => htmx.ajax('GET', `/pages/${want}/settings` + (tab ? '?tab=' + encodeURIComponent(tab) : ''),
+                                   { target: '#chset-body', select: '#ch-settings-root', swap: 'innerHTML' }), 0);
+      }
+    });
     // nội dung hộp vừa nạp: form thường (không hx-post) gửi xong thì ở lại trong hộp, không đổi trang phía sau
     document.addEventListener('htmx:afterSwap', (e) => {
       if (e.detail.target?.id !== 'chset-body') return;

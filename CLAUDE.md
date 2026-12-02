@@ -352,6 +352,32 @@ nhất); `Store._upgrade_sources` đổi nguồn từ khoá kiểu cũ (còn `pu
   qua CDP + file 70 MB (ô thường, qua hộp chọn file, trong iframe). Thêm chỗ tải file mới: dùng hàm này, đừng
   `set_input_files` / `set_files` thẳng.
 
+**Tối ưu + soát 3 vòng (2026-12-02, Codex + tự kiểm chứng; người dùng: "tối ưu tính năng hiện có", "soát hết lỗi vặt")**:
+- **Codex CLI trên Windows KHÔNG đọc được file** (sandbox từ chối mọi lệnh PowerShell, cả `-s workspace-write` /
+  `approval_policy=never`): dán mã vào đề bài, chia nhóm ≤ 270 KB, chạy song song `codex exec --ignore-user-config
+  --skip-git-repo-check -s read-only -o out.md - < prompt.md`. Codex hay nhầm — kiểm chứng từng mục trong code trước khi sửa.
+- **Sửa file bằng heredoc trong Git Bash có thể NUỐT dấu `\`** (regex `\b` thành ký tự backspace thật — đã làm hỏng
+  regex múi giờ Facebook 1 lần; docs/DEVELOPMENT.md có `installer\build` hỏng từ 0.6.8). Nội dung có `\`: dùng Edit /
+  Write rồi chạy file. Sau khi sửa: `LC_ALL=C grep -rlP '[\x00-\x08\x0b\x0c\x0e-\x1f]'` trên .py/.html/.css/.js/.md.
+- Đăng bài: TikTok đang HẸN GIỜ mà hiện hộp "Post now" -> KHÔNG bấm (có thể thành đăng ngay), dừng + nhắc kiểm tra;
+  đăng ngay thì bấm hộp đó tối đa 1 lần. Nền tảng đã nhận bài mà bước sau lỗi (ghi CSDL…) -> `worker._posted_but` ghi
+  Đã đăng / Đã lên lịch kèm lời nhắc, KHÔNG về Chờ duyệt (cờ `posted`; đăng kèm cũng vậy). `tt_browser.publish` có khoá
+  (`_publish` tạm thay hàm của tiktok-uploader cho cả tiến trình). `browsers.attach` khoá theo hồ sơ (`_profile_lock`)
+  quanh bước kiểm tra "đang mở" + launch. Múi giờ Facebook: tên vùng không đọc được thì đọc "GMT+07:00 / UTC+7"
+  (`fb_browser._gmt_offsets`, có phút) — khác (7, 0) thì dừng; không đọc được gì thì vẫn đặt lịch (chưa thử FB thật).
+- Khoá / luồng: `services.start_voicestudio` có khoá (2 luồng cùng bật = 2 máy chủ 1 cổng); khôi phục sao lưu giữ
+  `worker._busy`; cập nhật bằng trình cài nhả khoá nếu mở trình cài lỗi + sau 15 phút; "Cập nhật tất cả" nhận việc trong
+  `_lock`; `autoio.assemble` kiểm `still_ok` NGAY trước khi thay file; `cover.remove` dùng khoá như make / edit.
+- Tốc độ (đo trên bản sao CSDL thật nhân lên 22.000 video): thêm index `ix_videos_*` / `ix_logs_page` /
+  `ix_crossposts_status` (Store.migrate) — hộp Chạy tự động 141 -> 21 ms, trang Video 140 -> 35 ms, trang kênh 368 -> 157
+  ms. `plan.AI_COND` = `v.ai > ''` (dùng được index một phần `ix_videos_ai`); phủ định dùng `AI_NOT` (KHÔNG `NOT (AI_COND)`:
+  NULL). Trang Video 50 dòng / trang. Truy vấn mới lọc theo cột khác: thêm index + đo bằng bản sao CSDL lớn.
+- Giao diện: hộp Cài đặt kênh mở A rồi B liền nhau -> bỏ phản hồi A (`htmx:beforeSwap`, `dataset.want`) rồi tải lại B
+  (htmx bỏ yêu cầu sau vì trùng đích); vòng cập nhật trực tiếp không chạy chồng (`inflight`); mở hộp video lỗi mạng ->
+  thông báo. Thử bằng Playwright: chờ bằng `page.wait_for_timeout`, KHÔNG `time.sleep` (chặn xử lý route).
+- Bài thử dùng lại (scratchpad, không trong repo): bò toàn app mẫu (mọi trang / link, 5 tab hộp video × mọi video, mọi
+  tab Cài đặt kênh, hộp nổi) bắt 4xx/5xx + lỗi JS; /media/preview 502 trên app mẫu là bình thường (không có backend Douyin).
+
 ## Quy tắc an toàn
 
 - **Không đăng / lên lịch thật lên Facebook hay TikTok khi chưa được người dùng đồng ý** cho lần đó. Thử nghiệm dùng

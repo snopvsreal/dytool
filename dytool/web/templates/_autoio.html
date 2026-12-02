@@ -6,6 +6,7 @@
 {% set running = job and job.state in ('waiting', 'running') %}
 <section id="vv-autoio" class="io-ed" hx-target="#vv-autoio" hx-swap="outerHTML">
 {% if not t %}
+  {% if err %}<div class="notice warn" style="margin:0 0 10px">{{ err }}</div>{% endif %}
   <div class="empty-state sm"><b>Video chưa có intro / outro tự động</b></div>
 {% else %}
   {% if err %}<div class="notice warn" style="margin:0 0 10px">{{ err }}</div>{% endif %}

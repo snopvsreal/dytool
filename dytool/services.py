@@ -123,7 +123,17 @@ def vs_ours_running() -> bool:
     return _vs_proc is not None and _vs_proc.poll() is None
 
 
+_vs_start_lock = threading.Lock()
+
+
 def start_voicestudio(cfg: dict) -> str:
+    """Khoá: 2 luồng (bật sẵn lúc chạy tự động + worker cần lồng tiếng + nút Bật) cùng thấy "tắt" -> 2 máy chủ cùng
+    cổng, 1 cái chết -> bị coi là "bật lên rồi chết", chờ 10 phút (review 2026-12-02)."""
+    with _vs_start_lock:
+        return _start_voicestudio(cfg)
+
+
+def _start_voicestudio(cfg: dict) -> str:
     """Bật máy chủ giọng nói chạy ngầm, KHÔNG chờ (mở cổng vài giây, nạp model ~15–30 s). Trả 'ok' / 'starting' /
     'missing' (chưa có model — đã bắt đầu tải ở nền) / 'remote' (api đặt ở máy khác) / 'crashed' (vừa bật đã chết —
     xem data/voicestudio.log; 10 phút sau mới thử lại)."""
@@ -253,7 +263,7 @@ def vs_info(cfg: dict) -> dict:
         t = threading.Thread(target=run, daemon=True, name="vs-info")
         t.start()
         if not _vs_info["v"]:
-            t.join(4)               # lần đầu mở trang: chờ chút để có dữ liệu thật
+            t.join(1.5)             # lần đầu mở trang: chờ chút để có dữ liệu thật (tối đa 1,5 s, không đứng chờ lâu)
     return _vs_info["v"] or {"state": "off"}
 
 

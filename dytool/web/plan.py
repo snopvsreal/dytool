@@ -273,7 +273,8 @@ VIDEO_GROUPS = [
     # video AI (douyin.ai_reason, cột v.ai) — tab riêng, mọi trạng thái (người dùng 2026-11-30); không tính vào "Đã bỏ / lọc"
     ("ai", "Video AI", None, "v.updated_at DESC"),
 ]
-AI_COND = "COALESCE(v.ai, '') <> ''"
+AI_COND = "v.ai > ''"               # = có lý do AI (NULL / "" = không); viết thế này để dùng được index ix_videos_ai
+AI_NOT = "COALESCE(v.ai, '') = ''"
 
 
 # sắp xếp danh sách video (trang Video + trang kênh): khoá -> (nhãn, ORDER BY). "" = thứ tự mặc định của nhóm
@@ -319,7 +320,7 @@ def channel_videos(store, pid: int, st: str = "", q: str = "", pg: int = 1, per:
     elif g:
         conds.append(f"v.status IN ({','.join('?' * len(g[2]))})"); args += list(g[2])
         if g[0] == "dropped":       # video AI bị lọc nằm ở tab Video AI
-            conds.append(f"NOT ({AI_COND})")
+            conds.append(AI_NOT)
     else:   # "Tất cả" = trừ video bị bỏ / lọc (thường rất nhiều, ít khi cần xem)
         conds.append("v.status NOT IN ('rejected','skipped')")
     if q.strip():

@@ -740,17 +740,25 @@ def _apply_dytool_installer(info: dict, worker=None) -> None:
     if not a or not re.fullmatch(r"[0-9a-f]{64}", a["sha256"] or ""):
         raise RuntimeError("bản phát hành không có file cài kèm mã SHA256 — không cài")
     exe = _download("dytool", a["url"], a["sha256"], UPD_DIR / a["file"], "trình cài", a["size"])
-    _hold_for_quit(worker)      # app sắp bị trình cài đóng: giữ khoá tới lúc thoát
+    release = _hold_for_quit(worker)    # app sắp bị trình cài đóng: giữ khoá tới lúc thoát
     _set("dytool", "installing", "Đang mở trình cài — dytool sẽ tự đóng rồi mở lại khi cài xong")
     args = [str(exe), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/RELAUNCH",
             f"/LOG={UPD_DIR / 'dytool-update.log'}"]
-    if sys.platform == "win32":
-        # qua `cmd /c start`: trình cài không còn là con của app -> không bị đóng theo cây tiến trình của app
-        subprocess.Popen(["cmd.exe", "/c", "start", "", *args],
-                         creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP,
-                         close_fds=True)
-    else:
-        subprocess.Popen(args, close_fds=True)
+    try:
+        if sys.platform == "win32":
+            # qua `cmd /c start`: trình cài không còn là con của app -> không bị đóng theo cây tiến trình của app
+            subprocess.Popen(["cmd.exe", "/c", "start", "", *args],
+                             creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP,
+                             close_fds=True)
+        else:
+            subprocess.Popen(args, close_fds=True)
+    except Exception:
+        release()
+        raise
+    # trình cài không đóng được dytool (bị huỷ, lỗi quyền…): sau 15 phút nhả khoá để worker làm việc lại
+    t = threading.Timer(900, release)
+    t.daemon = True
+    t.start()
 
 
 def _do_dytool(worker) -> None:
@@ -971,12 +979,13 @@ def start_all(worker=None) -> str | None:
     rows = [r for r in status() if r["has_update"] and r["can"]]
     if not rows:
         return "mọi thành phần đã là bản mới nhất"
-    if _all["running"]:
-        return "đang cập nhật rồi"
     keys = [r["key"] for r in rows if r["key"] != "dytool"] + [r["key"] for r in rows if r["key"] == "dytool"]
     if "dytool" in keys and busy_reason():
         return busy_reason()
-    _all["running"] = True
+    with _lock:         # nhận việc nguyên tử: bấm "Cập nhật tất cả" 2 lần sát nhau không chạy 2 lượt
+        if _all["running"] or busy():
+            return "đang cập nhật rồi"
+        _all["running"] = True
 
     def run():
         try:

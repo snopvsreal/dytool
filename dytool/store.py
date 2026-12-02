@@ -205,6 +205,20 @@ class Store:
                 self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
         self._upgrade_sources()
         self._mark_ai()
+        # index (review 2026-12-02: trước chỉ có khoá chính): worker / trang lọc theo trạng thái, kênh, giờ cập nhật
+        # mỗi vài giây; nhật ký đọc theo kênh. Tạo sau khi thêm cột (CSDL cũ). IF NOT EXISTS = chạy lại không sao
+        self.conn.executescript("""
+            CREATE INDEX IF NOT EXISTS ix_videos_status ON videos(status, updated_at);
+            CREATE INDEX IF NOT EXISTS ix_videos_status_likes ON videos(status, likes, page_id);
+            CREATE INDEX IF NOT EXISTS ix_videos_page_upl ON videos(page_id, uploaded_at);
+            CREATE INDEX IF NOT EXISTS ix_videos_uploaded ON videos(uploaded_at);
+            CREATE INDEX IF NOT EXISTS ix_videos_updated ON videos(updated_at);
+            CREATE INDEX IF NOT EXISTS ix_videos_ai ON videos(page_id, status) WHERE ai > '';
+            CREATE INDEX IF NOT EXISTS ix_videos_page_status ON videos(page_id, status);
+            CREATE INDEX IF NOT EXISTS ix_videos_sched ON videos(scheduled_at) WHERE scheduled_at IS NOT NULL;
+            CREATE INDEX IF NOT EXISTS ix_logs_page ON logs(page_id, id);
+            CREATE INDEX IF NOT EXISTS ix_crossposts_status ON crossposts(status);
+        """)
         self.conn.commit()
 
     def _mark_ai(self) -> None:

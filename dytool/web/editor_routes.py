@@ -170,9 +170,17 @@ def register(app, store, data: Path, render) -> None:
         f = form.get("file")
         if not hasattr(f, "read"):
             return PlainTextResponse("Chưa chọn file", 400)
-        raw = await f.read()
-        if not raw or len(raw) > MAX_UPLOAD:
-            return PlainTextResponse("File rỗng hoặc lớn hơn 200 MB", 400)
+        buf = bytearray()
+        while True:
+            chunk = await f.read(1 << 20)
+            if not chunk:
+                break
+            buf += chunk
+            if len(buf) > MAX_UPLOAD:
+                return PlainTextResponse("File lớn hơn 200 MB", 400)
+        raw = buf      # bytearray dùng thẳng (bytes(buf) = thêm 1 bản sao cả file trong RAM)
+        if not raw:
+            return PlainTextResponse("File rỗng", 400)
         try:
             from fastapi.concurrency import run_in_threadpool
             name = await run_in_threadpool(vt.store_asset, data, raw, f.filename or "")

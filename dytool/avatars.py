@@ -79,6 +79,23 @@ def refresh_fb_pages(store, data: Path, only_missing: bool = True, max_age_days:
     return n
 
 
+_fb_running = False
+_fb_lock = __import__("threading").Lock()
+
+
 def refresh_fb_background(store, data: Path, **kw) -> None:
+    """Lấy ảnh Page ở luồng nền — đang có 1 lượt chạy thì thôi (bấm Quét lại Page liền nhau, mở app…)."""
     import threading
-    threading.Thread(target=lambda: refresh_fb_pages(store, data, **kw), daemon=True).start()
+    global _fb_running
+    with _fb_lock:
+        if _fb_running:
+            return
+        _fb_running = True
+
+    def run():
+        global _fb_running
+        try:
+            refresh_fb_pages(store, data, **kw)
+        finally:
+            _fb_running = False
+    threading.Thread(target=run, daemon=True, name="fb-avatars").start()

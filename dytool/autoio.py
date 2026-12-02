@@ -248,7 +248,8 @@ def _piece_key(spec: dict, crf: int, preset: str) -> str:
     return hashlib.md5(json.dumps([keep, crf, preset], sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
 
 
-def assemble(d: Path, main: Path, final: Path, auto: dict, crf: int, preset: str, work: Path) -> list[str]:
+def assemble(d: Path, main: Path, final: Path, auto: dict, crf: int, preset: str, work: Path,
+             still_ok=None) -> list[str]:
     """Kiểu "nối đoạn": video chính (`main`, đã xuất 1 lần) + đoạn intro / outro dựng riêng ở thư mục `d`
     (intro.mp4 / outro.mp4) -> `final` bằng concat KHÔNG mã hoá lại. Đoạn nào thông số không đổi (khoá `_k` trong
     spec) thì dùng lại file cũ — sửa chữ intro chỉ dựng lại 2–3 s intro. Trả tên đoạn đã dựng lại."""
@@ -278,6 +279,8 @@ def assemble(d: Path, main: Path, final: Path, auto: dict, crf: int, preset: str
     tmp = Path(final).with_name(Path(final).stem + ".io.mp4")
     try:
         vtemplate.concat(parts, tmp, work)
+        if still_ok and not still_ok():     # kiểm lại NGAY trước khi thay file (dựng mất vài giây – vài chục giây)
+            raise RuntimeError("Video đã được đăng / đang đăng — không thay bản edit")
         tmp.replace(final)
     finally:
         tmp.unlink(missing_ok=True)
@@ -342,7 +345,7 @@ def rerender(data: Path, page, vid: str, s: dict, dub_cfg: dict | None, still_ok
             if still_ok and not still_ok():
                 raise RuntimeError("Video đã được đăng / đang đăng — không thay bản edit")
             made = assemble(io_dir(data, pid, vid), base, dst, auto, int(st.get("crf", 20)),
-                            st.get("preset") or "medium", work)
+                            st.get("preset") or "medium", work, still_ok)
         finally:
             import shutil
             shutil.rmtree(work, ignore_errors=True)

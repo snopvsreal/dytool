@@ -76,9 +76,11 @@ def for_upload(data: Path, pid: int, vid: str) -> Path | None:
 
 def remove(data: Path, pid: int, vid: str) -> None:
     try:
-        shutil.rmtree(folder(data, pid, vid), ignore_errors=True)
+        d = folder(data, pid, vid)
     except CoverError:
-        pass
+        return
+    with _lock(d.name):     # cùng khoá với make / edit: không xoá giữa lúc đang dựng cover
+        shutil.rmtree(d, ignore_errors=True)
 
 
 # ---------------- 1. chọn khung ----------------

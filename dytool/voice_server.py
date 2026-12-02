@@ -20,6 +20,7 @@ import random
 import re
 import subprocess
 import sys
+import shutil
 import tempfile
 import threading
 import time
@@ -872,8 +873,8 @@ def build_app():
                 seed=_num(seed, True) if seed.strip() else (prof or {}).get("seed"), duration=_num(duration),
                 speed=sp if sp and abs(sp - 1) > 0.01 else None, gen=gen)
         finally:
-            if tmp_ref is not None:
-                tmp_ref.unlink(missing_ok=True)
+            if tmp_ref is not None:     # xoá cả thư mục tạm (mkdtemp) — trước chỉ xoá file, mỗi lần còn lại 1 thư mục
+                shutil.rmtree(tmp_ref.parent, ignore_errors=True)
         wav = await run_in_threadpool(apply_effect, wav_bytes(audio), effect_preset)
         mode = "clone" if (prof or tmp_ref) else "design" if instruct else "auto"
         if record == "false":           # đọc hàng loạt: không ghi Lịch sử (300 bản sẽ bị đẩy mất)

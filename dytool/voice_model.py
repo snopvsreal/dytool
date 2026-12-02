@@ -43,8 +43,11 @@ class ModelError(RuntimeError):
 
 
 def ready() -> bool:
-    return (_READY.exists() and _READY.read_text("utf-8").strip() == REVISION
-            and all((MODEL_DIR / p).is_file() and (MODEL_DIR / p).stat().st_size == n for p, n, _ in FILES))
+    try:    # file đánh dấu đang được ghi / bị khoá -> coi là chưa sẵn sàng, không làm lỗi trang
+        return (_READY.exists() and _READY.read_text("utf-8").strip() == REVISION
+                and all((MODEL_DIR / p).is_file() and (MODEL_DIR / p).stat().st_size == n for p, n, _ in FILES))
+    except OSError:
+        return False
 
 
 def _digest(path: Path, want: str) -> bool:

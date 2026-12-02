@@ -429,7 +429,7 @@
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{% if e.enabled %}<path d="M20 6 9 17l-5-5"/>{% else %}<circle cx="12" cy="12" r="8"/>{% endif %}</svg></button></form>
             <div class="vs-hist-main"><b>{{ e.term }}</b> → {{ e.replacement }}
               <span class="small muted"> · {{ 'mọi ngôn ngữ' if (e.language or '*') == '*' else va.LANG_NAMES.get(e.language, e.language) }}{{ ' · đang tắt' if not e.enabled }}</span></div>
-            <form method="post" action="/voicestudio/pron/{{ e.id }}/delete"><button class="btn sm ghost danger" aria-label="Xoá {{ e.term }}">Xoá</button></form>
+            <form method="post" action="/voicestudio/pron/{{ e.id }}/delete" hx-confirm="Xoá “{{ e.term }}” khỏi từ điển phát âm?" data-confirm-ok="Xoá"><button class="btn sm ghost danger" aria-label="Xoá {{ e.term }}">Xoá</button></form>
           </div>
         {% endfor %}
       </div>

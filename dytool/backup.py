@@ -57,6 +57,9 @@ def export(store, data: Path, version: str = "") -> Path:
     return out
 
 
+MAX_UNPACKED = 4 * 1024 ** 3
+
+
 def _allowed(name: str) -> bool:
     if name.startswith("/") or "\\" in name or ".." in Path(name).parts or ":" in name:
         return False
@@ -71,6 +74,9 @@ def restore(store, data: Path, zip_path: Path, version: str = "") -> dict:
         raise BackupError("File không phải bản sao lưu dytool (.zip)") from e
     with z:
         names = set(z.namelist())
+        # chống file .zip "bom" (vài KB nén thành hàng chục GB): bản sao lưu thật chỉ vài trăm MB
+        if sum(i.file_size for i in z.infolist()) > MAX_UNPACKED:
+            raise BackupError("Bản sao lưu giải nén ra quá lớn (> 4 GB) — không phải bản sao lưu dytool")
         if "manifest.json" not in names or "app.db" not in names:
             raise BackupError("File .zip không phải bản sao lưu dytool (thiếu manifest.json / app.db)")
         try:

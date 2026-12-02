@@ -8,6 +8,20 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.7.0] — 2026-12-02
+
+**Soát toàn app 3 vòng: đăng bài an toàn hơn, nhanh hơn khi nhiều video, sửa lỗi vặt**
+
+- 🛠️ TikTok: đang hẹn giờ mà TikTok hỏi "Post now" thì dytool không bấm nữa (trước có thể thành đăng ngay thay vì đúng giờ hẹn) — dừng và nhắc kiểm tra trong TikTok Studio.
+- 🛠️ Bài đã lên Facebook / TikTok mà bước ghi trạng thái sau đó lỗi: vẫn ghi Đã đăng / Đã lên lịch kèm lời nhắc, không quay về Chờ duyệt (tránh duyệt lại thành đăng trùng). Áp dụng cả lượt đăng kèm.
+- 🛠️ Facebook: đọc thêm múi giờ dạng "GMT+07:00", Page dùng múi giờ khác giờ Việt Nam thì dừng, không hẹn sai giờ.
+- 🛠️ Chặn các việc chạy chồng nhau: 2 lượt đăng TikTok, mở cùng 1 hồ sơ trình duyệt 2 lần, bật máy chủ giọng nói 2 lần, khôi phục sao lưu đúng lúc dytool bắt đầu việc, bấm "Cập nhật tất cả" 2 lần.
+- ⚡ Nhanh hơn rõ khi có nhiều video (đo với 22.000 video): hộp Chạy tự động 141 → 21 ms, trang Video 140 → 35 ms, trang kênh 368 → 157 ms. Lần đầu mở bản này dytool sắp xếp lại dữ liệu vài giây.
+- ⚡ Trang Video 50 dòng mỗi trang (nhẹ hơn ~40%).
+- 🛠️ Mở Cài đặt kênh A rồi bấm sang kênh B ngay: hiện đúng kênh B (trước có thể hiện nhầm kênh A).
+- 🛠️ Lỗi vặt: ô mật khẩu Điện thoại ghi đúng "8 ký tự"; xoá mục từ điển phát âm hỏi lại; form proxy xoay hiện đúng ô ngay khi mở; link "mở Page" / Business Suite không còn hỏng khi thiếu mã Page; tiêu đề Cài đặt kênh không lặp chữ "tài khoản"; tab Intro · outro hiện lỗi đầy đủ; trình Mẫu edit giữ thư viện file khi mạng lỗi và báo lỗi render dễ hiểu.
+- 🛠️ Dọn rò tài nguyên: thư mục tạm của máy chủ giọng nói, file tải lên dở dang, tải file mẫu edit không còn đọc cả file vào RAM; bản sao lưu .zip quá lớn bị từ chối.
+
 ## [0.6.21] — 2026-12-02
 
 **Dịch captcha Douyin cả khi Chạy tự động tắt**

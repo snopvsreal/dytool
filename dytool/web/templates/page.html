@@ -35,7 +35,7 @@
       {{ pill(page) }}</div>
     <p class="sub">
       {% if tt %}Kênh TikTok · {{ page.acc_name }}{% if page.profile_id %} · <a href="https://www.tiktok.com/@{{ page.profile_id }}" target="_blank" rel="noopener">mở kênh ↗</a>{% endif %}
-      {% else %}Page Facebook · {{ page.acc_name }} · <a href="https://www.facebook.com/profile.php?id={{ page.profile_id }}" target="_blank" rel="noopener">mở Page ↗</a>{% endif %}
+      {% else %}Page Facebook · {{ page.acc_name }}{% if page.profile_id %} · <a href="https://www.facebook.com/profile.php?id={{ page.profile_id }}" target="_blank" rel="noopener">mở Page ↗</a>{% endif %}{% endif %}
     </p>
   </div>
   <div class="ch-head-acts">

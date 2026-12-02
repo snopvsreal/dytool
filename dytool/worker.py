@@ -4,6 +4,7 @@ Thứ tự ưu tiên mỗi vòng:  đăng video đã duyệt  >  edit video đã
 Xử lý tuần tự để VoiceStudio không bị 2 việc tranh GPU (làm chậm 4-6 lần).
 """
 
+import contextlib
 import copy
 import json
 import random
@@ -1364,10 +1365,12 @@ class Worker:
                        page["name"], row["id"], row["caption"] or "")
         video = self.data / "edited" / f"p{page['id']}_{row['id']}.mp4"
         acc_dir = self.store.account_dir(self.data, page["account_id"])
+        posted = False
         try:
             res = tt_browser.publish(acc_dir, video, row["caption"] or "", schedule_at=when,
                                      headless=self._tt_headless(), expect_user=page["profile_id"] or "",
                                      cover=self._cover_for(page, row), cover_fail=self._cover_fail(page))
+            posted = True       # TikTok đã nhận bài: lỗi sau đây không được trả video về Chờ duyệt
             note = self._cover_note(page, row, res, "TikTok")
             if when:
                 self.store.set_video(row["id"], page["id"], status="scheduled", error=note)
@@ -1377,7 +1380,10 @@ class Worker:
                 self.store.set_video(row["id"], page["id"], status="uploaded", uploaded_at=int(time.time()), error=note)
                 self.store.log(f"[{page['name']}] Đã đăng lên TikTok {row['id']}", page_id=page["id"])
         except Exception as e:
-            self._upload_failed(page, row, e, "TikTok")
+            if posted:
+                self._posted_but(page, row, when, e, "TikTok")
+            else:
+                self._upload_failed(page, row, e, "TikTok")
 
     # ---------- đăng kèm TikTok theo Page Facebook ----------
     def _queue_crosspost(self, page, row, when) -> None:
@@ -1432,16 +1438,24 @@ class Worker:
         if not self.store.claim_crosspost(*key, cp["scheduled_at"]):
             progress.end()
             return
+        posted = False
         try:
             res = tt_browser.publish(acc_dir, video, caption, schedule_at=when, headless=self._tt_headless(),
                                      expect_user=dst["profile_id"] or "",
                                      cover=self._cover_for(src, row) if row else None,
                                      cover_fail=self._cover_fail(src))
+            posted = True       # TikTok đã nhận bài: lỗi sau đây (ghi CSDL…) KHÔNG được thành "lỗi -> Đăng lại"
             note = self._cover_note(dst, {"id": cp["video_id"]}, res, "TikTok")
             self.store.set_crosspost(*key, status="scheduled" if when else "uploaded", error=note)
             self.store.log(f"[{dst['name']}] Đăng kèm từ {src['name']}: {cp['video_id']} "
                            + (f"hẹn giờ {when:%H:%M %d/%m}" if when else "đã đăng"), page_id=dst["id"])
         except Exception as e:
+            if posted:
+                with contextlib.suppress(Exception):
+                    self.store.set_crosspost(*key, status="scheduled" if when else "uploaded",
+                                             error=f"Đã đăng lên TikTok nhưng ghi trạng thái lỗi: {e}"[:500])
+                print("Đăng kèm xong nhưng ghi trạng thái lỗi:", e, flush=True)
+                return
             if self._stopped(e, dst, {"id": cp["video_id"]}, "đăng kèm TikTok"):
                 self.store.set_crosspost(*key, status="pending", error=None)   # chưa bấm Post: chưa đăng gì
                 return
@@ -1457,6 +1471,7 @@ class Worker:
                        page["name"], row["id"], row["caption"] or "")
         video = self.data / "edited" / f"p{page['id']}_{row['id']}.mp4"
         acc_dir = self.store.account_dir(self.data, page["account_id"])
+        posted = False
         try:
             ps = self.store.page_settings(page)
             groups = [g.strip() for g in ps["share_groups"].split(",") if g.strip()]
@@ -1472,6 +1487,7 @@ class Worker:
                                       **{k: v for k, v in self.cfg.get("facebook", {}).items()
                                          if k in ("post_on_copyright_issue",)}},
                                      schedule_at=when)
+            posted = True       # Facebook đã nhận bài: lỗi sau đây không được trả video về Chờ duyệt (duyệt lại = trùng)
             note = self._cover_note(page, row, res, "Facebook")
             if res.get("group_error"):
                 note = "; ".join(filter(None, [note, "Đã đăng lên Page nhưng KHÔNG chia sẻ được vào nhóm: "
@@ -1488,7 +1504,10 @@ class Worker:
                                      fb_url=res.get("url"), error=note)
                 self.store.log(f"[{page['name']}] Đã đăng {row['id']}", page_id=page["id"])
         except Exception as e:
-            self._upload_failed(page, row, e, "Facebook")
+            if posted:
+                self._posted_but(page, row, when, e, "Facebook")
+            else:
+                self._upload_failed(page, row, e, "Facebook")
             return
         # ngoài try: lỗi xếp lượt đăng kèm TikTok không được biến bài Facebook ĐÃ ĐĂNG thành "lỗi" (dễ đăng lại)
         try:
@@ -1718,6 +1737,17 @@ class Worker:
             return False
         self.store.log(f"[{page['name']}] Đã dừng {what} {row['id']}", page_id=page["id"])
         return True
+
+    def _posted_but(self, page, row, when, e: Exception, where: str) -> None:
+        """Nền tảng ĐÃ nhận bài nhưng bước sau (ghi CSDL, nhật ký…) lỗi: vẫn ghi Đã đăng / Đã lên lịch — KHÔNG về Chờ
+        duyệt (người dùng duyệt lại = đăng trùng)."""
+        msg = f"Đã đăng lên {where} nhưng ghi trạng thái lỗi: {str(e)[:200]}"
+        with contextlib.suppress(Exception):
+            if when:
+                self.store.set_video(row["id"], page["id"], status="scheduled", error=msg)
+            else:
+                self.store.set_video(row["id"], page["id"], status="uploaded", uploaded_at=int(time.time()), error=msg)
+        print(msg, flush=True)
 
     def _upload_failed(self, page, row, e: Exception, where: str) -> None:
         """Đăng lỗi: có thể lỗi xảy ra SAU khi đã bấm Chia sẻ / Post (mạng chậm, không thấy xác nhận) -> không

@@ -172,8 +172,9 @@
         {% if tt %}
         <a class="btn sm" target="_blank" rel="noopener" href="https://www.tiktok.com/tiktokstudio/content">TikTok Studio ↗</a>
         {% else %}
-        <a class="btn sm" target="_blank" rel="noopener"
+        {% if v.asset_id %}<a class="btn sm" target="_blank" rel="noopener"
            href="https://business.facebook.com/latest/posts/{{ 'scheduled_posts' if v.status == 'scheduled' else 'published_posts' }}?asset_id={{ v.asset_id }}">Business Suite ↗</a>
+        {% else %}<button type="button" class="btn sm" disabled title="Chưa có mã Page — bấm Quét lại Page ở trang Tài khoản">Business Suite ↗</button>{% endif %}
         {% endif %}
         <button class="btn sm" {% if v.status == 'uploaded' and not purl %}hx-post="/pages/{{ v.page_id }}/fetch-links" hx-swap="outerHTML" hx-disabled-elt="this"
                 title="Đọc danh sách bài trên nền tảng để lấy link bài này"{% else %}disabled title="{{ 'Đã có link' if purl else 'Chỉ dùng cho video đã đăng' }}"{% endif %}>Lấy link bài</button>

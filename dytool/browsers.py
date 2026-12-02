@@ -781,6 +781,39 @@ _MUTE_JS = """(() => {
 })();"""
 
 
+_plocks: dict = {}
+_plocks_guard = threading.Lock()
+
+
+def _profile_lock(pid: str) -> threading.Lock:
+    with _plocks_guard:
+        return _plocks.setdefault(pid, threading.Lock())
+
+
+def _attach_ws(s, pid: str, choice: dict, headless: bool):
+    """(địa chỉ CDP, phiên SDK nếu lần này mở hồ sơ). Gọi trong _profile_lock: kiểm tra 'đang mở' rồi mới launch."""
+    ws = _running_cdp(PROFILES_DIR / pid)
+    if ws:
+        return ws, None
+    wait_install()
+    fresh_session(pid)      # phiên mới, không khôi phục tab cũ
+    try:
+        with _quiet():
+            kw = _launch_kwargs(pid)
+            # phiên tự động (đăng / quét) không phát tiếng: bản xem trước video trên Business Suite / TikTok
+            # Studio tự chạy kèm âm thanh
+            kw["extra_args"] = [*kw.get("extra_args", []), "--mute-audio"]
+            sess = s.launch(s.open_profile(pid), cdp=True, headless=bool(headless), **kw)
+    except BrowserError:
+        raise
+    except Exception as e:
+        raise BrowserError(f"Không mở được hồ sơ '{choice.get('profile_name') or pid}': {e}") from e
+    if not sess.cdp_url:
+        sess.stop()
+        raise BrowserError("Nhân trình duyệt ShardX không mở cổng điều khiển (CDP) — thử lại, hoặc Cài lại thư viện")
+    return sess.cdp_url, sess
+
+
 def attach(pw, acc_dir: Path, headless: bool):
     """Mở hồ sơ của tài khoản, gắn Playwright, trả về BrowserContext. ctx.close() đóng luôn hồ sơ (nếu chính
     lần này mở nó)."""
@@ -793,25 +826,8 @@ def attach(pw, acc_dir: Path, headless: bool):
         headless = False        # Cài đặt › Gỡ lỗi bật: mọi phiên tự động đều hiện cửa sổ để thấy kẹt ở đâu
     s = sdk()
     sess = None
-    ws = _running_cdp(PROFILES_DIR / pid)
-    if not ws:
-        wait_install()
-        fresh_session(pid)      # phiên mới, không khôi phục tab cũ
-        try:
-            with _quiet():
-                kw = _launch_kwargs(pid)
-                # phiên tự động (đăng / quét) không phát tiếng: bản xem trước video trên Business Suite / TikTok
-                # Studio tự chạy kèm âm thanh
-                kw["extra_args"] = [*kw.get("extra_args", []), "--mute-audio"]
-                sess = s.launch(s.open_profile(pid), cdp=True, headless=bool(headless), **kw)
-        except BrowserError:
-            raise
-        except Exception as e:
-            raise BrowserError(f"Không mở được hồ sơ '{choice.get('profile_name') or pid}': {e}") from e
-        ws = sess.cdp_url
-        if not ws:
-            sess.stop()
-            raise BrowserError("Nhân trình duyệt ShardX không mở cổng điều khiển (CDP) — thử lại, hoặc Cài lại thư viện")
+    with _profile_lock(pid):    # 2 luồng cùng mở 1 hồ sơ (đăng + lấy link + đăng nhập…) -> chỉ 1 luồng launch
+        ws, sess = _attach_ws(s, pid, choice, headless)
     browser = pw.chromium.connect_over_cdp(ws)       # chỉ dùng giao thức CDP của Playwright, không chạy Chromium riêng
     ctx = browser.contexts[0] if browser.contexts else browser.new_context()
     if not sess:

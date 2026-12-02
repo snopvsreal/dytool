@@ -313,7 +313,10 @@
     });
   }
   async function loadAssets() {
-    try { assets = await (await fetch('/tpl/assets')).json(); } catch (e) { assets = []; }
+    try {      // lỗi mạng / máy chủ: giữ danh sách cũ (không làm thư viện trông như mất hết file)
+      const r = await fetch('/tpl/assets');
+      if (r.ok) assets = await r.json();
+    } catch (e) { /* giữ danh sách cũ */ }
     assets.forEach((a) => { if (a.dur) fileDur[a.name] = a.dur; });
     if (libTab === 'media' || libTab === 'audio') renderLib();
     renderTimeline();
@@ -354,6 +357,7 @@
       (o.stroke_w ? `-webkit-text-stroke:${Math.max(1.5, 15 * o.stroke_w * 2)}px ${o.stroke || '#000'};` : '') +
       (o.box ? `background:${o.box_color}${Math.round((o.box_opacity ?? 1) * 255).toString(16).padStart(2, '0')};padding:2px 6px;` : '');
   }
+  let thumbURL = '';        // ảnh nhỏ của video xem thử (tab Bộ lọc, dòng thời gian) — tạo sau khi video nạp
   function renderLib() {
     const k = libTab;
     let h = '';
@@ -957,7 +961,6 @@
   scroller.addEventListener('wheel', (e) => { if (e.ctrlKey) { e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15)); } }, { passive: false });
 
   // ---------- ảnh nhỏ video chính (bộ lọc + dải video) ----------
-  let thumbURL = '';
   function grabThumb() {
     const go = () => {
       try {
@@ -1002,7 +1005,9 @@
       for (;;) {
         await new Promise((res) => setTimeout(res, 1000));
         if (!dlg.open) return;
-        const j = await (await fetch('/tpl/render/' + key)).json();
+        const rr = await fetch('/tpl/render/' + key);
+        if (!rr.ok) throw new Error((await rr.text()) || `máy chủ trả lỗi ${rr.status}`);
+        const j = await rr.json();
         if (j.state === 'running') { const sp = rbody.querySelector('.rd-wait span'); if (sp) sp.textContent = `Đang render bằng FFmpeg… ${Math.round(j.elapsed)} s`; continue; }
         if (j.state === 'error') throw new Error(j.error);
         rbody.innerHTML = `<video src="${j.url}" controls autoplay playsinline></video>

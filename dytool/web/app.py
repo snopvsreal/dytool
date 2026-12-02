@@ -736,17 +736,21 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     async def _save_upload(f, dest: Path, max_mb: int) -> int:
         """Chép file tải lên ra đĩa từng khúc (video có thể vài trăm MB). Quá max_mb -> ValueError."""
         n = 0
-        with open(dest, "wb") as out:
-            while True:
-                chunk = await f.read(1 << 20)
-                if not chunk:
-                    break
-                n += len(chunk)
-                if n > max_mb * 1024 * 1024:
-                    raise ValueError(f"File quá lớn (tối đa {max_mb} MB)")
-                out.write(chunk)
-        if not n:
-            raise ValueError("File trống")
+        try:
+            with open(dest, "wb") as out:
+                while True:
+                    chunk = await f.read(1 << 20)
+                    if not chunk:
+                        break
+                    n += len(chunk)
+                    if n > max_mb * 1024 * 1024:
+                        raise ValueError(f"File quá lớn (tối đa {max_mb} MB)")
+                    out.write(chunk)
+            if not n:
+                raise ValueError("File trống")
+        except BaseException:
+            dest.unlink(missing_ok=True)        # không để file dở dang (có thể vài trăm MB) nằm lại trong work/
+            raise
         return n
 
     @app.get("/partials/vs-task", response_class=HTMLResponse)
@@ -4128,7 +4132,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
               sort: str = ""):
         from .plan import VIDEO_SORTS
         sort = sort if sort in VIDEO_SORTS else ""
-        per = 100       # chia trang thay vì vẽ 300 dòng một lúc
+        per = 50        # chia trang: 100 dòng = ~300 KB HTML vẽ lại mỗi lần dữ liệu đổi (đo 2026-12-02)
         page = max(1, page)
         conds, args = [], []
         from .plan import AI_COND
@@ -4226,7 +4230,13 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         tmp = Path(tempfile.mkdtemp(prefix="dytool-up-"))
         try:
             await _save_upload(f, tmp / "b.zip", 4096)
-            r = await run_in_threadpool(backup.restore, store, data, tmp / "b.zip", updates.installed("dytool") or "")
+            # giữ khoá việc nặng suốt lúc khôi phục: không việc tải / edit / đăng nào bắt đầu giữa chừng (review 2026-12-02)
+            if not worker._busy.acquire(blocking=False):
+                return PlainTextResponse("dytool vừa bắt đầu 1 việc — chờ xong rồi khôi phục", 400)
+            try:
+                r = await run_in_threadpool(backup.restore, store, data, tmp / "b.zip", updates.installed("dytool") or "")
+            finally:
+                worker._busy.release()
         except (ValueError, backup.BackupError) as e:
             return PlainTextResponse(str(e), 400)
         finally:
