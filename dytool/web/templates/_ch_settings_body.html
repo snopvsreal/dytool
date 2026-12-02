@@ -6,13 +6,13 @@
 {% set gender_vi = {'auto': 'tự nhận nam / nữ', 'male': 'luôn giọng nam', 'female': 'luôn giọng nữ'} %}
 <div id="ch-settings">
 <nav class="tabs" role="tablist" aria-label="Cài đặt kênh {{ page.name }}">
-  <button type="button" role="tab" data-tab="nguon" aria-selected="true">Nguồn video</button>
-  <button type="button" role="tab" data-tab="lich">Đăng &amp; lịch</button>
+  {# thứ tự = đường đi của 1 video (người dùng 2026-12-02): lấy về (nguồn + lọc) -> edit -> caption -> cover -> đăng #}
+  <button type="button" role="tab" data-tab="nguon" aria-selected="true">Nguồn &amp; lọc</button>
   <button type="button" role="tab" data-tab="edit">Edit &amp; lồng tiếng</button>
   <button type="button" role="tab" data-tab="caption">Caption</button>
   <button type="button" role="tab" data-tab="cover">Cover · intro · outro</button>
+  <button type="button" role="tab" data-tab="lich">Đăng &amp; lịch</button>
   {% if not tt %}<button type="button" role="tab" data-tab="kem">Đăng kèm · nhóm</button>{% endif %}
-  <button type="button" role="tab" data-tab="loc">Lọc video</button>
   <span class="spacer"></span>
   <span id="save-status" class="small muted" aria-live="polite"></span>
 </nav>
@@ -104,10 +104,9 @@
         <span>Tự xếp video đã duyệt vào khung giờ trống</span></label>
       <label for="slots">Khung giờ đăng mỗi ngày</label>
       <input type="text" autocomplete="off" id="slots" name="schedule_slots" value="{{ s.schedule_slots }}" placeholder="07:00, 11:30, 19:30, 21:00">
-      <div class="grid g3" style="gap:0 12px">
+      <div class="grid g2" style="gap:0 12px">
         <div><label for="f-max_posts_per_day">Tối đa bài mỗi ngày</label><input id="f-max_posts_per_day" type="number" name="max_posts_per_day" value="{{ s.max_posts_per_day }}" min="1"></div>
         <div><label for="f-min_gap_minutes">Cách nhau ít nhất (phút)</label><input id="f-min_gap_minutes" type="number" name="min_gap_minutes" value="{{ s.min_gap_minutes }}" min="0"></div>
-        <div><label for="f-poll_minutes">Quét nguồn mỗi (phút)</label><input id="f-poll_minutes" type="number" name="poll_minutes" value="{{ s.poll_minutes }}" min="5"></div>
       </div>
     </section>
 
@@ -198,8 +197,11 @@
     </section>
     {% endif %}
 
-    <section class="card tabpanel" data-panel="loc" role="tabpanel" hidden>
+    <section class="card tabpanel" data-panel="nguon" role="tabpanel" hidden>
       <h2>Lọc video</h2>
+      <div class="grid g3" style="gap:0 12px">
+        <div><label for="f-poll_minutes">Quét nguồn mỗi (phút)</label><input id="f-poll_minutes" type="number" name="poll_minutes" value="{{ s.poll_minutes }}" min="5"></div>
+      </div>
       <div class="grid g3" style="gap:0 12px">
         <div><label for="f-min_likes">Like tối thiểu</label><input id="f-min_likes" type="number" name="min_likes" value="{{ s.min_likes }}"></div>
         <div><label for="f-min_duration">Dài tối thiểu (giây)</label><input id="f-min_duration" type="number" name="min_duration" value="{{ s.min_duration }}"></div>
@@ -350,7 +352,7 @@
     const inDialog = !!root.closest?.('dialog');
     const tabs = [...root.querySelectorAll('[role=tab][data-tab]')], panels = [...root.querySelectorAll('[data-panel]')];
     const show = (name) => {
-      if (!tabs.some(t => t.dataset.tab === name)) name = 'nguon';
+      if (name === 'loc' || !tabs.some(t => t.dataset.tab === name)) name = 'nguon';
       tabs.forEach(t => t.setAttribute('aria-selected', t.dataset.tab === name));
       panels.forEach(p => p.hidden = p.dataset.panel !== name);
       if (root.dataset) root.dataset.tab = name;

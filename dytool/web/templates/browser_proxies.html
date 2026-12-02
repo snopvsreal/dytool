@@ -65,18 +65,7 @@
 </details>
 </div>
 
-<form method="post" action="/browsers/proxies/douyin" class="card" style="margin-bottom:16px" hx-disabled-elt="find button">
-  <div class="row" style="gap:8px; flex-wrap:wrap">
-    <label for="dy-proxy"><b>Proxy cho tìm / tải Douyin</b></label>
-    <select id="dy-proxy" name="proxy_id" class="auto">
-      <option value="">Không dùng proxy</option>
-      {% for x in proxies %}<option value="{{ x.id }}" {{ 'selected' if douyin_net.proxy_id == x.id }}>{{ x.label or mask(x.url) }}{{ ' · xoay' if x.rot }}</option>{% endfor %}
-    </select>
-    <label class="row small" style="gap:6px"><input type="checkbox" name="rotate_on_captcha" value="1" {{ 'checked' if douyin_net.rotate_on_captcha }}>
-      Douyin đòi captcha thì tự đổi IP rồi tìm lại</label>
-    <button class="btn sm">Lưu</button>
-  </div>
-</form>
+<p class="small muted" style="margin:0 0 12px">Proxy cho tìm / tải Douyin: chọn ở <a href="/accounts#douyin">Tài khoản › Douyin</a>{% if douyin_net.proxy_id and proxy_by_id.get(douyin_net.proxy_id) %} — đang dùng <b>{{ proxy_by_id[douyin_net.proxy_id].label or mask(proxy_by_id[douyin_net.proxy_id].url) }}</b>{% endif %}.</p>
 
 <div class="row" style="margin-bottom:8px">
   <span class="small muted">{{ proxies|length }} proxy</span><div class="spacer"></div>

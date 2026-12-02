@@ -12,8 +12,8 @@
 {% set can_reedit = v.status in ('review', 'approved', 'publish_now', 'schedule_pending') and raw %}
 {% set can_own = v.status not in ('uploading', 'scheduled', 'uploaded') %}
 {% set vmeta = v.meta|fromjson if v.meta else {} %}
-{% set cover_ok = cover_on and (edited or raw or has_cover) %}
-{% set why_cover = 'Video đang tắt cover — bật ở tab Cài đặt riêng' if not cover_on else 'Chưa có video trên máy để làm cover' %}
+{% set cover_ok = edited or raw or has_cover %}
+{% set why_cover = 'Chưa có video trên máy để làm cover' %}
 <div class="vv">
   <div class="vv-left">
     <div class="vv-media">
@@ -113,7 +113,7 @@
     <div class="vv-tabs" role="tablist" aria-label="Phần của video">
       <button type="button" role="tab" data-vtab="main" aria-selected="true">{{ 'Duyệt' if can_review else 'Caption' }}</button>
       <button type="button" role="tab" data-vtab="cover" aria-selected="false" {% if not cover_ok %}disabled title="{{ why_cover }}"{% endif %}>Cover</button>
-      <button type="button" role="tab" data-vtab="io" aria-selected="false" {% if not has_io %}disabled title="Video không có intro / outro tự động — bật ở tab Cài đặt riêng rồi Áp dụng"{% endif %}>Intro · outro</button>
+      <button type="button" role="tab" data-vtab="io" aria-selected="false">Intro · outro</button>
       <button type="button" role="tab" data-vtab="own" aria-selected="false">Cài đặt riêng{% if own_n %} <span class="count">{{ own_n }}</span>{% endif %}</button>
       <button type="button" role="tab" data-vtab="info" aria-selected="false">Thông tin</button>
     </div>
@@ -148,9 +148,11 @@
     <div class="vv-panel" data-panel="cover" role="tabpanel" hidden
          {% if cover_ok %}hx-get="{{ base }}/cover" hx-trigger="vtab once" hx-swap="innerHTML"{% endif %}>
       <p class="small muted"><span class="spin" aria-hidden="true"></span> Đang tải cover…</p></div>
-    <div class="vv-panel" data-panel="io" role="tabpanel" hidden
-         {% if has_io %}hx-get="{{ base }}/autoio" hx-trigger="vtab once" hx-swap="innerHTML"{% endif %}>
-      <p class="small muted"><span class="spin" aria-hidden="true"></span> Đang tải…</p></div>
+    <div class="vv-panel" data-panel="io" role="tabpanel" hidden>
+      {% if has_io %}<div hx-get="{{ base }}/autoio" hx-trigger="vtab once from:closest .vv-panel" hx-swap="innerHTML">
+        <p class="small muted"><span class="spin" aria-hidden="true"></span> Đang tải…</p></div>{% endif %}
+      <div id="vv-set-io" hx-get="{{ base }}/settings?part=io" hx-trigger="vtab once from:closest .vv-panel" hx-swap="innerHTML"
+           {% if has_io %}style="margin-top:18px"{% endif %}></div></div>
     <div class="vv-panel" data-panel="own" role="tabpanel" hidden id="vv-set"
          hx-get="{{ base }}/settings" hx-trigger="vtab once" hx-swap="innerHTML">
       <p class="small muted"><span class="spin" aria-hidden="true"></span> Đang tải…</p></div>

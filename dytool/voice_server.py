@@ -1081,7 +1081,7 @@ def main() -> None:
     fb = cpu_fallback_active() if mode == "auto" else None
     if mode == "cpu":
         os.environ["CUDA_VISIBLE_DEVICES"] = "-1"          # người dùng chọn CPU: không khởi tạo CUDA
-        print("Chạy CPU (chọn ở Cài đặt › Dịch & lồng tiếng)", flush=True)
+        print("Chạy CPU (chọn ở Cài đặt › AI & giọng nói)", flush=True)
     elif fb:
         # card lỗi lần trước: ẩn GPU TRƯỚC khi nạp torch -> CUDA không khởi tạo, chạy CPU sạch (xem fall_back_to_cpu)
         os.environ["CUDA_VISIBLE_DEVICES"] = "-1"

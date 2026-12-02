@@ -2563,3 +2563,22 @@ textarea.io-oneline { resize: none; overflow: hidden; }
 .vs-name > label, .vs-name > span:not(.vs-sub) { font-size: 13.5px; line-height: 20px; font-weight: 500; color: var(--t1); }   /* nhãn Cài đặt riêng cùng 1 kiểu */
 main > .head:not(.ch-head) { align-items: flex-start; }   /* tiêu đề trang cùng độ cao ở mọi trang (Lịch đăng lệch 3px) */
 fieldset.vs-lock[disabled] summary, fieldset.vs-lock[disabled] label { pointer-events: none; }
+/* Tài khoản › Douyin (nguồn video) — 1 thẻ gọn trên 2 cột Facebook / TikTok (người dùng 2026-12-02: gom Douyin về 1 chỗ) */
+.dy-acc { margin: 0 0 16px; padding: 14px 18px; }
+.dy-acc-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.dy-acc-head h2 { font-size: 16px; }
+.dy-acc-head form { margin: 0; }
+.dy-acc-row { margin-top: 10px; }
+.dy-acc .lp-slot:empty, .dy-acc #cf-demo-msg:empty { display: none; }
+#settings > .card.tabpanel[data-panel=nguon] { margin-top: 14px; }   /* khối Lọc ngay dưới Nguồn (cùng tab) */
+/* Giọng nói: tab con (Trạng thái / Nhật ký, Viết sẵn / Theo mô tả, Giọng / Phát âm) */
+.vs-sub { margin: 0 0 14px; }
+.vs-sub a { display: inline-flex; align-items: center; text-decoration: none; color: var(--t2); }
+.vs-sub a[aria-pressed="true"] { color: var(--t1); }
+/* Tài khoản: tên kênh 1 dòng (cắt "…"), @tên TikTok dòng dưới; trạng thái + nút không xuống dòng */
+.acc-pn { display: flex; flex-direction: column; min-width: 0; }
+.acc-pn > b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.acc-pn > .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.acc td:first-child { max-width: 0; width: 100%; }
+.acc .acc-page { min-width: 0; }
+.acc td.cell-end { white-space: nowrap; }

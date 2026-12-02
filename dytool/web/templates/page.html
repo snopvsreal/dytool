@@ -66,7 +66,7 @@
   {# 1 dòng: tab gọn, số 0 không hiện; cửa sổ quá hẹp thì cuộn ngang (không xuống 2 dòng) #}
   <div class="filters ch-filters" role="navigation" aria-label="Lọc video theo trạng thái">
     <a class="pill {{ 'on' if not vids.st }}" {{ 'aria-current=page' if not vids.st }} href="/pages/{{ page.id }}?{{ keep[1:] }}">Tất cả{% if vids.all_n %}<span class="count">{{ vids.all_n }}</span>{% endif %}</a>
-    {% for g in vids.groups if g.n or g.key in ('review', 'queued', 'uploaded', 'ai') %}
+    {% for g in vids.groups if g.n or g.key in ('work', 'review', 'queued', 'scheduled', 'uploaded', 'ai') %}
       <a class="pill {{ 'on' if vids.st == g.key }}" {{ 'aria-current=page' if vids.st == g.key }} href="/pages/{{ page.id }}?st={{ g.key }}{{ keep }}">{{ g.label }}{% if g.n %}<span class="count{{ ' err' if g.key == 'failed' }}">{{ g.n }}</span>{% endif %}</a>
     {% endfor %}
   </div>

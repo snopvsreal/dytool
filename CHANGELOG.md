@@ -8,6 +8,19 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.7.1] — 2026-12-02
+
+**Sắp xếp lại menu: mỗi thứ chỉ ở 1 chỗ**
+
+- 🎨 Douyin về trang **Tài khoản** (thẻ "Douyin · nguồn video" trên cùng): đăng nhập, số ngày còn lại, proxy tìm / tải, hướng dẫn captcha, hồ sơ trình duyệt — trước nằm rải ở Cài đặt, Trình duyệt › Proxy và Hôm nay.
+- 🎨 Hộp xem video: dùng / không dùng cover = công tắc **Dùng khi đăng** ở tab Cover; bật / tắt intro · outro, độ dài, lời mời = tab **Intro · outro**; tab **Cài đặt riêng** chỉ còn phụ đề, lồng tiếng, giọng, caption. Tab Cover và Intro · outro không còn bị khoá khi kênh tắt cover / intro.
+- 🎨 Cài đặt kênh xếp theo đường đi của video: Nguồn & lọc → Edit & lồng tiếng → Caption → Cover · intro · outro → Đăng & lịch → Đăng kèm · nhóm. Lọc video (và ô "Quét mỗi … phút") nằm ngay dưới danh sách nguồn.
+- 🎨 Trang Video và trang kênh dùng chung bộ tab: Tất cả · Đang xử lý · Chờ duyệt · Chờ đăng · Đã hẹn giờ · Đã đăng · Video AI (Lỗi chỉ hiện khi có).
+- 🎨 Giọng nói còn 7 tab: Nhật ký vào Tổng quan, "Theo mô tả" thành 1 chế độ của Tạo giọng nói, Phát âm vào Giọng đã lưu.
+- 🎨 Cài đặt chung: "Dịch & lồng tiếng" đổi thành **AI & giọng nói**, Điện thoại thành mục riêng, bỏ mục Trình duyệt / Douyin.
+- 🎨 Tài khoản: nút **Cài đặt kênh** mở thẳng hộp cài đặt, tên kênh không bị bẻ nhiều dòng. Hôm nay: "Lịch tuần" đổi thành "Mở lịch".
+- Link cũ (Cài đặt › Douyin, tab Lọc, tab Giọng nói cũ) vẫn mở đúng chỗ mới.
+
 ## [0.7.0] — 2026-12-02
 
 **Soát toàn app 3 vòng: đăng bài an toàn hơn, nhanh hơn khi nhiều video, sửa lỗi vặt**

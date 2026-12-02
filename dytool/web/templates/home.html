@@ -32,7 +32,7 @@
   <div class="today-hero-act">
     <button type="button" class="btn" aria-haspopup="dialog"
             onclick="const d=document.getElementById('logpop'); d.showModal(); htmx.trigger(d.querySelector('.log'), 'logpop-open')">Nhật ký</button>
-    <a class="btn" href="/calendar">Lịch tuần</a>
+    <a class="btn" href="/calendar">Mở lịch</a>
     {% if rq %}<button type="button" class="btn primary lg" data-vview="{{ rq[0].key }}" data-vseq="0">Duyệt {{ rq|length }} video</button>{% endif %}
   </div>
 </header>

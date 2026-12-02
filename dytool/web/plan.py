@@ -273,6 +273,9 @@ VIDEO_GROUPS = [
     # video AI (douyin.ai_reason, cột v.ai) — tab riêng, mọi trạng thái (người dùng 2026-11-30); không tính vào "Đã bỏ / lọc"
     ("ai", "Video AI", None, "v.updated_at DESC"),
 ]
+# tab trạng thái luôn hiện (cả khi 0) — dùng chung trang Video + trang kênh (người dùng 2026-12-02: 2 trang gọi tên
+# khác nhau); "Lỗi", "Đã bỏ / lọc" chỉ hiện khi có video
+GROUP_ALWAYS = ("work", "review", "queued", "scheduled", "uploaded", "ai")
 AI_COND = "v.ai > ''"               # = có lý do AI (NULL / "" = không); viết thế này để dùng được index ix_videos_ai
 AI_NOT = "COALESCE(v.ai, '') = ''"
 

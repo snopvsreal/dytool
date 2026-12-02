@@ -23,14 +23,13 @@
   {% if q or ch or sort %}<a class="btn ghost" href="/queue{{ '?status=' ~ cur if cur }}">Bỏ lọc</a>{% endif %}
 </form>
 
-{% set main = ['review', 'failed', 'scheduled', 'uploaded'] %}
+{% set main = [] %}
 <div class="filters" role="navigation" aria-label="Lọc theo trạng thái">
-  <a class="pill {{ 'on' if not cur }}" {{ 'aria-current=page' if not cur }} href="/queue?{{ keep[1:] }}">Tất cả</a>
-  {% for k in main %}
-    <a class="pill {{ 'on' if cur == k }}" {{ 'aria-current=page' if cur == k }} href="/queue?status={{ k }}{{ keep }}">{{ STATUS_VI[k] }}<span class="count{{ ' err' if k == 'failed' and totals.get(k) }}">{{ totals.get(k, 0) }}</span></a>
+  <a class="pill {{ 'on' if not cur }}" {{ 'aria-current=page' if not cur }} href="/queue?{{ keep[1:] }}">Tất cả{% set alln = totals.values()|sum %}{% if alln %}<span class="count">{{ alln }}</span>{% endif %}</a>
+  {# cùng bộ tab + cách gọi với trang kênh (plan.VIDEO_GROUPS); Lỗi / Đã bỏ chỉ hiện khi có video #}
+  {% for g in groups if g.n or g.key in ('work', 'review', 'queued', 'scheduled', 'uploaded', 'ai') %}
+    <a class="pill {{ 'on' if cur == g.key }}" {{ 'aria-current=page' if cur == g.key }} href="/queue?status={{ g.key }}{{ keep }}">{{ g.label }}{% if g.n %}<span class="count{{ ' err' if g.key == 'failed' }}">{{ g.n }}</span>{% endif %}</a>
   {% endfor %}
-  {# video AI (mọi trạng thái) — tab riêng #}
-  <a class="pill {{ 'on' if cur == 'ai' }}" {{ 'aria-current=page' if cur == 'ai' }} href="/queue?status=ai{{ keep }}">Video AI<span class="count">{{ ai_total }}</span></a>
   {# không tự gửi khi đổi: dùng phím mũi tên trong ô chọn sẽ không nhảy trang liên tục #}
   <span class="spacer"></span>
   <form method="get" action="/queue" class="row" style="gap:6px">

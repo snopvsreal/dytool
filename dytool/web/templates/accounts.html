@@ -69,9 +69,9 @@
           <div class="small muted acc-pmeta">{% if used %}Đăng kèm cho {{ used|join(', ') }}{% endif %}</div>
         {% endif %}</td>
       <td class="cell-end">
-        {% if p.enabled %}<span class="pill ok">{{ 'Kênh riêng đang bật' if tt else 'Đang bật' }}</span>
-        {% else %}<span class="pill off">{{ 'Kênh riêng tắt' if tt else 'Tắt' }}</span>{% endif %}
-        <a class="btn sm" href="/pages/{{ p.id }}#nguon" style="margin-left:6px">Cài đặt</a></td>
+        {% if p.enabled %}<span class="pill ok">Đang bật</span>
+        {% else %}<span class="pill off">Tắt</span>{% endif %}
+        <button type="button" class="btn sm" data-ch-set="{{ p.id }}" style="margin-left:6px">Cài đặt kênh</button></td>
     </tr>
     {% endfor %}
   </table>
@@ -82,6 +82,7 @@
 {% endmacro %}
 
 {% set plus = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>' %}
+{% include "_douyin_acc.html" %}
 <div class="platforms">
   <section class="platform" aria-labelledby="h-fb">
     <div class="platform-head">

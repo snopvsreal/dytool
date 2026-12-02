@@ -61,7 +61,7 @@ VOICE_DEVICES = {"auto": "Tự động", "gpu": "GPU", "cpu": "CPU"}
 
 
 def voice_device() -> str:
-    """Thiết bị đọc giọng nói người dùng chọn (Cài đặt › Dịch & lồng tiếng): auto = GPU, card lỗi thì tự chuyển CPU;
+    """Thiết bị đọc giọng nói người dùng chọn (Cài đặt › AI & giọng nói): auto = GPU, card lỗi thì tự chuyển CPU;
     gpu = luôn GPU (lỗi thì báo lỗi); cpu = luôn CPU (cả Demucs tách giọng). Lưu data/voice/device.json — máy chủ
     giọng nói đọc lúc bật."""
     import json

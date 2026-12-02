@@ -68,7 +68,7 @@
         <span class="spacer"></span>
         <label class="sw-row" title="Tắt = đăng không đặt ảnh bìa (nền tảng tự lấy khung đầu)">
           <span>Dùng khi đăng</span>
-          <span class="sw"><input type="checkbox" {{ 'checked' if st and not st.off }} {{ 'disabled' if not st }}
+          <span class="sw"><input type="checkbox" {{ 'checked' if st and not st.off and cover_on }} {{ 'disabled' if not st }}
                  hx-post="{{ base }}" hx-trigger="change" hx-vals='js:{"act": event.target.checked ? "on" : "off"}'><span></span></span>
         </label>
       </div>

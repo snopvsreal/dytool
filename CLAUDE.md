@@ -378,6 +378,26 @@ nhất); `Store._upgrade_sources` đổi nguồn từ khoá kiểu cũ (còn `pu
 - Bài thử dùng lại (scratchpad, không trong repo): bò toàn app mẫu (mọi trang / link, 5 tab hộp video × mọi video, mọi
   tab Cài đặt kênh, hộp nổi) bắt 4xx/5xx + lỗi JS; /media/preview 502 trên app mẫu là bình thường (không có backend Douyin).
 
+**Sắp xếp lại menu (người dùng 2026-12-02 duyệt đề xuất "làm hết 1–7") — 1 thứ chỉ ở 1 chỗ:**
+- **Douyin = tài khoản**: thẻ `_douyin_acc.html` đầu trang Tài khoản (`#douyin`): đăng nhập + còn N ngày, proxy tìm / tải
+  (form `/browsers/proxies/douyin` có `back`), nút Hướng dẫn captcha, hồ sơ trình duyệt Douyin. Cài đặt KHÔNG còn mục
+  Douyin / Trình duyệt; trang Proxy chỉ còn 1 dòng dẫn sang. Link cũ `/settings#douyin` -> `/accounts#douyin`.
+- **Cài đặt chung**: Giao diện · AI & giọng nói (`#ai`, trước "Dịch & lồng tiếng") · Thông báo · Điện thoại (mục riêng) ·
+  Sao lưu · Gỡ lỗi · Thông tin.
+- **Cài đặt kênh** — tab theo đường đi video: Nguồn & lọc (khối Lọc video có data-panel="nguon", nằm trong form tự lưu,
+  có ô Quét mỗi … phút) · Edit & lồng tiếng · Caption · Cover · intro · outro · Đăng & lịch · Đăng kèm · nhóm. `?tab=loc`
+  cũ -> Nguồn & lọc.
+- **Trang Video + trang kênh cùng 1 bộ tab** (`plan.VIDEO_GROUPS`, luôn hiện `plan.GROUP_ALWAYS`; Lỗi / Đã bỏ chỉ khi có);
+  `/queue?status=<nhóm>` nhận cả khoá nhóm (work, queued…) lẫn trạng thái lẻ.
+- **Hộp video**: cover dùng / không = công tắc Dùng khi đăng ở tab Cover (ghi luôn cài đặt riêng `tt_cover` qua
+  `app._set_own`; Tạo cover / AI chọn lại = bật); tab Cover mở được khi có video (không còn khoá theo cài đặt cover).
+  Tab Intro · outro luôn mở: khối chữ (`/autoio`, khi có intro / outro) + khối bật / tắt riêng (`#vv-set-io`,
+  `/videos/<p>/<v>/settings?part=io`). Tab Cài đặt riêng (`#vv-set`) chỉ còn edit / lồng tiếng / caption. `vset_html(part=)`,
+  POST nhận `part`, reset_all chỉ bỏ phần đang xem.
+- **Giọng nói 7 tab**: Tổng quan (+ tab con Nhật ký) · Tạo giọng nói (tab con Viết sẵn / Theo mô tả = `?tab=brief`) ·
+  Đọc hàng loạt · Lồng tiếng video · Giọng → chữ · Giọng đã lưu (+ tab con Phát âm) · Lịch sử. `?tab=` cũ giữ nguyên.
+- Tài khoản: nút "Cài đặt kênh" mở hộp Cài đặt kênh (`data-ch-set`); Hôm nay: "Mở lịch".
+
 ## Quy tắc an toàn
 
 - **Không đăng / lên lịch thật lên Facebook hay TikTok khi chưa được người dùng đồng ý** cho lần đó. Thử nghiệm dùng

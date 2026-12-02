@@ -1034,7 +1034,7 @@ class Worker:
         import urllib.request
         choice = browsers.get_choice(self.data)
         if not choice:
-            return "Chưa có hồ sơ trình duyệt Douyin — vào Cài đặt › Douyin, bấm Đăng nhập Douyin"
+            return "Chưa có hồ sơ trình duyệt Douyin — vào Tài khoản › Douyin, bấm Đăng nhập Douyin"
         # cửa sổ đang mở sẵn tab douyin.com -> đưa tab đó lên trước, không mở thêm tab (mỗi tab 1 captcha riêng, rối)
         ws = browsers._running_cdp(browsers.PROFILES_DIR / choice["profile_id"])
         if ws:

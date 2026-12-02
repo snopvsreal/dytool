@@ -1508,7 +1508,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         if not dy["logged_in"] or (dy["days_left"] is not None and dy["days_left"] < 7):
             todo.append({"kind": "dy", "n": None, "title": "Đăng nhập Douyin" if not dy["logged_in"] else "Douyin sắp hết hạn",
                          "sub": "Cần để tìm và tải video" if not dy["logged_in"] else f"Còn {dy['days_left']} ngày",
-                         "href": "/settings#douyin", "btn": "Đăng nhập Douyin"})
+                         "href": "/accounts#douyin", "btn": "Đăng nhập Douyin"})
         dub_wait = store.one("SELECT COUNT(*) n FROM videos v JOIN pages p ON p.id=v.page_id WHERE v.status='downloaded' "
                              "AND p.enabled=1 AND p.settings LIKE '%\"dub_enabled\": true%'")["n"]
         vs = health().get("vs")
@@ -1598,7 +1598,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                 ("Tài khoản", "/accounts", "Trang"), ("Trình duyệt · hồ sơ", "/browsers", "Trang"),
                 ("Proxy", "/browsers/proxies", "Trang"), ("Cài đặt", "/settings", "Trang"),
                 ("Hướng dẫn sử dụng", "/guide", "Trang"), ("Bắt đầu · thiết lập lần đầu", "/guide#bat-dau", "Trang"),
-                ("Đăng nhập Douyin", "/settings#douyin", "Lệnh"), ("Thêm tài khoản / kênh", "/accounts", "Lệnh"),
+                ("Đăng nhập Douyin", "/accounts#douyin", "Lệnh"), ("Thêm tài khoản / kênh", "/accounts", "Lệnh"),
                 ("Cài / đăng nhập AI (Claude, Codex, Gemini)", "/settings#ai", "Lệnh"), ("Cập nhật dytool, backend tải, trình duyệt…", "/settings?upd=1", "Lệnh")]
         items = [{"label": l, "href": h, "kind": k} for l, h, k in cmds if not ql or ql in l.lower()]
         for p in plan.nav_pages(store):
@@ -1721,7 +1721,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
 
     def _open_float(demo: bool = False) -> bool:
         """Cửa sổ nổi Xác minh Douyin (desktop.py gán app.state.open_float). Trình duyệt thường / chưa bị captcha -> False.
-        demo: xem thử với câu hỏi mẫu (Cài đặt › Douyin), không cần đang bị captcha."""
+        demo: xem thử với câu hỏi mẫu (Tài khoản › Douyin), không cần đang bị captcha."""
         if not app.state.open_float or not (demo or _captcha_on()):
             return False
         try:
@@ -1738,7 +1738,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
 
     @app.post("/captcha/float/demo")
     def captcha_float_demo():
-        """Cài đặt › Douyin › Xem thử: mở cửa sổ nổi với câu hỏi mẫu (không cần đang bị captcha, không gọi Douyin)."""
+        """Tài khoản › Douyin › Hướng dẫn captcha: mở cửa sổ nổi với câu hỏi mẫu (không cần đang bị captcha, không gọi Douyin)."""
         if _open_float(demo=True):
             return HTMLResponse('<span class="small muted">Đã mở cửa sổ xem thử ở mép phải màn hình</span>')
         return PlainTextResponse("Cửa sổ nổi chỉ có trong app desktop dytool (đang mở bằng trình duyệt thường)", 400)
@@ -1795,7 +1795,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     def douyin_login(request: Request):
         """Mở hồ sơ trình duyệt dành cho Douyin để đăng nhập douyin.com, lưu cookie vào config."""
         if not _auto_profile(data, "dytool · Douyin", "Đăng nhập Douyin"):
-            return RedirectResponse("/settings#trinh-duyet", 303)
+            return RedirectResponse("/accounts#douyin", 303)
         p = procs.get("douyin")
         if not p or p.poll() is not None:
             from .. import loginstate
@@ -1821,7 +1821,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             import threading
             threading.Thread(target=report, daemon=True).start()
         # bấm từ trang Cài đặt -> quay lại mục Douyin (có thanh tiến trình đăng nhập ở đó); nơi khác -> Tổng quan
-        back = "/settings#douyin" if "/settings" in (request.headers.get("referer") or "") else "/"
+        ref = request.headers.get("referer") or ""
+        back = "/accounts#douyin" if ("/accounts" in ref or "/settings" in ref) else "/"
         return RedirectResponse(back, 303)
 
     def _alive(key: str) -> bool:
@@ -1892,8 +1893,13 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         from .. import browsers
         choices = {a["id"]: browsers.get_choice(store.account_dir(data, a["id"])) for a in accs}
         relogin = {a["id"] for a in accs if browsers.had_old_profile(store.account_dir(data, a["id"]))}
+        from .. import browser_mgr
+        from ..cookies import cookie_status
         return render(request, "accounts.html", accounts=accs, pages=pages, mirrors=mirrors, shard=_shard_info(),
                       choices=choices, relogin=relogin,
+                      # Douyin (nguồn video) cũng là 1 tài khoản: đăng nhập + proxy tìm / tải (trước ở Cài đặt + Proxy)
+                      douyin=cookie_status(cfg["douyin"].get("cookie", "")), dy_logging_in=_alive("douyin"),
+                      proxies=browser_mgr.list_proxies(), douyin_net=browser_mgr.douyin_net(), mask=browser_mgr.mask,
                       logging_in={int(k[5:]) for k, p in procs.items() if k.startswith("login") and p.poll() is None})
 
     def _shard_info() -> dict:
@@ -2144,9 +2150,10 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         return RedirectResponse("/browsers/proxies", 303)
 
     @app.post("/browsers/proxies/douyin")
-    def proxies_douyin(proxy_id: str = Form(""), rotate_on_captcha: str = Form("")):
+    def proxies_douyin(proxy_id: str = Form(""), rotate_on_captcha: str = Form(""), back: str = Form("")):
         from .. import browser_mgr
-        return _bop(lambda: browser_mgr.save_douyin_net(proxy_id, bool(rotate_on_captcha)), "/browsers/proxies",
+        back = back if back in ("/accounts#douyin", "/browsers/proxies") else "/accounts#douyin"
+        return _bop(lambda: browser_mgr.save_douyin_net(proxy_id, bool(rotate_on_captcha)), back,
                     "Đã đổi proxy cho tìm / tải Douyin" if proxy_id else "Tìm / tải Douyin: không dùng proxy")
 
     @app.post("/browsers/proxies/check-all")
@@ -2440,7 +2447,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     @app.post("/settings/douyin-browser")
     def set_douyin_browser(choice: str = Form("")):
         _set_profile(data, choice, "Đăng nhập Douyin")
-        return RedirectResponse("/settings#trinh-duyet", 303)
+        return RedirectResponse("/accounts#douyin", 303)
 
     @app.post("/settings/douyin-browser/new")
     def new_douyin_profile():
@@ -2449,7 +2456,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         browsers.set_choice(data, "")
         if not _auto_profile(data, "dytool · Douyin", "Đăng nhập Douyin") and old:
             browsers.set_choice(data, old["profile_id"], old.get("profile_name", ""))
-        return RedirectResponse("/settings#trinh-duyet", 303)
+        return RedirectResponse("/accounts#douyin", 303)
 
     @app.post("/accounts")
     def add_account(name: str = Form(""), platform: str = Form("facebook")):
@@ -2475,7 +2482,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             return RedirectResponse("/accounts", 303)
         if not _auto_profile(acc_dir, _acc_profile_name(acc), f"Tài khoản #{aid}", english=acc["platform"] == "tiktok",
                              account=True):
-            return RedirectResponse("/settings#trinh-duyet", 303)
+            return RedirectResponse("/accounts", 303)
         _auto_proxy(acc_dir, f"Tài khoản #{aid}")       # lần đăng nhập đầu của hồ sơ mới: gắn proxy tĩnh trống
         from .. import loginstate
         if acc and acc["platform"] == "tiktok":
@@ -2842,7 +2849,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                     "lồng tiếng và từ khoá.", "href": "/settings#ai", "btn": "Mở Cài đặt › AI"},
             {"key": "douyin", "done": cookie_status(cfg["douyin"].get("cookie", ""))["logged_in"],
              "title": "Đăng nhập Douyin", "sub": "Quét mã QR bằng app Douyin trong cửa sổ mở ra — cần để tìm và tải video.",
-             "href": "/settings#douyin", "btn": "Đăng nhập Douyin"},
+             "href": "/accounts#douyin", "btn": "Đăng nhập Douyin"},
             {"key": "acc", "done": n("SELECT COUNT(*) n FROM accounts WHERE status='da_dang_nhap'") > 0,
              "title": "Thêm tài khoản Facebook / TikTok",
              "sub": "Bấm Đăng nhập, tự đăng nhập trong cửa sổ trình duyệt riêng — dytool tự tìm các Page của bạn.",
@@ -3576,6 +3583,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         row = _cover_row(pid, vid)
         return render(request, "_cover.html", pid=pid, vid=vid, st=st, ver=ver, err=err, styles=cover.STYLES,
                       locked=bool(row) and row["status"] in COVER_LOCKED,
+                      cover_on=bool(row) and bool(store.video_settings(row, row).get("tt_cover", True)),
                       job=autoio.job(pid, vid), pv=_cover_preview(pid, vid) if st else None,
                       has_raw=(data / "raw" / f"{vid}.mp4").is_file())
 
@@ -3653,6 +3661,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                         progress.step("AI xem lại các khung, viết chữ cover")
                         cover.edit(data, pid, vid, ai_again=(cap, dvi))
                         return "AI đã chọn lại cover"
+                _set_own(row, "tt_cover", True)            # tạo cover cho video = dùng cover khi đăng
                 why = _video_job(page, vid, "Tạo lại cover" if act == "make" else "AI chọn lại cover", fn)
                 return cover_html(request, pid, vid, err=why)
             elif act == "pick":
@@ -3663,11 +3672,22 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                 cover.edit(data, pid, vid, style=style)
             elif act in ("off", "on"):
                 cover.edit(data, pid, vid, off=act == "off")
+                _set_own(row, "tt_cover", act == "on")     # công tắc này = cài đặt riêng "Ảnh cover" của video
             else:
                 return PlainTextResponse("Thao tác không hợp lệ", 400)
         except Exception as e:      # noqa: BLE001 — hiện lỗi ngay trong khối cover
             return cover_html(request, pid, vid, err=str(e)[:300])
         return cover_html(request, pid, vid)
+
+    def _set_own(row, key: str, val) -> None:
+        """Ghi 1 cài đặt riêng của video (giống ô ở Cài đặt riêng): bằng cài đặt kênh = bỏ (theo kênh)."""
+        own = store.video_overrides(row)
+        if val == store.page_settings(row).get(key):
+            own.pop(key, None)
+        else:
+            own[key] = val
+        store.x("UPDATE videos SET overrides=? WHERE id=? AND page_id=?",
+                (json.dumps(own, ensure_ascii=False) if own else None, row["id"], row["page_id"]))
 
     def _video_job(page, vid: str, title: str, fn) -> str:
         """Việc chỉnh sửa 1 video bấm từ hộp xem (dựng lại intro / outro, áp Cài đặt riêng, làm lại cover): chạy qua
@@ -3847,8 +3867,9 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         return render(request, "_edit_btn.html", pid=pid, vid=vid, compact=request.query_params.get("c") == "1")
 
     # ---- Cài đặt riêng của 1 video (ghi đè cài đặt kênh — store.VIDEO_KEYS), nút ⚙ ở hộp xem ----
-    def vset_html(request: Request, pid: int, vid: str, msg: str = "", ok: bool = True):
-        from ..store import VIDEO_KEY_GROUPS
+    def vset_html(request: Request, pid: int, vid: str, msg: str = "", ok: bool = True, part: str = ""):
+        from ..store import VIDEO_KEY_GROUPS, VIDEO_KEYS
+        part = part if part == "io" else ""
         v = store.one("SELECT v.*, p.name page_name, p.platform, p.settings FROM videos v JOIN pages p ON p.id=v.page_id "
                       "WHERE v.page_id=? AND v.id=?", (pid, vid))
         if not v:
@@ -3856,7 +3877,10 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         ch = store.page_settings(v)
         sent = v["status"] in ("uploading", "scheduled", "uploaded")
         from .. import autoio
-        return render(request, "_video_settings.html", v=v, ch=ch, own=store.video_overrides(v), io_job=autoio.job(pid, vid),
+        own = store.video_overrides(v)
+        io_keys = {k for k, g in VIDEO_KEYS.items() if g == "io"}
+        own = {k: x for k, x in own.items() if (k in io_keys) == (part == "io")}     # số "riêng" của phần đang xem
+        return render(request, "_video_settings.html", v=v, ch=ch, own=own, io_job=autoio.job(pid, vid), part=part,
                       s=store.video_settings(v, v), groups=VIDEO_KEY_GROUPS, sent=sent, msg=msg, ok=ok,
                       tt=v["platform"] == "tiktok" or bool(int(ch.get("tiktok_mirror") or 0)))
 
@@ -3869,8 +3893,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         return render(request, "_io_status.html", pid=pid, vid=vid, job=autoio.job(pid, vid), now_ts=time.time())
 
     @app.get("/videos/{pid}/{vid}/settings", response_class=HTMLResponse)
-    def video_settings_get(request: Request, pid: int, vid: str):
-        return vset_html(request, pid, vid)
+    def video_settings_get(request: Request, pid: int, vid: str, part: str = ""):
+        return vset_html(request, pid, vid, part=part)
 
     @app.post("/videos/{pid}/{vid}/settings", response_class=HTMLResponse)
     async def video_settings_post(request: Request, pid: int, vid: str):
@@ -3880,19 +3904,23 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         from ..store import DEFAULT_PAGE_SETTINGS, VIDEO_KEYS, parse_number
         form = await request.form()
         act = form.get("act") or "apply"
+        part = "io" if form.get("part") == "io" else ""
+
+        def vset(*a):           # trả lại đúng khung đang sửa (tab Intro · outro hoặc Cài đặt riêng)
+            return vset_html(request, pid, vid, *a, part=part)
         v = store.one("SELECT v.*, p.name, p.platform, p.settings FROM videos v JOIN pages p ON p.id=v.page_id "
                       "WHERE v.page_id=? AND v.id=?", (pid, vid))
         if not v:
             return PlainTextResponse("Không tìm thấy video", 404)
         if v["status"] in ("uploading", "scheduled", "uploaded"):
-            return vset_html(request, pid, vid, "Video đã gửi lên nền tảng — không đổi cài đặt được nữa", False)
+            return vset("Video đã gửi lên nền tảng — không đổi cài đặt được nữa", False)
         ch = store.page_settings(v)
         old_eff = store.video_settings(v, v)
         own = store.video_overrides(v)
         if act == "reset":
             own.pop(str(form.get("key") or ""), None)
-        elif act == "reset_all":
-            own = {}
+        elif act == "reset_all":     # chỉ bỏ phần đang xem (intro · outro hoặc phần còn lại)
+            own = {k: x for k, x in own.items() if (VIDEO_KEYS.get(k) == "io") != (part == "io")}
         elif act == "apply":
             # chỉ các ô có trong hộp (ô cover ẩn với kênh không đăng TikTok — ô tick vắng mặt không được hiểu là "tắt")
             for k in dict.fromkeys(form.getlist("keys")):
@@ -3907,7 +3935,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                     try:
                         val = parse_number(form.get(k), d)
                     except ValueError:
-                        return vset_html(request, pid, vid, f"Ô {k} phải là số", False)
+                        return vset(f"Ô {k} phải là số", False)
                 else:
                     val = str(form.get(k))[:2000]
                 if val == ch.get(k):
@@ -3923,11 +3951,11 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         new_eff = store.video_settings(v, v)
         changed = {k for k in VIDEO_KEYS if old_eff.get(k) != new_eff.get(k)}
         if not changed:
-            return vset_html(request, pid, vid, "Không có gì thay đổi")
+            return vset("Không có gì thay đổi")
         edited = (data / "edited" / f"p{pid}_{vid}.mp4").is_file()
         if v["status"] not in ("review",) + QUEUED or not edited:
-            return vset_html(request, pid, vid, "Đã lưu — dùng khi edit video này")
-        return vset_html(request, pid, vid, *_apply_video_settings(v, changed, new_eff))
+            return vset("Đã lưu — dùng khi edit video này")
+        return vset(*_apply_video_settings(v, changed, new_eff))
 
     def _apply_video_settings(v, changed: set, s: dict) -> tuple[str, bool]:
         from .. import autoio, cover
@@ -4135,9 +4163,12 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         per = 50        # chia trang: 100 dòng = ~300 KB HTML vẽ lại mỗi lần dữ liệu đổi (đo 2026-12-02)
         page = max(1, page)
         conds, args = [], []
-        from .plan import AI_COND
+        from .plan import AI_COND, VIDEO_GROUPS
+        grp = {k: sts for k, _, sts, _ in VIDEO_GROUPS}
         if status == "ai":          # tab Video AI: mọi trạng thái
             conds.append(AI_COND)
+        elif status in grp:         # nhóm trạng thái (giống tab trang kênh): Đang xử lý = Tìm thấy + Đã tải…
+            conds.append(f"v.status IN ({','.join('?' * len(grp[status]))})"); args += list(grp[status])
         elif status:
             conds.append("v.status=?"); args.append(status)
         if ch:
@@ -4150,10 +4181,14 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         sql = ("SELECT v.*, p.name page_name FROM videos v JOIN pages p ON p.id=v.page_id" + where
                + " ORDER BY " + (VIDEO_SORTS[sort][1] if sort else "v.updated_at DESC") + " LIMIT ? OFFSET ?")
         from . import plan
+        totals = store.counts()
+        ai_total = store.one(f"SELECT COUNT(*) n FROM videos v WHERE {AI_COND}")["n"]
+        groups = [{"key": k, "label": l, "n": ai_total if sts is None else sum(totals.get(x, 0) for x in sts)}
+                  for k, l, sts, _ in VIDEO_GROUPS]
         return render(request, "queue.html", videos=store.q(sql, (*args, per, (page - 1) * per)),
-                      totals=store.counts(), cur=status, page=page, pages=max(1, -(-total // per)), total=total,
+                      totals=totals, groups=groups, cur=status, page=page, pages=max(1, -(-total // per)), total=total,
                       q=q, ch=ch, sort=sort, chans=plan.nav_pages(store),
-                      ai_total=store.one(f"SELECT COUNT(*) n FROM videos v WHERE {AI_COND}")["n"])
+                      ai_total=ai_total)
 
     # ---------------- Mở trên điện thoại (remote.py): máy chủ thứ 2 cho mạng nhà, bắt mật khẩu ----------------
     from .. import remote as _remote

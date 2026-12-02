@@ -12,12 +12,25 @@
 </div>
 </div>
 
+{# 7 tab (người dùng 2026-12-02: 10 tab trộn công cụ với quản lý, 1280px phải lướt ngang). Mục gần nhau là tab con:
+   Tổng quan + Nhật ký, Tạo giọng nói (viết sẵn) + Theo mô tả, Giọng đã lưu + Phát âm. ?tab= cũ vẫn dùng được. #}
+{% set groups = [('', 'Tổng quan', ('', 'log')), ('speak', 'Tạo giọng nói', ('speak', 'brief')), ('batch', 'Đọc hàng loạt', ('batch',)),
+                 ('dubfile', 'Lồng tiếng video', ('dubfile',)), ('stt', 'Giọng → chữ', ('stt',)),
+                 ('voices', 'Giọng đã lưu', ('voices', 'pron')), ('history', 'Lịch sử', ('history',))] %}
+{% set subs = {'': [('', 'Trạng thái'), ('log', 'Nhật ký')], 'log': [('', 'Trạng thái'), ('log', 'Nhật ký')],
+               'speak': [('speak', 'Viết sẵn văn bản'), ('brief', 'Theo mô tả giọng')], 'brief': [('speak', 'Viết sẵn văn bản'), ('brief', 'Theo mô tả giọng')],
+               'voices': [('voices', 'Giọng'), ('pron', 'Phát âm')], 'pron': [('voices', 'Giọng'), ('pron', 'Phát âm')]} %}
 <nav class="filters" aria-label="Mục Giọng nói">
-  {% for k, label in (('', 'Tổng quan'), ('speak', 'Tạo giọng nói'), ('brief', 'Tạo theo mô tả'), ('batch', 'Đọc hàng loạt'), ('dubfile', 'Lồng tiếng video'), ('stt', 'Giọng → chữ'), ('voices', 'Giọng đã lưu'), ('history', 'Lịch sử'), ('pron', 'Phát âm'), ('log', 'Nhật ký')) %}
-    <a href="/voicestudio{{ '?tab=' ~ k if k }}" class="pill {{ 'on' if tab == k }}" {{ 'aria-current=page' if tab == k }}>{{ label }}</a>
+  {% for k, label, members in groups %}
+    <a href="/voicestudio{{ '?tab=' ~ k if k }}" class="pill {{ 'on' if tab in members }}" {{ 'aria-current=page' if tab in members }}>{{ label }}</a>
   {% endfor %}
 </nav>
 <div class="fit-fill" data-keep-scroll="vs">
+{% if tab in subs %}
+<div class="seg vs-sub" role="group" aria-label="Chọn mục">
+  {% for k, label in subs[tab] %}<a href="/voicestudio{{ '?tab=' ~ k if k }}" aria-pressed="{{ 'true' if tab == k else 'false' }}">{{ label }}</a>{% endfor %}
+</div>
+{% endif %}
 
 {# máy chủ giọng nói tắt: vẫn vẽ đủ mục, mờ đi (fieldset disabled) — không để form biến mất (review 2026-12-02) #}
 {% set vs_off = tab in ('speak', 'batch', 'voices', 'history', 'pron') and st != 'ok' %}

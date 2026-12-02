@@ -8,6 +8,9 @@
   'text_source:auto': 'tự động', 'text_source:ocr': 'phụ đề', 'text_source:asr': 'nghe giọng',
   'gender:auto': 'tự nhận', 'gender:male': 'nam', 'gender:female': 'nữ'} %}
 {% set base = '/videos/' ~ v.page_id ~ '/' ~ v.id ~ '/settings' %}
+{# 1 cài đặt chỉ ở 1 chỗ (người dùng 2026-12-02): cover bật / tắt ở tab Cover (công tắc Dùng khi đăng), intro · outro ở
+   tab Intro · outro (part="io", khung #vv-set-io), còn lại (edit, lồng tiếng, caption) ở tab Cài đặt riêng (#vv-set) #}
+{% set tgt = '#vv-set-io' if part == 'io' else '#vv-set' %}
 {% macro fmt(k, val) -%}
   {%- if val is sameas true %}bật{% elif val is sameas false %}tắt
   {%- elif k == 'caption_template' %}{{ val|truncate(28, true, '…') }}
@@ -22,8 +25,8 @@
   </div>
 {% endmacro %}
 {% macro reset(k) %}
-  <button type="button" class="btn icon sm ghost vs-reset" {{ 'disabled' if k not in own }}
-          hx-post="{{ base }}" hx-vals='{"act": "reset", "key": "{{ k }}"}' hx-target="#vv-set" hx-swap="innerHTML"
+  <button type="button" class="btn icon sm ghost vs-reset" hx-disabled-elt="this" {{ 'disabled' if k not in own }}
+          hx-post="{{ base }}" hx-vals='{"act": "reset", "key": "{{ k }}", "part": "{{ part }}"}' hx-target="{{ tgt }}" hx-swap="innerHTML"
           aria-label="Về theo kênh" title="{{ 'Về theo cài đặt kênh' if k in own else 'Đang theo cài đặt kênh' }}">
     <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.5-3.5M3 2.5v2.8h2.8"/></svg></button>
 {% endmacro %}
@@ -51,25 +54,25 @@
     {% else %}<input id="vs-{{ k }}" type="text" name="{{ k }}" maxlength="120" autocomplete="off" value="{{ s[k] }}" placeholder="{{ ph }}">{% endif %}
   </div>
 {% endmacro %}
-<section class="vv-set" aria-label="Cài đặt riêng video này">
+<section class="vv-set{{ ' vv-set-io' if part == 'io' }}" aria-label="{{ 'Intro · outro riêng video này' if part == 'io' else 'Cài đặt riêng video này' }}">
   {% if msg %}<div class="notice {{ '' if ok else 'warn' }}" role="status" style="margin:0 0 10px">{{ msg }}</div>{% endif %}
   {% if io_job and io_job.state in ('waiting', 'running') %}
   <div hx-get="/videos/{{ v.page_id }}/{{ v.id }}/io-status" hx-trigger="load" hx-swap="outerHTML" hx-target="this"></div>
   {% endif %}
   {% if sent %}<div class="notice" role="status" style="margin:0 0 10px">Video đã gửi lên nền tảng — chỉ xem, không đổi được nữa.</div>{% endif %}
-  <form hx-post="{{ base }}" hx-target="#vv-set" hx-swap="innerHTML" hx-indicator="#vs-busy" hx-disabled-elt="find button[type=submit]">
+  <form hx-post="{{ base }}" hx-target="{{ tgt }}" hx-swap="innerHTML" hx-indicator="#vs-busy{{ part }}" hx-disabled-elt="find button[type=submit]">
     <input type="hidden" name="act" value="apply">
+    <input type="hidden" name="part" value="{{ part }}">
     <fieldset class="vs-body" {{ 'disabled' if sent }}>
-      <h4 class="vs-h">Cover · intro · outro</h4>
-      {{ check('tt_cover', 'Ảnh cover') }}
-      {{ choose('tt_cover_style', 'Kiểu cover', [('frame', 'Chữ trên khung hình'), ('band', 'Chữ trên dải màu'), ('plain', 'Chỉ khung hình')]) }}
+      {% if part == 'io' %}
+      <h4 class="vs-h">Bật / tắt cho video này</h4>
       {{ check('auto_intro', 'Intro tự động') }}
       {{ num('auto_intro_dur', 'Intro dài (giây)', 1, 3) }}
       {{ check('auto_outro', 'Outro tự động') }}
       {{ num('auto_outro_dur', 'Outro dài (giây)', 1.5, 6) }}
       {{ check('outro_voice', 'Giọng kênh đọc lời mời') }}
       {{ text('outro_cta', 'Lời mời theo dõi', ph='{kenh} = tên kênh') }}
-
+      {% else %}
       <h4 class="vs-h">Edit &amp; lồng tiếng</h4>
       {{ check('subs_enabled', 'Phụ đề tiếng Việt') }}
       {{ check('dub_enabled', 'Lồng tiếng Việt') }}
@@ -92,14 +95,15 @@
       <h4 class="vs-h">Caption</h4>
       {{ check('caption_ai', 'AI viết caption + hashtag') }}
       {{ text('caption_template', 'Mẫu caption', 'textarea') }}
+      {% endif %}
     </fieldset>
     <div class="vs-foot">
       <button type="submit" class="btn primary" {{ 'disabled' if sent }}>Áp dụng</button>
-      <button type="button" class="btn ghost" {{ 'disabled' if sent or not own }} hx-post="{{ base }}" hx-vals='{"act": "reset_all"}'
-              hx-target="#vv-set" hx-swap="innerHTML" data-confirm-ok="Về theo kênh"
+      <button type="button" class="btn ghost" hx-disabled-elt="this" {{ 'disabled' if sent or not own }} hx-post="{{ base }}" hx-vals='{"act": "reset_all", "part": "{{ part }}"}'
+              hx-target="{{ tgt }}" hx-swap="innerHTML" data-confirm-ok="Về theo kênh"
               hx-confirm="Bỏ hết cài đặt riêng của video này, dùng lại cài đặt kênh?">Bỏ hết cài đặt riêng{% if own %} · {{ own|length }}{% endif %}</button>
       <span class="spacer"></span>
-      <span id="vs-busy" class="htmx-indicator small muted"><span class="spin" aria-hidden="true"></span> đang áp dụng…</span>
+      <span id="vs-busy{{ part }}" class="htmx-indicator small muted"><span class="spin" aria-hidden="true"></span> đang áp dụng…</span>
     </div>
   </form>
 </section>
