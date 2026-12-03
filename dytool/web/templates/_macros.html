@@ -98,15 +98,22 @@
   {%- if d >= 1000000 %}{{ '%.1f'|format(d / 1000000) }}M{% elif d >= 1000 %}{{ '%.1f'|format(d / 1000) }}k{% else %}{{ d|round|int }}{% endif %}/ngày</span>
 {%- endmacro %}
 
-{# Tiêu đề cột Like: "♥ Like" (tổng like) + "/ngày" (đang lên), mỗi chữ bấm để xếp, bấm lần 2 đảo chiều #}
+{# Điểm video lúc quét (vscore.py: like + đang lên + tỉ lệ chia sẻ / lưu) — dòng nhỏ dưới số like #}
+{% macro vscore(v) -%}
+{% if v.score is not none %}<span class="per-day vscore" title="Điểm video {{ v.score|round|int }}/100 — gộp số like, like mỗi ngày và tỉ lệ chia sẻ / lưu. Video điểm cao được tải, edit trước">{{ v.score|round|int }} điểm</span>{% endif %}
+{%- endmacro %}
+
+{# Tiêu đề cột Like: "♥ Like" (tổng like) + "/ngày" (đang lên) + "điểm", mỗi chữ bấm để xếp, bấm lần 2 đảo chiều #}
 {% macro like_th(cur, base, width='86px') -%}
 {% set sep = '' if base.endswith('?') else '&' %}
-<th class="th-sort num-c {{ 'on' if cur in ('likes', 'likes_low', 'hot', 'hot_low') }}" style="width:{{ width }}"
-    aria-sort="{{ 'descending' if cur in ('likes', 'hot') else ('ascending' if cur in ('likes_low', 'hot_low') else 'none') }}">
+<th class="th-sort num-c {{ 'on' if cur in ('likes', 'likes_low', 'hot', 'hot_low', 'score', 'score_low') }}" style="width:{{ width }}"
+    aria-sort="{{ 'descending' if cur in ('likes', 'hot', 'score') else ('ascending' if cur in ('likes_low', 'hot_low', 'score_low') else 'none') }}">
   <a href="{{ base }}{{ sep }}sort={{ 'likes_low' if cur == 'likes' else 'likes' }}" class="{{ 'on' if cur in ('likes', 'likes_low') }}"
      title="Xếp theo tổng số like">♥ Like{% if cur in ('likes', 'likes_low') %}<span class="th-arrow">{{ '↓' if cur == 'likes' else '↑' }}</span>{% endif %}</a>
   <a href="{{ base }}{{ sep }}sort={{ 'hot_low' if cur == 'hot' else 'hot' }}" class="th-sub {{ 'on' if cur in ('hot', 'hot_low') }}"
      title="Xếp theo like mỗi ngày kể từ lúc đăng (video đang lên)">/ngày{% if cur in ('hot', 'hot_low') %}<span class="th-arrow">{{ '↓' if cur == 'hot' else '↑' }}</span>{% endif %}</a>
+  <a href="{{ base }}{{ sep }}sort={{ 'score_low' if cur == 'score' else 'score' }}" class="th-sub {{ 'on' if cur in ('score', 'score_low') }}"
+     title="Xếp theo điểm video (like + đang lên + tỉ lệ chia sẻ / lưu)">điểm{% if cur in ('score', 'score_low') %}<span class="th-arrow">{{ '↓' if cur == 'score' else '↑' }}</span>{% endif %}</a>
 </th>
 {%- endmacro %}
 

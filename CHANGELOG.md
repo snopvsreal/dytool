@@ -8,6 +8,22 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.8.0] — 2026-12-03
+
+**Xoá sạch chữ Trung bằng AI · xem lại và sửa từng câu của bản edit · intro làm lại**
+
+- ✨ **Xoá chữ Trung bằng AI** (mặc định mới): model STTN vẽ lại phần hình phía sau từng nét chữ dựa trên các khung liền trước / sau — chữ biến mất sạch, không vệt mờ, tờ giấy / bàn tay phía sau giữ nguyên. Xoá cả phụ đề lẫn mọi chữ Trung khác (nhãn tên nhân vật, tiêu đề, tin nhắn, băng rôn); xoá xong mới chèn phụ đề và chữ Việt. Cần card NVIDIA (GTX 1050 Ti: thêm khoảng 5–20 phút / video tuỳ lượng chữ); máy không có GPU thì tự dùng cách xoá thường. Model 66 MB tự tải lần đầu.
+- ✨ **Chữ trên hình có ý nghĩa được thay bằng tiếng Việt** đúng chỗ cũ (女主 → Nữ chính, 三姨夫 → Dượng Ba, tiêu đề, tin nhắn báo điểm…); quảng cáo, tên kênh, tài khoản, ghi công (文案, 剪辑…) bị bỏ hẳn. Chữ trôi theo cảnh lúc lia máy được làm mờ. Cài đặt kênh › Edit & lồng tiếng › **Che chữ Trung**.
+- ✨ **Xem lại bản edit** (nút trong hộp xem video): dòng thời gian kiểu CapCut chạy theo video — thấy từng câu lồng tiếng, phụ đề, vùng che chữ, intro / outro. Câu nào không hay: dịch lại (tự nhiên hơn / ngắn hơn / sát nghĩa hơn / hài hơn), tự gõ câu khác, đổi giọng nam / nữ, đọc lại — nghe thử ngay, rồi **Xuất lại** chỉ phần cần thiết. Sửa chữ intro / outro ngay trong cửa sổ này.
+- ✨ **Intro làm lại**: có tiếng nền (không còn câm), đoạn nằm gọn trong 1 cảnh, xoá / làm mờ hết chữ Trung, tiêu đề đặt chỗ ít chi tiết (không đè mặt người), kết thúc bằng loé trắng + tiếng "vút" thay vì tối đen.
+- ✨ Che phụ đề Trung kiểu mới: xoá đúng ô chữ lúc câu hiện thay cho dải mờ cả bề ngang.
+- ✨ Dịch sát nghĩa hơn: AI đọc cả video trước (nhân vật, xưng hô, tên riêng) rồi dịch, sau đó soát lại từng câu. Cài đặt kênh có **Giọng văn** (tự nhiên / hài hước / kể chuyện / trang trọng) và **Bảng thuật ngữ** (`中文 = tiếng Việt`) để tên nhân vật dịch giống nhau ở mọi video.
+- ✨ Lồng tiếng tốt hơn: máy nghe lại từng câu, đọc sai thì đọc lại; giọng đều độ to, rõ hơn; đọc số kiểu Việt (687 → sáu trăm tám mươi bảy, 7:30, 3-5 kg…); giọng lưu mới được lọc ồn.
+- ✨ Phụ đề tô vàng 1 từ khoá đáng nhấn mỗi câu; làm nét video gốc độ phân giải thấp; cân âm lượng mọi video về cùng mức (-14 LUFS như Reels / TikTok).
+- ✨ **Điểm video 0–100** lúc quét (like, like / ngày, chia sẻ, lưu, bình luận) — dytool edit video điểm cao trước; sắp xếp theo điểm ở bảng video.
+- ✨ **Gợi ý nguồn** cuối tab Nguồn & lọc: AI gợi ý 15 từ khoá Douyin, gợi ý theo dõi tác giả có nhiều video được duyệt, gợi ý chặn tác giả / hashtag hay bị bỏ.
+- Video đã edit trước bản này: mở video › **Edit lại** để có các thứ trên.
+
 ## [0.7.1] — 2026-12-02
 
 **Sắp xếp lại menu: mỗi thứ chỉ ở 1 chỗ**

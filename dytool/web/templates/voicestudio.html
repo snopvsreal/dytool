@@ -496,7 +496,7 @@
           <label for="vs-idle" class="sr-only">Tự tắt sau</label>
           <select id="vs-idle" name="minutes" class="auto">
             {% for mnt in idle_choices %}
-              <option value="{{ mnt }}" {{ 'selected' if (info.idle|int) == mnt }}>{{ 'Không tự tắt' if mnt == 0 else 'Sau ' ~ mnt ~ ' phút' }}</option>
+              <option value="{{ mnt }}" {{ 'selected' if (info.get('idle', 20)|int) == mnt }}>{{ 'Không tự tắt' if mnt == 0 else 'Sau ' ~ mnt ~ ' phút' }}</option>
             {% endfor %}
           </select>
         </form>

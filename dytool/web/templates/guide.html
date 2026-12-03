@@ -100,9 +100,37 @@
     <li><b>Quét nguồn ngay</b> ở đầu trang kênh — chạy được cả khi đang tắt Chạy tự động.</li>
     <li>Từ khoá mà các video hot nhất đã có hết (hoặc bạn đã xoá) thì mỗi lần quét dytool lấy thêm <b>trang sau</b>
       (video thứ 51–100, 101–150…) để vẫn có video mới.</li>
+    <li><b>Điểm video</b> (0–100, dòng nhỏ dưới số like): gộp số like, like mỗi ngày và tỉ lệ <b>chia sẻ / lưu</b> — video
+      được lưu và chia sẻ nhiều mới thật sự hay. dytool tải và edit video điểm cao trước. Bấm chữ <b>điểm</b> ở tiêu đề cột
+      Like để xếp theo điểm; tab Thông tin của hộp xem giải thích điểm.</li>
+    <li><b>Gợi ý nguồn</b> (cuối tab Nguồn &amp; lọc): <b>Gợi ý từ khoá bằng AI</b> — gõ chủ đề kênh, AI đưa 15 cụm từ khoá
+      Douyin kèm nghĩa, tick cụm muốn dùng rồi bấm Thêm. <b>Tác giả hay có video bạn duyệt</b> — bấm Theo dõi để thêm cả
+      kênh Douyin của họ làm nguồn. <b>Gợi ý chặn</b> — tác giả / hashtag có nhiều video bạn đã Bỏ mà chưa video nào được
+      duyệt.</li>
     <li>Bấm 1 video <b>Tìm thấy</b> để xem bản gốc trên Douyin trước khi tải; ưng thì bấm <b>Edit ngay</b>.</li>
     <li>Video đã edit nhưng chưa đăng (Chờ duyệt / Đã duyệt): mở video, bấm <b>Edit lại</b> để làm lại theo cài đặt
       kênh hiện tại (vd. sau khi đổi giọng). Edit xong video về Chờ duyệt.</li>
+  </ul>
+  {% endcall %}
+
+  {% call topic('xem-lai', 'Xem lại bản edit và sửa từng câu', 'timeline kiểu CapCut, đọc lại đúng câu chưa hay') %}
+  <ul>
+    <li>Mở 1 video đã edit → nút <b>Xem lại bản edit</b> dưới video: cửa sổ riêng gồm trình phát và <b>dòng thời gian
+      chạy theo video</b> với các hàng Hình · Che chữ · Lồng tiếng (mỗi câu 1 khối) · Phụ đề · Âm thanh.</li>
+    <li>Khối <b>màu cam</b> = câu máy thấy có vấn đề: máy nghe lại không khớp chữ (đọc sai, nuốt hoặc cụt chữ) hoặc đọc
+      quá nhanh. Nút <b>Câu cần xem</b> (phím N) nhảy tới từng câu đó.</li>
+    <li>Bấm 1 câu: xem câu gốc tiếng Trung, sửa chữ tiếng Việt rồi <b>Đọc lại câu này</b>; hoặc <b>Dịch lại bằng AI</b>
+      (tự nhiên hơn, ngắn hơn, sát nghĩa hơn, hài hơn); đổi giọng <b>Nam / Nữ</b>; <b>Đọc kiểu khác</b>; <b>Bỏ lồng tiếng
+      câu này</b> để giữ giọng gốc. Chỉ câu đó được đọc lại — mốc thời gian các câu khác giữ nguyên.</li>
+    <li>Sửa xong nghe ngay bằng <b>bản nháp</b> (nhãn vàng trên video): tiếng đã trộn lại, phụ đề mới hiện trong khung tối.
+      Ưng rồi bấm <b>Xuất lại video</b> — dựng lại video 1 lần (không lồng tiếng lại cả bài). Video đã duyệt sẽ về Chờ duyệt.</li>
+    <li>Hàng <b>Che chữ</b>: dải làm mờ phụ đề Trung (chỉnh mép trên / dưới được) và các vùng chữ Trung khác được làm
+      mờ — che nhầm thì bấm vùng đó → Không che vùng này.</li>
+    <li>Hàng <b>Intro · outro</b> (kênh bật intro / outro tự động): dòng thời gian là cả video cuối cùng, bấm Phát chạy
+      liền intro → video → outro. Bấm khối Intro để sửa chữ và chọn vị trí chữ (Tự chọn / Trên / Giữa / Dưới), khối Outro
+      để sửa tên kênh, lời mời → <b>Lưu &amp; dựng lại</b>: chỉ dựng lại đoạn đó, vài giây.</li>
+    <li>Phím tắt: Space phát / dừng · ← → lùi / tiến 1 giây · ↑ ↓ câu trước / sau · Ctrl + lăn chuột để thu phóng.</li>
+    <li>Video edit trước khi có tính năng này không mở được timeline — bấm <b>Edit lại</b> một lần.</li>
   </ul>
   {% endcall %}
 
@@ -156,6 +184,29 @@
     <li><b>Tốc độ đọc</b> (Cài đặt kênh › Edit &amp; lồng tiếng): Chậm rãi / Vừa / Nhanh. Đọc chậm hơn thì câu dịch được
       viết gọn hơn cho vừa thời lượng, giữa các câu có chỗ nghỉ rõ.</li>
     <li><b>Tự giảm nhạc nền</b>: nhạc to hơn giọng đọc thì dytool hạ xuống, và nhạc nhỏ đi lúc giọng Việt đang đọc.</li>
+    <li><b>Máy nghe lại từng câu</b>: đọc xong mỗi câu, dytool nghe lại và so với chữ cần đọc — câu đọc sai, nuốt hoặc cụt
+      chữ thì tự đọc lại 1 lần, vẫn chưa ổn thì tô cam trong <b>Xem lại bản edit</b>. Số được đọc kiểu Việt
+      ("3,5kg" → "ba phẩy năm ki lô gam", "50%" → "năm mươi phần trăm"), phụ đề vẫn ghi chữ số.</li>
+    <li><b>Dịch 3 bước</b> (mặc định bật, cần AI): AI đọc cả video trước để ghi nhân vật, xưng hô (vd. mèo tự xưng
+      "Mi", gọi "mẹ"), tên riêng, chữ trên video bị đọc sai → dịch từng câu đúng nghĩa câu đó → soát lại cả bài so với
+      câu gốc. Thêm khoảng 20–30 giây mỗi video.</li>
+    <li><b>Làm giọng đọc đều và rõ hơn</b> (mặc định bật): các câu được cân cho to bằng nhau, bỏ tiếng ù, giọng sáng và
+      rõ chữ hơn. Giọng mới lưu ở trang Giọng nói được tự làm sạch (bỏ ồn, cắt khoảng lặng) để giọng nhân bản hay hơn —
+      giọng mẫu nên dài 6–10 giây, nói rõ, đúng cảm xúc muốn đọc.</li>
+    <li><b>Giọng văn bản dịch</b>: Tự nhiên gần gũi (mặc định) · Hài hước · Kể chuyện · Trang trọng · Review TikTok.
+      <b>Bảng thuật ngữ</b>: mỗi dòng <code>中文 = tiếng Việt</code> (vd. <code>小橘 = bé Cam</code>) để tên nhân vật, con vật,
+      từ chuyên môn được dịch giống nhau ở mọi video. Cần AI (Claude / Codex / Gemini).</li>
+    <li><b>Che chữ Trung</b>: mặc định <b>xoá bằng AI</b> — model STTN vẽ lại phần hình nằm sau từng nét chữ dựa trên
+      các khung liền trước / sau, nên chữ biến mất sạch, không để lại vệt mờ. Xoá cả phụ đề lẫn mọi chữ Trung khác: nhãn
+      tên nhân vật, tiêu đề, băng rôn, màn hình điện thoại. Chữ có ý nghĩa (tiêu đề, tên nhân vật, tin nhắn trong truyện)
+      được AI dịch rồi in lại bằng tiếng Việt đúng chỗ cũ. Quảng cáo, tên kênh, tài khoản, ghi công
+      (文案 / 剪辑…) thì bỏ hẳn. Sau đó mới chèn phụ đề Việt.
+      Cần card NVIDIA: GTX 1050 Ti mất khoảng 5–15 phút cho video 1 phút. Máy không có GPU, hoặc GPU lỗi, thì tự
+      dùng cách xoá thường (lấp ô chữ bằng điểm ảnh viền). Cách thường và dải mờ cả bề ngang vẫn chọn được ở Cài đặt
+      kênh › Edit &amp; lồng tiếng. Video đã edit trước đó: mở video › <b>Edit lại</b>.</li>
+    <li><b>Chất lượng hình và tiếng</b> (mặc định bật): tô vàng 1 từ khoá đáng nhấn mỗi câu phụ đề (AI chọn); khử
+      nhiễu + làm nét video gốc độ phân giải thấp;
+      cân âm lượng mọi video về cùng mức (-14 LUFS như chuẩn Reels / TikTok).</li>
     <li>Tiếng gốc không phải lời nói (mèo kêu, tiếng cười, tiếng động) được giữ lại — dytool chỉ tắt giọng Trung
       đúng những khúc có tiếng người, kể cả lúc đang lồng tiếng. Tắt ở Cài đặt kênh › Edit &amp; lồng tiếng nếu muốn bỏ hẳn. Video đã edit trước đó: mở video › <b>Edit lại</b>.</li>
     <li>dytool tự nhận ra lượt nói <b>nam / nữ</b> và đọc bằng giọng tương ứng. Chọn giọng có sẵn cho kênh ở cùng tab.</li>

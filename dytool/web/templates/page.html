@@ -3,7 +3,7 @@
 {% block crumb %}Kênh › <b>{{ page.name }}</b>{% endblock %}
 {% block body %}
 {% from "_ch_live.html" import pill %}
-{% from "_macros.html" import empty, chan_av, kw2, sort_th, ai_tag, like_th, per_day, vtitle %}
+{% from "_macros.html" import vscore, empty, chan_av, kw2, sort_th, ai_tag, like_th, per_day, vtitle %}
 {% set tt = page.platform == 'tiktok' %}
 
 {# link cũ /pages/<id>?tab=lich hoặc #lich (Lịch đăng, Hộp duyệt, Giọng nói, Tài khoản…) = mở Cài đặt kênh ở tab đó #}
@@ -66,7 +66,7 @@
   {# 1 dòng: tab gọn, số 0 không hiện; cửa sổ quá hẹp thì cuộn ngang (không xuống 2 dòng) #}
   <div class="filters ch-filters" role="navigation" aria-label="Lọc video theo trạng thái">
     <a class="pill {{ 'on' if not vids.st }}" {{ 'aria-current=page' if not vids.st }} href="/pages/{{ page.id }}?{{ keep[1:] }}">Tất cả{% if vids.all_n %}<span class="count">{{ vids.all_n }}</span>{% endif %}</a>
-    {% for g in vids.groups if g.n or g.key in ('work', 'review', 'queued', 'scheduled', 'uploaded', 'ai') %}
+    {% for g in vids.groups if g.n or g.key in GROUP_ALWAYS %}
       <a class="pill {{ 'on' if vids.st == g.key }}" {{ 'aria-current=page' if vids.st == g.key }} href="/pages/{{ page.id }}?st={{ g.key }}{{ keep }}">{{ g.label }}{% if g.n %}<span class="count{{ ' err' if g.key == 'failed' }}">{{ g.n }}</span>{% endif %}</a>
     {% endfor %}
   </div>
@@ -94,7 +94,7 @@
         <div class="small muted num">{{ (v.duration or 0)|round|int }}s ·
           <a href="https://www.douyin.com/video/{{ v.id }}" target="_blank" rel="noopener">xem gốc</a>
           {% if v.source %}<span title="{{ v.source }}"> · {{ v.source.split(':', 1)[-1][:24] }}</span>{% endif %}</div></td>
-      <td class="num num-c like-c">{{ '{:,}'.format(v.likes or 0) }}{{ per_day(v) }}</td>
+      <td class="num num-c like-c">{{ '{:,}'.format(v.likes or 0) }}{{ per_day(v) }}{{ vscore(v) }}</td>
       {# nhãn ngắn (trang kênh đã ghi nền tảng ở đầu trang) — "Đã lên lịch trên Facebook" tràn cột 170px #}
       <td><span class="pill {{ cls }}" title="{{ status_vi(v.status, page.platform) }}">{{ status_vi(v.status) }}</span>
         {% if v.error %}<div class="small err-text" style="margin-top:3px">{{ v.error[:140] }}</div>{% endif %}

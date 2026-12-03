@@ -185,7 +185,8 @@ def serve():
     avatars.refresh_fb_background = lambda *a, **k: None          # không lấy ảnh Facebook
     Worker.start_sync = lambda self: None                         # không lấy link bài
     from dytool.web.app import create_app
-    uvicorn.run(create_app(str(CFG)), host="127.0.0.1", port=8010, log_level="warning")
+    uvicorn.run(create_app(str(CFG)), host="127.0.0.1", port=int(__import__("os").environ.get("DYTOOL_DEMO_PORT", "8010")),
+                log_level="warning")
 
 
 def regen():

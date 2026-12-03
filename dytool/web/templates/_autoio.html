@@ -23,7 +23,7 @@
         <div class="io-body">
           <div class="io-phone io-intro" aria-hidden="true">
             {% if bg_intro %}<img src="{{ bg_intro }}" alt="">{% endif %}
-            <div class="io-title" data-io-show="intro_title">{{ t.intro_title }}</div>
+            <div class="io-title" data-io-show="intro_title"{% if t.ty %} style="top: {{ (t.ty * 100)|round(1) }}%; transform: translateY(-50%)"{% endif %}>{{ t.intro_title }}</div>
           </div>
           <div class="io-fields">
             <label for="io-intro-{{ vid }}">Chữ trên intro</label>

@@ -101,7 +101,7 @@
       <button type="submit" class="btn primary" {{ 'disabled' if sent }}>Áp dụng</button>
       <button type="button" class="btn ghost" hx-disabled-elt="this" {{ 'disabled' if sent or not own }} hx-post="{{ base }}" hx-vals='{"act": "reset_all", "part": "{{ part }}"}'
               hx-target="{{ tgt }}" hx-swap="innerHTML" data-confirm-ok="Về theo kênh"
-              hx-confirm="Bỏ hết cài đặt riêng của video này, dùng lại cài đặt kênh?">Bỏ hết cài đặt riêng{% if own %} · {{ own|length }}{% endif %}</button>
+              hx-confirm="{{ 'Bỏ hết cài đặt intro · outro riêng của video này, dùng lại cài đặt kênh?' if part == 'io' else 'Bỏ hết cài đặt riêng (edit, lồng tiếng, caption) của video này, dùng lại cài đặt kênh?' }}">{{ 'Về theo kênh' if part == 'io' else 'Bỏ hết cài đặt riêng' }}{% if own %} · {{ own|length }}{% endif %}</button>
       <span class="spacer"></span>
       <span id="vs-busy{{ part }}" class="htmx-indicator small muted"><span class="spin" aria-hidden="true"></span> đang áp dụng…</span>
     </div>

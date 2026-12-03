@@ -473,16 +473,30 @@ def apply_effect(wav: bytes, effect: str) -> bytes:
     return r.stdout if r.returncode == 0 and r.stdout else wav
 
 
-def to_wav_file(data: bytes, filename: str, dest: Path) -> Path:
-    """File người dùng tải lên (mp3 / m4a / wav…) -> wav mono 24 kHz bằng FFmpeg (không dùng librosa)."""
+# làm sạch giọng mẫu trước khi lưu (người dùng 2026-12-02 "giọng hay và tự nhiên hơn"): giọng nhân bản chép cả tiếng
+# ù, tiếng ồn nền, khoảng lặng dài và độ to của file mẫu -> bỏ ù tần thấp, khử ồn nhẹ, cắt lặng đầu / cuối, đưa về độ
+# to chuẩn. Không cắt giữa câu (lời trong file phải khớp ref_text)
+CLEAN_REF = ("highpass=f=60,afftdn=nf=-25,"
+             "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05,areverse,"
+             "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.1,areverse,"
+             "loudnorm=I=-20:TP=-2:LRA=11")
+
+
+def to_wav_file(data: bytes, filename: str, dest: Path, clean: bool = False) -> Path:
+    """File người dùng tải lên (mp3 / m4a / wav…) -> wav mono 24 kHz bằng FFmpeg (không dùng librosa).
+    clean = làm sạch giọng mẫu (CLEAN_REF) — dùng cho giọng nhân bản."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     suffix = Path(filename or "a.wav").suffix[:8] or ".bin"
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as f:
         f.write(data)
         src = f.name
     try:
-        r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", src, "-ac", "1", "-ar", str(SR), "-t", "60",
+        af = ["-af", CLEAN_REF] if clean else []
+        r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", src, *af, "-ac", "1", "-ar", str(SR), "-t", "60",
                             "-c:a", "pcm_s16le", str(dest)], capture_output=True, timeout=120)
+        if clean and (r.returncode != 0 or not dest.exists()):      # bộ lọc lỗi -> chuyển thường như cũ
+            r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", src, "-ac", "1", "-ar", str(SR), "-t", "60",
+                                "-c:a", "pcm_s16le", str(dest)], capture_output=True, timeout=120)
     finally:
         os.unlink(src)
     if r.returncode != 0 or not dest.exists():
@@ -716,7 +730,7 @@ def build_app():
             if any(p.get("name", "").lower() == name.lower() for p in items):
                 raise ApiError(409, f"Đã có giọng tên '{name}'")
             pid = _new_id()
-            to_wav_file(data, ref_audio.filename or "ref.wav", DATA / "profiles" / f"{pid}.wav")
+            to_wav_file(data, ref_audio.filename or "ref.wav", DATA / "profiles" / f"{pid}.wav", clean=True)
             prof = {"id": pid, "name": name, "ref_text": ref_text.strip()[:2000], "instruct": instruct.strip(),
                     "language": language or "vi", "seed": int(seed) if seed.strip().lstrip("-").isdigit() else None,
                     "kind": kind or "clone", "created_at": time.time()}

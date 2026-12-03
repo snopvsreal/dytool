@@ -40,19 +40,49 @@ def transcribe(video: Path, work: Path, model: str = "small", lang: str = "zh", 
     return [{"start": sg.start, "end": sg.end, "text": sg.text.strip()} for sg in segments if sg.text.strip()]
 
 
-def word_timestamps(clip: Path, n_words: int) -> list[tuple[float, float]]:
-    """Mốc (bắt đầu, kết thúc) của từng từ trong clip giọng đọc tiếng Việt, đúng n_words phần tử.
-    Whisper nghe lại clip; số từ không khớp thì nội suy theo vị trí âm tiết trên đoạn có tiếng."""
-    import numpy as np
+def listen(clip: Path) -> tuple[list[tuple[float, float, str]], str, float]:
+    """Whisper nghe lại 1 clip giọng đọc tiếng Việt: ([(bắt đầu, kết thúc, từ)], câu nghe được, độ dài clip)."""
     audio = load_pcm(clip)
-    total = len(audio) / 16000
     segs, _ = _whisper("small").transcribe(audio, language="vi", word_timestamps=True)
-    ws = [(w.start, w.end) for sg in segs for w in (sg.words or [])]
+    segs = list(segs)
+    ws = [(w.start, w.end, w.word.strip()) for sg in segs for w in (sg.words or [])]
+    return ws, " ".join(sg.text.strip() for sg in segs).strip(), len(audio) / 16000
+
+
+def word_timestamps(clip: Path, n_words: int, heard=None) -> list[tuple[float, float]]:
+    """Mốc (bắt đầu, kết thúc) của từng từ trong clip giọng đọc tiếng Việt, đúng n_words phần tử.
+    Whisper nghe lại clip; số từ không khớp thì nội suy theo vị trí âm tiết trên đoạn có tiếng.
+    heard = kết quả listen() đã có (khỏi nghe lại)."""
+    import numpy as np
+    words, _, total = heard or listen(clip)
+    ws = [(a, b) for a, b, _ in words]
     if len(ws) == n_words:
         return ws
     t0, t1 = (ws[0][0], ws[-1][1]) if ws else (0.0, total)
     edges = np.linspace(t0, t1, n_words + 1)
     return [(float(edges[i]), float(edges[i + 1])) for i in range(n_words)]
+
+
+def _norm_words(text: str) -> list[str]:
+    import unicodedata
+    t = unicodedata.normalize("NFC", (text or "").lower())
+    return re.findall(r"[^\W_]+", t)
+
+
+def match_score(said: str, heard: str) -> float:
+    """Máy nghe lại câu đọc khớp chữ cần đọc bao nhiêu (0..1) — so theo từng âm tiết. Thiếu chữ cuối (cụt chữ) bị
+    phạt thêm: câu bị cụt nghe vẫn "gần đúng" nhưng người xem thấy ngay."""
+    from difflib import SequenceMatcher
+    a, b = _norm_words(said), _norm_words(heard)
+    if not a:
+        return 1.0
+    if not b:
+        return 0.0
+    r = SequenceMatcher(None, a, b, autojunk=False).ratio()
+    tail = a[-2:]
+    if tail and not any(w in b[-4:] for w in tail):
+        r -= 0.15
+    return max(0.0, min(1.0, r))
 
 
 PUNCT = set("，。！？；、,.!?;")
@@ -110,22 +140,132 @@ def _claude(cfg: dict, prompt: str) -> str:
     return ai.ask(prompt)
 
 
+TONES = {
+    "natural": ("Tự nhiên, gần gũi",
+                "Văn nói tự nhiên của người Việt trẻ, gần gũi; được dùng từ đệm (nha, nè, luôn, đó, á…) vừa phải, "
+                "tránh văn dịch cứng kiểu “tôi / bạn / của / được” thừa."),
+    "funny": ("Hài hước, bắt trend",
+              "Giọng hài hước, dí dỏm, có thể dùng cách nói mạng xã hội Việt đang phổ biến, nhưng không tục và không "
+              "đổi ý gốc."),
+    "story": ("Kể chuyện, thuyết minh", "Giọng người kể chuyện / thuyết minh phim: mạch lạc, cuốn hút, câu liền ý."),
+    "formal": ("Rõ ràng, trang trọng", "Câu rõ ràng, chuẩn mực, lịch sự, không dùng tiếng lóng."),
+    "review": ("Review TikTok (như cũ)", "Giọng review / thuyết minh TikTok."),
+}
+
+
+def glossary_pairs(text: str) -> list[tuple[str, str]]:
+    """Bảng thuật ngữ của kênh: mỗi dòng "中文 = tiếng Việt" (hoặc dấu → / :)."""
+    out = []
+    for line in (text or "").splitlines():
+        m = re.match(r"\s*(.+?)\s*(?:=|→|->|:)\s*(.+?)\s*$", line)
+        if m and m.group(1) and m.group(2):
+            out.append((m.group(1)[:40], m.group(2)[:60]))
+    return out[:80]
+
+
+def style_rules(cfg: dict) -> str:
+    """Phần thêm vào câu lệnh dịch theo cài đặt kênh: giọng văn (`tone`) + bảng thuật ngữ (`glossary`)."""
+    out = []
+    tone = TONES.get(str(cfg.get("tone") or "natural"))
+    if tone:
+        out.append("Giọng văn: " + tone[1])
+    pairs = glossary_pairs(cfg.get("glossary", ""))
+    if pairs:
+        out.append("BẮT BUỘC dịch thống nhất theo bảng thuật ngữ (tên riêng, nhân vật, từ chuyên môn) — gặp từ bên trái "
+                   "thì dùng đúng từ bên phải:\n" + "\n".join(f"- {a} = {b}" for a, b in pairs))
+    if cfg.get("context"):
+        out.append("Mô tả video trên Douyin (để hiểu nội dung): " + " ".join(str(cfg["context"]).split())[:300])
+    if cfg.get("brief"):
+        out.append("Ghi chú ngữ cảnh của cả video (nhân vật, xưng hô, tên riêng — làm theo):\n" + str(cfg["brief"])[:900])
+    return ("\n" + "\n".join(out) + "\n") if out else ""
+
+
+def make_brief(lines: list[str], asr: list[str] | None, cfg: dict) -> str:
+    """Bước 1 của dịch (người dùng 2026-12-02 "dịch sát nghĩa hơn"): AI đọc CẢ video trước — ai nói với ai, xưng hô
+    tiếng Việt nên dùng (con vật tự xưng tên "咪" -> "Mi", mẹ / chủ…), tên riêng, giọng điệu, chữ OCR có thể đọc sai.
+    Ghi chú này đi kèm mọi câu lệnh dịch / soát / dịch lại 1 câu -> xưng hô thống nhất, hiểu đúng câu ngắn cụt ngữ cảnh.
+    Không có AI / lỗi -> ""."""
+    if not lines or cfg.get("translator", "claude") != "claude":
+        return ""
+    rows = [{"zh": l, **({"zh_nghe": a} if a and a != l else {})} for l, a in zip(lines, asr or [""] * len(lines))]
+    prompt = (
+        "Đây là toàn bộ lời thoại / phụ đề (tiếng Trung, theo thứ tự) của 1 video ngắn Douyin sắp được dịch lồng tiếng "
+        "sang tiếng Việt. `zh` là chữ trên video (OCR, có thể sai vài chữ), `zh_nghe` là lời nhận dạng từ giọng nói.\n"
+        + (f"Mô tả video: {' '.join(str(cfg['context']).split())[:300]}\n" if cfg.get("context") else "")
+        + "Viết GHI CHÚ NGẮN (tối đa 8 gạch đầu dòng, tiếng Việt) cho người dịch:\n"
+        "- nội dung video 1 câu;\n- các nhân vật, ai đang nói với ai (vd. con mèo tự nói, người chủ, mẹ…);\n"
+        "- xưng hô tiếng Việt nên dùng cho từng nhân vật và giữ nguyên cả video (vd. mèo tự xưng tên “咪” -> “Mi”, "
+        "gọi “麻麻” -> “mẹ”);\n- tên riêng / biệt danh và cách dịch;\n"
+        "- chữ OCR có vẻ đọc sai và chữ đúng (đối chiếu zh_nghe, ngữ cảnh);\n- giọng điệu (hài, cảm động, kể chuyện…).\n"
+        "Chỉ trả về các gạch đầu dòng.\n\n" + json.dumps(rows, ensure_ascii=False))
+    try:
+        out = _claude(cfg, prompt).strip()
+    except Exception as e:      # noqa: BLE001 — ghi chú chỉ để dịch tốt hơn
+        print(f"Tóm ngữ cảnh để dịch lỗi: {e}", flush=True)
+        return ""
+    return "\n".join(l.rstrip() for l in out.splitlines() if l.strip())[:900]
+
+
+def review_translation(lines: list[str], asr: list[str] | None, texts: list[str], limits: list[int] | None,
+                       cfg: dict) -> list[str]:
+    """Bước 3 của dịch: AI soát lại cả bản dịch so với câu gốc — sai nghĩa, lẫn ý câu khác, thiếu ý chính, xưng hô
+    không thống nhất, câu cứng kiểu dịch máy, vượt số âm tiết -> sửa. Kết quả lỗi / lệch số câu -> giữ bản dịch cũ."""
+    if not lines or cfg.get("translator", "claude") != "claude":
+        return texts
+    from . import phrasing
+    items = []
+    for i, (l, t) in enumerate(zip(lines, texts)):
+        it = {"id": i, "zh": l, "vi": t}
+        if asr and i < len(asr) and asr[i] and asr[i] != l:
+            it["zh_nghe"] = asr[i]
+        if limits:
+            it["max_am_tiet"] = limits[i]
+        items.append(it)
+    prompt = (
+        "Bạn là biên tập viên soát bản dịch lồng tiếng video ngắn Douyin (tiếng Trung -> tiếng Việt). Soát TỪNG câu `vi` "
+        "so với câu gốc `zh` (và `zh_nghe` nếu có), sửa khi:\n"
+        "1. Sai nghĩa, thiếu ý chính, thêm ý không có, hoặc lấy lẫn ý của câu khác — mỗi câu chỉ dịch đúng câu gốc của nó;\n"
+        "2. Chữ OCR đọc sai làm hiểu sai — đoán chữ đúng theo ngữ cảnh / lời nghe được;\n"
+        "3. Xưng hô, tên riêng không thống nhất cả video (theo ghi chú ngữ cảnh);\n"
+        "4. Câu cứng, kiểu dịch máy — viết lại như người Việt nói;\n"
+        + ("5. Vượt `max_am_tiet` âm tiết — rút gọn bằng cách bỏ từ đệm, KHÔNG bỏ ý chính.\n" if limits else "")
+        + "Câu đã ổn thì giữ nguyên. " + phrasing.PROMPT_RULES + style_rules(cfg) +
+        "\nTrả về mảng JSON các chuỗi `vi` sau khi soát, đúng số câu và thứ tự, không giải thích.\n\n"
+        + json.dumps(items, ensure_ascii=False))
+    try:
+        text = _claude(cfg, prompt)
+        res = json.loads(text[text.find("["): text.rfind("]") + 1])
+    except Exception as e:      # noqa: BLE001
+        print(f"Soát bản dịch lỗi: {e}", flush=True)
+        return texts
+    if not isinstance(res, list) or len(res) != len(texts):
+        return texts
+    out = []
+    for i, (old, new) in enumerate(zip(texts, res)):
+        new = phrasing.fix_commas(" ".join(str(new or "").split())) if str(new or "").strip() else old
+        # bản soát dài hơn mà vượt số âm tiết cho phép -> sẽ phải đọc ép / rút gọn lại: giữ bản cũ
+        if limits and phrasing.syl(new) > limits[i] and phrasing.syl(new) > phrasing.syl(old):
+            new = old
+        out.append(new)
+    return out
+
+
 def _translate_claude(lines: list[str], cfg: dict, limits: list[int] | None = None) -> list[str]:
     if limits:
         items = [{"id": i, "zh": l, "max_am_tiet": n} for i, (l, n) in enumerate(zip(lines, limits))]
         prompt = (
             "Bạn dịch thoại video ngắn Douyin sang tiếng Việt để LỒNG TIẾNG. Mỗi câu có giới hạn "
             "`max_am_tiet` (số âm tiết/từ tiếng Việt tối đa) để đọc vừa khít thời lượng câu gốc.\n"
-            "- Dịch thoát ý, tự nhiên như người Việt nói, giọng mạng xã hội.\n"
-            "- BẮT BUỘC không vượt max_am_tiet; được lược từ đệm, chủ ngữ thừa, ý phụ để vừa.\n"
-            "- Giữ nguyên số lượng và thứ tự câu; hiểu ngữ cảnh cả đoạn.\n"
+            "- Đúng nghĩa câu gốc trước, rồi mới tự nhiên như người Việt nói, giọng mạng xã hội.\n"
+            "- BẮT BUỘC không vượt max_am_tiet; được lược từ đệm, chủ ngữ thừa để vừa — không bỏ ý chính.\n"
+            "- Giữ nguyên số lượng và thứ tự câu; hiểu ngữ cảnh cả đoạn.\n" + style_rules(cfg) +
             "Chỉ trả về mảng JSON các chuỗi, không giải thích.\n\n" + json.dumps(items, ensure_ascii=False)
         )
     else:
         prompt = (
             "Dịch các câu thoại tiếng Trung sau sang tiếng Việt tự nhiên, ngắn gọn, hợp làm phụ đề video "
-            "mạng xã hội. Giữ nguyên số lượng và thứ tự. Chỉ trả về một mảng JSON các chuỗi.\n\n"
-            + json.dumps(lines, ensure_ascii=False)
+            "mạng xã hội. Giữ nguyên số lượng và thứ tự. Chỉ trả về một mảng JSON các chuỗi.\n" + style_rules(cfg)
+            + "\n" + json.dumps(lines, ensure_ascii=False)
         )
     text = _claude(cfg, prompt)
     result = json.loads(text[text.find("["): text.rfind("]") + 1])
@@ -150,12 +290,13 @@ def translate_utterances(lines: list[str], windows: list[float], cfg: dict,
                 it["zh_nghe"] = a
     prompt = (
         "Bạn là biên dịch lồng tiếng video ngắn Douyin sang tiếng Việt (giọng review/thuyết minh TikTok). "
-        "Mỗi phần tử là MỘT LƯỢT NÓI liền mạch của nhân vật; dịch thành câu tiếng Việt tự nhiên như người Việt nói, "
-        "hiểu ngữ cảnh cả đoạn, dịch thoát ý. Không vượt `max_am_tiet` âm tiết (để đọc vừa `giay` giây); "
-        "được lược ý phụ.\n"
+        "Mỗi phần tử là MỘT LƯỢT NÓI liền mạch của nhân vật; dịch ĐÚNG NGHĨA lượt đó (không lấy ý lượt khác, không "
+        "thêm ý), thành câu tiếng Việt tự nhiên như người Việt nói, hiểu ngữ cảnh cả đoạn. Lượt gồm nhiều câu ngắn thì "
+        "giữ đủ các câu, nối bằng dấu câu. Không vượt `max_am_tiet` âm tiết (để đọc vừa `giay` giây); thiếu chỗ thì "
+        "bỏ từ đệm, câu lặp (vd. 好吃好吃好吃 -> “ngon quá”), không bỏ ý chính.\n"
         "`zh` là phụ đề chữ trên video (OCR — thường đúng nhưng có thể sai/thiếu vài chữ); nếu có `zh_nghe` là "
         "lời nói nhận dạng từ giọng (có thể nghe nhầm từ đồng âm). Đối chiếu cả hai để hiểu đúng câu gốc rồi dịch.\n\n"
-        + phrasing.PROMPT_RULES +
+        + phrasing.PROMPT_RULES + style_rules(cfg) +
         "\n\nGiữ nguyên số lượng và thứ tự. Chỉ trả về mảng JSON các chuỗi.\n\n" + json.dumps(items, ensure_ascii=False)
     )
     text = _claude(cfg, prompt)
@@ -169,10 +310,90 @@ def shorten(text: str, max_syllables: int, cfg: dict) -> str:
     """Rút gọn 1 câu tiếng Việt cho <= max_syllables âm tiết, giữ ý chính."""
     prompt = (
         f"Viết lại câu thoại tiếng Việt sau ngắn hơn, tối đa {max_syllables} âm tiết, giữ ý chính, "
-        f"văn nói tự nhiên. Chỉ trả về câu mới, không ngoặc kép, không giải thích.\n\n{text}"
+        f"văn nói tự nhiên. Chỉ trả về câu mới, không ngoặc kép, không giải thích.\n{style_rules(cfg)}\n{text}"
     )
     out = _claude(cfg, prompt).strip().strip('"').strip()
     return out or text
+
+
+# gợi ý khi dịch lại 1 câu trong cửa sổ Xem lại bản edit (editproj.py)
+RETRANSLATE_HINTS = {
+    "natural": "tự nhiên hơn, đúng kiểu người Việt nói",
+    "short": "ngắn gọn hơn hẳn (bớt ít nhất 1/3 số âm tiết)",
+    "close": "sát nghĩa câu gốc hơn",
+    "funny": "hài hước, dí dỏm hơn",
+    "other": "theo cách diễn đạt khác",
+}
+
+
+def retranslate_line(zh: str, asr: str, current: str, max_syl: int, cfg: dict, hint: str = "natural",
+                     before: list[tuple[str, str]] | None = None, after: list[tuple[str, str]] | None = None) -> str:
+    """Dịch lại ĐÚNG 1 câu lồng tiếng (người dùng bấm Dịch lại ở timeline). Có câu trước / sau làm ngữ cảnh."""
+    from . import phrasing
+    ctx = []
+    for zh0, vi0 in before or []:
+        ctx.append(f"(trước) {zh0} -> {vi0}")
+    for zh0, vi0 in after or []:
+        ctx.append(f"(sau) {zh0} -> {vi0}")
+    prompt = (
+        "Bạn là biên dịch lồng tiếng video ngắn Douyin sang tiếng Việt. Dịch lại MỘT câu dưới đây "
+        f"{RETRANSLATE_HINTS.get(hint, RETRANSLATE_HINTS['natural'])}. Tối đa {max_syl} âm tiết (để đọc vừa thời lượng).\n"
+        + phrasing.PROMPT_RULES + style_rules(cfg) +
+        ("\nNgữ cảnh:\n" + "\n".join(ctx) + "\n" if ctx else "\n") +
+        f"Câu gốc (chữ trên video / phụ đề): {zh}\n" + (f"Lời nghe được: {asr}\n" if asr else "") +
+        f"Bản dịch hiện tại (người dùng chưa hài lòng): {current}\n"
+        "Chỉ trả về câu tiếng Việt mới, không ngoặc kép, không giải thích."
+    )
+    out = _claude(cfg, prompt).strip().strip('"').strip()
+    out = out.splitlines()[0].strip() if out else ""
+    return phrasing.fix_commas(out) if out else current
+
+
+def pick_highlights(texts: list[str], cfg: dict) -> list[str]:
+    """Phụ đề tô màu từ khoá (người dùng 2026-12-02): AI chọn ở mỗi câu 1 cụm 1–3 từ đáng nhấn nhất (cảm xúc, con số,
+    điều bất ngờ). Trả danh sách cụm (đã kiểm có thật trong câu). Không có AI / lỗi -> []."""
+    lines = [t for t in texts if t and t.strip()]
+    if not lines or cfg.get("translator", "claude") != "claude":
+        return []
+    prompt = (
+        "Dưới đây là các câu phụ đề tiếng Việt của 1 video ngắn. Với MỖI câu, chọn 1 cụm 1–3 từ đáng nhấn mạnh nhất "
+        "(cảm xúc mạnh, con số, điều bất ngờ, tên con vật / nhân vật chính) để tô màu vàng. Câu bình thường không có gì "
+        "đáng nhấn thì để chuỗi rỗng — chỉ khoảng 1/2 số câu có cụm. Cụm phải xuất hiện NGUYÊN VĂN trong câu.\n"
+        "Chỉ trả về mảng JSON các chuỗi, đúng số câu, đúng thứ tự.\n\n" + json.dumps(lines, ensure_ascii=False))
+    try:
+        text = _claude(cfg, prompt)
+        res = json.loads(text[text.find("["): text.rfind("]") + 1])
+    except Exception as e:      # noqa: BLE001 — tô màu chỉ là phần thêm
+        print(f"Chọn từ khoá phụ đề lỗi: {e}", flush=True)
+        return []
+    out = []
+    for line, ph in zip(lines, res if isinstance(res, list) else []):
+        ph = _clean(str(ph or "")).strip(_PUNCT + " ")
+        if ph and len(ph.split()) <= 4 and ph.lower() in line.lower() and ph.lower() not in (x.lower() for x in out):
+            out.append(ph)
+    return out[:40]
+
+
+HIGHLIGHT = "&H28DEFF&"        # vàng (255, 222, 40) — ASS ghi màu theo thứ tự BGR
+
+
+def _paint(line: str, phrases: list[str]) -> str:
+    """Tô vàng các cụm từ khoá trong 1 dòng phụ đề (đã ngắt dòng xong — đo chữ không tính thẻ màu)."""
+    if not phrases:
+        return line
+    spans = []
+    low = line.lower()
+    for ph in sorted(phrases, key=len, reverse=True):
+        for m in re.finditer(r"(?<![^\W_])" + re.escape(ph.lower()) + r"(?![^\W_])", low):
+            a, b = m.span()
+            if not any(a < y and b > x for x, y in spans):
+                spans.append((a, b))
+    out, pos = [], 0
+    for a, b in sorted(spans):
+        out += [line[pos:a], "{\\c" + HIGHLIGHT + "}", line[a:b], "{\\c&HFFFFFF&}"]
+        pos = b
+    out.append(line[pos:])
+    return "".join(out)
 
 
 def translate_desc(desc: str, cfg: dict) -> str:
@@ -348,6 +569,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                   key=lambda c: c[0])
     cues = [c for c in cues if c[2]]
     min_dur = float(cfg.get("min_duration", 0.9))
+    phrases = [p for p in (cfg.get("highlights") or []) if isinstance(p, str) and p.strip()]
     events = []
     for i, (a, b, text) in enumerate(cues):
         nxt = cues[i + 1][0] if i + 1 < len(cues) else None
@@ -368,7 +590,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         for c in chunks:
             e = b if c is chunks[-1] else t + (b - a) * len(c) / total
             events.append(f"Dialogue: 0,{_ts(t)},{_ts(e)},Default,,0,0,0,," + pos
-                          + "\\N".join(wrap_line(c, max_w, measure, hard_w=hard_w)))
+                          + "\\N".join(_paint(x, phrases) for x in wrap_line(c, max_w, measure, hard_w=hard_w)))
             t = e
     path.write_text(header + "\n".join(events) + "\n", encoding="utf-8")
     return path

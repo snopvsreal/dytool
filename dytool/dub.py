@@ -216,9 +216,13 @@ class VoiceStudio:
             raise DubError(f"Không tạo được voice profile: {r.text[:300]}")
         return name
 
-    def speak(self, text: str, dest: Path, duration: float | None = None, voice: str | None = None) -> Path:
+    def speak(self, text: str, dest: Path, duration: float | None = None, voice: str | None = None,
+              seed: int | None = None) -> Path:
         from . import voice_brief
         from .phrasing import with_pauses
+        from .vi_numbers import spoken
+        # số đọc kiểu Việt ("3,5kg" -> "ba phẩy năm ki lô gam"); phụ đề vẫn giữ chữ số
+        text = spoken(text)
         # giọng có cấu hình "Tạo giọng theo mô tả" đã lưu -> cách ngắt nghỉ / xử lý chữ / tham số đọc đó (bản rút gọn
         # cho lồng tiếng: thời lượng câu bị ép theo video)
         style = voice_brief.style_for(voice or self.voice)
@@ -228,7 +232,7 @@ class VoiceStudio:
             # nghỉ thật giữa các câu trong lượt nói
             "input": voice_brief.prepare(text, voice_brief.for_dub(style)) if style else with_pauses(text),
             "language": self.cfg.get("language", "vi"),
-            "seed": int(self.cfg.get("voice_seed", 42)),
+            "seed": int(seed if seed is not None else self.cfg.get("voice_seed", 42)),
             "response_format": "wav",
         }
         # Truyền thời lượng mong muốn: không có thì OmniVoice ước lượng thiếu cho tiếng Việt -> CỤT CHỮ CUỐI.
@@ -270,23 +274,60 @@ def group_utterances(segments: list[dict], max_gap: float = 0.35, max_len: float
 
 
 def make_line(vs: VoiceStudio, text: str, window: float, clip: Path, cfg: dict, sub_cfg: dict,
-              voice: str) -> tuple[str, float]:
+              voice: str, seed: int | None = None) -> tuple[str, float]:
     """Đọc 1 lượt nói vừa `window` giây mà KHÔNG tua/cắt audio:
     thời lượng tự nhiên (theo số liệu giọng thật) -> cho phép đọc nhanh hơn tối đa max_rate_boost
     (qua tham số duration của VoiceStudio) -> vẫn dài thì nhờ Claude rút gọn rồi đọc lại."""
     from . import phrasing
     from .subtitles import shorten
+    from .vi_numbers import spoken
     p = pace(cfg)
     rate, boost = p["rate"], p["boost"]
     for attempt in range(int(cfg.get("max_shorten", 2)) + 1):
         text = phrasing.fix_commas(text)
-        nat = phrasing.natural_duration(text, rate)
+        nat = phrasing.natural_duration(spoken(text), rate)     # "2024" đọc thành 7 âm tiết
         dur = max(min(nat, window), nat / boost)
         if dur <= window + 0.05 or attempt == int(cfg.get("max_shorten", 2)):
             break
         text = shorten(text, phrasing.max_syllables(window * boost, rate), sub_cfg)
-    d = _duration(vs.speak(text, clip, dur, voice))
+    d = _duration(vs.speak(text, clip, dur, voice, seed=seed))
     return text, d
+
+
+RECHECK_BELOW = 0.6        # máy nghe lại khớp dưới mức này = câu đọc lỗi (sai chữ, nuốt chữ, cụt chữ cuối)
+
+
+def read_checked(vs: VoiceStudio, text: str, window: float, clip: Path, cfg: dict, sub_cfg: dict, voice: str,
+                 start: float, seed: int | None = None, recheck: bool = True) -> dict:
+    """Đọc 1 câu + Whisper nghe lại (vừa căn phụ đề vừa chấm câu đọc). Khớp kém và `recheck` -> đọc lại 1 lần bằng
+    seed khác, giữ bản khớp hơn (người dùng 2026-12-02: "tự đọc lại câu bị lỗi").
+    Trả {text, d, subs, heard, score, rereads, seed}."""
+    from .subtitles import listen, match_score
+    from .vi_numbers import spoken
+    base = int(seed if seed is not None else cfg.get("voice_seed", 42))
+    best = None
+    for k in range(2 if recheck else 1):
+        s = base + k * 101
+        tmp = clip if k == 0 else clip.with_name(clip.stem + "_r.wav")
+        t, d = make_line(vs, text, window, tmp, cfg, sub_cfg, voice, seed=s)
+        heard = listen(tmp)
+        score = match_score(spoken(t), heard[1])
+        cur = {"text": t, "d": d, "heard": heard[1], "score": round(score, 3), "seed": s, "_clip": tmp, "_h": heard}
+        if best is None or score > best["score"] + 0.05:
+            best = cur
+        text = t                # câu đã rút gọn ở lần 1 -> lần 2 đọc đúng câu đó
+        if score >= RECHECK_BELOW:
+            break
+        from . import progress
+        progress.detail(f"câu đọc chưa khớp ({score:.0%}) — đọc lại bằng giọng khác")
+    if best["_clip"] != clip:
+        best["_clip"].replace(clip)
+    else:
+        clip.with_name(clip.stem + "_r.wav").unlink(missing_ok=True)
+    best["subs"] = align_subtitles(clip, start, best["text"], heard=best.pop("_h"))
+    best.pop("_clip")
+    best["rereads"] = k
+    return best
 
 
 def split_cues(words: list[str], max_chars: int = 34, comma_chars: int = 14) -> list[list[int]]:
@@ -325,13 +366,19 @@ def split_cues(words: list[str], max_chars: int = 34, comma_chars: int = 14) -> 
     return [x for x in out if x]
 
 
-def align_subtitles(clip: Path, offset: float, text: str) -> list[dict]:
+def align_subtitles(clip: Path, offset: float, text: str, heard=None) -> list[dict]:
     """Phụ đề khớp đúng giọng đọc: Whisper nghe lại clip TTS lấy mốc thời gian từng từ, chia cụm bằng
     split_cues. Ngắt dòng trong cụm do subtitles.write_ass làm theo độ rộng chữ. Không nhận dạng được
-    thì chia đều."""
+    thì chia đều. Chữ số ("2024") được đọc thành nhiều âm tiết -> 1 từ phụ đề = nhóm từ nghe được tương ứng."""
     from .subtitles import word_timestamps
+    from .vi_numbers import spoken
     words = text.split()
-    times = word_timestamps(clip, len(words))
+    counts = [max(1, len(spoken(w).split())) for w in words]
+    flat = word_timestamps(clip, sum(counts), heard)
+    times, k = [], 0
+    for c in counts:
+        times.append((flat[k][0], flat[k + c - 1][1]))
+        k += c
     lines = split_cues(words)
     out = []
     for idx in lines:
@@ -414,13 +461,16 @@ def mute_expr(spans, pad_before: float = 0.15, pad_after: float = 0.3, fade: flo
 
 
 def dub_audio(video: Path, segments: list[dict], work: Path, cfg: dict,
-              sub_cfg: dict | None = None, steps=None, speech_spans=None) -> tuple[Path, list[dict]]:
+              sub_cfg: dict | None = None, steps=None, speech_spans=None, proj: dict | None = None) -> tuple[Path, list[dict]]:
     """Lồng tiếng Việt. Trả về (file .m4a gồm nhạc nền + giọng Việt, các dòng phụ đề khớp giọng đọc).
     1. Gom đoạn Whisper thành lượt nói (đọc liền), nhận giọng nam/nữ từng lượt.
     2. Claude dịch từng lượt, có giới hạn âm tiết và quy tắc ngắt nghỉ học từ giọng đọc thật.
-    3. OmniVoice đọc CẢ lượt trong 1 lần (ngữ điệu liền mạch), thời lượng = tốc độ người Việt thật.
+    3. OmniVoice đọc CẢ lượt trong 1 lần (ngữ điệu liền mạch), thời lượng = tốc độ người Việt thật; Whisper nghe lại,
+       câu đọc lỗi thì đọc lại 1 lần (read_checked).
     4. Xếp lịch tuần tự: không chồng giọng, nghỉ giữa các lượt như người thật, trễ tối đa max_drift.
-    steps (stepcache.Steps): bước nào xong ở lần trước (Demucs, nam / nữ, dịch, từng câu đọc) thì dùng lại."""
+    5. Trộn (mix_dub) — tách riêng để cửa sổ Xem lại bản edit (editproj.py) trộn lại sau khi sửa 1 câu.
+    steps (stepcache.Steps): bước nào xong ở lần trước (Demucs, nam / nữ, dịch, từng câu đọc) thì dùng lại.
+    proj (dict, tuỳ chọn): ghi thông tin để giữ "dự án edit" — từng câu (gốc, dịch, clip, mốc), file tách giọng…"""
     from . import phrasing
     from .gender import detect_genders
     from .stepcache import NoSteps
@@ -448,16 +498,31 @@ def dub_audio(video: Path, segments: list[dict], work: Path, cfg: dict,
     max_drift = pc["drift"]
     windows = [((utts[i + 1]["start"] if i + 1 < len(utts) else total) - u["start"]) for i, u in enumerate(utts)]
     src_lines, asr = [u["text"] for u in utts], [u["asr"] for u in utts]
+    # dịch 3 bước (người dùng 2026-12-02 "dịch sát nghĩa hơn"): AI đọc cả video ghi chú nhân vật / xưng hô / chữ OCR
+    # sai -> dịch kèm ghi chú -> AI soát lại từng câu so với câu gốc. sub_cfg["brief"] được giữ trong dự án edit (dịch
+    # lại 1 câu ở timeline cũng dùng)
+    from .subtitles import make_brief, review_translation
+    review = bool(sub_cfg.get("review", True))
+    if review:
+        sub_cfg["brief"] = steps.run("brief", [src_lines, asr, _ai_cfg(sub_cfg)],
+                                     lambda: make_brief(src_lines, asr, sub_cfg),
+                                     label="AI đọc cả video: nhân vật, xưng hô, tên riêng")
     # bản dịch dài vừa tốc độ đọc đã chọn (đọc chậm hơn -> câu dịch gọn hơn), không phải đọc ép
     texts = steps.run("translate_dub", [src_lines, windows, asr, _ai_cfg(sub_cfg), pc["rate"]],
                       lambda: translate_utterances(src_lines, windows, sub_cfg, asr=asr, rate=pc["rate"]),
                       label=f"Dịch sang tiếng Việt (Claude) · {len(utts)} lượt nói")
+    if review:
+        limits = [phrasing.max_syllables(w, pc["rate"]) for w in windows]
+        texts = steps.run("review_dub", [src_lines, asr, texts, limits, _ai_cfg(sub_cfg)],
+                          lambda: review_translation(src_lines, asr, texts, limits, sub_cfg),
+                          label="AI soát lại bản dịch")
     progress.step("Lồng tiếng (OmniVoice)")
 
     clip_dir = work / f"{video.stem}_tts"
     clip_dir.mkdir(exist_ok=True)
-    inputs, filters, labels, subs, plan = ["-i", str(background)], [], [], [], []
+    lines, subs, dropped = [], [], []
     cursor = 0.0
+    recheck = bool(cfg.get("recheck", True))
     for i, (u, text) in enumerate(zip(utts, texts)):
         if not text.strip():
             continue
@@ -466,6 +531,7 @@ def dub_audio(video: Path, segments: list[dict], work: Path, cfg: dict,
             # các câu trước đọc dài đẩy câu này ra sát / quá cuối video: bỏ câu (trước: atrim độ dài âm -> ffmpeg lỗi
             # cả video)
             progress.detail(f"bỏ câu {i + 1}: hết thời lượng video")
+            dropped.append({"i": i, "zh": u["text"], "vi": text})
             continue
         nxt = utts[i + 1]["start"] if i + 1 < len(utts) else total
         window = max(0.4, min(total, nxt + max_drift) - start - phrasing.COMMA_PAUSE * 0.5)
@@ -473,36 +539,75 @@ def dub_audio(video: Path, segments: list[dict], work: Path, cfg: dict,
         progress.detail(f"câu {i + 1}/{len(utts)}: {text[:60]}")
         voice = voice_names[genders[i]]
         # câu đã đọc ở lần trước (cùng chữ, khung thời gian, giọng, cài đặt đọc) -> dùng lại clip + mốc phụ đề
-        tts_cfg = {k: cfg.get(k) for k in ("pace", "max_shorten", "num_step", "language", "voice_seed", "model")}
-        tts_cfg["v"] = 2                     # 2 = có [pause] giữa câu (clip đọc ở bản cũ không dùng lại)
+        tts_cfg = {k: cfg.get(k) for k in ("pace", "max_shorten", "num_step", "language", "voice_seed", "model",
+                                            "recheck")}
+        tts_cfg["v"] = 3                     # 3 = đọc số kiểu Việt + nghe lại chấm câu (clip bản cũ không dùng lại)
 
         def read_line(text=text, window=window, clip=clip, voice=voice, start=start):
-            t, dd = make_line(vs, text, window, clip, cfg, sub_cfg, voice)
-            return {"text": t, "d": dd, "subs": align_subtitles(clip, start, t)}
+            return read_checked(vs, text, window, clip, cfg, sub_cfg, voice, start, recheck=recheck)
         line = steps.run(f"tts_{i:03d}", [text, round(window, 3), round(start, 3), voice, tts_cfg, _ai_cfg(sub_cfg)],
                          read_line, files=lambda v, clip=clip: [clip])
-        text, d = line["text"], line["d"]
+        said, d = line["text"], line["d"]
         d = min(d, total - start)
         if d <= 0.05:
             continue
-        n = len(inputs) // 2
-        inputs += ["-i", str(clip)]
-        delay = int(start * 1000)
-        filters.append(f"[{n}:a]atrim=0:{d:.3f},aresample=44100,adelay={delay}|{delay}[v{n}]")
-        labels.append(f"[v{n}]")
         subs += line["subs"]
-        plan.append({"start": round(start, 2), "end": round(start + d, 2), "src": [round(u["start"], 2), round(u["end"], 2)],
-                     "zh": u["text"], "vi": text, "gender": genders[i], "voice": voice_names[genders[i]],
-                     "rate_syl_s": round(phrasing.syl(text) / max(d, 0.1), 2)})
+        lines.append({"i": i, "start": round(start, 3), "d": round(d, 3), "window": round(window, 3),
+                      "src": [round(u["start"], 3), round(u["end"], 3)], "zh": u["text"], "asr": u.get("asr", ""),
+                      "vi0": text, "vi": said, "gender": genders[i], "voice": voice, "clip": str(clip),
+                      "subs": line["subs"], "heard": line.get("heard", ""), "score": line.get("score"),
+                      "seed": line.get("seed"), "rereads": line.get("rereads", 0),
+                      "rate": round(phrasing.syl(said) / max(d, 0.1), 2)})
         # nghỉ giữa 2 lượt nói như người thật (~0.34s), nhưng không sớm hơn hình gốc
         cursor = start + d + phrasing.COMMA_PAUSE * 0.5
 
+    fine = None
+    if cfg.get("keep_sfx", True):
+        coarse = speech_spans if speech_spans is not None else [(s["start"], s["end"]) for s in segments]
+        fine = steps.run("vad", [[[round(float(a), 3), round(float(b), 3)] for a, b in coarse]],
+                         lambda: [list(x) for x in voice_spans(vocals, coarse)])
     progress.step("Trộn giọng Việt với nhạc nền")
     out = work / f"{video.stem}_dub.m4a"
+    mix_dub(lines, background, vocals, fine, total, cfg, out)
+    (work / f"{video.stem}_dub.json").write_text(json.dumps(lines, ensure_ascii=False, indent=1), encoding="utf-8")
+    if proj is not None:
+        proj.update(lines=lines, background=str(background), vocals=str(vocals), fine=fine, total=total,
+                    dropped=dropped, voices=voice_names, rate=pc["rate"])
+    return out, subs
+
+
+def mix_dub(lines: list[dict], background: Path, vocals: Path, fine, total: float, cfg: dict, out: Path) -> Path:
+    """Trộn nhạc nền + giọng Việt (+ tiếng gốc ngoài lời nói) thành 1 file .m4a.
+    lines: [{start, d, clip, src: [a, b], muted?}] — câu `muted` (người dùng bấm "Bỏ lồng tiếng câu này") không đọc
+    giọng Việt, giọng gốc của câu đó được giữ lại. fine: các khúc có tiếng người (voice_spans) — None = không giữ tiếng
+    gốc ngoài lời nói (keep_sfx tắt)."""
+    inputs, filters, labels = ["-i", str(background)], [], []
+    muted = [ln for ln in lines if ln.get("muted")]
+    polish = bool(cfg.get("polish"))
+    use = [ln for ln in lines if not ln.get("muted") and Path(ln["clip"]).is_file()
+           and min(float(ln["d"]), total - float(ln["start"])) > 0.05]
+    gains = {}
+    if polish and len(use) > 1:
+        # mỗi câu model đọc to nhỏ khác nhau (nghe như nhiều người / nhảy âm lượng) -> kéo về mức chung (trung vị),
+        # tối đa ±6 dB
+        lv = {id(ln): _mean_db([Path(ln["clip"])]) for ln in use}
+        vals = sorted(v for v in lv.values() if v is not None)
+        if vals:
+            mid = vals[len(vals) // 2]
+            gains = {k: max(-6.0, min(6.0, mid - v)) for k, v in lv.items() if v is not None}
+    for ln in use:
+        d = min(float(ln["d"]), total - float(ln["start"]))
+        n = len(inputs) // 2
+        inputs += ["-i", str(ln["clip"])]
+        delay = int(float(ln["start"]) * 1000)
+        g = gains.get(id(ln), 0.0)
+        filters.append(f"[{n}:a]atrim=0:{d:.3f},aresample=44100" + (f",volume={g:.2f}dB" if abs(g) > 0.3 else "")
+                       + f",adelay={delay}|{delay}[v{n}]")
+        labels.append(f"[v{n}]")
     bg_vol = float(cfg.get("background_volume", 0.9))
     voice_vol = float(cfg.get("voice_volume", 1.0))
     keep = float(cfg.get("original_voice_volume", 0.0))
-    sfx = cfg.get("keep_sfx", True)
+    sfx = fine is not None
     duck = cfg.get("duck_bg", True) and bool(labels)
     thr_bg, thr_sfx = 0.03, 0.05           # ngưỡng ducking (biên độ giọng Việt); đo được mức giọng thì tính theo nó
     if duck:
@@ -521,36 +626,46 @@ def dub_audio(video: Path, segments: list[dict], work: Path, cfg: dict,
                     - (v_db + 20 * math.log10(max(voice_vol, 1e-4)) - BG_UNDER_DB))
             if over > 0.5:
                 bg_vol *= 10 ** (-over / 20)
+                from . import progress
                 progress.detail(f"nhạc nền to hơn giọng đọc — giảm {over:.0f} dB")
     parts = list(filters) + [f"[0:a]volume={bg_vol:.4f}[bg0]"]
     bed = ["[bg0]"]
+    # khoảng giọng gốc được GIỮ (câu bị bỏ lồng tiếng): nới như lúc tắt để không cụt chữ
+    keep_spans = [(float(ln["src"][0]), float(ln["src"][1])) for ln in muted if ln.get("src")]
     if sfx:
         # Demucs xếp tiếng mèo kêu, tiếng cười, tiếng hát… vào phần "giọng" -> trước đây bỏ cả phần giọng thì mất
         # luôn tiếng mèo. Giờ trả phần giọng gốc lại, CHỈ tắt đúng các khúc có tiếng người (VAD trong câu Whisper
         # nghe được — tiếng mèo xen giữa các từ vẫn còn), mép mờ dần. keep > 0 = vẫn để lọt chút giọng Trung.
-        coarse = speech_spans if speech_spans is not None else [(s["start"], s["end"]) for s in segments]
-        fine = steps.run("vad", [[[round(float(a), 3), round(float(b), 3)] for a, b in coarse]],
-                         lambda: [list(x) for x in voice_spans(vocals, coarse)])
+        spans = [(a, b) for a, b in fine
+                 if not any(min(b, y + 0.3) - max(a, x - 0.15) > 0 for x, y in keep_spans)]
         inputs += ["-i", str(vocals)]
         k = len(inputs) // 2 - 1
-        gain = mute_expr(fine, pad_before=0.06, pad_after=0.12, fade=0.08, floor=keep)
+        gain = mute_expr(spans, pad_before=0.06, pad_after=0.12, fade=0.08, floor=keep)
         parts.append(f"[{k}:a]volume='{gain}':eval=frame,volume={float(cfg.get('sfx_volume', 1.0))}[sfx0]")
         bed.append("[sfx0]")
-    elif keep > 0:     # giữ lại chút giọng gốc nếu muốn
+    elif keep > 0 or keep_spans:
         inputs += ["-i", str(vocals)]
         k = len(inputs) // 2 - 1
-        parts.append(f"[{k}:a]volume={keep}[orig]")
-        labels.append("[orig]")
+        if keep_spans:      # chỉ mở giọng gốc ở câu bị bỏ lồng tiếng (còn lại giữ mức `keep`)
+            g = mute_expr(keep_spans, pad_before=0.15, pad_after=0.3, fade=0.12)
+            parts.append(f"[{k}:a]volume='max({keep:.3f},1-({g}))':eval=frame[orig]")
+        else:
+            parts.append(f"[{k}:a]volume={keep}[orig]")
+        bed.append("[orig]")
     if labels:
         # giọng Việt kéo đủ dài cả video (apad) để làm tín hiệu điều khiển ducking không cắt cụt nền
-        vb = f"{''.join(labels)}amix=inputs={len(labels)}:normalize=0,volume={voice_vol},apad=whole_dur={total:.3f}"
+        # giọng rõ, đều hơn (polish): bỏ ù tần thấp, nhấn nhẹ dải 3 kHz (độ rõ chữ), nén nhẹ cho câu nhỏ không chìm
+        pol = (",highpass=f=70,equalizer=f=3200:t=q:w=1.0:g=2.5,"
+               "acompressor=threshold=0.08:ratio=2.5:attack=6:release=120:makeup=1.5") if polish else ""
+        vb = (f"{''.join(labels)}amix=inputs={len(labels)}:normalize=0{pol},volume={voice_vol},"
+              f"apad=whole_dur={total:.3f}")
         if duck:
-            n_sc = len(bed)
+            n_sc = 1 + (1 if sfx else 0)
             parts.append(vb + f",asplit={n_sc + 1}[voice]" + "".join(f"[sc{j}]" for j in range(n_sc)))
             # nhạc nền nhỏ xuống khi giọng Việt đang đọc, tiếng mèo chỉ hơi nhỏ, hết câu thì lên lại
             parts.append(f"[bg0][sc0]sidechaincompress=threshold={thr_bg:.5f}:ratio=3:attack=20:release=400:knee=4[bgd]")
             bed[0] = "[bgd]"
-            if len(bed) > 1:
+            if sfx:
                 parts.append(f"[sfx0][sc1]sidechaincompress=threshold={thr_sfx:.5f}:ratio=2:attack=20:release=300:knee=4[sfxd]")
                 bed[1] = "[sfxd]"
         else:
@@ -562,5 +677,4 @@ def dub_audio(video: Path, segments: list[dict], work: Path, cfg: dict,
     parts.append("[bed][voice]amix=inputs=2:normalize=0:duration=first[out]" if labels else "[bed]anull[out]")
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *inputs, "-filter_complex", ";".join(parts),
                     "-map", "[out]", "-t", f"{total:.3f}", "-c:a", "aac", "-b:a", "160k", str(out)], check=True)
-    (work / f"{video.stem}_dub.json").write_text(json.dumps(plan, ensure_ascii=False, indent=1), encoding="utf-8")
-    return out, subs
+    return out

@@ -285,6 +285,8 @@ VIDEO_SORTS = {
     "found": ("Mới tìm thấy", "v.found_at DESC, v.rowid DESC"),
     "found_old": ("Tìm thấy lâu nhất", "v.found_at, v.rowid"),
     "likes": ("Nhiều like nhất", "COALESCE(v.likes, 0) DESC"),
+    "score": ("Điểm cao nhất", "COALESCE(v.score, 0) DESC, COALESCE(v.likes, 0) DESC"),     # vscore.py
+    "score_low": ("Điểm thấp nhất", "COALESCE(v.score, 0), COALESCE(v.likes, 0)"),
     "likes_low": ("Ít like nhất", "COALESCE(v.likes, 0)"),
     "posted": ("Mới đăng trên Douyin", "COALESCE(v.create_ts, 0) DESC"),
     "short": ("Ngắn nhất", "COALESCE(v.duration, 0)"),

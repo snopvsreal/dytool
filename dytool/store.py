@@ -125,7 +125,19 @@ DEFAULT_PAGE_SETTINGS = {
     "dub_text_only": False,         # lồng tiếng cả video chỉ có chữ, không có lời
     "dub_keep_sfx": True,
     "dub_pace": "normal",           # tốc độ đọc lồng tiếng: slow | normal | fast (dub.PACES)
-    "dub_duck_bg": True,            # nhạc nền to hơn giọng thì hạ + nhỏ xuống lúc giọng Việt đang đọc           # giữ tiếng gốc không phải lời nói (mèo kêu, cười…) — chỉ tắt giọng Trung lúc có người nói
+    "dub_duck_bg": True,            # nhạc nền to hơn giọng thì hạ + nhỏ xuống lúc giọng Việt đang đọc
+    "dub_recheck": True,            # máy nghe lại từng câu đọc, câu đọc lỗi (sai / nuốt / cụt chữ) thì tự đọc lại 1 lần
+    "translate_review": True,       # dịch 3 bước: AI đọc cả video (nhân vật, xưng hô) -> dịch -> AI soát lại từng câu
+    "voice_polish": True,           # giọng đọc: cân đều độ to từng câu + lọc ồn thấp, sáng giọng, nén nhẹ khi trộn
+    "dub_tone": "natural",          # giọng văn bản dịch: natural | funny | story | formal | review (subtitles.TONES)
+    "glossary": "",                 # bảng thuật ngữ: mỗi dòng "中文 = tiếng Việt" — dịch thống nhất tên riêng, từ chuyên môn
+    "sub_highlight": True,          # phụ đề tô vàng 1 cụm đáng nhấn mỗi câu (AI chọn)
+    "hide_style": "ai",             # che chữ Trung: ai = xoá bằng AI (STTN, cần GPU NVIDIA; không có thì như erase) |
+                                    # erase = xoá đúng ô chữ lúc câu hiện (delogo) | blur = dải mờ cả bề ngang (cũ)
+    "text_translate": True,         # (ai) chữ trên hình có ý nghĩa -> vẽ lại bằng tiếng Việt; quảng cáo / tên kênh -> bỏ
+    "hide_text": True,              # làm mờ chữ Trung ngoài dải phụ đề (tiêu đề, chú thích in trên video)
+    "video_enhance": True,          # video gốc độ phân giải thấp: khử nhiễu + làm nét nhẹ
+    "audio_norm": True,             # cân âm lượng mọi video về cùng mức (-14 LUFS, chuẩn Reels / TikTok)
     "gender": "auto",
     "voice_male": "male, young adult, moderate pitch",
     "voice_female": "female, young adult, high pitch",
@@ -199,17 +211,20 @@ class Store:
                                  ("videos", "phash", "TEXT"),       # dHash 64 bit ảnh bìa (hex) — chặn video reup (worker._reup_of)
                                  ("videos", "stats", "TEXT"),       # số liệu bài đã đăng {"views","likes","comments","at"} (poststats.py)
                                  ("videos", "overrides", "TEXT"),   # cài đặt riêng video (ghi đè cài đặt kênh, VIDEO_KEYS)
+                                 ("videos", "score", "REAL"),       # điểm 0–100 lúc quét (vscore.py) — tải / edit điểm cao trước
                                  ("accounts", "platform", "TEXT DEFAULT 'facebook'"),   # facebook | tiktok
                                  ("pages", "platform", "TEXT DEFAULT 'facebook'")):
             if col not in {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}:
                 self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
         self._upgrade_sources()
         self._mark_ai()
+        self._fill_scores()
         # index (review 2026-12-02: trước chỉ có khoá chính): worker / trang lọc theo trạng thái, kênh, giờ cập nhật
         # mỗi vài giây; nhật ký đọc theo kênh. Tạo sau khi thêm cột (CSDL cũ). IF NOT EXISTS = chạy lại không sao
         self.conn.executescript("""
             CREATE INDEX IF NOT EXISTS ix_videos_status ON videos(status, updated_at);
             CREATE INDEX IF NOT EXISTS ix_videos_status_likes ON videos(status, likes, page_id);
+            CREATE INDEX IF NOT EXISTS ix_videos_status_score ON videos(status, score, page_id);
             CREATE INDEX IF NOT EXISTS ix_videos_page_upl ON videos(page_id, uploaded_at);
             CREATE INDEX IF NOT EXISTS ix_videos_uploaded ON videos(uploaded_at);
             CREATE INDEX IF NOT EXISTS ix_videos_updated ON videos(updated_at);
@@ -220,6 +235,21 @@ class Store:
             CREATE INDEX IF NOT EXISTS ix_crossposts_status ON crossposts(status);
         """)
         self.conn.commit()
+
+    def _fill_scores(self) -> None:
+        """Video quét trước khi có điểm (cột score NULL): tính 1 lần từ like + ngày đăng (+ số liệu nếu có)."""
+        rows = self.conn.execute("SELECT id, page_id, likes, create_ts, meta FROM videos WHERE score IS NULL").fetchall()
+        if not rows:
+            return
+        from .vscore import score
+        for r in rows:
+            try:
+                meta = json.loads(r["meta"] or "{}")
+            except ValueError:
+                meta = {}
+            self.conn.execute("UPDATE videos SET score=? WHERE id=? AND page_id=?",
+                              (score(r["likes"], r["create_ts"], meta if isinstance(meta, dict) else {}),
+                               r["id"], r["page_id"]))
 
     def _mark_ai(self) -> None:
         """Video quét trước khi có dấu AI (cột ai NULL): xét lại theo mô tả (dữ liệu gốc Douyin không lưu nên chỉ xét
@@ -384,10 +414,12 @@ class Store:
         if self.one("SELECT 1 FROM videos WHERE id=? AND page_id=?", (v["id"], page_id)):
             return False
         now = int(time.time())
-        self.x("INSERT INTO videos(id, page_id, source, desc, create_ts, likes, duration, url, meta, found_at, updated_at, ai)"
-               " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        from .vscore import score
+        self.x("INSERT INTO videos(id, page_id, source, desc, create_ts, likes, duration, url, meta, found_at, updated_at, ai,"
+               " score) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                (v["id"], page_id, source, v.get("desc", ""), v.get("create_ts"), v.get("likes"), v.get("duration"),
-                v.get("url"), json.dumps(v.get("meta", {}), ensure_ascii=False), now, now, v.get("ai") or ""))
+                v.get("url"), json.dumps(v.get("meta", {}), ensure_ascii=False), now, now, v.get("ai") or "",
+                score(v.get("likes"), v.get("create_ts"), v.get("meta"))))
         return True
 
     def set_video(self, vid: str, page_id: int, **fields) -> None:

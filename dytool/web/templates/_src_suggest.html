@@ -1,0 +1,39 @@
+{# Gợi ý nguồn (srcsuggest.py) — trong Cài đặt kênh › Nguồn & lọc, nạp sau. Không có gợi ý tác giả / chặn thì chỉ còn
+   ô AI gợi ý từ khoá. #}
+<div class="src-sug" id="src-sug-{{ page.id }}">
+  <h3>Gợi ý từ khoá bằng AI</h3>
+  <form class="row" style="flex-wrap:nowrap; gap:8px" hx-post="/pages/{{ page.id }}/suggest/keywords" hx-target="#kwsug-{{ page.id }}"
+        hx-swap="innerHTML" hx-indicator="#kwsug-i-{{ page.id }}" hx-disabled-elt="find button">
+    <input type="text" name="topic" autocomplete="off" value="{{ topic }}" placeholder="Chủ đề kênh, vd: mèo hài, chó ngố, thú cưng dễ thương" aria-label="Chủ đề kênh">
+    <button class="btn">Gợi ý</button>
+  </form>
+  <div id="kwsug-i-{{ page.id }}" class="busy-ind small muted" role="status"><span class="spin" aria-hidden="true"></span>AI đang nghĩ từ khoá… (10–30 giây)</div>
+  <div id="kwsug-{{ page.id }}" aria-live="polite"></div>
+
+  {% if authors %}
+  <h3>Tác giả hay có video bạn duyệt</h3>
+  <div class="sug-list">
+    {% for a in authors %}
+    <form class="sug-row" method="post" action="/pages/{{ page.id }}/suggest/author">
+      <input type="hidden" name="sec" value="{{ a.sec }}"><input type="hidden" name="nick" value="{{ a.nick }}">
+      <span class="sug-main"><b>{{ a.nick }}</b> <span class="small muted">{{ a.good }} video được duyệt{% if a.bad %} · {{ a.bad }} bị bỏ{% endif %}</span></span>
+      <a class="small" href="https://www.douyin.com/user/{{ a.sec }}" target="_blank" rel="noopener">Douyin ↗</a>
+      <button class="btn sm">Theo dõi kênh này</button>
+    </form>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if blocks %}
+  <h3>Gợi ý chặn (từ video bạn đã bỏ)</h3>
+  <div class="sug-list">
+    {% for b in blocks %}
+    <form class="sug-row" method="post" action="/pages/{{ page.id }}/suggest/block">
+      <input type="hidden" name="kind" value="{{ b.kind }}"><input type="hidden" name="value" value="{{ b.value }}">
+      <span class="sug-main"><b>{{ b.label }}</b> <span class="small muted">{{ b.why }}</span></span>
+      <button class="btn sm ghost">Chặn</button>
+    </form>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>

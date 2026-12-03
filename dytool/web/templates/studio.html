@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Xem lại bản edit · {{ v.page_name }} · dytool</title>
+  <link rel="icon" type="image/png" href="/static/favicon.png">
+  {# như cửa sổ Mẫu edit: KHÔNG nạp app.css (kiểu chung của app đè bố cục); nền móng nút / ô nhập lấy từ editor.css #}
+  <link rel="stylesheet" href="/static/ui-fonts.css?v={{ static_v('ui-fonts.css') }}">
+  <link rel="stylesheet" href="/static/editor.css?v={{ static_v('editor.css') }}">
+  <link rel="stylesheet" href="/static/studio.css?v={{ static_v('studio.css') }}">
+</head>
+{# Cửa sổ Xem lại bản edit của 1 video (editproj.py): trình phát + dòng thời gian chạy theo video (hình · che chữ ·
+   lồng tiếng từng câu · phụ đề · âm thanh) + bảng sửa thứ đang chọn. Câu máy nghe lại thấy lỗi tô cam. Sửa / đọc lại 1 câu
+   -> nghe bản nháp ngay (draft.m4a); Xuất lại = dựng video 1 lần. Giao diện do studio.js vẽ từ /studio/state. #}
+<body class="ed st" data-pid="{{ v.page_id }}" data-vid="{{ v.id }}">
+{% macro ico(d, s=18) %}<svg viewBox="0 0 24 24" width="{{ s }}" height="{{ s }}" aria-hidden="true">{{ d|safe }}</svg>{% endmacro %}
+<div class="st-app" id="st">
+  <header class="st-top">
+    <div class="st-title">
+      <span class="ed-logo">{{ ico('<rect x="3" y="4" width="18" height="16"/><path d="M3 14h18M8 14v6M14 14v6"/>') }}</span>
+      <b>Xem lại bản edit</b><span class="ed-chan">{{ v.page_name }}</span>
+      <span class="st-vtitle" id="st-vtitle"></span>
+    </div>
+    <div class="st-actions">
+      <span class="st-job" id="st-job" aria-live="polite"></span>
+      <button type="button" class="ed-b" id="st-next-warn" title="Tới câu máy thấy có vấn đề (N)">
+        {{ ico('<path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17v.5"/>', 15) }}<span>Câu cần xem</span><span class="st-n" id="st-warn-n">0</span></button>
+      <button type="button" class="ed-b pri" id="st-export" disabled title="Dựng lại video với các chỗ đã sửa">
+        {{ ico('<path d="M5 12h12M13 6l6 6-6 6"/>', 15) }}<span id="st-export-l">Xuất lại video</span></button>
+    </div>
+  </header>
+
+  <section class="st-stage">
+    <div class="st-player">
+      <div class="st-frame" id="st-frame">
+        <div class="st-vbox" id="st-vbox">
+          <video id="st-video" playsinline preload="auto"></video>
+          <video id="st-io" class="st-io" playsinline preload="auto" hidden></video>
+          <div class="st-band" id="st-band" hidden></div>
+          <div class="st-ovl" id="st-ovl" hidden></div>
+          <div class="st-draft" id="st-draft-tag" hidden title="Đang nghe bản nháp: tiếng đã trộn lại với câu vừa sửa — phụ đề mới hiện ở khung tối, video thật có sau khi Xuất lại">Bản nháp</div>
+        </div>
+        <div class="st-empty" id="st-empty" hidden></div>
+      </div>
+      <div class="st-ctrl">
+        <button type="button" class="ed-ib" id="st-prev" title="Câu trước (↑)" aria-label="Câu trước">{{ ico('<path d="M6 5v14M18 6l-9 6 9 6V6z"/>') }}</button>
+        <button type="button" class="ed-ib" id="st-back" title="Lùi 1 giây (←)" aria-label="Lùi 1 giây">{{ ico('<path d="M11 7l-5 5 5 5M18 7l-5 5 5 5"/>') }}</button>
+        <button type="button" class="ed-ib st-play" id="st-play" title="Phát / dừng (Space)" aria-label="Phát">{{ ico('<path d="M8 5v14l11-7z"/>', 20) }}</button>
+        <button type="button" class="ed-ib" id="st-fwd" title="Tiến 1 giây (→)" aria-label="Tiến 1 giây">{{ ico('<path d="M13 7l5 5-5 5M6 7l5 5-5 5"/>') }}</button>
+        <button type="button" class="ed-ib" id="st-next" title="Câu sau (↓)" aria-label="Câu sau">{{ ico('<path d="M18 5v14M6 6l9 6-9 6V6z"/>') }}</button>
+        <span class="st-time" id="st-time">0:00,0 / 0:00</span>
+      </div>
+    </div>
+    <aside class="st-insp" id="st-insp" aria-live="polite"></aside>
+  </section>
+
+  <section class="st-tl">
+    <div class="ed-tlbar">
+      <span class="ed-note" id="st-legend"></span>
+      <span class="ed-grow"></span>
+      <label class="st-chk"><input type="checkbox" id="st-follow" checked> Theo vạch phát</label>
+      <span class="ed-lbl">Thu phóng</span>
+      <input type="range" id="st-zoom" min="0" max="100" value="20" aria-label="Thu phóng dòng thời gian">
+    </div>
+    <div class="ed-tlscroll" id="st-scroll">
+      <div class="st-tlinner" id="st-tlinner"></div>
+    </div>
+  </section>
+</div>
+<audio id="st-draft" preload="auto"></audio>
+<audio id="st-aux" preload="auto"></audio>
+<div class="st-toast" id="st-toast" role="status" hidden></div>
+<script src="/static/studio.js?v={{ static_v('studio.js') }}"></script>
+</body>
+</html>

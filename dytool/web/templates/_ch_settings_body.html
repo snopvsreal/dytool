@@ -90,6 +90,8 @@
         <button class="btn primary busy-btn" style="margin-top:12px"><span class="lbl">Thêm nguồn</span><span class="busy"><span class="spin" aria-hidden="true"></span>Đang dịch &amp; thêm nguồn…</span></button>
       </form>
     </details>
+    {# gợi ý nguồn: AI gợi ý từ khoá, tác giả hay có video được duyệt, gợi ý chặn từ video bị bỏ (nạp sau) #}
+    <div hx-get="/pages/{{ page.id }}/suggest" hx-trigger="load" hx-swap="outerHTML"></div>
   </section>
 
   {# ---------- Form cài đặt: tự lưu khi sửa (hx-trigger autosave từ script cuối trang) ---------- #}
@@ -258,6 +260,22 @@
         }
       </script>
       <label class="check"><input type="checkbox" name="subs_enabled" {{ 'checked' if s.subs_enabled }}> Phụ đề tiếng Việt</label>
+      <label class="check"><input type="checkbox" name="sub_highlight" {{ 'checked' if s.sub_highlight }}>
+        <span>Tô vàng từ khoá trong phụ đề</span></label>
+      <label for="f-hide_style">Che chữ Trung</label>
+      <select id="f-hide_style" name="hide_style">
+        <option value="ai" {{ 'selected' if s.hide_style == 'ai' }}>Xoá bằng AI — sạch nhất, cần GPU NVIDIA</option>
+        <option value="erase" {{ 'selected' if s.hide_style not in ('ai', 'blur') }}>Xoá đúng chỗ chữ, lúc câu hiện</option>
+        <option value="blur" {{ 'selected' if s.hide_style == 'blur' }}>Dải mờ cả bề ngang (cũ)</option>
+      </select>
+      <label class="check"><input type="checkbox" name="hide_text" {{ 'checked' if s.hide_text }}>
+        <span>Xoá cả chữ Trung ngoài phụ đề</span></label>
+      <label class="check"><input type="checkbox" name="text_translate" {{ 'checked' if s.text_translate }}>
+        <span>Thay chữ có ý nghĩa bằng tiếng Việt, bỏ quảng cáo / tên kênh (khi xoá bằng AI)</span></label>
+      <label class="check"><input type="checkbox" name="video_enhance" {{ 'checked' if s.video_enhance }}>
+        <span>Làm nét video gốc độ phân giải thấp</span></label>
+      <label class="check"><input type="checkbox" name="audio_norm" {{ 'checked' if s.audio_norm }}>
+        <span>Cân âm lượng các video bằng nhau</span></label>
       <label class="check"><input type="checkbox" name="dub_enabled" {{ 'checked' if s.dub_enabled }}> Lồng tiếng Việt</label>
       <label class="check"><input type="checkbox" name="dub_text_only" {{ 'checked' if s.dub_text_only }}>
         <span>Lồng tiếng cả video chỉ có chữ</span></label>
@@ -271,6 +289,18 @@
         <option value="normal" {{ 'selected' if s.dub_pace not in ('slow', 'fast') }}>Vừa — tự nhiên, nghỉ rõ giữa các câu</option>
         <option value="fast" {{ 'selected' if s.dub_pace == 'fast' }}>Nhanh — như bản cũ, dịch đầy đủ hơn nhưng đọc dồn</option>
       </select>
+      <label class="check"><input type="checkbox" name="dub_recheck" {{ 'checked' if s.dub_recheck }}>
+        <span>Máy nghe lại từng câu, câu đọc lỗi thì tự đọc lại</span></label>
+      <label class="check"><input type="checkbox" name="voice_polish" {{ 'checked' if s.voice_polish }}>
+        <span>Làm giọng đọc đều và rõ hơn</span></label>
+      <label class="check"><input type="checkbox" name="translate_review" {{ 'checked' if s.translate_review }}>
+        <span>AI đọc cả video trước khi dịch và soát lại bản dịch</span></label>
+      <label for="f-dub_tone">Giọng văn bản dịch</label>
+      <select id="f-dub_tone" name="dub_tone">
+        {% for key, t in TONES.items() %}<option value="{{ key }}" {{ 'selected' if (s.dub_tone or 'natural') == key }}>{{ t[0] }}</option>{% endfor %}
+      </select>
+      <label for="f-glossary">Bảng thuật ngữ</label>
+      <textarea id="f-glossary" name="glossary" rows="3" placeholder="Mỗi dòng 1 cặp, vd:&#10;小橘 = bé Cam&#10;铲屎官 = sen">{{ s.glossary }}</textarea>
       <label for="tsrc">Lấy lời để dịch từ</label>
       <select id="tsrc" name="text_source">
         <option value="auto" {{ 'selected' if s.text_source == 'auto' }}>Tự động: có phụ đề trên video thì đọc phụ đề, không có thì nghe giọng</option>

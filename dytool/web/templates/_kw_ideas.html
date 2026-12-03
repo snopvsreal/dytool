@@ -1,0 +1,14 @@
+{# Kết quả AI gợi ý từ khoá (srcsuggest.keyword_ideas): tick chọn rồi thêm — không tự thêm nguồn #}
+{% if ideas %}
+<form method="post" action="/pages/{{ page.id }}/suggest/add-keywords" class="kw-ideas">
+  <div class="kw-idea-grid">
+    {% for it in ideas %}
+    <label class="kw-idea"><input type="checkbox" name="pick" value="{{ it.zh }}|{{ it.vi }}" {{ 'checked' if loop.index <= 5 }}>
+      <span class="kw2"><span class="kw2-zh" lang="zh">{{ it.zh }}</span><span class="kw2-vi">{{ it.vi }}</span></span></label>
+    {% endfor %}
+  </div>
+  <button class="btn primary sm" style="margin-top:8px">Thêm từ khoá đã chọn</button>
+</form>
+{% else %}
+<p class="small muted">AI chưa đưa ra được từ khoá mới — thử mô tả chủ đề cụ thể hơn.</p>
+{% endif %}

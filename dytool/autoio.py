@@ -209,7 +209,8 @@ def texts(data: Path, pid: int, vid: str) -> dict | None:
            "intro_own": t.get("intro_title") is not None,
            "outro_name": t.get("outro_name") if t.get("outro_name") is not None else (a.get("outro") or {}).get("name", ""),
            "outro_cta": t.get("outro_cta") if t.get("outro_cta") is not None else (a.get("outro") or {}).get("cta", ""),
-           "can_render": base_path(data, pid, vid).is_file()}
+           "can_render": base_path(data, pid, vid).is_file(),
+           "ty": (a.get("intro") or {}).get("ty")}       # tâm khối tiêu đề intro (prepare_intro) — khung xem trước
     used_title = (a.get("intro") or {}).get("title", "")
     out["dirty"] = ((out["has_intro"] and out["intro_title"] != used_title)
                     or (out["has_outro"] and (out["outro_name"] != a["outro"].get("name")
@@ -243,6 +244,171 @@ def job(pid: int, vid: str) -> dict | None:
     return _jobs.get(f"{pid}_{vid}")
 
 
+# ---------------- chuẩn bị intro (người dùng 2026-12-03: "intro trông cứ sao sao") ----------------
+# Bản cũ: intro im lặng, mờ sang đen rồi video chạy lại từ đầu, chữ Trung (lật ngược) còn nguyên ngoài dải phụ đề,
+# tiêu đề cố định ở 22 % chiều cao (đè mặt người), đoạn 1,6 s lọt qua chỗ chuyển cảnh (loé cảnh khác). prepare_intro
+# tính 1 lần, ghi vào spec (nằm trong khoá _k -> intro cũ được dựng lại khi dựng lại / edit lại):
+#   fit   đoạn intro nằm gọn trong 1 cảnh chứa khung cover (dò chuyển cảnh bằng FFmpeg scene)
+#   erase ô chữ trên hình trong đoạn intro (OCR, tỉ lệ khung) -> delogo, thay cho làm mờ cả dải
+#   ty    tâm khối tiêu đề (tỉ lệ chiều cao): ưu tiên chỗ phụ đề cũ, tránh chỗ nhiều chi tiết (mặt, người)
+#   bg    tiếng nền của đoạn đó (Demucs đã bỏ giọng) khi video lồng tiếng; không lồng tiếng thì tiếng gốc
+
+def _cuts(raw: Path, a: float, b: float) -> list[float]:
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-ss", f"{a:.2f}", "-t", f"{b - a:.2f}", "-i", str(raw), "-an",
+                        "-vf", "scale=320:-2,select='gt(scene,0.3)',showinfo", "-f", "null", "-"],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return [a + float(x) for x in re.findall(r"pts_time:([0-9.]+)", r.stderr or "")]
+
+
+def _fit_shot(spec: dict, raw: Path, total: float) -> None:
+    tc = float(spec.get("tc") or (float(spec["t"]) + 0.4))       # khung cover (plan: t = khung cover − 0,4 s)
+    dur = float(spec["dur"])
+    lo, hi = max(0.0, tc - 4), min(total, tc + 4)
+    cuts = _cuts(raw, lo, hi)
+    a = max([c for c in cuts if c <= tc] or [0.0 if lo <= 0.05 else lo])
+    b = min([c for c in cuts if c > tc] or [hi])
+    room = b - a - 0.12
+    if room >= 0.8:
+        dur = min(dur, room)
+        t = min(max(tc - 0.4, a + 0.05), b - 0.07 - dur)
+        spec.update(t=round(max(0.0, t), 3), dur=round(dur, 3))
+    spec.update(tc=round(tc, 3), fit=1)
+
+
+def _intro_text(raw: Path, t: float, dur: float, w: int, h: int) -> list[list[float]]:
+    """Ô chữ in trên hình trong đoạn intro (mọi chữ có ký tự Trung, không chỉ dải phụ đề) -> [[x, y, w, h]]."""
+    import numpy as np
+    from .hardsub import CJK, _ocr
+    k = min(1.0, 540 / min(w, h))
+    sw, sh = int(w * k) // 2 * 2, int(h * k) // 2 * 2
+    buf = subprocess.run(["ffmpeg", "-loglevel", "error", "-ss", f"{t:.2f}", "-t", f"{dur:.2f}", "-i", str(raw),
+                          "-vf", f"fps=4,scale={sw}:{sh}", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"],
+                         capture_output=True).stdout
+    m = len(buf) // (sw * sh * 3)
+    frames = np.frombuffer(buf[: m * sw * sh * 3], np.uint8).reshape(m, sh, sw, 3)
+    boxes, last = [], None
+    for img in frames:
+        small = img[::8, ::8].astype(np.int16)
+        if last is not None and np.abs(small - last).mean() < 3:
+            continue
+        last = small
+        res = _ocr()(img)
+        if res.boxes is None:
+            continue
+        for box, txt, score in zip(res.boxes, res.txts, res.scores):
+            if score < 0.4 or not CJK.search(txt or ""):
+                continue
+            x0, x1 = float(box[:, 0].min()) / sw, float(box[:, 0].max()) / sw
+            y0, y1 = float(box[:, 1].min()) / sh, float(box[:, 1].max()) / sh
+            th = max(0.012, y1 - y0)         # nới như editor.text_regions (mép chữ dính lại thành vệt)
+            boxes.append([max(0.0, x0 - th * 0.6), max(0.0, y0 - th * 0.45),
+                          min(1.0, x1 + th * 0.6), min(1.0, y1 + th * 0.45)])
+    merged: list[list[float]] = []
+    for b in boxes:                          # gộp ô chồng nhau (cùng dòng chữ qua nhiều khung)
+        for m_ in merged:
+            if b[0] < m_[2] and m_[0] < b[2] and b[1] < m_[3] and m_[1] < b[3]:
+                m_[:] = [min(b[0], m_[0]), min(b[1], m_[1]), max(b[2], m_[2]), max(b[3], m_[3])]
+                break
+        else:
+            merged.append(list(b))
+    # người dùng 2026-12-03: "intro che HẾT chữ Trung". Chữ chèn (tiêu đề, phụ đề: căn giữa, có lề) -> xoá (delogo).
+    # Chữ là một phần của cảnh (băng rôn, biển hiệu kéo hết bề ngang / cao nhiều dòng) -> xoá thành 1 mảng nhoè to xấu
+    # -> làm mờ đúng vùng đó (phần tử thứ 5 = 1).
+    out = []
+    for x0, y0, x1, y1 in merged:
+        big = (x0 < 0.03 and x1 > 0.97) or y1 - y0 > 0.12 or (x1 - x0) * (y1 - y0) > 0.08
+        out.append([round(x0, 4), round(y0, 4), round(x1 - x0, 4), round(y1 - y0, 4)] + ([1] if big else []))
+    return out
+
+
+def _title_center(raw: Path, spec: dict, w: int, h: int) -> float:
+    """Tâm khối tiêu đề: chỗ ít chi tiết nhất (tường, áo… chứ không phải mặt người) trong vài vị trí; chỗ phụ đề
+    Trung cũ được ưu tiên (người xem quen đọc chữ ở đó, lại che luôn vết xoá chữ). Khối nằm trong 6–80 % chiều cao
+    (dưới 80 % bị chữ / nút của TikTok, Reels đè)."""
+    import cv2
+    from .hardsub import _frame
+    tc = float(spec.get("tc") or spec["t"])
+    sw = 270
+    sh = int(h * sw / w) // 2 * 2
+    img = _frame(raw, tc, sw, sh)
+    lo, hi = 0.16, 0.68
+    band = spec.get("band")
+    bc = min(hi, max(lo, (float(band[0]) + float(band[1])) / 2)) if band and len(band) == 2 else None
+    if img is None:
+        return bc if bc is not None else 0.62
+    edges = cv2.Canny(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), 60, 160)
+    x0, x1 = int(sw * 0.1), int(sw * 0.9)
+    best, best_c = None, 0.62
+    for c in ([bc] if bc is not None else []) + [0.2, 0.3, 0.6, 0.68]:
+        y0, y1 = int(sh * (c - 0.1)), int(sh * (c + 0.1))
+        cost = float(edges[y0:y1, x0:x1].mean()) * (0.6 if c == bc else 1.0)
+        if best is None or cost < best:
+            best, best_c = cost, c
+    return round(best_c, 3)
+
+
+def _cut_audio(src: Path, t: float, dur: float, out: Path) -> bool:
+    r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{t:.3f}", "-t", f"{dur + 0.5:.3f}", "-i",
+                        str(src), "-vn", "-ac", "2", "-ar", "44100", str(out)], capture_output=True)
+    return r.returncode == 0 and out.is_file() and out.stat().st_size > 1000
+
+
+def prepare_intro(spec: dict, d: Path) -> None:
+    """Tính các phần trên 1 lần (sửa `spec` tại chỗ). Lỗi phần nào thì phần đó như cách cũ, không chặn edit."""
+    from . import progress
+    raw = Path(spec.get("src") or "")
+    if not spec.get("src") or not raw.is_file():
+        return
+    from .editor import duration, probe
+    try:
+        w, h = probe(raw)
+        if not spec.get("fit"):
+            progress.detail("intro: chọn đoạn nằm trong 1 cảnh")
+            _fit_shot(spec, raw, duration(raw))
+        if "erase" not in spec:
+            progress.detail("intro: tìm chữ Trung trên hình")
+            spec["erase"] = _intro_text(raw, float(spec["t"]), float(spec["dur"]), w, h)
+        if "ty" not in spec:
+            spec["ty"] = _title_center(raw, spec, w, h)
+    except progress.Cancelled:
+        raise
+    except Exception as e:      # noqa: BLE001
+        print(f"Chuẩn bị intro lỗi: {e}", flush=True)
+    if spec.get("audio") == "bg":
+        out = Path(d) / f"intro_bg_{float(spec['t']):.2f}.wav"
+        src = Path(spec.get("bg_src") or "")
+        if spec.get("bg") != str(out) or not out.is_file():
+            ok = bool(spec.get("bg_src")) and src.is_file() and _cut_audio(src, float(spec["t"]), float(spec["dur"]), out)
+            if not ok:
+                ok = _separate_piece(raw, float(spec["t"]), float(spec["dur"]), out)
+            spec["bg"] = str(out) if ok else ""
+
+
+def _separate_piece(raw: Path, t: float, dur: float, out: Path) -> bool:
+    """Không còn nhạc nền đã tách của cả video (video edit trước bản này, dự án edit đã dọn): tách giọng riêng đoạn
+    intro (~2 s, Demucs vài giây) — không thì intro chỉ còn tiếng "vút" (thử 2026-12-03: −59 dB)."""
+    import shutil
+    from . import progress
+    from .dub import separate
+    work = out.parent / "intro_sep"
+    try:
+        work.mkdir(parents=True, exist_ok=True)
+        piece = work / "piece.wav"
+        if not _cut_audio(raw, t, dur, piece):
+            return False
+        progress.detail("intro: tách giọng khỏi tiếng nền")
+        _, bg = separate(piece, work)
+        shutil.copyfile(bg, out)
+        return out.is_file() and out.stat().st_size > 1000
+    except progress.Cancelled:
+        raise
+    except Exception as e:      # noqa: BLE001
+        print(f"Tách tiếng nền intro lỗi: {e}", flush=True)
+        return False
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def _piece_key(spec: dict, crf: int, preset: str) -> str:
     keep = {k: v for k, v in spec.items() if not k.startswith("_")}
     return hashlib.md5(json.dumps([keep, crf, preset], sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
@@ -262,6 +428,8 @@ def assemble(d: Path, main: Path, final: Path, auto: dict, crf: int, preset: str
         if not spec:
             seg.unlink(missing_ok=True)
             continue
+        if kind == "intro":
+            prepare_intro(spec, d)
         key = _piece_key(spec, crf, preset)
         if spec.get("_k") != key or not seg.is_file():
             progress.step(f"Dựng đoạn {kind}")
@@ -303,7 +471,8 @@ def rerender(data: Path, page, vid: str, s: dict, dub_cfg: dict | None, still_ok
         old_in = old.get("intro") or {}
         st["auto"] = plan(data, page, s, vid, dub_cfg) or {"intro": None, "outro": None}
         if st["auto"].get("intro"):
-            st["auto"]["intro"].update({k: old_in[k] for k in ("src", "band", "hflip", "tint") if k in old_in})
+            st["auto"]["intro"].update({k: old_in[k] for k in ("src", "band", "hflip", "tint", "audio", "bg_src")
+                                        + (("ty", "ty_pos") if old_in.get("ty_pos") else ()) if k in old_in})
         for kind in ("intro", "outro"):      # khoá đoạn đã dựng: thông số giống hệt thì không dựng lại
             if st["auto"].get(kind) and (old.get(kind) or {}).get("_k"):
                 st["auto"][kind]["_k"] = old[kind]["_k"]
@@ -324,6 +493,19 @@ def rerender(data: Path, page, vid: str, s: dict, dub_cfg: dict | None, still_ok
                       tint={"color": _hex_to_ffmpeg(s.get("tint_color") or ""),
                             "opacity": float(s.get("tint_opacity") or 0)})
             _save(data, pid, vid, st)
+    if it and "audio" not in it:
+        # edit trước bản intro có tiếng: lồng tiếng -> tiếng nền đã tách trong dự án edit (nếu còn), không -> tiếng gốc
+        it["audio"] = "bg" if s.get("dub_enabled") else "orig"
+        pbg = Path(data) / "editproj" / f"p{pid}_{vid}" / "bg.flac"
+        if pbg.is_file():
+            it["bg_src"] = str(pbg)
+    if it and it.get("audio") == "bg" and not Path(it.get("bg_src") or "").is_file():
+        pbg = Path(data) / "editproj" / f"p{pid}_{vid}" / "bg.flac"
+        if pbg.is_file():
+            it["bg_src"] = str(pbg)
+    if it and st.get("mode") != "seg":
+        prepare_intro(it, io_dir(data, pid, vid))      # kiểu mẫu edit: vtemplate dựng intro, chuẩn bị ở đây
+        _save(data, pid, vid, st)
     cur = texts(data, pid, vid)
     auto = json.loads(json.dumps(st["auto"]))
     note = ""
@@ -404,14 +586,18 @@ def _fit_font(draw, text: str, path: Path, size: int, min_size: int, maxw: float
         size -= max(2, size // 14)
 
 
-def title_layer(title: str, W: int, H: int, out: Path) -> Path:
-    """Tiêu đề intro: chữ hoa trắng viền đen + bóng, dòng cuối vàng — như cover, đặt ở ~22 % chiều cao."""
+def title_layer(title: str, W: int, H: int, out: Path, cy: float | None = None) -> Path:
+    """Tiêu đề intro: chữ hoa trắng viền đen + bóng, dòng cuối vàng — như cover. `cy` = tâm khối chữ (tỉ lệ chiều
+    cao, prepare_intro chọn chỗ không đè mặt người); không có = đỉnh ở 22 % như bản cũ."""
     from PIL import Image, ImageDraw, ImageFilter
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     k = W / 1080
     font, lines, size = _fit_font(d, title.upper(), FONT, int(116 * k), int(64 * k), W * 0.86, 3)
     lh, top = int(size * 1.16), int(H * 0.22)
+    if cy is not None:
+        block = lh * (len(lines) - 1) + size
+        top = int(min(max(cy * H - block / 2, H * 0.06), H * 0.80 - block))
     sh = Image.new("L", (W, H), 0)
     sd = ImageDraw.Draw(sh)
     for i, l in enumerate(lines):

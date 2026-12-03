@@ -167,7 +167,12 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     from ..store import vn_fmt
     from .. import updates as _updates
     from .plan import DELETABLE, VIDEO_SORTS
-    tpl.env.globals.update(DELETABLE=DELETABLE, VIDEO_SORTS=VIDEO_SORTS)     # xoá / sắp xếp danh sách video
+    from .plan import GROUP_ALWAYS
+    from ..subtitles import TONES
+    from ..vscore import parts as _vscore_parts
+    tpl.env.globals.update(DELETABLE=DELETABLE, VIDEO_SORTS=VIDEO_SORTS, GROUP_ALWAYS=GROUP_ALWAYS,     # xoá / sắp xếp danh sách video
+                           TONES=TONES,                                     # giọng văn bản dịch (Cài đặt kênh)
+                           vscore_parts=_vscore_parts)                      # giải thích điểm video (hộp xem › Thông tin)
     tpl.env.globals.update(STATUS_VI=STATUS_VI, status_vi=status_vi, post_url=post_url, time=time, vnt=vn_fmt,     # vnt(ts, fmt): hiện giờ theo giờ VN
                            instance_name=__import__("dytool.instance", fromlist=["x"]).NAME,   # app beta: nhãn ở đầu menu
                            css_v=lambda: int((HERE / "static" / "app.css").stat().st_mtime),
@@ -2835,6 +2840,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
 
     from .editor_routes import register as _reg_editor
     _reg_editor(app, store, data, render)
+    from .suggest_routes import register as _reg_suggest     # gợi ý nguồn (srcsuggest.py) ở Cài đặt kênh › Nguồn & lọc
+    _reg_suggest(app, store, render)
 
     @app.get("/guide", response_class=HTMLResponse)
     def guide(request: Request):
@@ -3404,6 +3411,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                       has_cover=(data / "covers" / f"p{pid}_{vid}" / "cover.json").is_file(),
                       own_n=len(store.video_overrides(v)),
                       has_io=_has_io(pid, vid),
+                      has_proj=__import__("dytool.editproj", fromlist=["x"]).exists(data, pid, vid),
                       **(review_ctx(pid) if can_review else {}))
 
     # ---------------- Lịch đăng ----------------
@@ -3714,6 +3722,9 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                 store.log(f"[{page['name']}] {title} {vid}: {box.get('note') or 'xong'}", page_id=page["id"])
         worker.side_job(title, page, vid, run, end)
         return ""
+
+    from .studio_routes import register as _reg_studio      # cửa sổ Xem lại bản edit (timeline, editproj.py)
+    _reg_studio(app, store, data, render, worker, _video_job)
 
     def _has_io(pid: int, vid: str) -> bool:
         from .. import autoio
@@ -4095,9 +4106,10 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             done.append((pid, vid))
             for f in (data / "edited" / f"p{pid}_{vid}.mp4", data / "thumbs" / f"p{pid}_{vid}.jpg"):
                 f.unlink(missing_ok=True)
-            from .. import autoio, cover
+            from .. import autoio, cover, editproj
             cover.remove(data, pid, vid)
             autoio.remove(data, pid, vid)
+            editproj.remove(data, pid, vid)
             if not store.one("SELECT 1 FROM videos WHERE id=?", (vid,)):
                 (data / "raw" / f"{vid}.mp4").unlink(missing_ok=True)
         for pid in sorted({p for p, _ in done}):

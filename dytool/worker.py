@@ -43,7 +43,8 @@ def release_models() -> bool:
     import gc
     import sys
     freed = False
-    for mod, fn in (("dytool.subtitles", "_whisper"), ("dytool.hardsub", "_ocr"), ("dytool.gender", "_model")):
+    for mod, fn in (("dytool.subtitles", "_whisper"), ("dytool.hardsub", "_ocr"), ("dytool.gender", "_model"),
+                    ("dytool.inpaint", "_model")):
         f = getattr(sys.modules.get(mod), fn, None)
         if f is not None and f.cache_info().currsize:
             f.cache_clear()
@@ -500,8 +501,22 @@ class Worker:
         dub["pace"] = s.get("dub_pace") or "normal"
         dub["duck_bg"] = bool(s.get("dub_duck_bg", True))
         dub["gender"] = s["gender"]
+        dub["recheck"] = bool(s.get("dub_recheck", True))
         from .dub import page_voices
         dub["voices"] = page_voices(s)
+        sub = e["subtitles"]
+        sub["tone"] = s.get("dub_tone") or "natural"          # giọng văn bản dịch (subtitles.TONES)
+        sub["glossary"] = s.get("glossary") or ""            # bảng thuật ngữ "中文 = tiếng Việt"
+        sub["highlight"] = bool(s.get("sub_highlight", True))  # tô vàng từ khoá phụ đề
+        sub["review"] = bool(s.get("translate_review", True))  # AI đọc cả video trước + soát lại bản dịch
+        dub["polish"] = bool(s.get("voice_polish", True))     # làm đều + sáng giọng đọc khi trộn (dub.mix_dub)
+        e["hide_text"] = bool(s.get("hide_text", True))       # làm mờ chữ Trung ngoài dải phụ đề
+        # ai = xoá mọi chữ Trung bằng model STTN (inpaint.py) + vẽ chữ Việt thay chữ có ý nghĩa (screentext.py);
+        # erase = delogo đúng ô chữ; blur = dải mờ cũ
+        e["hide_style"] = s.get("hide_style") if s.get("hide_style") in ("ai", "blur") else "erase"
+        e["text_translate"] = bool(s.get("text_translate", True))
+        e["enhance"] = bool(s.get("video_enhance", True))     # khử nhiễu + làm nét video gốc độ phân giải thấp
+        e["audio_norm"] = bool(s.get("audio_norm", True))     # cân âm lượng -14 LUFS
         from . import vtemplate
         if not vtemplate.is_noop(s.get("tpl")):
             e["template"] = vtemplate.normalize(s["tpl"])     # editor.edit áp sau cùng (intro / outro, hiệu ứng…)
@@ -628,6 +643,15 @@ class Worker:
             # bản edit chưa intro / outro (autoio.py) của bản edit đã xoá
             if not (self.data / "edited" / f"{p.name}.mp4").exists() and now - p.stat().st_mtime > 86400:
                 rm(p)
+        # dự án edit (editproj.py, ~30–80 MB / video): chỉ cần khi video còn sửa được — bỏ khi bản edit đã xoá hoặc
+        # video đã gửi lên nền tảng / bị bỏ
+        done = {f"p{r['page_id']}_{r['id']}" for r in self.store.q(
+            "SELECT id, page_id FROM videos WHERE status IN ('uploading','scheduled','uploaded','rejected','skipped') "
+            "AND updated_at<?", (int(now - 86400),))}
+        for p in (self.data / "editproj").iterdir() if (self.data / "editproj").is_dir() else ():
+            if now - p.stat().st_mtime > 86400 and (p.name in done
+                                                     or not (self.data / "edited" / f"{p.name}.mp4").exists()):
+                rm(p)
         for logs in list((self.data / "accounts").glob("*/fb_logs")) + list((self.data / "accounts").glob("*/tt_logs")):
             for p in logs.iterdir():
                 if now - p.stat().st_mtime > 14 * 86400:
@@ -640,8 +664,9 @@ class Worker:
         if not page_ids:
             return None
         marks = ",".join("?" * len(page_ids))
+        # điểm cao trước (vscore.py: like + đang lên + tỉ lệ chia sẻ / lưu), cùng điểm thì nhiều like trước
         return self.store.one(f"SELECT * FROM videos WHERE status=? AND page_id IN ({marks}) "
-                              "ORDER BY likes DESC LIMIT 1", (status, *page_ids))
+                              "ORDER BY score DESC, likes DESC LIMIT 1", (status, *page_ids))
 
     def _has_video(self, status: str, page_ids: list[int]) -> bool:
         return self._top_video(status, page_ids) is not None
@@ -1226,6 +1251,11 @@ class Worker:
                 ecfg["auto_io_finish"] = lambda a: autoio.add_voice(
                     self.data, page, s, a, ecfg.get("dub"),
                     log=lambda m: self.store.log(f"[{page['name']}] {row['id']}: {m}", "warn", page["id"]))
+            # mô tả video giúp AI hiểu nội dung khi dịch (subtitles.style_rules)
+            ecfg.setdefault("subtitles", {})["context"] = " ".join(((row["desc"] or "") + " " + (desc_vi or "")).split())[:300]
+            from . import editproj
+            # giữ dự án edit: cửa sổ Xem lại bản edit sửa / đọc lại từng câu, xuất lại không lồng tiếng lại cả video
+            ecfg["keep_project"] = str(editproj.pdir(self.data, page["id"], row["id"]))
             edit(src, dst, self.data / "work", ecfg)
             if ecfg.get("auto_io"):
                 out = ecfg.get("output", {})

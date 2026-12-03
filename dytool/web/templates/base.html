@@ -587,6 +587,13 @@
       const b = e.target.closest?.('[data-ch-set]'); if (!b) return;
       e.preventDefault(); openChSet(b.dataset.chSet, b.dataset.tab || '');
     });
+    // Xem lại bản edit (timeline): app desktop -> cửa sổ riêng (204), trình duyệt thường -> tab / cửa sổ mới
+    document.addEventListener('click', async (e) => {
+      const b = e.target.closest?.('[data-studio]'); if (!b || b.disabled) return;
+      const key = b.dataset.studio;
+      const r = await fetch(`/videos/${key}/studio/open`, { method: 'POST' }).catch(() => null);
+      if (!r || r.status !== 204) window.open(`/videos/${key}/studio`, 'dy-studio-' + key.replace('/', '_'), 'width=1440,height=900');
+    });
     // Lưu video đã edit về máy: app desktop -> hộp "Lưu thành…" của Windows (máy chủ mở, 204 = bấm Huỷ);
     // trình duyệt thường / điện thoại (404) -> tải file, trình duyệt hỏi chỗ lưu theo cài đặt của nó
     document.addEventListener('click', async (e) => {

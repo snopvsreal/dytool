@@ -128,6 +128,9 @@ def normalize(raw: dict) -> dict | None:
                                                                                       "dynamic_cover")
                                 if ((v.get(k) or {}).get("url_list") or [""])[0]), ""),
                  "share_url": f"https://www.douyin.com/video/{a['aweme_id']}",
+                 # số chia sẻ / lưu / bình luận — chấm điểm video (vscore.py)
+                 "shares": int(stats.get("share_count") or 0), "collects": int(stats.get("collect_count") or 0),
+                 "comments": int(stats.get("comment_count") or 0),
                  "width": best.get("width"), "height": best.get("height"), "url_h264": url_h264},
     }
 

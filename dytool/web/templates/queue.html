@@ -3,7 +3,7 @@
 {% block crumb %}Làm việc › <b>Video</b>{% endblock %}
 {% block main_class %}fit{% endblock %}
 {% block body %}
-{% from "_macros.html" import empty, sort_th, ai_tag, like_th, per_day, vtitle %}
+{% from "_macros.html" import vscore, empty, sort_th, ai_tag, like_th, per_day, vtitle %}
 {% set keep = ('&q=' ~ q|urlencode if q else '') ~ ('&ch=' ~ ch if ch else '') ~ ('&sort=' ~ sort if sort else '') %}
 <div class="head">
   <div><h1>Video</h1>
@@ -27,7 +27,7 @@
 <div class="filters" role="navigation" aria-label="Lọc theo trạng thái">
   <a class="pill {{ 'on' if not cur }}" {{ 'aria-current=page' if not cur }} href="/queue?{{ keep[1:] }}">Tất cả{% set alln = totals.values()|sum %}{% if alln %}<span class="count">{{ alln }}</span>{% endif %}</a>
   {# cùng bộ tab + cách gọi với trang kênh (plan.VIDEO_GROUPS); Lỗi / Đã bỏ chỉ hiện khi có video #}
-  {% for g in groups if g.n or g.key in ('work', 'review', 'queued', 'scheduled', 'uploaded', 'ai') %}
+  {% for g in groups if g.n or g.key in GROUP_ALWAYS %}
     <a class="pill {{ 'on' if cur == g.key }}" {{ 'aria-current=page' if cur == g.key }} href="/queue?status={{ g.key }}{{ keep }}">{{ g.label }}{% if g.n %}<span class="count{{ ' err' if g.key == 'failed' }}">{{ g.n }}</span>{% endif %}</a>
   {% endfor %}
   {# không tự gửi khi đổi: dùng phím mũi tên trong ô chọn sẽ không nhảy trang liên tục #}
@@ -65,7 +65,7 @@
       <div class="small muted num">{{ (v.duration or 0)|round|int }}s ·
         <a href="https://www.douyin.com/video/{{ v.id }}" target="_blank" rel="noopener">xem gốc</a>
         {% if v.source %}<span title="{{ v.source }}"> · {{ v.source.split(':', 1)[-1][:24] }}</span>{% endif %}</div></td>
-    <td class="num num-c like-c">{{ '{:,}'.format(v.likes or 0) }}{{ per_day(v) }}</td>
+    <td class="num num-c like-c">{{ '{:,}'.format(v.likes or 0) }}{{ per_day(v) }}{{ vscore(v) }}</td>
     <td class="small nowrap">{{ v.page_name }}</td>
     <td style="max-width:300px"><span class="pill {{ cls }}">{{ status_vi(v.status, v.platform) }}</span>
       {% if v.error %}<div class="small err-text" style="margin-top:3px">{{ v.error[:160] }}</div>{% endif %}

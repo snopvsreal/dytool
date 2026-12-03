@@ -513,7 +513,9 @@ def _silence(g: _G, dur: float, a: str) -> None:
 
 def _auto_hook(g: _G, spec: dict, src: Path, info: dict, W: int, H: int, fps: str) -> tuple[str, str]:
     """Intro tự động (autoio): đoạn ngắn ở khoảnh khắc khung cover, phóng to chậm + tiêu đề cover."""
-    from .autoio import title_layer
+    from .autoio import prepare_intro, title_layer
+    if spec.get("src") and not spec.get("fit"):
+        prepare_intro(spec, g.work)      # thường đã làm ở autoio.assemble / editor.edit; đây chỉ là chốt chặn
     dur = spec["dur"]
     # lấy từ VIDEO GỐC (người dùng 2026-12-01: "intro và cover lấy của video gốc, không lấy video đã edit") — không phụ
     # đề Việt; chữ Trung in sẵn thì làm mờ đúng dải như bản edit, lật / phủ màu như kênh. Không còn file gốc -> bản edit
@@ -530,7 +532,35 @@ def _auto_hook(g: _G, spec: dict, src: Path, info: dict, W: int, H: int, fps: st
     head = f"[{i}:v]"
     if raw is not None:
         band = spec.get("band")
-        if band and len(band) == 2:
+        if spec.get("erase") is not None:
+            # xoá đúng ô chữ Trung trong đoạn intro (autoio.prepare_intro, OCR) — trước đây chỉ làm mờ dải phụ đề,
+            # chữ khác (tiêu đề in sẵn) còn nguyên và bị lật ngược theo video
+            rw, rh = rinfo["w"] or info["w"], rinfo["h"] or info["h"]
+            lg, blurs = [], []
+            for e in spec["erase"]:
+                x, y, bw, bh = e[:4]
+                x0, y0 = max(1, int(x * rw)), max(1, int(y * rh))
+                ww, hh = min(int(bw * rw), rw - x0 - 2), min(int(bh * rh), rh - y0 - 2)
+                if ww <= 4 or hh <= 4:
+                    continue
+                if len(e) > 4 and e[4]:
+                    blurs.append((x0 // 2 * 2, y0 // 2 * 2, ww // 2 * 2, hh // 2 * 2))   # chữ trong cảnh: làm mờ
+                else:
+                    lg.append(f"delogo=x={x0}:y={y0}:w={ww}:h={hh}")
+            cur = f"[{i}:v]"
+            if lg:
+                hb = g.lab("hbo")
+                g.add(cur + ",".join(lg) + f"[{hb}]")
+                cur = f"[{hb}]"
+            for bx, by, bw_, bh_ in blurs:
+                o1, o2, bb, hb = g.lab("hr"), g.lab("hs"), g.lab("hbb"), g.lab("hbo")
+                r = max(2, min(20, min(bw_, bh_) // 5))      # boxblur: bán kính < 1/4 cạnh ngắn
+                g.add(f"{cur}split[{o1}][{o2}]")
+                g.add(f"[{o2}]crop={bw_}:{bh_}:{bx}:{by},boxblur=luma_radius={r}:luma_power=3:chroma_radius={r}[{bb}]")
+                g.add(f"[{o1}][{bb}]overlay={bx}:{by}[{hb}]")
+                cur = f"[{hb}]"
+            head = cur
+        elif band and len(band) == 2:
             b0, b1 = max(0.0, float(band[0]) - 0.015), min(1.0, float(band[1]) + 0.015)
             o1, o2, bb, hb = g.lab("hr"), g.lab("hs"), g.lab("hbb"), g.lab("hbo")
             g.add(f"[{i}:v]split[{o1}][{o2}]")
@@ -554,16 +584,36 @@ def _auto_hook(g: _G, spec: dict, src: Path, info: dict, W: int, H: int, fps: st
     chain = (f"{head}{pre}scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,{zoom},"
              f"fps={fps},format=yuv420p")
     if spec.get("title"):
-        png = title_layer(spec["title"], W, H, g.work / f"auto_title_{W}x{H}.png")
+        png = title_layer(spec["title"], W, H, g.work / f"auto_title_{W}x{H}.png", spec.get("ty"))
         j = g.input("-loop", "1", "-t", _q(dur + 0.5), "-i", str(png.resolve()))
         b, lay = g.lab("hb"), g.lab("hl")
         g.add(chain + f"[{b}]")
         g.add(f"[{j}:v]format=rgba,fade=t=in:st=0.05:d=0.25:alpha=1[{lay}]")
         chain = f"[{b}][{lay}]overlay=0:'H*0.03*max(0,1-t/0.35)':shortest=1,format=yuv420p"
     g.add(f"{chain},trim=duration={_q(dur)},setpts=PTS-STARTPTS,settb=AVTB[{v}]")
-    # KHÔNG lấy tiếng của đoạn đó: bản edit đã lồng tiếng -> intro đọc 1 câu lạc chỗ rồi video đọc lại từ đầu, nghe như
-    # chồng 2 lớp lồng tiếng (người dùng 2026-12-01). Intro im, tiếng video chính vào dần qua chuyển cảnh.
-    _silence(g, dur, a)
+    # tiếng: KHÔNG lấy tiếng bản edit (đã lồng tiếng -> intro đọc 1 câu lạc chỗ rồi video đọc lại từ đầu, người dùng
+    # 2026-12-01). Video lồng tiếng: tiếng nền của đoạn đó (Demucs bỏ giọng, prepare_intro cắt sẵn); không lồng tiếng:
+    # tiếng gốc. Trước đây intro im hẳn -> mở video mà câm, tưởng lỗi (2026-12-03). Thêm tiếng "vút" nhẹ dâng lên tới
+    # chỗ cắt sang video chính.
+    a1, a2 = g.lab("hka1"), g.lab("hka2")
+    bg = Path(spec["bg"]) if spec.get("bg") else None
+    if bg and bg.is_file():
+        k = g.input("-i", str(bg.resolve()))
+        src_a = f"[{k}:a]"
+    elif spec.get("audio") == "orig" and raw is not None and _stream_info(raw)["audio"]:
+        src_a = f"[{i}:a]"
+    else:
+        src_a = None
+    if src_a:
+        g.add(f"{src_a}{_AFMT},apad,atrim=duration={_q(dur)},afade=t=in:d=0.08,"
+              f"afade=t=out:st={_q(max(0, dur - 0.15))}:d=0.15[{a1}]")
+    else:
+        _silence(g, dur, a1)
+    wd = min(0.45, dur * 0.4)
+    g.add(f"anoisesrc=d={_q(wd)}:c=pink:r=44100:a=0.5,highpass=f=500,lowpass=f=6000,"
+          f"afade=t=in:d={_q(wd)}:curve=exp,volume=0.3,{_AFMT},adelay={int((dur - wd) * 1000)}:all=1,"
+          f"apad,atrim=duration={_q(dur)}[{a2}]")
+    g.add(f"[{a1}][{a2}]amix=inputs=2:normalize=0:duration=first[{a}]")
     return v, a
 
 
@@ -613,7 +663,7 @@ def render_piece(kind: str, spec: dict, main: Path, out: Path, work: Path, crf: 
                  preset: str = "medium") -> None:
     """1 đoạn intro / outro tự động thành file riêng, CÙNG thông số mã hoá với video chính (`main`) để nối bằng
     concat không mã hoá lại (người dùng 2026-12-01: "xuất video 1 lần; sửa chữ chỉ làm lại phần intro / outro").
-    Chuyển cảnh nằm sẵn trong đoạn: intro mờ dần sang đen ở cuối, outro hiện dần từ đen."""
+    Chuyển cảnh nằm sẵn trong đoạn: intro loé trắng ở cuối, outro hiện dần từ đen."""
     from .subtitles import ensure_fonts
     work.mkdir(parents=True, exist_ok=True)
     ensure_fonts(work)
@@ -624,7 +674,8 @@ def render_piece(kind: str, spec: dict, main: Path, out: Path, work: Path, crf: 
     if kind == "intro":
         v, a = _auto_hook(g, spec, main, info, W, H, fps)
         dur = spec["dur"]
-        vf = f"fade=t=out:st={_q(max(0, dur - 0.35))}:d=0.35"
+        # loé trắng 0,12 s rồi cắt sang video chính (mờ sang đen 0,35 s trước đây nhìn như 2 video dán vào nhau)
+        vf = f"fade=t=out:st={_q(max(0, dur - 0.12))}:d=0.12:color=white"
     else:
         v, a = _auto_outro(g, spec, main, W, H, fps)
         vf = "fade=t=in:st=0:d=0.35"
@@ -801,8 +852,8 @@ def build(src: Path, work: Path, tpl: dict, data: Path, fps: str = "30", max_lon
         total = it["duration"] + D - used
     elif auto_in:
         hook = _auto_hook(g, auto_in, src, info, W, H, fps)
-        td = min(0.5, auto_in["dur"] / 2, D / 2)     # 0,2 s trước đây: nhìn như giật hình
-        seq, used = _join(g, hook, seq, auto_in["dur"], "fade", td)
+        td = min(0.2, auto_in["dur"] / 2, D / 2)
+        seq, used = _join(g, hook, seq, auto_in["dur"], "fadewhite", td)
         total = auto_in["dur"] + D - used
     if auto_out:
         oseg = _auto_outro(g, auto_out, src, W, H, fps)
