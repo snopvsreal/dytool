@@ -8,7 +8,7 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
-## [0.9.3] — 2026-12-04
+## [0.9.4] — 2026-12-04
 
 **Sửa lỗi đăng Facebook**
 
