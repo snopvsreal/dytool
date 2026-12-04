@@ -41,7 +41,9 @@
     </div>
     <div class="set-row">
       <div class="set-label"><b>Giọng nói</b></div>
-      <div><button class="btn" hx-post="/services/voicestudio" hx-swap="none" hx-disabled-elt="this">Bật ngay</button>
+      <div>{% if vs_state == 'ok' %}<button class="btn" disabled title="Máy chủ giọng nói đang chạy">Đang chạy</button>
+        {% elif vs_state == 'starting' %}<button class="btn" disabled title="Đang nạp model giọng nói">Đang bật…</button>
+        {% else %}<button class="btn" hx-post="/services/voicestudio" hx-swap="none" hx-disabled-elt="this">Bật ngay</button>{% endif %}
         <a class="btn" href="/voicestudio">Mở trang Giọng nói</a>
 </div>
     </div>

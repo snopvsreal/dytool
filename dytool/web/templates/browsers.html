@@ -67,7 +67,7 @@
   <span class="bulk-opt" data-for="tag untag" hidden><label for="bulk-tag" class="sr-only">Tên nhãn</label>
     <input type="text" id="bulk-tag" name="tag" list="bulk-tags" placeholder="Tên nhãn" maxlength="30" autocomplete="off" style="width:140px">
     <datalist id="bulk-tags">{% for t in tags %}<option value="{{ t }}">{% endfor %}</datalist></span>
-  <button class="btn sm primary" id="bulk-go" disabled>Làm</button>
+  <button class="btn sm primary" id="bulk-go" disabled>Áp dụng</button>
 </form>
 {% endif %}
 

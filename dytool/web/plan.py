@@ -41,7 +41,7 @@ def today_items(store) -> list[dict]:
     out = []
     for r in rows:
         ts = r["scheduled_at"] if r["status"] != "uploaded" and r["scheduled_at"] else (r["uploaded_at"] or r["scheduled_at"])
-        state, cls = {"uploaded": ("Đã đăng", "ok"), "scheduled": ("Đã hẹn giờ", "info"),
+        state, cls = {"uploaded": ("Đã đăng", "ok"), "scheduled": ("Đã lên lịch", "info"),
                       "schedule_pending": ("Chờ gửi lịch", "warn"), "uploading": ("Đang đăng", "info")}.get(
             r["status"], (r["status"], ""))
         out.append({"ts": ts, "time": vn_fmt(ts, "%H:%M"), "id": r["id"], "page_id": r["page_id"], "page": r["page_name"],
@@ -266,7 +266,7 @@ VIDEO_GROUPS = [
     ("work", "Đang xử lý", ("new", "downloaded"), "v.updated_at DESC"),
     ("review", "Chờ duyệt", ("review",), "v.updated_at DESC"),
     ("queued", "Chờ đăng", ("approved", "publish_now", "schedule_pending", "uploading"), "COALESCE(v.scheduled_at, 0), v.updated_at DESC"),
-    ("scheduled", "Đã hẹn giờ", ("scheduled",), "v.scheduled_at"),
+    ("scheduled", "Đã lên lịch", ("scheduled",), "v.scheduled_at"),
     ("uploaded", "Đã đăng", ("uploaded",), "v.uploaded_at DESC"),
     ("failed", "Lỗi", ("failed",), "v.updated_at DESC"),
     ("dropped", "Đã bỏ / lọc", ("rejected", "skipped"), "v.updated_at DESC"),

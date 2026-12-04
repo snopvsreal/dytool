@@ -1931,7 +1931,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                       config_file=str(ROOT / config_path), accel=accel,
                       voice_mode=services.voice_device(), voice_devices=services.VOICE_DEVICES,
                       **_tg_ctx(), **app.state.remote_ctx(),
-                      dbg_show=_dbg.show_browser(), n_updates=updates.pending())
+                      dbg_show=_dbg.show_browser(), n_updates=updates.pending(), vs_state=health().get("vs"))
 
     # tăng tốc AI: phiên bản torch (bản "+cu…" = có CUDA; không import torch -> không khởi động CUDA / tốn VRAM) và
     # tên card NVIDIA. nvidia-smi mất ~1.2 s -> đọc 1 lần ở luồng nền lúc mở app, trang Cài đặt chỉ đọc kết quả

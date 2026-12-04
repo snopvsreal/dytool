@@ -79,9 +79,9 @@
   <table class="ch-vtable">
     {% set sbase = '/pages/' ~ page.id ~ '?' ~ ('st=' ~ vids.st ~ '&' if vids.st else '') ~ ('q=' ~ vids.q|urlencode if vids.q else '') %}
     <tr><th class="vsel-c"><input type="checkbox" class="vsel-all" {{ "disabled" if not nd }} aria-label="Chọn mọi video xoá được ở trang này" title="Chọn mọi video xoá được ở trang này"></th><th>Video</th>
-      {{ like_th(vids.sort, sbase.rstrip('&'), '80px') }}
-      <th style="width:118px">Trạng thái</th>
-      {{ sort_th('Thời điểm', 'time', 'time_old', vids.sort, sbase.rstrip('&'), '104px') }}
+      {{ like_th(vids.sort, sbase.rstrip('&'), '76px') }}
+      <th class="st-c" style="width:118px">Trạng thái</th>
+      {{ sort_th('Thời điểm', 'time', 'time_old', vids.sort, sbase.rstrip('&'), '104px', 'tm-c') }}
       <th class="act-c" style="width:96px"><span class="sr-only">Thao tác</span></th>
       <th class="del-c" style="width:52px"><span class="sr-only">Xoá</span></th></tr>
     {% for v in vids.videos %}

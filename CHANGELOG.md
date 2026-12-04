@@ -16,6 +16,20 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.9.3] — 2026-12-04
+
+**Soát giao diện: không còn chỗ bị cắt, chữ thống nhất**
+
+- 🎨 **Hộp xem video**: khung video tự co theo hộp — hàng nút Chặn tác giả / Xoá luôn thấy đủ, cả ở cửa sổ nhỏ; video căn giữa.
+- 🎨 **Trang Video / trang kênh ở cửa sổ nhỏ**: thấy được nhiều video hơn (dòng gọn hơn, tiêu đề cột Like 2 dòng), tên video còn nhiều chỗ hơn, giờ lịch hiện đủ ngày, dải tab mờ dần ở mép = còn tab phía sau.
+- 🎨 **Lịch đăng**: tên video 2 dòng, khung "Chưa xếp lịch" thu gọn khi trống, bỏ chữ in hoa nhỏ.
+- 🎨 Cài đặt kênh: ô của intro / outro / tô vàng từng từ mờ đi khi phần đó đang tắt; ô chọn đoạn mở đầu không còn bị cắt chữ.
+- 🎨 Cài đặt › AI: 3 thẻ Claude / Codex / Gemini thẳng hàng. Cài đặt › Giọng nói hiện "Đang chạy" khi máy chủ đang chạy (trước luôn "Bật ngay").
+- 🎨 Chữ thống nhất: "Đã hẹn giờ" → "Đã lên lịch" ở mọi chỗ; nút "Làm" (Trình duyệt) → "Áp dụng"; "Business Suite" → "Mở Meta Business Suite".
+- 🎨 Trình edit: chữ phụ sáng hơn, dễ đọc trên nền tối.
+
+---
+
 ## [0.9.2] — 2026-12-04
 
 **Bấm đâu cũng thấy đã bấm**

@@ -110,10 +110,10 @@
     aria-sort="{{ 'descending' if cur in ('likes', 'hot', 'score') else ('ascending' if cur in ('likes_low', 'hot_low', 'score_low') else 'none') }}">
   <a href="{{ base }}{{ sep }}sort={{ 'likes_low' if cur == 'likes' else 'likes' }}" class="{{ 'on' if cur in ('likes', 'likes_low') }}"
      title="Xếp theo tổng số like">♥ Like{% if cur in ('likes', 'likes_low') %}<span class="th-arrow">{{ '↓' if cur == 'likes' else '↑' }}</span>{% endif %}</a>
-  <a href="{{ base }}{{ sep }}sort={{ 'hot_low' if cur == 'hot' else 'hot' }}" class="th-sub {{ 'on' if cur in ('hot', 'hot_low') }}"
+  <span class="th-subs"><a href="{{ base }}{{ sep }}sort={{ 'hot_low' if cur == 'hot' else 'hot' }}" class="th-sub {{ 'on' if cur in ('hot', 'hot_low') }}"
      title="Xếp theo like mỗi ngày kể từ lúc đăng (video đang lên)">/ngày{% if cur in ('hot', 'hot_low') %}<span class="th-arrow">{{ '↓' if cur == 'hot' else '↑' }}</span>{% endif %}</a>
   <a href="{{ base }}{{ sep }}sort={{ 'score_low' if cur == 'score' else 'score' }}" class="th-sub {{ 'on' if cur in ('score', 'score_low') }}"
-     title="Xếp theo điểm video (like + đang lên + tỉ lệ chia sẻ / lưu)">điểm{% if cur in ('score', 'score_low') %}<span class="th-arrow">{{ '↓' if cur == 'score' else '↑' }}</span>{% endif %}</a>
+     title="Xếp theo điểm video (like + đang lên + tỉ lệ chia sẻ / lưu)">điểm{% if cur in ('score', 'score_low') %}<span class="th-arrow">{{ '↓' if cur == 'score' else '↑' }}</span>{% endif %}</a></span>
 </th>
 {%- endmacro %}
 

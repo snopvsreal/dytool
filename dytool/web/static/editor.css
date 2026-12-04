@@ -11,7 +11,7 @@ html, body { height: 100%; margin: 0; }
 body.ed {
   --font: "BVP dy", "Be Vietnam Pro", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --canvas: #101012; --surface: #1a1a1d; --raised: #242428; --sunken: #141416; --tile: #212125;
-  --line: #29292e; --line-strong: #3a3a41; --t1: #ececf0; --t2: #b2b2bb; --t3: #84848e;
+  --line: #29292e; --line-strong: #3a3a41; --t1: #ececf0; --t2: #b2b2bb; --t3: #9b9ba5;
   --field: #141416; --field-line: #38383f; --btn: #29292e; --btn-hover: #33333a; --btn-line: #38383f; --hover: #ffffff0d;
   --primary: #22c4b2; --primary-hover: #3fd6c5; --primary-text: #5fe0d1; --on-primary: #04211d;
   --focus: #5fe0d1; --err-base: #f0675c; --err-text: #ff9d93; --ok-base: #4cc477; --warn-base: #f0a346;
