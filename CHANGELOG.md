@@ -10,14 +10,6 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ## [0.9.4] — 2026-12-04
 
-**Sửa lỗi đăng Facebook**
-
-- 🛠️ **Đăng Facebook không còn kẹt sau bước điền mô tả** ("Locator.click: Timeout 120000ms exceeded" ở "Chi tiết về thước phim"): bước bấm ra ngoài để đóng gợi ý #hashtag giờ chỉ chờ vài giây, bị che thì bấm cách khác, vẫn không được thì đăng tiếp.
-
----
-
-## [0.9.3] — 2026-12-04
-
 **Soát giao diện: không còn chỗ bị cắt, chữ thống nhất**
 
 - 🎨 **Hộp xem video**: khung video tự co theo hộp — hàng nút Chặn tác giả / Xoá luôn thấy đủ, cả ở cửa sổ nhỏ; video căn giữa.
@@ -27,6 +19,14 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 - 🎨 Cài đặt › AI: 3 thẻ Claude / Codex / Gemini thẳng hàng. Cài đặt › Giọng nói hiện "Đang chạy" khi máy chủ đang chạy (trước luôn "Bật ngay").
 - 🎨 Chữ thống nhất: "Đã hẹn giờ" → "Đã lên lịch" ở mọi chỗ; nút "Làm" (Trình duyệt) → "Áp dụng"; "Business Suite" → "Mở Meta Business Suite".
 - 🎨 Trình edit: chữ phụ sáng hơn, dễ đọc trên nền tối.
+
+---
+
+## [0.9.3] — 2026-12-04
+
+**Sửa lỗi đăng Facebook**
+
+- 🛠️ **Đăng Facebook không còn kẹt sau bước điền mô tả** ("Locator.click: Timeout 120000ms exceeded" ở "Chi tiết về thước phim"): bước bấm ra ngoài để đóng gợi ý #hashtag giờ chỉ chờ vài giây, bị che thì bấm cách khác, vẫn không được thì đăng tiếp.
 
 ---
 
