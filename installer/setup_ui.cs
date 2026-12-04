@@ -22,6 +22,7 @@ using System.Net;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -104,6 +105,8 @@ class Engine
     public List<Step> Steps = new List<Step>();
     public Opts O;
     public string Dir;
+    // chuyển dytool đã cài sang thư mục khác (người dùng 2026-12-04): thư mục đang cài, "" = không chuyển
+    public string MoveFrom = "";
     public bool Desktop = true;
     public bool WantWebView2, WantVC;
     public bool Running, Finished, Failed, Cancelled;
@@ -224,6 +227,8 @@ class Engine
         WantVC = HasVCPayload && !HasVCRedist();
         if (WantVC)
             Add("vcredist", "Microsoft Visual C++ Runtime", "Thư viện Windows cho AI đọc phụ đề, lồng tiếng (Windows sẽ hỏi quyền quản trị)", "có sẵn trong trình cài · github.com/abbodi1406/vcredist", 0, "32 MB", 1, 0);
+        if (MoveFrom != "")
+            Add("move", "Chuyển dytool sang thư mục mới", "Từ " + MoveFrom + " — giữ nguyên video, model, đăng nhập, cài đặt", "trên máy này", 0, "không tải", 2, 0);
         if (!O.Repair)
             Add("core", "Tệp chương trình dytool", "Mã nguồn, lối tắt Start Menu / Desktop, mục gỡ cài đặt", "có sẵn trong trình cài", 0, "3 MB", 1, 0);
         Add("uv", "Trình quản lý Python (uv)", "Cài Python và thư viện đúng phiên bản", "astral.sh", 40, null, 1, 1);
@@ -238,13 +243,15 @@ class Engine
 
     public void DetectHave()
     {
+        string Dir = MoveFrom != "" ? MoveFrom : this.Dir;
         foreach (Step s in Steps)
         {
             s.Have = false; s.HaveText = "";
             switch (s.Key)
             {
                 case "uv":
-                    s.Have = File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @".local\bin\uv.exe"));
+                    s.Have = File.Exists(Path.Combine(Dir, @"tools\uv\uv.exe")) ||
+                             File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @".local\bin\uv.exe"));
                     break;
                 case "py":
                     s.Have = File.Exists(Path.Combine(Dir, @".venv\Scripts\pythonw.exe"));
@@ -253,6 +260,11 @@ class Engine
                 case "ffmpeg": s.Have = File.Exists(Path.Combine(Dir, @"tools\ffmpeg\bin\ffmpeg.exe")); break;
                 case "shardx": s.Have = Directory.Exists(Path.Combine(Dir, @"data\shardx")); if (s.Have) s.HaveText = "chỉ tải bản mới nếu có"; break;
                 case "tdl": s.Have = Directory.Exists(Path.Combine(Dir, @"vendor\TikTokDownloader\.venv")); break;
+                case "models":
+                    // Whisper đã có (trong thư mục cài — dytool/portable.py — hoặc bộ nhớ chung của bản cài cũ)
+                    s.Have = HasHfModel(Path.Combine(Dir, @".cache\huggingface\hub")) ||
+                             HasHfModel(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @".cache\huggingface\hub"));
+                    break;
                 case "voice":
                     s.Have = File.Exists(Path.Combine(Dir, @"data\models\omnivoice\.ready"));
                     if (!s.Have && VoiceStudioModel()) { s.Have = true; s.HaveText = "dùng lại model của VoiceStudio, không tải"; }
@@ -260,6 +272,12 @@ class Engine
             }
             if (s.Have && s.HaveText == "") s.HaveText = "đã có trên máy";
         }
+    }
+
+    static bool HasHfModel(string hub)
+    {
+        try { return Directory.Exists(hub) && Directory.GetDirectories(hub, "models--Systran--faster-whisper-*").Length > 0; }
+        catch (Exception) { return false; }
     }
 
     public double DownloadMB()
@@ -329,6 +347,7 @@ class Engine
                 if (Cancelled) break;
                 if (s.Key == "webview2") DoWebView2(s);
                 else if (s.Key == "vcredist") DoVCRedist(s);
+                else if (s.Key == "move") DoMove(s);
                 else if (s.Key == "core") DoCore(s);
                 else if (s.LibNo == 1) { DoLib(); break; }
                 if (Failed) break;
@@ -513,6 +532,112 @@ class Engine
                 if ((DateTime.Now - last).TotalMilliseconds > 300) { last = DateTime.Now; Progress(s, done, total, what); }
             }
         }
+    }
+
+    // ---------- chuyen thu muc cai ----------
+    // Lỗi trước khi động vào file -> dừng, bản cũ còn nguyên. Cùng ổ: đổi tên thư mục (tức thì). Khác ổ: robocopy /MOVE.
+    // Sau khi chuyển: sửa đường dẫn tuyệt đối trong môi trường Python (pyvenv.cfg, *.pth) — dữ liệu dytool chỉ dùng
+    // đường dẫn tương đối (đã soát app.db + data/*.json 2026-12-04).
+    public static string MoveProblem(string from, string to, string self)
+    {
+        string f = from.TrimEnd('\\') + "\\", t = to.TrimEnd('\\') + "\\";
+        if (string.Equals(f, t, StringComparison.OrdinalIgnoreCase)) return "";
+        if (t.StartsWith(f, StringComparison.OrdinalIgnoreCase) || f.StartsWith(t, StringComparison.OrdinalIgnoreCase))
+            return "Thư mục mới không được nằm trong thư mục cũ (hoặc ngược lại).";
+        if (self.StartsWith(f, StringComparison.OrdinalIgnoreCase))
+            return "Trình cài này đang nằm trong " + from + " — chép file trình cài ra chỗ khác (ví dụ Downloads) rồi mở lại.";
+        if (Directory.Exists(to) && Directory.GetFileSystemEntries(to).Length > 0)
+            return "Thư mục " + to + " đã có file — chọn thư mục trống hoặc chưa có.";
+        return null;
+    }
+
+    void DoMove(Step s)
+    {
+        string from = MoveFrom.TrimEnd('\\'), to = Dir.TrimEnd('\\');
+        Begin(s, "Đóng dytool đang chạy…");
+        string bad = MoveProblem(from, to, Application.ExecutablePath);
+        if (bad != null && bad != "") throw new Exception(bad);
+        // đóng mọi tiến trình chạy từ thư mục cũ CẢ CÂY CON: .venv\Scripts\pythonw.exe chỉ là trình khởi chạy, python thật
+        // (giữ app.db, log) chạy từ thư mục Python chung -> taskkill /T theo trình khởi chạy + dòng lệnh có thư mục cũ
+        string psExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe");
+        string ps = "$d = '" + from.Replace("'", "''") + "\\'; Get-CimInstance Win32_Process | Where-Object { ($_.ExecutablePath -and $_.ExecutablePath.StartsWith($d, [StringComparison]::OrdinalIgnoreCase)) -or ($_.CommandLine -and $_.CommandLine.IndexOf($d, [StringComparison]::OrdinalIgnoreCase) -ge 0) } | Where-Object { $_.ProcessId -ne $PID } | ForEach-Object { & taskkill.exe /T /F /PID $_.ProcessId 2>$null | Out-Null }";
+        RunWait(psExe, "-NoProfile -ExecutionPolicy Bypass -Command \"" + ps.Replace("\"", "\\\"") + "\"", null);
+        Thread.Sleep(2000);
+        string parent = Path.GetDirectoryName(to);
+        if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+        if (Directory.Exists(to)) Directory.Delete(to);      // thư mục trống (MoveProblem đã kiểm tra)
+        bool sameVol = string.Equals(Path.GetPathRoot(from), Path.GetPathRoot(to), StringComparison.OrdinalIgnoreCase);
+        if (sameVol)
+        {
+            s.Detail = "Đổi chỗ thư mục…"; Fire();
+            Exception last = null;
+            for (int i = 0; i < 10; i++)
+            {
+                try { Directory.Move(from, to); last = null; break; }
+                catch (Exception e) { last = e; Thread.Sleep(2000); }      // file còn bị giữ vài giây sau khi tắt
+            }
+            if (last != null) throw new Exception("Không chuyển được thư mục (" + last.Message + ") — đóng dytool và các cửa sổ đang mở trong " + from + " rồi thử lại.");
+        }
+        else
+        {
+            long need = FolderSize(from);
+            DriveInfo di = new DriveInfo(Path.GetPathRoot(to));
+            if (di.AvailableFreeSpace < need + 500L * 1024 * 1024)
+                throw new Exception("Ổ " + di.Name + " không đủ chỗ: cần " + Fmt.Size(need) + ", còn " + Fmt.Size(di.AvailableFreeSpace) + ".");
+            s.Detail = "Chép " + Fmt.Size(need) + " sang ổ " + di.Name.TrimEnd('\\') + "…"; Fire();
+            // chép HẾT trước (/E thư mục con, /XJ bỏ qua junction, /COPY:DAT giữ giờ sửa file), chép xong không lỗi mới
+            // xoá bản cũ — lỗi giữa chừng thì bản cũ còn nguyên, xoá phần đã chép
+            int rc = RunWait("robocopy", "\"" + from + "\" \"" + to + "\" /E /XJ /COPY:DAT /R:2 /W:2 /NP /NFL /NDL /NJH", null);
+            if (rc >= 8 || Cancelled)
+            {
+                try { Directory.Delete(to, true); } catch { }
+                throw new Exception("Chép sang " + to + " lỗi (robocopy mã " + rc + ") — dytool vẫn ở " + from + ", chưa đổi gì.");
+            }
+            s.Detail = "Xoá bản cũ ở " + from + "…"; Fire();
+            try { Directory.Delete(from, true); }
+            catch (Exception e) { Log("Chưa xoá hết bản cũ " + from + ": " + e.Message); Notes.Add("Còn sót file ở " + from + " — xoá tay được."); }
+        }
+        int fixedN = FixPaths(from, to);
+        Log("Đã chuyển " + from + " -> " + to + " (sửa " + fixedN + " tệp đường dẫn)");
+        MoveFrom = "";
+        Finish(s);
+    }
+
+    static long FolderSize(string dir)
+    {
+        long t = 0;
+        try
+        {
+            foreach (string f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+                try { t += new FileInfo(f).Length; } catch { }
+        }
+        catch { }
+        return t;
+    }
+
+    // pyvenv.cfg (home = <thư mục cũ>\.python\…) và *.pth (gói cài kiểu editable trỏ <thư mục cũ>)
+    static int FixPaths(string from, string to)
+    {
+        int n = 0;
+        List<string> files = new List<string>();
+        foreach (string v in new string[] { @".venv", @"vendor\TikTokDownloader\.venv" })
+        {
+            string root = Path.Combine(to, v);
+            if (File.Exists(Path.Combine(root, "pyvenv.cfg"))) files.Add(Path.Combine(root, "pyvenv.cfg"));
+            string sp = Path.Combine(root, @"Lib\site-packages");
+            if (Directory.Exists(sp)) files.AddRange(Directory.GetFiles(sp, "*.pth"));
+        }
+        foreach (string f in files)
+        {
+            try
+            {
+                string t = File.ReadAllText(f);
+                string u = Regex.Replace(t, Regex.Escape(from) + @"(?=[\\/\r\n]|$)", to.Replace("$", "$$"), RegexOptions.IgnoreCase);
+                if (u != t) { File.WriteAllText(f, u, new UTF8Encoding(false)); n++; }
+            }
+            catch { }
+        }
+        return n;
     }
 
     // ---------- tep chuong trinh (Inno chay ngam) ----------
@@ -1048,8 +1173,25 @@ class SetupForm : Form
             if (p.IndexOf("AppData", StringComparison.OrdinalIgnoreCase) >= 0)
                 MessageBox.Show(this, "Một số máy Windows chặn chạy chương trình trong AppData — nên chọn thư mục khác, ví dụ C:\\dytool.",
                     "dytool", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            string inst = Engine.InstalledDir();
+            bool installed = inst != "" && File.Exists(Path.Combine(inst, @".venv\Scripts\pythonw.exe"));
+            if (installed && !string.Equals(inst.TrimEnd('\\'), p, StringComparison.OrdinalIgnoreCase))
+            {
+                string bad = Engine.MoveProblem(inst, p, Application.ExecutablePath);
+                if (bad != null)
+                {
+                    MessageBox.Show(this, bad, "dytool", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                if (MessageBox.Show(this, "dytool đang cài ở " + inst + ".\n\nChuyển cả ứng dụng lẫn dữ liệu (video, model, đăng nhập, cài đặt) sang " + p +
+                        "? dytool sẽ được đóng trong lúc chuyển.", "Chuyển dytool", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                    return;
+                eng.MoveFrom = inst;
+            }
+            else eng.MoveFrom = "";
             eng.Dir = p;
-            eng.DetectHave();
+            eng.Build();
+            SetScreen(screen);
             Invalidate();
         }
     }
@@ -1270,13 +1412,14 @@ class SetupForm : Form
         RectangleF box = new RectangleF(x, 132 * S, w, 58 * S);
         using (SolidBrush b = new SolidBrush(Color.FromArgb(249, 250, 249))) using (GraphicsPath p = Theme.Round(box, 10 * S)) g.FillPath(b, p);
         using (Pen pen = new Pen(Theme.Line)) using (GraphicsPath p = Theme.Round(box, 10 * S)) g.DrawPath(pen, p);
-        Txt(g, eng.O.Repair ? "Thư mục dytool" : "Cài vào thư mục", Theme.F(12f, 400), Theme.T3, x + 16 * S, box.Y + 9 * S);
+        Txt(g, eng.O.Repair ? "Thư mục dytool" : eng.MoveFrom != "" ? "Chuyển từ " + eng.MoveFrom + " sang" : "Cài vào thư mục", Theme.F(12f, 400), Theme.T3, x + 16 * S, box.Y + 9 * S);
         TextIn(g, eng.Dir, Theme.F(14.5f, 500), Theme.T1, new RectangleF(x + 16 * S, box.Y + 27 * S, w - 140 * S, 24 * S), StringAlignment.Near);
 
         // tieu de danh sach + tong dung luong
         float ly = 206 * S;
         Txt(g, "Sẽ tải về trong lúc cài", Theme.F(14f, 600), Theme.T1, x, ly);
-        string total = "Tổng cần tải " + Fmt.Mb(eng.DownloadMB());
+        double dl = eng.DownloadMB();
+        string total = dl < 1 ? "Không cần tải thêm" : "Tổng cần tải " + Fmt.Mb(dl);
         try
         {
             DriveInfo di = new DriveInfo(Path.GetPathRoot(eng.Dir));

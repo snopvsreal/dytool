@@ -8,6 +8,17 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.9.1] — 2026-12-04
+
+**Chuyển chỗ cài · gói gọn mọi thứ trong 1 thư mục · cập nhật hỏi GitHub trước**
+
+- ✨ **Chuyển chỗ cài**: máy đã cài dytool, mở trình cài, bấm Đổi… chọn thư mục khác (ổ khác cũng được) → trình cài tắt app, chuyển cả app lẫn dữ liệu, kênh, tài khoản, model sang chỗ mới, sửa lối tắt + mục gỡ cài. Khác ổ thì chép xong hết mới xoá bản cũ.
+- ✨ **Mọi thứ nằm trong 1 thư mục cài**: Python, uv, bộ nhớ tạm, model Whisper / Demucs / nhận giọng giờ ở trong thư mục dytool, không rải ra AppData / thư mục người dùng. Bản cài cũ tự chép những thứ đó vào lúc mở app (bản ngoài không bị xoá).
+- ⚡ **Kiểm tra cập nhật hỏi thẳng GitHub trước**, chỉ khi GitHub giới hạn lượt / lỗi mới hỏi máy chủ dự phòng.
+- 🛠️ Trình cài: mục "Model AI nghe và đọc chữ" không còn báo cần tải khi máy đã có; máy đủ mọi thứ thì ghi "Không cần tải thêm".
+
+---
+
 ## [0.9.0] — 2026-12-04
 
 **Trình edit kiểu CapCut · lồng tiếng đè giữ giọng gốc · phụ đề ngắt chuẩn hơn · cover Facebook**

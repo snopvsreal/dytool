@@ -317,6 +317,8 @@ def main() -> None:
         # Bật server ở luồng riêng, SONG SONG với nạp pywebview / pystray (~1,5 s mỗi thứ) -> cửa sổ hiện sớm hơn
         # vài giây; cửa sổ chờ server sẵn sàng rồi mới tải giao diện (load_ui)
         own = {"app": None, "server": None, "err": None, "ready": threading.Event()}
+        from . import portable
+        portable.migrate_background(lambda m: print(m, flush=True))   # bản cài cũ: chép Python / uv / model vào thư mục cài
 
         def boot():
             try:

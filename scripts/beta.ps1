@@ -11,13 +11,19 @@
 # Giu file nay CHI ASCII + CRLF (Windows PowerShell 5.1).
 param(
     [string]$Target = "C:\dytool-beta",
-    [string]$Main = "C:\dytool",
+    [string]$Main = "",
     [string]$Branch = "exp/editor-template",
     [int]$Port = 8001,
     [switch]$FreshData
 )
 $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
+# app chinh: noi dang cai (trinh cai cho chuyen cho cai, vd D:\dytool), khong thay thi C:\dytool
+if (-not $Main) {
+    $k = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{FDB72689-8F89-4575-A7EA-90412B92121C}_is1'
+    $Main = (Get-ItemProperty $k -ErrorAction SilentlyContinue).InstallLocation
+    if ($Main) { $Main = $Main.TrimEnd('\') } else { $Main = 'C:\dytool' }
+}
 
 function Step($t) { Write-Host "> $t" -ForegroundColor Cyan }
 

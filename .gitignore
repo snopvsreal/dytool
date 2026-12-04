@@ -16,3 +16,4 @@ tools/
 
 # wrangler (mã tài khoản / email Cloudflare)
 .wrangler/
+.cache/

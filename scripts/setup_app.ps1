@@ -85,14 +85,22 @@ function Get-Download($url, $out, $what) {
 }
 function Done-Or-Fail($what) { if ($LASTEXITCODE -ne 0) { throw "$what thất bại (mã lỗi $LASTEXITCODE)" } }
 
+# Mọi thứ dytool tải về nằm trong thư mục cài (người dùng 2026-12-04 "trong 1 thư mục phải bao gồm hết"; giống
+# dytool/portable.py): Python, uv, bộ nhớ tạm uv / npm, model HuggingFace / torch
 $env:UV_PYTHON_INSTALL_DIR = "$Root\.python"
 $env:UV_PYTHON_INSTALL_BIN = "0"
+$env:UV_INSTALL_DIR = "$Root\tools\uv"
+$env:UV_NO_MODIFY_PATH = "1"
+$env:UV_CACHE_DIR = "$Root\.cache\uv"
+$env:HF_HOME = "$Root\.cache\huggingface"
+$env:TORCH_HOME = "$Root\.cache\torch"
+$env:npm_config_cache = "$Root\.cache\npm"
 $env:PYTHONIOENCODING = "utf-8"
 $env:PYTHONUTF8 = "1"
 $env:HF_HUB_VERBOSITY = "error"           # ẩn cảnh báo tiếng Anh "unauthenticated requests to the HF Hub" khi tải model
 $env:HF_HUB_DISABLE_PROGRESS_BARS = "1"
 function Refresh-Path {
-    $env:Path = "$env:USERPROFILE\.local\bin;$Root\tools\ffmpeg\bin;" +
+    $env:Path = "$Root\tools\uv;$Root\tools\ffmpeg\bin;$env:USERPROFILE\.local\bin;" +
         [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
 }
 Refresh-Path
@@ -169,12 +177,26 @@ if (-not $Wizard) {
 try {
     # ---------- 1. uv (quản lý Python) ----------
     Say "1/7  uv (quản lý Python)"
-    if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
-        Invoke-RestMethod https://astral.sh/uv/install.ps1 | Invoke-Expression
+    if (-not (Test-Path "$Root\tools\uv\uv.exe")) {
+        $g = Get-Command uv -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Force "$Root\tools\uv" | Out-Null
+        if ($g -and (Test-Path $g.Source)) {
+            # uv đã có ngoài thư mục cài (bản cũ cài vào ~\.local\bin): chép vào, không tải lại
+            foreach ($n in @("uv.exe", "uvx.exe", "uvw.exe")) {
+                $f = Join-Path (Split-Path $g.Source) $n
+                if (Test-Path $f) { Copy-Item $f "$Root\tools\uv\$n" -Force }
+            }
+        } else {
+            Invoke-RestMethod https://astral.sh/uv/install.ps1 | Invoke-Expression     # UV_INSTALL_DIR -> tools\uv
+        }
         Refresh-Path
-        if (-not (Get-Command uv -ErrorAction SilentlyContinue)) { throw "Không cài được uv" }
+        if (-not (Test-Path "$Root\tools\uv\uv.exe")) { throw "Không cài được uv" }
     }
     Ok (& uv --version)
+    # bản cài cũ: Python của .venv / model nằm ngoài thư mục cài -> chép vào + sửa pyvenv.cfg (dytool/portable.py)
+    if (Test-Path "$Root\.venv\Scripts\python.exe") {
+        & "$Root\.venv\Scripts\python.exe" -c "from dytool import portable; portable.migrate()" 2>&1 | ForEach-Object { "   $_" } | Out-Host
+    }
 
     # ---------- 2. Python + thư viện ----------
     Say "2/7  Python 3.12 + thư viện (torch, whisper, demucs… ~3 GB, lâu nhất)"

@@ -2,6 +2,10 @@
 
 import sys
 
+# bản đã cài: Python, uv, model, bộ nhớ tạm đều nằm trong thư mục cài (portable.py) — đặt trước khi nạp thư viện nào
+from . import portable as _portable
+_portable.apply()
+
 # Chương trình nặng CPU chạy lâu (edit video, tách giọng): chạy ở mức ưu tiên "dưới bình thường" -> vẫn dùng hết CPU
 # lúc máy rảnh, nhưng nhường cửa sổ dytool / trình duyệt / việc người dùng đang làm -> app không đơ khi đang edit.
 _LOW_PRIORITY = {"ffmpeg", "ffprobe"}

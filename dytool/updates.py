@@ -42,9 +42,9 @@ CHECK_EVERY = 6 * 3600
 UA = {"User-Agent": "dytool-updater", "Accept": "application/vnd.github+json"}
 
 REPO = "snopvsreal/dytool"
-# Trạm hỏi bản mới (Cloudflare Worker, cloudflare/update-worker): 1 lần gọi = bản mới của dytool / backend tải / nhân
-# trình duyệt / FFmpeg, Worker hỏi GitHub bằng token + lưu 5 phút -> không vướng giới hạn 60 lần / giờ / máy của GitHub.
-# Worker lỗi / thiếu phần nào -> hỏi thẳng GitHub phần đó như cũ.
+# Trạm hỏi bản mới DỰ PHÒNG (Cloudflare Worker, cloudflare/update-worker): hỏi thẳng GitHub trước (người dùng
+# 2026-12-04); phần nào GitHub giới hạn 60 lần / giờ / máy hoặc lỗi -> 1 lần gọi Worker (Worker hỏi GitHub bằng token,
+# lưu 5 phút) lấy các phần đó.
 UPDATE_API = "https://dytool.no1td.app/latest"
 SETUP_ASSET = r"^dytool-Setup-[\d.]+\.exe$"
 APP_ASSET = r"^dytool-app-[\d.]+\.zip$"
@@ -264,32 +264,43 @@ def _fetch_npm(provider: str) -> dict:
     return {"version": r.json().get("version"), "page": f"https://www.npmjs.com/package/{pkg}"}
 
 
+def _from_worker(keys: set[str]) -> set[str]:
+    """Hỏi Worker Cloudflare (UPDATE_API) bản mới của các phần GitHub không trả lời được (giới hạn 60 lần / giờ / máy,
+    lỗi mạng). Trả các phần đã lấy được."""
+    got: set[str] = set()
+    if not keys:
+        return got
+    try:
+        r = httpx.get(UPDATE_API, timeout=httpx.Timeout(10, connect=5), headers={"User-Agent": "dytool-updater"})
+        r.raise_for_status()
+        parts = r.json().get("parts") or {}
+    except Exception:       # noqa: BLE001 — Worker cũng lỗi: giữ kết quả cũ
+        return got
+    for key in keys:
+        info = parts.get(key)
+        ok = bool(info) and (bool(info.get("version")) if key in ("dytool", "shardx") else True)
+        if key == "dytool" and ok:
+            ok = all(re.fullmatch(r"[0-9a-f]{64}|", (info.get(a) or {}).get("sha256", "")) for a in ("app", "setup"))
+        if ok:
+            with _lock:
+                _latest[key] = info
+            got.add(key)
+    return got
+
+
 def check(force: bool = False) -> None:
     """Hỏi bản mới của mọi thành phần (tối đa 1 lần / 6 giờ trừ khi force), song song. Lỗi mạng -> giữ kết quả cũ."""
     if not force and time.time() - _checked["at"] < CHECK_EVERY:
         return
     if force and time.time() - _checked["at"] < MIN_FORCE_GAP:
         return
+    # hỏi thẳng GitHub trước (người dùng 2026-12-04); phần nào GitHub giới hạn lượt hỏi / lỗi -> hỏi Worker Cloudflare
     jobs = {"dytool": _fetch_dytool, "tdl": _fetch_tdl, "shardx": _fetch_shardx, "ffmpeg": _fetch_ffmpeg}
-    try:
-        r = httpx.get(UPDATE_API, timeout=httpx.Timeout(10, connect=5), headers={"User-Agent": "dytool-updater"})
-        r.raise_for_status()
-        parts = r.json().get("parts") or {}
-        for key in list(jobs):
-            info = parts.get(key)
-            ok = bool(info) and (bool(info.get("version")) if key in ("dytool", "shardx") else True)
-            if key == "dytool" and ok:
-                ok = all(re.fullmatch(r"[0-9a-f]{64}|", (info.get(a) or {}).get("sha256", "")) for a in ("app", "setup"))
-            if ok:
-                with _lock:
-                    _latest[key] = info
-                del jobs[key]
-    except Exception:
-        pass                  # Worker không gọi được -> hỏi thẳng GitHub
     for p in ("claude", "codex", "gemini"):
         if _ai_pkg_version(p):
             jobs[f"ai-{p}"] = (lambda p=p: _fetch_npm(p))
-    errs: list[str] = []
+    errs: dict[str, str] = {}
+    failed: set[str] = set()
 
     def one(key, fn):
         try:
@@ -298,19 +309,25 @@ def check(force: bool = False) -> None:
                 if info:
                     _latest[key] = info
         except RateLimited:
-            pass
+            failed.add(key)
         except Exception as e:
-            errs.append(f"{PARTS[key]['name']}: {str(e)[:120]}")
+            failed.add(key)
+            errs[key] = f"{PARTS[key]['name']}: {str(e)[:120]}"
     ts = [threading.Thread(target=one, args=kv, daemon=True) for kv in jobs.items()]
     for t in ts:
         t.start()
     for t in ts:
         t.join(40)
+    via_worker = _from_worker(failed & {"dytool", "tdl", "shardx", "ffmpeg"})
+    for key in via_worker:
+        failed.discard(key)
+        errs.pop(key, None)
+    limited = bool(failed - set(errs))          # còn phần bị giới hạn mà Worker cũng không trả lời được
     _checked["at"] = time.time()
-    if _limited["until"] > time.time():
+    if limited and _limited["until"] > time.time():
         from .store import vn_fmt
-        errs.insert(0, "GitHub tạm giới hạn lượt hỏi (60 lần / giờ) — tự hỏi lại sau "
-                    + vn_fmt(_limited["until"], "%H:%M"))
+        errs["_limit"] = ("GitHub tạm giới hạn lượt hỏi (60 lần / giờ) — tự hỏi lại sau "
+                          + vn_fmt(_limited["until"], "%H:%M"))
         if not _limited.get("timer"):
             _limited["timer"] = True
 
@@ -321,7 +338,7 @@ def check(force: bool = False) -> None:
             t = threading.Timer(_limited["until"] - time.time() + 5, again)
             t.daemon = True
             t.start()
-    _checked["error"] = "; ".join(errs) or None
+    _checked["error"] = "; ".join(([errs.pop("_limit")] if "_limit" in errs else []) + list(errs.values())) or None
 
 
 def _cleanup() -> None:
@@ -645,9 +662,10 @@ def _safe_extract(zf: zipfile.ZipFile, dest: Path) -> None:
 
 
 def _uv() -> str:
-    for c in (shutil.which("uv"), str(Path.home() / ".local" / "bin" / "uv.exe")):
-        if c and Path(c).exists():
-            return c
+    from . import portable
+    c = portable.uv_exe()
+    if c:
+        return c
     raise RuntimeError("không thấy uv (công cụ cài thư viện) — chạy Cài đặt lại thư viện")
 
 
