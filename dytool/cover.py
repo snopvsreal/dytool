@@ -339,6 +339,10 @@ def _cleaned(d: Path, k: int, flip: bool = False):
     img = clean_text(Image.open(f).convert("RGB"))
     if flip:
         img = ImageOps.mirror(img)
+    # video gốc độ phân giải thấp (576p / 720p): phóng khung bằng Real-ESRGAN trước khi dựng cover 1080×1920 —
+    # ~1 s, không GPU thì giữ nguyên (upscale.image)
+    from . import upscale
+    img = upscale.image(img)
     img.save(c, quality=93)
     return img
 

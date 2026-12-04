@@ -19,7 +19,7 @@
     document.querySelectorAll('[data-vv-src]').forEach(b => { if (b.dataset.vvSrc.split('?')[0] === p) b.dataset.vvSrc = q; });
     if (!window['__dyIoDone{{ job.at|int }}']) {          // làm mới khối cover / chữ intro · outro 1 lần
       window['__dyIoDone{{ job.at|int }}'] = true;
-      for (const [id, url] of [['vv-cover', 'cover'], ['vv-autoio', 'autoio']]) {
+      for (const [id, url] of [['vv-cover', 'cover'], ['vv-autoio', 'autoio'], ['vv-qc', 'qc']]) {
         if (document.getElementById(id)) htmx.ajax('GET', '/videos/{{ pid }}/{{ vid }}/' + url, {target: '#' + id, swap: 'outerHTML'});
       }
     }

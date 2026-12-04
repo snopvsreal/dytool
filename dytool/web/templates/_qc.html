@@ -1,0 +1,34 @@
+{# Tự kiểm tra bản edit cuối (qc.py) — đầu tab Duyệt / Caption trong hộp xem. Bấm mốc giờ = tua video tới đó
+   (data-seek, script base.html). Kết quả cũ (bản edit đã đổi) / chưa có -> nút Kiểm tra (chạy qua bảng tiến trình). #}
+<div id="vv-qc" class="qc">
+{% if qc_job and qc_job.state in ('waiting', 'running') %}
+  {% with pid=pid, vid=vid, job=qc_job %}{% include "_io_status.html" %}{% endwith %}
+{% elif qc and qc_fresh %}
+  {% set warns = qc['items']|selectattr('level', 'equalto', 'warn')|list %}
+  {% set infos = qc['items']|rejectattr('level', 'equalto', 'warn')|list %}
+  <div class="qc-head">
+    {% if warns %}<span class="pill warn">Tự kiểm tra · {{ warns|length }} chỗ nên xem</span>
+    {% else %}<span class="pill ok">Tự kiểm tra · ổn</span>{% endif %}
+    <button type="button" class="linkbtn small" hx-post="/videos/{{ pid }}/{{ vid }}/qc" hx-target="#vv-qc" hx-swap="outerHTML"
+            hx-disabled-elt="this" title="Kiểm tra lại bản edit hiện tại">Kiểm tra lại</button>
+  </div>
+  {% if warns or infos %}
+  <ul class="qc-list">
+    {% for it in warns + infos %}
+    <li class="{{ 'muted' if it.level != 'warn' }}">
+      {% if it.t is defined %}<button type="button" class="qc-t num" data-seek="{{ it.t }}" title="Tua tới đây">{{ '%d:%02d'|format((it.t|int) // 60, (it.t|int) % 60) }}</button>{% else %}<span class="qc-t"></span>{% endif %}
+      <span>{{ it.text }}</span>
+      {% if it.k == 'dub' and has_proj %}<button type="button" class="linkbtn small" data-studio="{{ pid }}/{{ vid }}">Mở xem lại</button>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+{% else %}
+  <div class="qc-head">
+    <span class="pill">{{ 'Bản edit đã đổi sau lần tự kiểm tra' if qc else 'Chưa tự kiểm tra bản này' }}</span>
+    <button type="button" class="btn sm" hx-post="/videos/{{ pid }}/{{ vid }}/qc" hx-target="#vv-qc" hx-swap="outerHTML"
+            hx-disabled-elt="this">Kiểm tra</button>
+  </div>
+  {% if qc_job and qc_job.state == 'error' %}<div class="notice warn" style="margin:8px 0 0">{{ qc_job.msg }}</div>{% endif %}
+{% endif %}
+</div>

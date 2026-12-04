@@ -44,7 +44,7 @@ def release_models() -> bool:
     import sys
     freed = False
     for mod, fn in (("dytool.subtitles", "_whisper"), ("dytool.hardsub", "_ocr"), ("dytool.gender", "_model"),
-                    ("dytool.inpaint", "_model")):
+                    ("dytool.inpaint", "_model"), ("dytool.upscale", "_model")):
         f = getattr(sys.modules.get(mod), fn, None)
         if f is not None and f.cache_info().currsize:
             f.cache_clear()
@@ -64,6 +64,26 @@ def release_models() -> bool:
 UNDO_GRACE = 8
 
 
+def _captcha_shown(pg) -> bool:
+    """Khung captcha ĐANG HIỆN trên trang. Trang douyin.com luôn có iframe ẩn `rc-verifycenter/rmc-nocaptcha` (Douyin kiểm
+    tra ngầm người thật — chính bước gỡ chặn) -> chỉ tính khung `verifycenter/captcha` có kích thước trên màn hình
+    (thử thật 2026-12-03: đếm mọi khung "verifycenter" thì trang có 20 video vẫn bị coi là captcha)."""
+    for f in pg.frames:
+        if "verifycenter/captcha" not in f.url:
+            continue
+        try:
+            box = f.frame_element().bounding_box()
+        except Exception:       # noqa: BLE001
+            box = None
+        if box and box["width"] > 50 and box["height"] > 50:
+            return True
+    return False
+
+
+# số kết quả video trên trang tìm kiếm douyin.com (thẻ video là link /video/<id> hoặc mở hộp ?modal_id=)
+_WEB_RESULTS_JS = """() => new Set([...document.querySelectorAll('a[href*="/video/"], a[href*="modal_id="]')]
+  .map(a => (a.getAttribute('href').match(/(?:video\\/|modal_id=)(\\d{8,})/) || [])[1]).filter(Boolean)).size"""
+
 class Worker:
     def __init__(self, cfg: dict, store: Store):
         self.cfg = cfg
@@ -77,7 +97,11 @@ class Worker:
         # Douyin đòi xác minh (captcha): {"since", "checked"} — tìm kiếm tạm ngừng tới khi người dùng giải xong
         self.captcha: dict | None = None
         self.on_captcha = None      # app (web/app.py) gán: mở cửa sổ nổi hướng dẫn captcha khi Douyin đòi xác minh
-        self._canary_ok_at = 0.0                    # lần tìm thử "猫咪" ra video gần nhất (tin 10 phút)
+        self._canary_ok_at = 0.0                    # lần tìm thử từ chắc có video ra video gần nhất (tin 90 s)
+        self._browser_check_at = 0.0                # lần mở trang tìm Douyin trong cửa sổ dytool gần nhất (gỡ chặn ngầm)
+        # nguồn id -> (lúc, kết luận "empty" / "unsure") trang web Douyin đã kiểm tra: 6 giờ không mở trang lại cho nguồn đó
+        self._web_empty: dict[int, tuple[float, str]] = {}
+        self._captcha_lock = threading.Lock()       # check_captcha: luồng theo dõi captcha + nút "Đã giải xong" cùng gọi
         self._captcha_rotated_at = 0.0              # lần đổi IP proxy Douyin vì captcha gần nhất
         self._dy = None
         self._vs_warned = 0.0
@@ -508,6 +532,7 @@ class Worker:
         sub["tone"] = s.get("dub_tone") or "natural"          # giọng văn bản dịch (subtitles.TONES)
         sub["glossary"] = s.get("glossary") or ""            # bảng thuật ngữ "中文 = tiếng Việt"
         sub["highlight"] = bool(s.get("sub_highlight", True))  # tô vàng từ khoá phụ đề
+        sub["karaoke"] = bool(s.get("sub_karaoke", False))     # tô vàng từng từ theo giọng đọc (thay từ khoá)
         sub["review"] = bool(s.get("translate_review", True))  # AI đọc cả video trước + soát lại bản dịch
         dub["polish"] = bool(s.get("voice_polish", True))     # làm đều + sáng giọng đọc khi trộn (dub.mix_dub)
         e["hide_text"] = bool(s.get("hide_text", True))       # làm mờ chữ Trung ngoài dải phụ đề
@@ -516,6 +541,7 @@ class Worker:
         e["hide_style"] = s.get("hide_style") if s.get("hide_style") in ("ai", "blur") else "erase"
         e["text_translate"] = bool(s.get("text_translate", True))
         e["enhance"] = bool(s.get("video_enhance", True))     # khử nhiễu + làm nét video gốc độ phân giải thấp
+        e["upscale_ai"] = bool(s.get("upscale_ai", True))     # ...bằng AI (Real-ESRGAN, upscale.py), cần GPU
         e["audio_norm"] = bool(s.get("audio_norm", True))     # cân âm lượng -14 LUFS
         from . import vtemplate
         if not vtemplate.is_noop(s.get("tpl")):
@@ -873,7 +899,8 @@ class Worker:
         srcs = sorted(self.store.q("SELECT * FROM sources WHERE page_id=? AND enabled=1", (page["id"],)),
                       key=lambda r: (self._src_scanned.get(r["id"], 0), r["id"]))
         progress.begin("scan", f"Quét nguồn Douyin", page["name"])
-        total, done, empty, stopped_at = 0, 0, [], None
+        total, done, empty, unsure, stopped_at = 0, 0, [], [], None
+        checks = {"browser": 0, "canary": None}     # trong 1 lượt quét: số lần mở trang Douyin, kết quả tìm thử
         try:
             for i, src in enumerate(srcs):
                 params = json.loads(src["params"] or "{}")
@@ -890,17 +917,21 @@ class Worker:
                         stopped_at = i
                         break
                 if not items:
-                    progress.detail("Douyin trả về rỗng — tìm thử 1 từ chắc có video xem có bị đòi xác minh không")
-                    pause(random.uniform(4, 8))
-                    if self._search_blocked() and not self._captcha_rotate(pause):
+                    verdict, items = self._why_empty(page, src, fetch, params, pause, checks)
+                    if verdict == "blocked":
                         self._need_captcha()
-                        self.captcha["pages"] = sorted({*self.captcha.get("pages", []), page["id"]})
+                        if self.captcha is not None:
+                            self.captcha["pages"] = sorted({*self.captcha.get("pages", []), page["id"]})
                         stopped_at = i
                         break
-                    empty.append(name)              # Douyin không có video nào cho từ khoá này
-                    self._src_scanned[src["id"]] = time.time()
-                    pause(random.uniform(8, 15))
-                    continue
+                    if not items:
+                        if verdict == "unsure":
+                            unsure.append(name)     # không chắc: có thể Douyin chặn ngầm (lời báo khác)
+                        else:
+                            empty.append(name)      # Douyin không có video nào cho từ khoá này (trang web cũng rỗng)
+                        self._src_scanned[src["id"]] = time.time()
+                        pause(random.uniform(8, 15))
+                        continue
                 done += 1
                 self._src_scanned[src["id"]] = time.time()
                 if src["kind"] == "channel" and not params.get("full_done"):
@@ -961,13 +992,20 @@ class Worker:
                     pause(random.uniform(8, 15))
         finally:
             progress.end()
+        if done and unsure:
+            empty, unsure = empty + unsure, []      # nguồn khác vẫn ra video -> không phải bị chặn, từ khoá rỗng thật
         msg = f"[{page['name']}] Quét xong {done}/{len(srcs)} nguồn: {total} video mới"
         if empty:
             msg += f" — không có video nào trên Douyin cho: {', '.join(empty)[:300]} (thử từ khoá ngắn hơn)"
+        if unsure:
+            # mọi nguồn / nguồn từng ra video đều rỗng mà không kiểm chứng được: thường là Douyin chặn ngầm, không phải
+            # từ khoá dở (người dùng 2026-12-03: báo "thử từ khoá ngắn hơn" làm đi sửa nguồn, trong khi cần mở Douyin)
+            msg += (f" — Douyin trả rỗng cho: {', '.join(unsure)[:300]}. Có thể Douyin đang chặn ngầm: mở cửa sổ Douyin "
+                    f"(Tài khoản › Douyin), tìm thử 1 từ khoá rồi bấm Quét nguồn lại")
         if stopped_at is not None and self.captcha:
             msg += (f" — Douyin đòi xác minh (captcha), dừng; {len(srcs) - stopped_at} nguồn còn lại quét đầu tiên "
                     f"khi giải xong")
-        self.store.log(msg, "error" if stopped_at is not None else ("warn" if empty else "info"), page["id"])
+        self.store.log(msg, "error" if stopped_at is not None else ("warn" if empty or unsure else "info"), page["id"])
         if total:       # video mới -> dịch mô tả sang tiếng Việt ở nền (trước khi tải / edit)
             from . import desc_vi
             desc_vi.kick(self.store, lambda: self.cfg["edit"].setdefault("subtitles", {}))
@@ -976,7 +1014,129 @@ class Worker:
     CHANNEL_RECENT_PAGES = 3        # nguồn kênh đã lấy hết 1 lần: các lượt sau chỉ 3 trang mới nhất (54 video)
     SEARCH_DEPTH_MAX = 500          # từ khoá: lấy thêm trang sau tới tối đa video thứ ~500 rồi quay lại trang 2
     CANARY = "猫咪"                # từ khoá lúc nào cũng có hàng nghìn video: rỗng = bị chặn, không phải từ khoá dở
+    # tìm thử chọn ngẫu nhiên: 2026-12-03 lúc bị chặn ngầm "猫咪" VẪN ra video (Douyin trả kết quả lưu sẵn của từ cực
+    # phổ biến) trong khi từ khoá mới rỗng -> dytool báo nhầm "không có video". Từ phổ biến vừa phải + đổi mỗi lần
+    CANARIES = ("家常菜做法", "宠物日常", "健身教程", "旅行vlog", "搞笑日常", "手工制作", "萌宠搞笑", "美食探店")
     CAPTCHA_URL = "https://www.douyin.com/search/%E7%8C%AB%E5%92%AA?type=video"   # trang tìm "猫咪": captcha hiện ở đây
+
+    WEB_EMPTY_TRUST = 6 * 3600      # trang web đã xác nhận từ khoá không có video: 6 giờ không mở trang kiểm tra lại
+
+    def _why_empty(self, page, src, fetch, params, pause, checks) -> tuple[str, list]:
+        """Nguồn trả rỗng: từ khoá thật sự không có video, hay Douyin chặn ngầm? (người dùng 2026-12-03: 2 lượt quét báo
+        "không có video" cho từ khoá mới trong khi đang bị chặn; tự mở trang tìm kiếm trong cửa sổ Douyin của dytool là hết
+        chặn — Douyin kiểm tra người thật trong trình duyệt rồi gỡ). Trả (kết luận, video):
+        "ok" (đã gỡ chặn, có video) · "blocked" (mở cửa sổ cho người dùng) · "empty" (không có video) · "unsure"."""
+        from .douyin import DouyinError
+        from . import progress
+        tag = f"{src['kind']}:{src['value']}"
+        productive = bool(self.store.one("SELECT 1 FROM videos WHERE page_id=? AND source=? LIMIT 1",
+                                         (page["id"], tag)))
+
+        def refetch():
+            try:
+                return fetch(src, params) or []
+            except DouyinError:
+                return []
+
+        # 1. mở trang tìm kiếm Douyin trong cửa sổ dytool = đúng việc người dùng làm tay để gỡ chặn; trang web cũng cho
+        #    biết từ khoá có video hay không. Tối đa 2 lần / lượt quét, cách nhau ≥ 2 phút; trang đã xác nhận "không có
+        #    video" thì 6 giờ không mở lại (khỏi bật cửa sổ mỗi lượt quét vì 1 từ khoá dở)
+        seen_at, seen_verdict = self._web_empty.get(src["id"], (0.0, "empty"))
+        web_ok = time.time() - seen_at > self.WEB_EMPTY_TRUST
+        if (src["kind"] == "keyword" and web_ok and checks["browser"] < 2
+                and time.time() - self._browser_check_at > 120):
+            checks["browser"] += 1
+            progress.detail("Douyin trả rỗng — mở trang tìm kiếm Douyin trong cửa sổ dytool để kiểm tra / gỡ chặn")
+            res = self._browser_search(src["value"])
+            if res == "captcha":
+                return "blocked", []
+            if res == "results":
+                pause(random.uniform(3, 6))
+                items = refetch()
+                if items:
+                    self.store.log(f"[{page['name']}] Douyin chặn ngầm (tìm kiếm trả rỗng) — đã gỡ bằng cách mở trang "
+                                   f"tìm kiếm trong cửa sổ Douyin, quét tiếp", "warn", page["id"])
+                    checks["canary"] = False
+                    return "ok", items
+                # trang web có video mà API vẫn rỗng. Mở trang đã chạy bước kiểm tra ngầm của Douyin (rmc-nocaptcha) —
+                # nếu tìm thử từ khác cũng rỗng thì vẫn bị chặn (cần người dùng); tìm thử ra video thì là chuyện riêng của
+                # từ khoá này (trang web Douyin hầu như không bao giờ trống: từ vô nghĩa vẫn ra video liên quan) -> không
+                # dừng quét, 6 giờ không mở trang cho nguồn này nữa
+                self._canary_ok_at = 0.0
+                if self._search_blocked():
+                    return "blocked", []
+                checks["canary"] = False
+                self._web_empty[src["id"]] = (time.time(), "unsure")
+                return "unsure", []
+            if res == "none":
+                self._web_empty[src["id"]] = (time.time(), "empty")
+                return "empty", []
+            # "error" (chưa có hồ sơ Douyin, không mở được cửa sổ…) -> cách cũ bên dưới
+        elif not web_ok:
+            return seen_verdict, []
+        # 2. tìm thử 1 từ chắc có video (đổi mỗi lần) + đổi IP proxy xoay nếu có
+        progress.detail("Douyin trả rỗng — tìm thử 1 từ chắc có video xem có bị đòi xác minh không")
+        pause(random.uniform(4, 8))
+        if checks["canary"] is None:
+            checks["canary"] = self._search_blocked()
+        if checks["canary"]:
+            if not self._captcha_rotate(pause):
+                return "blocked", []
+            checks["canary"] = False
+            items = refetch()
+            if items:
+                return "ok", items
+        # nguồn từng ra video mà nay rỗng: từ khoá có 50 video hôm qua không tự mất hết -> chặn ngầm
+        if productive:
+            return "blocked", []
+        return "unsure", []
+
+    def _browser_search(self, keyword: str) -> str:
+        """Mở trang tìm kiếm Douyin cho `keyword` trong hồ sơ trình duyệt Douyin của dytool (cửa sổ hiện — Douyin
+        kiểm tra người thật trong trình duyệt). "results" · "none" (trang báo không có kết quả) · "captcha" (để
+        nguyên cửa sổ cho người dùng giải — dytool KHÔNG giải hộ) · "error"."""
+        import urllib.parse
+        from . import browsers, progress
+        if not browsers.get_choice(self.data):
+            return "error"
+        self._browser_check_at = time.time()
+        url = "https://www.douyin.com/search/" + urllib.parse.quote(keyword) + "?type=video"
+        try:
+            from playwright.sync_api import sync_playwright
+            with sync_playwright() as pw:
+                ctx = browsers.attach(pw, self.data, headless=False)
+                pg, keep, res = None, False, "error"
+                try:
+                    pg = ctx.new_page()
+                    pg.goto(url, wait_until="domcontentloaded", timeout=60_000)
+                    for _ in range(30):
+                        progress.check()
+                        pg.wait_for_timeout(1000)       # không time.sleep: chặn sự kiện Playwright (iframe captcha)
+                        if _captcha_shown(pg):
+                            res = "captcha"
+                            break
+                        n = pg.evaluate(_WEB_RESULTS_JS)
+                        if n >= 3:
+                            res = "results"
+                            break
+                        txt = pg.evaluate("() => (document.body && document.body.innerText || '').slice(0, 4000)")
+                        if any(k in txt for k in ("暂无搜索结果", "没有找到相关", "搜索结果为空", "未找到相关")):
+                            res = "none"
+                            break
+                    keep = res == "captcha"
+                    return res
+                finally:
+                    if pg is not None and not keep:
+                        try:
+                            pg.close()
+                        except Exception:       # noqa: BLE001
+                            pass
+                    ctx.close(keep_open=keep)
+        except progress.Cancelled:
+            raise
+        except Exception as e:      # noqa: BLE001 — không kiểm tra được thì quay về cách cũ
+            print(f"Mở trang tìm kiếm Douyin để kiểm tra lỗi: {type(e).__name__}: {e}", flush=True)
+            return "error"
 
     def _save_params(self, sid: int, params: dict, **changes) -> None:
         """Ghi thêm trạng thái quét vào sources.params (deep / deep_off / full_done). Sửa nguồn = params mới = về 0."""
@@ -986,10 +1146,10 @@ class Worker:
     def _search_blocked(self) -> bool:
         """Tìm thử 1 lần từ chắc có video. True = Douyin đang đòi xác minh (tin kết quả "không chặn" 10 phút)."""
         from .douyin import DouyinError
-        if time.time() - self._canary_ok_at < 600:
+        if time.time() - self._canary_ok_at < 90:
             return False
         try:
-            ok = bool(self._douyin().search_videos(self.CANARY, 10, 1))
+            ok = bool(self._douyin().search_videos(random.choice(self.CANARIES), 10, 1))
         except DouyinError as e:
             if "Không kết nối được" in str(e):
                 return False                    # backend tắt, không phải captcha
@@ -1080,17 +1240,23 @@ class Worker:
         return None
 
     def check_captcha(self, force: bool = False) -> bool:
-        """Đang đòi xác minh -> tìm thử lại (tối đa 1 lần / 5 phút, bấm "Đã giải xong" thì ngay). True = đã hết."""
-        if not self.captcha:
-            return True
-        if not force and time.time() - self.captcha["checked"] < 300:
-            return False
-        self.captcha["checked"] = time.time()
-        self._canary_ok_at = 0.0
-        if self._search_blocked():
-            return False
-        pages = self.captcha.get("pages", [])
-        self.captcha = None
+        """Đang đòi xác minh -> tìm thử lại (tối đa 1 lần / 5 phút, bấm "Đã giải xong" thì ngay). True = đã hết.
+        Có khoá: luồng theo dõi captcha (khung captcha biến mất) và nút "Đã giải xong" hay gọi cùng lúc — trước đây 1
+        bên xoá self.captcha giữa chừng, bên kia lỗi 'NoneType' (500, nhật ký 2026-12-03 18:44)."""
+        with self._captcha_lock:
+            cap = self.captcha
+            if not cap:
+                return True
+            if not force and time.time() - cap["checked"] < 300:
+                return False
+            cap["checked"] = time.time()
+            self._canary_ok_at = 0.0
+            if self._search_blocked():
+                return False
+            pages = (self.captcha or cap).get("pages", [])
+            if self.captcha is None:
+                return True
+            self.captcha = None
         self._last_scan.clear()                 # quét tiếp ngay (nguồn chưa quét được đứng đầu)
         self.store.log("Douyin đã hết đòi xác minh — quét nguồn tiếp")
         if not self._loop_alive():              # Chạy tự động tắt: quét lại kênh bị dừng vì captcha (lúc bấm Quét nguồn)
@@ -1258,13 +1424,13 @@ class Worker:
             ecfg["keep_project"] = str(editproj.pdir(self.data, page["id"], row["id"]))
             edit(src, dst, self.data / "work", ecfg)
             if ecfg.get("auto_io"):
-                out = ecfg.get("output", {})
-                autoio.save_io(self.data, page["id"], row["id"], ecfg["auto_io"], ecfg.get("template"),
-                               int(out.get("crf", 20)), out.get("preset", "medium"))
+                from .editor import enc
+                autoio.save_io(self.data, page["id"], row["id"], ecfg["auto_io"], ecfg.get("template"), *enc(ecfg))
             else:
                 autoio.remove(self.data, page["id"], row["id"])
             from . import services
             services.vs_touch()     # vừa lồng tiếng xong: tính giờ rảnh từ lúc này (edit dài hơn hạn tắt khi rảnh)
+            self.run_qc(page, row["id"], s)      # tự kiểm tra bản cuối -> cờ trong hộp duyệt (không chặn)
             status = "approved" if s["auto_publish"] else "review"
             # chỉ ghi khi video vẫn "Đã tải": người dùng bấm Bỏ trong lúc edit thì không được kéo nó về chờ đăng
             if self.store.set_video_if(row["id"], page["id"], ("downloaded",), status=status, caption=caption,
@@ -1301,6 +1467,52 @@ class Worker:
                 return
             self.store.log(f"[{page['name']}] Lỗi edit {row['id']}: {e}", "error", page["id"])
             traceback.print_exc()
+
+    def run_qc(self, page, vid: str, s: dict | None = None) -> dict | None:
+        """Tự kiểm tra bản edit cuối (qc.py) rồi lưu cột videos.qc. Lỗi chỉ ghi nhật ký — không chặn edit / duyệt."""
+        from . import autoio, editproj, progress, qc
+        final = self.data / "edited" / f"p{page['id']}_{vid}.mp4"
+        if not final.is_file():
+            return None
+        try:
+            if s is None:
+                row = self.store.one("SELECT * FROM videos WHERE id=? AND page_id=?", (vid, page["id"]))
+                s = self.store.video_settings(page, row) if row else self.store.page_settings(page)
+            proj = editproj.load(self.data, page["id"], vid)
+            intro = outro = 0.0
+            st = autoio.io_state(self.data, page["id"], vid)
+            if st:
+                d = autoio.io_dir(self.data, page["id"], vid)
+                for name, spec in (("intro", st["auto"].get("intro")), ("outro", st["auto"].get("outro"))):
+                    if not spec:
+                        continue
+                    f = d / f"{name}.mp4"
+                    try:
+                        n = qc._probe(f)["dur"] if f.is_file() else float(spec.get("dur") or 0)
+                    except (TypeError, ValueError):
+                        n = 0.0
+                    if name == "intro":
+                        intro = n
+                    else:
+                        outro = n
+            hs = (self.cfg.get("edit") or {}).get("hide_hardsub") or {}
+            res = qc.check(final, hflip=bool(s.get("hflip")), band=(proj or {}).get("band"),
+                           hide_hardsub=bool(hs.get("enabled", True)) and hs.get("mode", "auto") != "off",
+                           hide_text=bool(s.get("hide_text", True)), intro=intro, outro=outro, proj=proj)
+            import json as _json
+            self.store.x("UPDATE videos SET qc=? WHERE id=? AND page_id=?",
+                         (_json.dumps(res, ensure_ascii=False), vid, page["id"]))
+            n = qc.summary(res)["warn"]
+            if n:
+                self.store.log(f"[{page['name']}] Tự kiểm tra {vid}: {n} chỗ nên xem — "
+                               + "; ".join(x["text"] for x in res["items"] if x["level"] == "warn")[:300],
+                               "warn", page["id"])
+            return res
+        except progress.Cancelled:
+            raise
+        except Exception as e:      # noqa: BLE001
+            self.store.log(f"[{page['name']}] Không tự kiểm tra được {vid}: {e}", "warn", page["id"])
+            return None
 
     @staticmethod
     def wants_cover(page, s: dict) -> bool:

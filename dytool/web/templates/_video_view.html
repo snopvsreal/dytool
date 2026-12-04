@@ -36,6 +36,18 @@
         </div>
       {% endif %}
     </div>
+    {# kênh Douyin đăng video này (meta.nickname lúc quét); chưa có thì tra lại qua Douyin (/author) #}
+    <div class="vv-src small">
+      <span class="muted">Kênh Douyin</span>
+      {% if vmeta.nickname %}
+        <a href="{{ 'https://www.douyin.com/user/' ~ vmeta.author_sec if vmeta.author_sec else 'https://www.douyin.com/search/' ~ (vmeta.nickname|urlencode) ~ '?type=user' }}"
+           target="_blank" rel="noopener" title="Mở kênh trên douyin.com"><b>{{ vmeta.nickname }}</b> ↗</a>
+      {% else %}
+        <span class="muted">chưa rõ</span>
+        <button type="button" class="linkbtn" hx-post="{{ base }}/author" hx-target="#vview" hx-swap="innerHTML"
+                hx-disabled-elt="this">Tra tên kênh</button>
+      {% endif %}
+    </div>
     {# Đã edit / Bản gốc: luôn có, mờ khi thiếu 1 trong 2 bản #}
     <div class="seg vv-seg" role="group" aria-label="Xem bản">
       <button type="button" {% if edited %}data-vv-src="/media/edited/p{{ v.page_id }}_{{ v.id }}.mp4" aria-pressed="true"{% else %}disabled aria-pressed="false" title="Chưa có bản edit"{% endif %}>Đã edit</button>
@@ -125,6 +137,7 @@
     </div>
 
     <div class="vv-panel" data-panel="main" role="tabpanel">
+      {% if edited %}{% include "_qc.html" %}{% endif %}
       {% if done %}<div class="empty-state ok sm"><b>Đã duyệt hết video chờ duyệt</b></div>{% endif %}
       {% if can_review %}
         {% if not done %}{{ review_form(v, slot, slot_label, suggest, mirror=mirror, auto_pub=auto_pub, seq=seq, nxt=nxt) }}{% endif %}

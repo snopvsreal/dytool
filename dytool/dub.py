@@ -383,8 +383,10 @@ def align_subtitles(clip: Path, offset: float, text: str, heard=None) -> list[di
     out = []
     for idx in lines:
         t0, t1 = times[idx[0]][0], times[idx[-1]][1]
+        # words: mốc từng từ (phụ đề nhấn từng từ theo giọng đọc — subtitles.write_ass karaoke)
         out.append({"start": offset + t0, "end": offset + t1,
-                    "text": " ".join(words[k] for k in idx).rstrip(",;:")})
+                    "text": " ".join(words[k] for k in idx).rstrip(",;:"),
+                    "words": [[round(offset + times[k][0], 3), round(offset + times[k][1], 3)] for k in idx]})
     return out
 
 

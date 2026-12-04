@@ -36,6 +36,9 @@ MW, MH = 432, 240          # đầu vào STTN (patchsize trong mạng cố đị
 # khối transformer chiếm gần hết). Cửa sổ 20 khung bước 16 + 3 khung tham chiếu: mỗi khung ~1,4 lần
 WIN, STRIDE, NREF = 12, 10, 2
 CHUNK, OVERLAP = 48, 8     # số khung đọc vào 1 lần, số khung gối giữa 2 lần (trộn dần chỗ nối)
+EDGE_EXT = 0.8            # giây: OCR phụ đề lấy mẫu 3 khung / s, lần đọc hụt thì câu kết thúc sớm (đã gặp: chữ còn
+                          # 0,15 s sau cue -> lọt chữ, STTN còn mượn chữ đó vẽ bóng vào khung trước) -> xét thêm
+                          # (0,8: hụt liền 2 khung mẫu = 0,67 s)
 
 _dl_lock = threading.Lock()
 
@@ -178,6 +181,65 @@ def text_mask(piece: np.ndarray, mbox) -> np.ndarray:
     return out
 
 
+def _edges(piece: np.ndarray, mbox) -> np.ndarray:
+    import cv2
+    x0, y0, x1, y1 = mbox
+    if x1 - x0 < 3 or y1 - y0 < 3:
+        return np.zeros((max(0, y1 - y0), max(0, x1 - x0)), bool)
+    return cv2.Canny(cv2.cvtColor(piece[y0:y1, x0:x1], cv2.COLOR_BGR2GRAY), 60, 160) > 0
+
+
+def _extend_masks(j: dict, rate: float) -> None:
+    """Khung sát trước / sau lúc chữ hiện (theo OCR) mà nét chữ vẫn còn đúng chỗ -> thêm vào mặt nạ. So NÉT cạnh của
+    khung biên (trong lúc hiện) với khung đang xét: chữ đứng yên thì nét trùng gần hết, nền đổi / chữ đã tắt thì không."""
+    import cv2
+    n, f0 = j["n"], j["f0"]
+    k3 = np.ones((3, 3), np.uint8)
+    lim = int(round(EDGE_EXT * rate))
+    for mbox, spans in j["parts"]:
+        inside = np.array([any(a <= (f0 + k) / rate <= b for a, b in spans) for k in range(n)], bool)
+        if not inside.any():
+            continue
+        for k in range(n):
+            if not inside[k]:
+                continue
+            for step in (1, -1):
+                nb = k + step
+                if not (0 <= nb < n) or inside[nb]:
+                    continue                     # không phải biên theo hướng này
+                piece = np.ascontiguousarray(j["mm"][k][:, :, ::-1])
+                ref = _edges(piece, mbox)
+                if ref.sum() < 0.01 * max(1, ref.size):
+                    continue
+                ref_mask = text_mask(piece, mbox)
+                if not ref_mask.any():
+                    continue
+                # nét chữ sáng (phụ đề chữ trắng / vàng): cùng chỗ phải còn sáng — chỉ so cạnh thì nền nhiều chi tiết
+                # (tay, giấy bóng) cũng "trùng" (thử thật: thêm nhầm 6 khung đã hết chữ)
+                x0, y0, x1, y1 = mbox
+                lum = piece[y0:y1, x0:x1].max(axis=2)
+                stroke = (lum > 200) & (ref_mask[y0:y1, x0:x1] > 0)
+                use_lum = np.count_nonzero(stroke) >= 0.01 * stroke.size
+                # chỉ so cạnh SÁT nét chữ sáng: cạnh của nền (người, bàn ghế đang lay) trong ô đổi theo từng khung, tính
+                # cả vào thì chữ vẫn còn nguyên mà tỉ lệ trùng < 50 % -> dừng sớm, sót 3–8 khung (đo 2026-12-04: trùng
+                # cả ô 0,47–0,56 lúc chữ đang hiện, sát nét 0,62–0,74; khung đã hết chữ 0,29–0,39)
+                cmp = ref & (cv2.dilate(stroke.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0) if use_lum else ref
+                if np.count_nonzero(cmp) < 0.3 * np.count_nonzero(ref):
+                    cmp = ref
+                need = np.count_nonzero(cmp)
+                kk = nb
+                while 0 <= kk < n and not inside[kk] and abs(kk - k) <= lim:
+                    img = np.ascontiguousarray(j["mm"][kk][:, :, ::-1])
+                    cand = cv2.dilate(_edges(img, mbox).astype(np.uint8), k3) > 0
+                    if np.count_nonzero(cmp & cand) < 0.5 * need:
+                        break                    # chữ đã tắt / đổi
+                    # nét sáng còn sáng: chữ hiện dần / phóng to lúc mới hiện thì mới ~60 % (đo), hết chữ ~35–40 %
+                    if use_lum and np.mean(img[y0:y1, x0:x1].max(axis=2)[stroke] > 170) < 0.5:
+                        break
+                    j["mk"][kk] |= ref_mask
+                    kk += step
+
+
 def _parts(r: dict) -> list[dict]:
     return r.get("parts") or [{"x": r["x"], "y": r["y"], "w": r["w"], "h": r["h"],
                                "spans": [list(x) for x in (r.get("spans") or [(r["t0"], r["t1"])])]}]
@@ -287,8 +349,8 @@ def clean(src: Path, regions: list[dict], out: Path, work: Path, fps: str, total
     tmp.mkdir(parents=True, exist_ok=True)
     jobs = []
     for i, r in enumerate(regs):
-        f0 = max(0, int(np.floor(r["t0"] * rate)))
-        f1 = min(nframes - 1, int(np.ceil(r["t1"] * rate)))
+        f0 = max(0, int(np.floor((r["t0"] - EDGE_EXT) * rate)))
+        f1 = min(nframes - 1, int(np.ceil((r["t1"] + EDGE_EXT) * rate)))
         if f1 < f0:
             continue
         crop, _ = _crop_rect(r, W, H)
@@ -328,6 +390,10 @@ def clean(src: Path, regions: list[dict], out: Path, work: Path, fps: str, total
                     j["mk"][k] = mk
                 j["n"] = k + 1
 
+    for j in jobs:
+        if j["n"]:
+            _extend_masks(j, rate)
+
     # lượt 2: lấp bằng STTN (khung không có chữ chỉ làm ngữ cảnh, không dán)
     state = {"device": _device()}
     all_frames = sum(int(np.count_nonzero(j["mk"][:j["n"]].reshape(j["n"], -1).max(1))) for j in jobs if j["n"])
@@ -337,7 +403,7 @@ def clean(src: Path, regions: list[dict], out: Path, work: Path, fps: str, total
         if not n:
             continue
         res = np.lib.format.open_memmap(tmp / f"o{id(j)}.npy", mode="w+", dtype=np.uint8, shape=(n, MH, MW, 3))
-        start = 0
+        start = counted = 0
         prev_tail = None
         while start < n:
             end = min(n, start + CHUNK)
@@ -347,7 +413,8 @@ def clean(src: Path, regions: list[dict], out: Path, work: Path, fps: str, total
             if masks.any():
                 progress.detail(f"xoá chữ bằng AI ({state['device'].upper()}): khung {done} / {all_frames}")
                 got = _sttn_safe(frames, masks, state)
-                done += int(np.count_nonzero(masks.reshape(len(masks), -1).max(1)))
+                new = masks[max(0, counted - start):]       # khung gối với đoạn trước đã đếm rồi
+                done += int(np.count_nonzero(new.reshape(len(new), -1).max(1))) if len(new) else 0
             else:
                 got = frames.copy()
             if prev_tail is not None:
@@ -355,6 +422,7 @@ def clean(src: Path, regions: list[dict], out: Path, work: Path, fps: str, total
                 a = np.linspace(0, 1, k + 2)[1:-1][:, None, None, None]
                 got[:k] = (prev_tail[:k] * (1 - a) + got[:k] * a).astype(np.uint8)
             res[start:end] = got
+            counted = end
             if end >= n:
                 break
             prev_tail = got[-OVERLAP:].copy()

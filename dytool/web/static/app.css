@@ -2601,3 +2601,18 @@ fieldset.vs-lock[disabled] summary, fieldset.vs-lock[disabled] label { pointer-e
 .kw-idea { display: flex; gap: 8px; align-items: flex-start; padding: 8px; border: 1px solid var(--line); cursor: pointer; margin: 0; }
 .kw-idea:has(input:checked) { border-color: var(--primary); background: var(--primary-soft, transparent); }
 .vscore { display: block; }
+
+/* hộp xem video: dòng "Kênh Douyin" dưới khung video (2026-12-04) */
+.vview .vv-src { display: flex; align-items: baseline; gap: 6px; margin: 8px 0 0; min-width: 0; }
+.vview .vv-src a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ===== Tự kiểm tra bản edit (qc.py, _qc.html) — đầu tab Duyệt của hộp xem ===== */
+.qc { margin: 0 0 14px; }
+.qc-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.qc-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 2px; }
+.qc-list li { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; line-height: 18px; }
+.qc-list li.muted { color: var(--t3); }
+.qc-t { flex: none; min-width: 38px; padding: 0; border: 0; background: none; font: inherit; text-align: left;
+  color: var(--primary-text); cursor: pointer; }
+.qc-t:hover { text-decoration: underline; }
+span.qc-t { cursor: default; }

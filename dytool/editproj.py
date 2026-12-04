@@ -412,6 +412,12 @@ def rerender(data: Path, page, vid: str, s: dict, ecfg: dict, still_ok=None) -> 
     work.mkdir(parents=True, exist_ok=True)
     try:
         cfg = dict(proj.get("cfg") or {})
+        st = autoio.io_state(data, pid, vid) if proj.get("main_kind") == "autoio" else None
+        if st:
+            # đoạn intro / outro nối không mã hoá lại: video chính phải cùng thông số mã hoá lúc edit (io.json) — video
+            # edit trước khi đổi mặc định (editor.CRF / PRESET) vẫn xuất lại bằng thông số cũ
+            cfg["output"] = {**(cfg.get("output") or {}), "crf": int(st.get("crf", 20)),
+                             "preset": st.get("preset") or "medium"}
         sub_cfg = dict(proj.get("sub_cfg") or {})
         w, h = int(proj["w"]), int(proj["h"])
         band = tuple(proj["band"]) if proj.get("band") else None
@@ -459,11 +465,10 @@ def rerender(data: Path, page, vid: str, s: dict, ecfg: dict, still_ok=None) -> 
         elif kind == "proj":
             from . import vtemplate
             progress.step("Áp mẫu edit (FFmpeg)")
-            out = (cfg.get("output") or {})
             tmp = edited.with_name(edited.stem + ".studio.mp4")
             try:
                 vtemplate.apply(main_tmp, tmp, work, proj.get("tpl") or vtemplate.default_template(), data,
-                                crf=int(out.get("crf", 20)), preset=out.get("preset", "medium"))
+                                crf=editor.enc(cfg)[0], preset=editor.enc(cfg)[1])
                 if still_ok and not still_ok():
                     raise RuntimeError("Video đã được đăng / đang đăng — không thay bản edit")
                 tmp.replace(edited)

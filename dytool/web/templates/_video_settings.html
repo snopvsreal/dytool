@@ -6,7 +6,8 @@
   'tt_cover_style:frame': 'chữ trên khung', 'tt_cover_style:band': 'dải màu', 'tt_cover_style:plain': 'chỉ khung',
   'dub_pace:slow': 'chậm rãi', 'dub_pace:normal': 'vừa', 'dub_pace:fast': 'nhanh',
   'text_source:auto': 'tự động', 'text_source:ocr': 'phụ đề', 'text_source:asr': 'nghe giọng',
-  'gender:auto': 'tự nhận', 'gender:male': 'nam', 'gender:female': 'nữ'} %}
+  'gender:auto': 'tự nhận', 'gender:male': 'nam', 'gender:female': 'nữ',
+  'auto_intro_style:hook': 'cao trào', 'auto_intro_style:cover': 'khung cover'} %}
 {% set base = '/videos/' ~ v.page_id ~ '/' ~ v.id ~ '/settings' %}
 {# 1 cài đặt chỉ ở 1 chỗ (người dùng 2026-12-02): cover bật / tắt ở tab Cover (công tắc Dùng khi đăng), intro · outro ở
    tab Intro · outro (part="io", khung #vv-set-io), còn lại (edit, lồng tiếng, caption) ở tab Cài đặt riêng (#vv-set) #}
@@ -67,7 +68,8 @@
       {% if part == 'io' %}
       <h4 class="vs-h">Bật / tắt cho video này</h4>
       {{ check('auto_intro', 'Intro tự động') }}
-      {{ num('auto_intro_dur', 'Intro dài (giây)', 1, 3) }}
+      {{ choose('auto_intro_style', 'Đoạn mở đầu', [('hook', 'Cao trào (AI chọn, có lời)'), ('cover', 'Khung cover phóng to')]) }}
+      {{ num('auto_intro_dur', 'Intro dài (giây, kiểu khung cover)', 1, 3) }}
       {{ check('auto_outro', 'Outro tự động') }}
       {{ num('auto_outro_dur', 'Outro dài (giây)', 1.5, 6) }}
       {{ check('outro_voice', 'Giọng kênh đọc lời mời') }}

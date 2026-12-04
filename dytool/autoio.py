@@ -39,7 +39,10 @@ def plan(data: Path, page, s: dict, vid: str, dub_cfg: dict | None = None, log=N
             k = min(int(st.get("pick") or 0), len(st["cands"]) - 1)
             title = "" if st.get("style") == "plain" else clean_lines(st.get("title") or "")
             out["intro"] = {"t": max(0.0, float(st["cands"][k]["t"]) - 0.4),
-                            "dur": max(1.0, min(3.0, float(s.get("auto_intro_dur") or 1.6))), "title": title}
+                            "dur": max(1.0, min(3.0, float(s.get("auto_intro_dur") or 1.6))), "title": title,
+                            # hook = mở đầu bằng đoạn cao trào của bản edit (pick_hook); cover = khung cover phóng to
+                            "style": "cover" if s.get("auto_intro_style") == "cover" else "hook",
+                            "tc": float(st["cands"][k]["t"])}
         else:
             log("chưa có khung cover để làm intro")
     if s.get("auto_outro"):
@@ -204,6 +207,8 @@ def texts(data: Path, pid: int, vid: str) -> dict | None:
     a, t = st["auto"], st.get("texts") or {}
     cst = cover.state(data, pid, vid) or {}
     cover_title = "" if cst.get("style") == "plain" else clean_lines(cst.get("title") or "")
+    if (a.get("intro") or {}).get("no_room"):
+        cover_title = ""        # đoạn mở đầu không có chỗ trống cho tiêu đề (apply_hook) -> mặc định không tiêu đề
     out = {"has_intro": bool(a.get("intro")), "has_outro": bool(a.get("outro")),
            "intro_title": t.get("intro_title") if t.get("intro_title") is not None else cover_title,
            "intro_own": t.get("intro_title") is not None,
@@ -228,6 +233,8 @@ def set_texts(data: Path, pid: int, vid: str, intro_title: str | None = None, ou
         from . import cover
         cst = cover.state(data, pid, vid) or {}
         cover_title = "" if cst.get("style") == "plain" else clean_lines(cst.get("title") or "")
+        if ((st.get("auto") or {}).get("intro") or {}).get("no_room"):
+            cover_title = ""
         new = clean_lines(intro_title)          # cùng giới hạn với tiêu đề cover (48 ký tự / dòng, 3 dòng)
         if new == cover_title:
             t.pop("intro_title", None)          # chữ y như cover -> vẫn THEO cover (sửa cover thì intro đổi theo)
@@ -300,6 +307,10 @@ def _intro_text(raw: Path, t: float, dur: float, w: int, h: int) -> list[list[fl
                 continue
             x0, x1 = float(box[:, 0].min()) / sw, float(box[:, 0].max()) / sw
             y0, y1 = float(box[:, 1].min()) / sh, float(box[:, 1].max()) / sh
+            if (x1 - x0) * (y1 - y0) > 0.3:
+                # OCR nhận nhầm cả khung là 1 chữ (đã gặp 2026-12-03: '全' 0,83 ô 100 % khung -> làm mờ CẢ intro),
+                # cùng ngưỡng với screentext.detect_items
+                continue
             th = max(0.012, y1 - y0)         # nới như editor.text_regions (mép chữ dính lại thành vệt)
             boxes.append([max(0.0, x0 - th * 0.6), max(0.0, y0 - th * 0.45),
                           min(1.0, x1 + th * 0.6), min(1.0, y1 + th * 0.45)])
@@ -316,12 +327,15 @@ def _intro_text(raw: Path, t: float, dur: float, w: int, h: int) -> list[list[fl
     # -> làm mờ đúng vùng đó (phần tử thứ 5 = 1).
     out = []
     for x0, y0, x1, y1 in merged:
-        big = (x0 < 0.03 and x1 > 0.97) or y1 - y0 > 0.12 or (x1 - x0) * (y1 - y0) > 0.08
+        if (x1 - x0) * (y1 - y0) > 0.4:
+            continue                         # ô gộp lại quá to (chữ chạy theo cảnh): mờ gần hết intro còn xấu hơn để chữ
+        big =(x0 < 0.03 and x1 > 0.97) or y1 - y0 > 0.12 or (x1 - x0) * (y1 - y0) > 0.08
         out.append([round(x0, 4), round(y0, 4), round(x1 - x0, 4), round(y1 - y0, 4)] + ([1] if big else []))
     return out
 
 
-def _title_center(raw: Path, spec: dict, w: int, h: int) -> float:
+def _title_center(raw: Path, spec: dict, w: int, h: int, cands=(0.2, 0.3, 0.6, 0.68), avoid=(),
+                  with_cost: bool = False):
     """Tâm khối tiêu đề: chỗ ít chi tiết nhất (tường, áo… chứ không phải mặt người) trong vài vị trí; chỗ phụ đề
     Trung cũ được ưu tiên (người xem quen đọc chữ ở đó, lại che luôn vết xoá chữ). Khối nằm trong 6–80 % chiều cao
     (dưới 80 % bị chữ / nút của TikTok, Reels đè)."""
@@ -335,16 +349,28 @@ def _title_center(raw: Path, spec: dict, w: int, h: int) -> float:
     band = spec.get("band")
     bc = min(hi, max(lo, (float(band[0]) + float(band[1])) / 2)) if band and len(band) == 2 else None
     if img is None:
-        return bc if bc is not None else 0.62
+        c = bc if bc is not None else 0.62
+        return (c, 0.0) if with_cost else c
     edges = cv2.Canny(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), 60, 160)
     x0, x1 = int(sw * 0.1), int(sw * 0.9)
     best, best_c = None, 0.62
-    for c in ([bc] if bc is not None else []) + [0.2, 0.3, 0.6, 0.68]:
+    from .faces import detect
+    big = cv2.resize(img, (sw * 2, sh * 2))           # YuNet cần mặt ≥ ~20 px: ảnh 270 px hơi nhỏ
+    faces = [f for f in detect(big) if f[2] > 0.04]
+    for c in ([bc] if bc is not None else []) + list(cands):
         y0, y1 = int(sh * (c - 0.1)), int(sh * (c + 0.1))
         cost = float(edges[y0:y1, x0:x1].mean()) * (0.6 if c == bc else 1.0)
+        # khối tiêu đề (±10 % chiều cao) đè khuôn mặt -> phạt nặng (mặt da mịn ít đường nét, trước bị chọn)
+        for fx, fy, fw, fh in faces:
+            ov = min(c + 0.1, fy + fh) - max(c - 0.1, fy)
+            if ov > 0.015 and fx < 0.9 and fx + fw > 0.1:
+                cost += 1000.0 + 1000.0 * ov / max(fh, 0.01)     # đè mặt dù chỉ trán / cằm = không dùng được
+        for ay0, ay1 in avoid:          # chữ Việt in lại có sẵn trong video (screentext) đúng lúc đó
+            if min(c + 0.1, ay1) - max(c - 0.1, ay0) > 0:
+                cost += 1000.0
         if best is None or cost < best:
             best, best_c = cost, c
-    return round(best_c, 3)
+    return (round(best_c, 3), best) if with_cost else round(best_c, 3)
 
 
 def _cut_audio(src: Path, t: float, dur: float, out: Path) -> bool:
@@ -368,6 +394,9 @@ def prepare_intro(spec: dict, d: Path) -> None:
         if "erase" not in spec:
             progress.detail("intro: tìm chữ Trung trên hình")
             spec["erase"] = _intro_text(raw, float(spec["t"]), float(spec["dur"]), w, h)
+        elif spec["erase"]:
+            # io.json lưu trước bản sửa có thể còn ô phủ gần cả khung (OCR nhận nhầm) -> bỏ, khoá đoạn đổi -> dựng lại
+            spec["erase"] = [e for e in spec["erase"] if float(e[2]) * float(e[3]) <= 0.4]
         if "ty" not in spec:
             spec["ty"] = _title_center(raw, spec, w, h)
     except progress.Cancelled:
@@ -409,6 +438,95 @@ def _separate_piece(raw: Path, t: float, dur: float, out: Path) -> bool:
         shutil.rmtree(work, ignore_errors=True)
 
 
+# ---------------- mở đầu bằng cao trào (hook) ----------------
+# người dùng 2026-12-03 ("mở đầu bằng cao trào" — gợi ý tăng lượt xem): video Douyin hay để cao trào ở giữa; đưa 2–4 s
+# hấp dẫn nhất lên đầu rồi mới vào chuyện -> người xem ở lại. Đoạn lấy từ BẢN EDIT (có lồng tiếng + phụ đề Việt, đã xoá
+# chữ Trung, lật / màu như kênh) — khác intro kiểu cover (video gốc, tiếng nền, không lời).
+HOOK_MIN, HOOK_MAX = 2.0, 4.5
+
+
+def pick_hook(cues: list, total: float, context: str = "", cover_t: float | None = None) -> dict:
+    """cues = [(start, end, câu tiếng Việt)] theo bản edit. Trả {"t", "dur", "why"}: AI chọn 1–2 câu liền nhau hấp dẫn
+    nhất (cao trào, bất ngờ, câu chốt, cảm xúc mạnh), không ở 3 s đầu / 1,5 s cuối. Không có lời / không có AI / lỗi ->
+    quanh khung cover (AI đã chọn là khoảnh khắc quan trọng nhất)."""
+    from . import ai
+    cues = [(float(a), float(b), " ".join(str(t).split())) for a, b, t in cues if str(t).strip() and b > a]
+    cand = [(i, a, b, t) for i, (a, b, t) in enumerate(cues) if a >= 3.0 and b <= total - 1.5]
+    if len(cand) >= 2 and ai.ready():
+        rows = [{"i": i, "lúc": f"{a:.1f}–{b:.1f}s", "câu": t} for i, a, b, t in cand]
+        prompt = (
+            "Đây là lời thoại (phụ đề tiếng Việt, kèm thời điểm) của 1 video ngắn"
+            + (f" — nội dung: {context[:300]}" if context else "") + ".\n"
+            "Video sẽ MỞ ĐẦU bằng 1 đoạn 2–4 giây cắt từ giữa video (\"hook\") rồi mới chiếu từ đầu. Chọn đoạn khiến "
+            "người đang lướt phải dừng lại xem: cao trào, câu chốt gây bất ngờ / tò mò, cảm xúc mạnh, câu hài nhất. "
+            "Tránh câu dẫn dắt, câu cần ngữ cảnh mới hiểu, câu tiết lộ hết kết thúc.\n"
+            "Video chủ đề nhạy cảm (bạo lực học đường, bắt nạt, tự làm hại bản thân…): chọn câu nói gây đồng cảm / "
+            "khiến người xem suy nghĩ, KHÔNG chọn câu tả cảnh đánh đập, thương tích.\n"
+            "Chọn 1–3 câu LIỀN NHAU, tổng 2–4,5 giây, câu chốt ở cuối. Chỉ trả JSON {\"from\": i, \"to\": i, "
+            "\"why\": \"lý do ngắn\"}.\n\n" + json.dumps(rows, ensure_ascii=False))
+        for attempt in range(2):            # AI đôi khi trả sai dạng / ngoài khoảng -> hỏi lại 1 lần
+            try:
+                text = ai.ask(prompt)
+                r = json.loads(text[text.find("{"): text.rfind("}") + 1])
+                i, j = int(r.get("from")), int(r.get("to", r.get("from")))
+                if 0 <= i <= j < len(cues) and j - i <= 6:
+                    # AI hay chọn vài câu dồn tới câu chốt -> giữ câu chốt (cuối), bỏ bớt câu đầu cho vừa ~4,5 s
+                    while i < j and cues[j][1] - cues[i][0] > HOOK_MAX + 0.3:
+                        i += 1
+                    a, b = cues[i][0] - 0.12, cues[j][1] + 0.25
+                    b = min(b, a + HOOK_MAX + 0.5, total - 0.2)
+                    if b - a < HOOK_MIN:
+                        b = min(total - 0.2, a + HOOK_MIN)
+                    return {"t": round(max(0.0, a), 2), "dur": round(b - max(0.0, a), 2),
+                            "why": str(r.get("why") or "")[:200]}
+            except Exception as e:      # noqa: BLE001 — chọn lỗi thì lấy quanh khung cover
+                print(f"AI chọn đoạn mở đầu lỗi (lần {attempt + 1}): {e}", flush=True)
+    tc = float(cover_t if cover_t is not None else total / 2)
+    a = max(0.0, min(tc - 1.2, total - 3.2))
+    return {"t": round(a, 2), "dur": round(min(3.0, max(1.0, total - a - 0.2)), 2), "why": "quanh khung cover"}
+
+
+def _proj_cues(data: Path, pid: int, vid: str) -> list:
+    """Câu phụ đề Việt (start, end, chữ) của bản edit, lấy từ dự án edit (Xem lại bản edit) — dùng khi chọn lại hook."""
+    try:
+        from . import editproj
+        proj = editproj.load(data, pid, vid) or {}
+    except Exception:       # noqa: BLE001
+        return []
+    if proj.get("lines"):
+        return [(c["start"], c["end"], c.get("text", "")) for ln in proj["lines"] for c in ln.get("subs", [])]
+    return [(c["start"], c["end"], c.get("vi_edit") or c.get("vi", "")) for c in proj.get("sub_only", [])]
+
+
+def apply_hook(spec: dict, base: Path, pick: dict, overlay=None) -> None:
+    """Biến spec intro thành đoạn hook cắt từ bản edit `base` (sửa tại chỗ). Các khoá prepare_intro coi như đã làm:
+    bản edit đã xoá chữ / lật / phủ màu, tiếng = tiếng của chính bản edit (lồng tiếng + nền)."""
+    spec.update(src=str(Path(base).resolve()), hook=True, t=float(pick["t"]), dur=float(pick["dur"]),
+                why=pick.get("why", ""), audio="orig", fit=1, erase=[], band=None, hflip=False, tint={})
+    spec.pop("bg", None)
+    spec.pop("bg_src", None)
+    if not spec.get("ty_pos"):
+        # tiêu đề ở nửa trên (phụ đề Việt của bản edit nằm dưới), chỗ ít chi tiết nhất giữa đoạn — không đè thanh tiêu
+        # đề / chữ Việt in lại có sẵn trong video (thử 2026-12-03: cố định 20 % thì đè thanh đỏ "Thái độ của tui…")
+        # né cả chữ Việt in lại trong video (thanh tiêu đề, nhãn tên — screentext overlay) đang hiện lúc đó. Không còn
+        # chỗ nào trống (vd. thanh tiêu đề ngay trên, mặt ngay dưới) -> đoạn mở đầu KHÔNG tiêu đề: câu thoại + phụ đề
+        # đã là điểm hút, tiêu đề đè lên chữ / mặt thì rối (thử 2026-12-03)
+        a, b = spec["t"], spec["t"] + spec["dur"]
+        avoid = [(o["box"][1] - 0.01, o["box"][3] + 0.01) for o in (overlay or [])
+                 if any(x < b and y > a for x, y in (o.get("spans") or [[o["t0"], o["t1"]]]))]
+        try:
+            from .editor import probe
+            w, h = probe(Path(base))
+            ty, cost = _title_center(Path(base), {"tc": (a + b) / 2, "t": a}, w, h,
+                                     cands=(0.16, 0.2, 0.26, 0.32, 0.38, 0.44), avoid=avoid, with_cost=True)
+            spec["ty"] = ty
+            if cost >= 1000:
+                spec["title"] = ""
+                spec["no_room"] = True
+        except Exception:       # noqa: BLE001
+            spec["ty"] = 0.3
+
+
 def _piece_key(spec: dict, crf: int, preset: str) -> str:
     keep = {k: v for k, v in spec.items() if not k.startswith("_")}
     return hashlib.md5(json.dumps([keep, crf, preset], sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
@@ -429,7 +547,14 @@ def assemble(d: Path, main: Path, final: Path, auto: dict, crf: int, preset: str
             seg.unlink(missing_ok=True)
             continue
         if kind == "intro":
-            prepare_intro(spec, d)
+            if spec.get("hook"):
+                # hook cắt từ bản edit: bản edit xuất lại (sửa câu ở Xem lại bản edit…) -> dựng lại hook
+                try:
+                    spec["src_sig"] = Path(spec["src"]).stat().st_mtime_ns
+                except OSError:
+                    pass
+            else:
+                prepare_intro(spec, d)
         key = _piece_key(spec, crf, preset)
         if spec.get("_k") != key or not seg.is_file():
             progress.step(f"Dựng đoạn {kind}")
@@ -470,9 +595,24 @@ def rerender(data: Path, page, vid: str, s: dict, dub_cfg: dict | None, still_ok
         old = st.get("auto") or {}
         old_in = old.get("intro") or {}
         st["auto"] = plan(data, page, s, vid, dub_cfg) or {"intro": None, "outro": None}
-        if st["auto"].get("intro"):
-            st["auto"]["intro"].update({k: old_in[k] for k in ("src", "band", "hflip", "tint", "audio", "bg_src")
-                                        + (("ty", "ty_pos") if old_in.get("ty_pos") else ()) if k in old_in})
+        new_in = st["auto"].get("intro")
+        if new_in and new_in.get("style") == "hook":
+            if old_in.get("hook"):
+                new_in.update({k: old_in[k] for k in ("src", "hook", "t", "dur", "why", "audio", "fit", "erase", "band",
+                                                      "hflip", "tint", "ty", "ty_pos") if k in old_in})
+            else:
+                progress.step("Chọn đoạn cao trào để mở đầu video")
+                proj = {}
+                try:
+                    from . import editproj
+                    proj = editproj.load(data, pid, vid) or {}
+                except Exception:       # noqa: BLE001
+                    pass
+                apply_hook(new_in, base, pick_hook(_proj_cues(data, pid, vid), _len(base), "", new_in.get("tc")),
+                           proj.get("overlay"))
+        elif new_in and not old_in.get("hook"):
+            new_in.update({k: old_in[k] for k in ("src", "band", "hflip", "tint", "audio", "bg_src")
+                           + (("ty", "ty_pos") if old_in.get("ty_pos") else ()) if k in old_in})
         for kind in ("intro", "outro"):      # khoá đoạn đã dựng: thông số giống hệt thì không dựng lại
             if st["auto"].get(kind) and (old.get(kind) or {}).get("_k"):
                 st["auto"][kind]["_k"] = old[kind]["_k"]

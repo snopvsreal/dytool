@@ -208,6 +208,14 @@ class DouyinClient:
             raise DouyinError(f"Không lấy lại được link video {video_id}")
         return v["meta"].get("url_h264") or v["url"]
 
+    def detail(self, video_id: str) -> dict:
+        """Dữ liệu mới của 1 video (đã normalize): tên kênh tác giả, link ảnh bìa còn hạn… (hộp xem video)."""
+        data = self._post("/douyin/detail", {"detail_id": video_id})
+        v = normalize(data[0]) if data else None
+        if not v:
+            raise DouyinError(f"Không lấy được thông tin video {video_id} (video có thể đã bị xoá / để riêng tư)")
+        return v
+
     def download(self, url: str, dest: Path) -> Path:
         tmp = dest.with_suffix(".part")
         headers = {"User-Agent": UA, "Referer": "https://www.douyin.com/"}

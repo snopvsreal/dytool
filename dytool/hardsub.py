@@ -130,6 +130,45 @@ def extract_cues(video: Path, band: tuple[float, float], w: int, h: int, duratio
     return [c for c in cues if c["end"] - c["start"] >= 0.3 and len(CJK.findall(c["text"])) >= 2]
 
 
+def edge_flashes(video: Path, band: tuple[float, float], w: int, h: int, duration: float,
+                 cues: list[dict]) -> list[dict]:
+    """Phụ đề chớp 1–2 khung ở ĐẦU / CUỐI video (sót từ đoạn cắt trước / sau — đã gặp 2026-12-04: "属实也是有些疲惫了"
+    2 khung đầu, nhấp nháy ngay khi hết intro). OCR 3 khung / s không thấy (khung mẫu đầu tiên rơi vào khung thứ 3) ->
+    OCR đúng khung đầu + khung cuối. Chỉ để XOÁ (không đưa vào bản dịch): trả câu dạng extract_cues có "box"."""
+    y1, y2 = int(h * band[0]) // 2 * 2, int(h * band[1]) // 2 * 2
+    cw = min(w, 1080)
+    ch = max(16, int((y2 - y1) * cw / w)) // 2 * 2
+    vf = f"crop={w}:{y2 - y1}:0:{y1},scale={cw}:{ch}"
+    out = []
+    for at_end in (False, True):
+        pre = ["-sseof", "-0.25"] if at_end else []
+        raw = subprocess.run(["ffmpeg", "-loglevel", "error", *pre, "-i", str(video), "-vf", vf,
+                              *([] if at_end else ["-frames:v", "1"]),
+                              "-f", "rawvideo", "-pix_fmt", "bgr24", "-"], capture_output=True).stdout
+        n = len(raw) // (cw * ch * 3)
+        if not n:
+            continue
+        k = n - 1 if at_end else 0
+        f = np.frombuffer(raw[k * cw * ch * 3:(k + 1) * cw * ch * 3], np.uint8).reshape(ch, cw, 3)
+        res = _ocr()(f)
+        if res.boxes is None:
+            continue
+        keep = [(b, t) for b, t, s in zip(res.boxes, res.txts, res.scores) if s >= 0.6 and len(CJK.findall(t)) >= 2]
+        if not keep:
+            continue
+        t0, t1 = (max(0.0, duration - 0.1), duration) if at_end else (0.0, 0.1)
+        # câu OCR thường đã có ở đúng lúc đó (cùng chữ) -> không cần thêm
+        txt = "".join(t for _, t in keep)
+        if any(c["start"] <= (t0 + t1) / 2 + 0.35 and c["end"] >= (t0 + t1) / 2 - 0.35 and
+               (txt in c["text"] or c["text"] in txt) for c in cues):
+            continue
+        xs = np.concatenate([b[:, 0] for b, _ in keep]) / cw
+        ys = band[0] + np.concatenate([b[:, 1] for b, _ in keep]) / ch * (band[1] - band[0])
+        out.append({"start": t0, "end": t1, "text": txt,
+                    "box": [float(xs.min()), float(ys.min()), float(xs.max()), float(ys.max())]})
+    return out
+
+
 def detect_text_boxes(video: Path, duration: float, w: int, h: int, band=None, step: float = 1.5,
                       max_samples: int = 24) -> list[dict]:
     """Chữ Trung in trên video NGOÀI dải phụ đề (tiêu đề, chú thích, sticker chữ) — người dùng 2026-12-02: "xoá chữ

@@ -110,7 +110,8 @@ DEFAULT_PAGE_SETTINGS = {
     "fb_cover": False,              # đặt cover cả khi đăng Facebook (thử nghiệm: chưa chạy trên Facebook thật)
     "cover_fail": "post",           # đăng mà không đặt được cover: post = vẫn đăng không cover + cảnh báo | stop = dừng
     "auto_intro": False,            # intro "hook" tự động: khoảnh khắc khung cover + tiêu đề cover (autoio.py)
-    "auto_intro_dur": 1.6,          # giây
+    "auto_intro_dur": 1.6,          # giây (kiểu cover; kiểu hook tự theo câu thoại 2–4,5 s)
+    "auto_intro_style": "hook",     # hook = mở đầu bằng đoạn cao trào của bản edit (AI chọn) | cover = khung cover phóng to
     "auto_outro": False,            # outro tự động: ảnh kênh + tên kênh + câu kêu gọi, giọng kênh đọc
     "auto_outro_dur": 3.0,          # giây (tự dài thêm cho đủ câu đọc)
     "outro_cta": "Theo dõi {kenh} để xem thêm nhé",
@@ -131,12 +132,14 @@ DEFAULT_PAGE_SETTINGS = {
     "voice_polish": True,           # giọng đọc: cân đều độ to từng câu + lọc ồn thấp, sáng giọng, nén nhẹ khi trộn
     "dub_tone": "natural",          # giọng văn bản dịch: natural | funny | story | formal | review (subtitles.TONES)
     "glossary": "",                 # bảng thuật ngữ: mỗi dòng "中文 = tiếng Việt" — dịch thống nhất tên riêng, từ chuyên môn
+    "sub_karaoke": False,           # phụ đề tô vàng từng từ đúng lúc giọng đọc tới (chỉ video lồng tiếng)
     "sub_highlight": True,          # phụ đề tô vàng 1 cụm đáng nhấn mỗi câu (AI chọn)
     "hide_style": "ai",             # che chữ Trung: ai = xoá bằng AI (STTN, cần GPU NVIDIA; không có thì như erase) |
                                     # erase = xoá đúng ô chữ lúc câu hiện (delogo) | blur = dải mờ cả bề ngang (cũ)
     "text_translate": True,         # (ai) chữ trên hình có ý nghĩa -> vẽ lại bằng tiếng Việt; quảng cáo / tên kênh -> bỏ
     "hide_text": True,              # làm mờ chữ Trung ngoài dải phụ đề (tiêu đề, chú thích in trên video)
     "video_enhance": True,          # video gốc độ phân giải thấp: khử nhiễu + làm nét nhẹ
+    "upscale_ai": True,             # ...bằng AI: phóng to Real-ESRGAN (upscale.py, GPU; ~0,7 s / khung trên GTX 1050 Ti)
     "audio_norm": True,             # cân âm lượng mọi video về cùng mức (-14 LUFS, chuẩn Reels / TikTok)
     "gender": "auto",
     "voice_male": "male, young adult, moderate pitch",
@@ -152,7 +155,7 @@ DEFAULT_PAGE_SETTINGS = {
 VIDEO_KEY_GROUPS = {
     "full": ("subs_enabled", "dub_enabled", "dub_text_only", "dub_keep_sfx", "dub_duck_bg", "dub_pace", "text_source",
              "gender", "voice_male_profile", "voice_female_profile", "hflip"),
-    "io": ("auto_intro", "auto_intro_dur", "auto_outro", "auto_outro_dur", "outro_cta", "outro_voice"),
+    "io": ("auto_intro", "auto_intro_style", "auto_intro_dur", "auto_outro", "auto_outro_dur", "outro_cta", "outro_voice"),
     "cover": ("tt_cover", "tt_cover_style"),
     "caption": ("caption_template", "caption_ai"),
 }
@@ -212,6 +215,7 @@ class Store:
                                  ("videos", "stats", "TEXT"),       # số liệu bài đã đăng {"views","likes","comments","at"} (poststats.py)
                                  ("videos", "overrides", "TEXT"),   # cài đặt riêng video (ghi đè cài đặt kênh, VIDEO_KEYS)
                                  ("videos", "score", "REAL"),       # điểm 0–100 lúc quét (vscore.py) — tải / edit điểm cao trước
+                                 ("videos", "qc", "TEXT"),          # tự kiểm tra bản edit cuối (qc.py) — JSON
                                  ("accounts", "platform", "TEXT DEFAULT 'facebook'"),   # facebook | tiktok
                                  ("pages", "platform", "TEXT DEFAULT 'facebook'")):
             if col not in {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}:

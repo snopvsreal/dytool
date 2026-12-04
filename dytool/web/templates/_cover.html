@@ -65,6 +65,14 @@
         {% endif %}
         <button type="button" class="btn sm" {{ 'disabled' if not st }} hx-post="{{ base }}" hx-vals='{"act": "ai"}'
                 title="AI xem lại các khung, chọn khung + viết chữ mới">AI chọn lại</button>
+        {# tải về máy: cover dytool làm / ảnh bìa gốc trên Douyin (script data-save-post ở base.html) #}
+        <button type="button" class="btn sm" {% if st %}data-save-post="/videos/{{ pid }}/{{ vid }}/save-cover?src=made"
+                data-save-get="/videos/{{ pid }}/{{ vid }}/cover-file?src=made" title="Lưu ảnh cover thành file .jpg"{% else %}disabled
+                title="Chưa có cover"{% endif %}>
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+          Tải cover</button>
+        <button type="button" class="btn sm ghost" data-save-post="/videos/{{ pid }}/{{ vid }}/save-cover?src=douyin"
+                data-save-get="/videos/{{ pid }}/{{ vid }}/cover-file?src=douyin" title="Tải ảnh bìa gốc của video trên Douyin">Ảnh bìa Douyin</button>
         <span class="spacer"></span>
         <label class="sw-row" title="Tắt = đăng không đặt ảnh bìa (nền tảng tự lấy khung đầu)">
           <span>Dùng khi đăng</span>

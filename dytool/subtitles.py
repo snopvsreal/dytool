@@ -396,8 +396,26 @@ def _paint(line: str, phrases: list[str]) -> str:
     return "".join(out)
 
 
+# hashtag "kéo lượt xem" không nói gì về video — không dùng làm tiêu đề
+GENERIC_TAG = re.compile(r"抖音|上热门|热门|热搜|dou\+?|创作者|创作灵感|伙伴计划|出道计划|计划|流量|推荐|涨粉|小助手|"
+                         r"每日一笑|记录生活|日常分享|vlog|fyp|foryou", re.I)
+
+
+def desc_text(desc: str) -> str:
+    """Phần mô tả Douyin cần dịch làm caption: mô tả đã bỏ hashtag. Nhiều video chỉ có hashtag, tiêu đề thật nằm
+    trong hashtag (vd. "#橘猫干饭能力有多强 #上桌吃饭的猫 #萌宠出道计划") — trước đây bỏ hết -> caption trống
+    (người dùng 2026-12-04: "vài video không dịch được caption"). Khi đó lấy hashtag dài nhất không phải hashtag
+    kéo lượt xem."""
+    clean = " ".join(HASHTAG.sub("", desc or "").split())
+    if clean and re.search(r"\w", clean):
+        return clean
+    tags = [t.strip(" \t\r\n,，。.!！~") for t in re.split(r"[#\s]+", desc or "")]
+    tags = [t for t in tags if len(t) >= 3 and re.search(r"\w", t) and not GENERIC_TAG.search(t)]
+    return max(tags, key=len) if tags else ""
+
+
 def translate_desc(desc: str, cfg: dict) -> str:
-    clean = HASHTAG.sub("", desc).strip()
+    clean = desc_text(desc)
     return translate([clean], cfg)[0] if clean else ""
 
 
@@ -508,6 +526,51 @@ def wrap_line(text: str, max_w: float, measure, max_lines: int = 3, hard_w: floa
     return best
 
 
+def _word_times(seg: dict, text: str) -> list[tuple[float, float]] | None:
+    """Mốc từng từ của 1 câu phụ đề (dub.align_subtitles ghi `words`), chỉ khi khớp đúng số từ của chữ hiện ra
+    (người dùng sửa chữ ở Xem lại bản edit -> số từ khác -> phụ đề thường)."""
+    w = seg.get("words") if isinstance(seg, dict) else None
+    if not w or len(w) != len(text.split()):
+        return None
+    try:
+        return [(float(x[0]), float(x[1])) for x in w]
+    except (TypeError, ValueError, IndexError):
+        return None
+
+
+def _karaoke_events(lines: list[str], wt: list[tuple[float, float]], t: float, e: float, pos: str) -> list[str]:
+    """Phụ đề nhấn từng từ (người dùng 2026-12-04 "video chất lượng cao hơn về mọi mặt"; kiểu phụ đề video ngắn
+    hay dùng): cả khối chữ hiện suốt [t, e], từ đang được đọc tô vàng. Mỗi lúc 1 dòng Dialogue — chữ giữ nguyên chỗ
+    (chỉ đổi màu, không phóng to: đổi cỡ 1 từ làm cả dòng xô lệch)."""
+    toks = [ln.split(" ") for ln in lines]
+    n = sum(len(x) for x in toks)
+
+    def text(cur: int) -> str:
+        out, k = [], 0
+        for ln in toks:
+            ws = []
+            for w in ln:
+                ws.append("{\\c" + HIGHLIGHT + "}" + w + "{\\c&HFFFFFF&}" if k == cur else w)
+                k += 1
+            out.append(" ".join(ws))
+        return "\\N".join(out)
+
+    ev, last = [], t
+    marks = [(max(t, min(e, s)), j) for j, (s, _) in enumerate(wt[:n])]
+    if marks and marks[0][0] - t >= 0.05:
+        ev.append((t, marks[0][0], -1))         # trước từ đầu tiên: chưa tô
+        last = marks[0][0]
+    for i, (s, j) in enumerate(marks):
+        end = marks[i + 1][0] if i + 1 < len(marks) else e
+        s = max(s, last)
+        if end - s >= 0.02:
+            ev.append((s, end, j))
+            last = end
+    if not ev:
+        ev = [(t, e, -1)]
+    return [f"Dialogue: 0,{_ts(a)},{_ts(b)},Default,,0,0,0,," + pos + text(j) for a, b, j in ev if b > a]
+
+
 def _clean(text: str) -> str:
     text = text.replace("\n", " ").replace("\\", "/").replace("{", "(").replace("}", ")")
     text = re.sub(r"\s+", " ", text).strip()
@@ -565,13 +628,14 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     measure = _measure(font, size)
     max_w = width - 2 * margin_h
-    cues = sorted(((float(s["start"]), float(s["end"]), _clean(t)) for s, t in zip(segments, texts)),
-                  key=lambda c: c[0])
+    karaoke = bool(cfg.get("karaoke"))
+    cues = sorted(((float(s["start"]), float(s["end"]), _clean(t), _word_times(s, _clean(t)) if karaoke else None)
+                   for s, t in zip(segments, texts)), key=lambda c: c[0])
     cues = [c for c in cues if c[2]]
     min_dur = float(cfg.get("min_duration", 0.9))
     phrases = [p for p in (cfg.get("highlights") or []) if isinstance(p, str) and p.strip()]
     events = []
-    for i, (a, b, text) in enumerate(cues):
+    for i, (a, b, text, wt) in enumerate(cues):
         nxt = cues[i + 1][0] if i + 1 < len(cues) else None
         b = max(b, a + min_dur)                 # dòng ngắn: giữ đủ lâu để kịp đọc
         if nxt is not None:
@@ -587,11 +651,22 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             chunks = [_clean(c) for c in wrap_line(text, max_w * 1.8, measure, max_lines=6)]
         total = sum(len(c) for c in chunks)
         t = a
+        if wt and sum(len(c.split()) for c in chunks) != len(wt):
+            wt = None                           # _clean / ngắt dòng làm lệch số từ -> phụ đề thường
+        k0 = 0
         for c in chunks:
-            e = b if c is chunks[-1] else t + (b - a) * len(c) / total
-            events.append(f"Dialogue: 0,{_ts(t)},{_ts(e)},Default,,0,0,0,," + pos
-                          + "\\N".join(_paint(x, phrases) for x in wrap_line(c, max_w, measure, hard_w=hard_w)))
+            n = len(c.split())
+            lines = wrap_line(c, max_w, measure, hard_w=hard_w)
+            if wt:
+                # chia lần hiện theo mốc từ thật: lần hiện này kết thúc khi từ đầu của lần sau bắt đầu
+                e = b if c is chunks[-1] else max(t + 0.05, min(b, wt[k0 + n][0]))
+                events += _karaoke_events(lines, wt[k0:k0 + n], t, e, pos)
+            else:
+                e = b if c is chunks[-1] else t + (b - a) * len(c) / total
+                events.append(f"Dialogue: 0,{_ts(t)},{_ts(e)},Default,,0,0,0,," + pos
+                              + "\\N".join(_paint(x, phrases) for x in lines))
             t = e
+            k0 += n
     path.write_text(header + "\n".join(events) + "\n", encoding="utf-8")
     return path
 

@@ -446,11 +446,11 @@ def main() -> None:
             own["app"].state.quit_app = quit_now
         _frameless(window, url)
 
-    def save_dialog(filename: str, directory: str = "") -> str | None:
-        """Hộp "Lưu thành…" của Windows (nút Lưu video về máy — web/app.py video_save). None = bấm Huỷ."""
+    def save_dialog(filename: str, directory: str = "", types: tuple = ("Video MP4 (*.mp4)",)) -> str | None:
+        """Hộp "Lưu thành…" của Windows (nút Lưu video / Lưu cover về máy — web/app.py _save_as). None = bấm Huỷ."""
         kind = webview.FileDialog.SAVE if hasattr(webview, "FileDialog") else webview.SAVE_DIALOG
         got = window.create_file_dialog(kind, directory=directory or "", save_filename=filename,
-                                        file_types=("Video MP4 (*.mp4)", "Mọi file (*.*)"))
+                                        file_types=tuple(types) + ("Mọi file (*.*)",))
         if not got:
             return None
         return got[0] if isinstance(got, (list, tuple)) else str(got)

@@ -5,7 +5,7 @@ trong hộp xem video thì edit dùng đúng bản đã sửa.
 
 Luồng nền riêng (KHÔNG giữ khoá `_busy` của worker — dịch không dùng GPU): mỗi lượt lấy ≤ BATCH video chưa dịch
 (`desc_vi IS NULL`, trạng thái chưa edit), dịch 1 lần cả lô bằng `subtitles.translate` (AI theo Cài đặt › AI nếu
-translator = claude, không thì Google), lỗi -> dịch máy Google cổng gtx từng câu. Mô tả trống / chỉ có hashtag ->
+translator = claude, không thì Google), lỗi -> dịch máy Google cổng gtx từng câu. Mô tả trống / chỉ có hashtag kéo lượt xem ->
 desc_vi = "" (đánh dấu đã xử lý). Lỗi cả 2 cách -> để NULL, thử lại sau RETRY_S."""
 from __future__ import annotations
 
@@ -23,8 +23,8 @@ _failed_at = 0.0
 
 
 def clean(desc: str) -> str:
-    from .subtitles import HASHTAG
-    return " ".join(HASHTAG.sub("", desc or "").split())
+    from .subtitles import desc_text     # bỏ hashtag; mô tả chỉ toàn hashtag -> hashtag tiêu đề
+    return desc_text(desc)
 
 
 def translate_many(descs: list[str], sub_cfg: dict) -> list[str]:
@@ -63,8 +63,22 @@ def _pending(store):
                    f"ORDER BY found_at DESC LIMIT ?", (*TODO_STATUSES, BATCH))
 
 
+def _redo_tag_only(store) -> None:
+    """Video có mô tả chỉ toàn hashtag bị bản cũ ghi desc_vi = "" (caption trống) -> dịch lại theo desc_text."""
+    marks = ",".join("?" * len(TODO_STATUSES))
+    rows = store.q(f"SELECT id, page_id, desc FROM videos WHERE desc_vi = '' AND desc LIKE '%#%' "
+                   f"AND status IN ({marks})", TODO_STATUSES)
+    for r in rows:
+        if clean(r["desc"]):
+            store.x("UPDATE videos SET desc_vi=NULL WHERE id=? AND page_id=? AND desc_vi=''", (r["id"], r["page_id"]))
+
+
 def _loop(store, get_cfg) -> None:
     global _failed_at
+    try:
+        _redo_tag_only(store)
+    except Exception as e:      # noqa: BLE001
+        print("Không xét lại được mô tả chỉ có hashtag:", e, flush=True)
     while True:
         rows = _pending(store) if time.time() - _failed_at > RETRY_S else []
         if not rows:

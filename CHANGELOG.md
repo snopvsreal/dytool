@@ -8,6 +8,23 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.8.1] — 2026-12-04
+
+**Video nét hơn, tự kiểm tra trước khi duyệt, mở đầu bằng cao trào**
+
+- ✨ **Phóng to bằng AI (Real-ESRGAN)**: video gốc 576p / 720p được vẽ lại chi tiết rồi xuất 1080×1920 — nét thật chứ không chỉ làm nét giả. Ảnh cover cũng được phóng to. Cần card NVIDIA (GTX 1050 Ti: khoảng 0,7 giây / khung); không có GPU thì làm nét như cũ. Tắt ở Cài đặt kênh › Edit & lồng tiếng. Model 10 MB tự tải lần đầu.
+- ✨ **Tự kiểm tra bản cuối** trước khi vào Chờ duyệt: video không tiếng / hình tiếng lệch, đoạn đen, hình đứng yên, tiếng quá nhỏ / quá to / vỡ tiếng, chữ Trung còn sót, câu lồng tiếng máy nghe lại không khớp. Hộp xem video hiện "ổn" hoặc "N chỗ nên xem" kèm mốc giờ — bấm là tua tới đúng chỗ.
+- ✨ **Chất lượng xuất cao hơn**: luôn xuất 1080×1920, nén ít mất chi tiết hơn (crf 18, slow), tiếng AAC 192 kbps. Xuất lâu hơn và file nặng hơn (~3–4 lần).
+- ✨ **Phụ đề tô vàng từng từ theo giọng đọc** (kiểu karaoke, video lồng tiếng): bật ở Cài đặt kênh › Edit & lồng tiếng.
+- ✨ **Intro mở đầu bằng cao trào**: AI đọc phụ đề chọn 1–3 câu hấp dẫn nhất làm đoạn mở đầu (≤ 5 giây); tiêu đề tránh mặt người và chữ trên hình. Cài đặt kênh › Cover · intro · outro (chọn lại kiểu cũ được).
+- ✨ Intro xoá / làm mờ hết chữ Trung (cả băng rôn, biển hiệu).
+- ✨ Tab Cover: **Tải cover** và **Ảnh bìa Douyin** về máy; hộp xem có link kênh Douyin gốc của video.
+- 🛠️ Chữ Trung không còn nhấp nháy vài khung ở đầu / cuối câu khi xoá bằng AI.
+- 🛠️ Video có mô tả chỉ toàn hashtag giờ vẫn dịch được caption.
+- 🛠️ Douyin chặn ngầm (tìm kiếm trả rỗng mà không đòi captcha): dytool mở trang tìm kiếm Douyin để gỡ chặn rồi tìm lại, không còn báo nhầm "không có video".
+
+---
+
 ## [0.8.0] — 2026-12-03
 
 **Xoá sạch chữ Trung bằng AI · xem lại và sửa từng câu của bản edit · intro làm lại**

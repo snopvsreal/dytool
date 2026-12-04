@@ -124,8 +124,11 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             _inflight["n"] -= 1
             d = time.time() - t0
             if d > 1.0:
-                print(f"{time.strftime('%H:%M:%S')} CHẬM {d:.1f}s {request.method} {request.url.path} "
-                      f"(đang chạy {_inflight['n'] + 1})", flush=True)
+                try:        # console cp1252 (chạy từ terminal / run_ui.bat): chữ "CHẬM" lỗi mã hoá -> trả 500
+                    print(f"{time.strftime('%H:%M:%S')} CHẬM {d:.1f}s {request.method} {request.url.path} "
+                          f"(đang chạy {_inflight['n'] + 1})", flush=True)
+                except Exception:       # noqa: BLE001 — chỉ là nhật ký
+                    pass
     app.state.worker = worker         # app desktop (desktop.py) dùng để tạm dừng / bật từ icon khay
     app.state.show_window = None       # desktop.py gán hàm đưa cửa sổ lên trước (khi mở dytool.exe lần 2)
     app.state.open_float = None        # desktop.py: mở / đưa lên cửa sổ nổi (luôn trên cùng) — hướng dẫn captcha Douyin
@@ -3412,6 +3415,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                       own_n=len(store.video_overrides(v)),
                       has_io=_has_io(pid, vid),
                       has_proj=__import__("dytool.editproj", fromlist=["x"]).exists(data, pid, vid),
+                      **({k: x for k, x in _qc_ctx(pid, vid, v["qc"]).items() if k != "has_proj"} if edited else {}),
                       **(review_ctx(pid) if can_review else {}))
 
     # ---------------- Lịch đăng ----------------
@@ -3530,22 +3534,18 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         f = data / "edited" / f"p{pid}_{vid}.mp4"
         return f if f.is_file() else None
 
-    def _save_name(pid: int, vid: str) -> str:
+    def _save_name(pid: int, vid: str, ext: str = ".mp4", tag: str = "") -> str:
         """Tên file gợi ý: đầu caption / mô tả dịch + mã video (bỏ ký tự Windows cấm)."""
         row = store.one("SELECT caption, desc_vi, desc FROM videos WHERE id=? AND page_id=?", (vid, pid)) or {}
         head = ((row["caption"] or "").split("\n", 1)[0] or row["desc_vi"] or "") if row else ""
         head = re.sub(r'[<>:"/\\|?*\x00-\x1f#]+', " ", head)
         head = " ".join(head.split())[:50].strip(" .")
-        return f"{head} - {vid}.mp4" if head else f"dytool {vid}.mp4"
+        return f"{head} - {tag}{vid}{ext}" if head else f"dytool {tag}{vid}{ext}"
 
-    @app.post("/videos/{pid}/{vid}/save-file")
-    def video_save(pid: int, vid: str):
-        """Nút "Lưu video về máy…": app desktop -> hộp "Lưu thành…" của Windows (nhớ thư mục lần trước,
-        data/save_dir.json), chép bản edit tới đó. Trình duyệt thường -> 404, trang tự tải GET .../file."""
+    def _save_as(pid: int, src, name: str, ext: str, types: tuple, what: str):
+        """Hộp "Lưu thành…" của app desktop (nhớ thư mục lần trước, data/save_dir.json) rồi ghi `src` (Path hoặc bytes)
+        tới đó. Trình duyệt thường -> 404 (trang tự tải bằng GET)."""
         import shutil
-        f = _edited_file(pid, vid)
-        if not f:
-            return PlainTextResponse("Không còn bản edit của video này trên máy (đã bị dọn sau khi đăng?)", 400)
         dlg = getattr(app.state, "save_dialog", None)
         if not dlg:
             return Response(status_code=404)
@@ -3555,23 +3555,140 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         except (OSError, ValueError):
             last = ""
         if not last or not Path(last).is_dir():
-            last = str(Path.home() / "Videos") if (Path.home() / "Videos").is_dir() else str(Path.home())
+            pref = Path.home() / ("Videos" if ext == ".mp4" else "Pictures")
+            last = str(pref) if pref.is_dir() else str(Path.home())
         try:
-            dest = dlg(_save_name(pid, vid), last)
+            dest = dlg(name, last, types)
         except Exception as e:      # noqa: BLE001
             return PlainTextResponse(f"Không mở được hộp chọn chỗ lưu: {e}", 400)
         if not dest:
             return Response(status_code=204)        # bấm Huỷ
         dest = Path(dest)
-        if dest.suffix.lower() != ".mp4":
-            dest = dest.with_suffix(dest.suffix + ".mp4") if dest.suffix else dest.with_suffix(".mp4")
+        if dest.suffix.lower() != ext:
+            dest = dest.with_suffix(dest.suffix + ext) if dest.suffix else dest.with_suffix(ext)
         try:
-            shutil.copy2(f, dest)
+            if isinstance(src, Path):
+                shutil.copy2(src, dest)
+            else:
+                dest.write_bytes(src)
         except OSError as e:
             return PlainTextResponse(f"Không lưu được vào {dest}: {e}", 400)
         conf.write_text(json.dumps({"dir": str(dest.parent)}, ensure_ascii=False), encoding="utf-8")
-        store.log(f"Lưu video {vid} về máy: {dest}", page_id=pid)
+        store.log(f"Lưu {what} về máy: {dest}", page_id=pid)
         return PlainTextResponse(f"Đã lưu: {dest}")
+
+    @app.post("/videos/{pid}/{vid}/save-file")
+    def video_save(pid: int, vid: str):
+        """Nút "Lưu video về máy…": app desktop -> hộp "Lưu thành…" của Windows, chép bản edit tới đó.
+        Trình duyệt thường -> 404, trang tự tải GET .../file."""
+        f = _edited_file(pid, vid)
+        if not f:
+            return PlainTextResponse("Không còn bản edit của video này trên máy (đã bị dọn sau khi đăng?)", 400)
+        return _save_as(pid, f, _save_name(pid, vid), ".mp4", ("Video MP4 (*.mp4)",), f"video {vid}")
+
+    # ---- Tải cover về máy (người dùng 2026-12-04): cover dytool làm (cover.py) hoặc ảnh bìa gốc trên Douyin ----
+    def _douyin_detail(vid: str) -> dict:
+        """Thông tin mới của video trên Douyin qua backend tải (bật backend nếu đang tắt)."""
+        from ..douyin import DouyinError
+        from .. import services
+        try:
+            return worker._douyin().detail(vid)
+        except DouyinError as e:
+            if "Không kết nối được" not in str(e) or not services.ensure_tdl(cfg, wait=60):
+                raise
+            return worker._douyin().detail(vid)
+
+    def _merge_meta(pid: int, vid: str, fresh: dict) -> dict:
+        """Ghi tên kênh tác giả + link ảnh bìa mới vào meta của video (giữ các khoá khác)."""
+        row = store.one("SELECT meta FROM videos WHERE id=? AND page_id=?", (vid, pid))
+        meta = json.loads((row["meta"] if row else None) or "{}")
+        fm = fresh.get("meta") or {}
+        for k in ("nickname", "author_uid", "author_sec", "cover"):
+            if fm.get(k):
+                meta[k] = fm[k]
+        store.x("UPDATE videos SET meta=? WHERE id=? AND page_id=?", (json.dumps(meta, ensure_ascii=False), vid, pid))
+        return meta
+
+    def _cover_bytes(pid: int, vid: str, src: str) -> bytes:
+        """Ảnh cover dạng JPG. src "made" = cover dytool đã làm; "douyin" = ảnh bìa gốc (link hết hạn -> lấy link mới)."""
+        import io
+        import httpx
+        from PIL import Image
+        from ..douyin import UA, DouyinError
+        from .. import cover
+        if not re.fullmatch(r"\d{6,30}", vid):
+            raise ValueError("Mã video không hợp lệ")
+        if src == "made":
+            f = cover.folder(data, pid, vid) / "cover.jpg"
+            if not f.is_file():
+                raise ValueError("Video này chưa có cover — bấm Tạo cover trước")
+            return f.read_bytes()
+        row = store.one("SELECT meta FROM videos WHERE id=? AND page_id=?", (vid, pid))
+        if not row:
+            raise ValueError("Không còn video này")
+        url = (json.loads(row["meta"] or "{}")).get("cover") or ""
+
+        def get(u: str) -> bytes | None:
+            try:
+                r = httpx.get(u, headers={"User-Agent": UA, "Referer": "https://www.douyin.com/"}, timeout=15,
+                              follow_redirects=True)
+                if r.status_code != 200 or len(r.content) < 1000:
+                    return None
+                with Image.open(io.BytesIO(r.content)) as im:       # webp / heic-jpeg… -> JPG
+                    out = io.BytesIO()
+                    im.convert("RGB").save(out, "JPEG", quality=95)
+                    return out.getvalue()
+            except (httpx.HTTPError, OSError):
+                return None
+
+        got = get(url) if url else None
+        if got is None:
+            try:
+                url = (_merge_meta(pid, vid, _douyin_detail(vid))).get("cover") or ""
+            except DouyinError as e:
+                raise ValueError(f"Không lấy được ảnh bìa từ Douyin: {e}") from e
+            got = get(url) if url else None
+        if got is None:
+            raise ValueError("Douyin không trả ảnh bìa của video này")
+        return got
+
+    @app.post("/videos/{pid}/{vid}/save-cover")
+    def video_save_cover(pid: int, vid: str, src: str = "made"):
+        src = "douyin" if src == "douyin" else "made"
+        try:
+            img = _cover_bytes(pid, vid, src)
+        except ValueError as e:
+            return PlainTextResponse(str(e), 400)
+        tag = "bia-douyin " if src == "douyin" else "cover "
+        return _save_as(pid, img, _save_name(pid, vid, ".jpg", tag), ".jpg", ("Ảnh JPG (*.jpg)",),
+                        f"{'ảnh bìa Douyin' if src == 'douyin' else 'cover'} của video {vid}")
+
+    @app.get("/videos/{pid}/{vid}/cover-file")
+    def video_cover_file(pid: int, vid: str, src: str = "made"):
+        """Tải cover (trình duyệt thường / điện thoại)."""
+        src = "douyin" if src == "douyin" else "made"
+        try:
+            img = _cover_bytes(pid, vid, src)
+        except ValueError as e:
+            return PlainTextResponse(str(e), 404)
+        from urllib.parse import quote
+        name = _save_name(pid, vid, ".jpg", "bia-douyin " if src == "douyin" else "cover ")
+        return Response(img, media_type="image/jpeg",
+                        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})
+
+    @app.post("/videos/{pid}/{vid}/author", response_class=HTMLResponse)
+    def video_author(request: Request, pid: int, vid: str):
+        """Nút "Tra tên kênh" (hộp xem): video chưa lưu tên kênh Douyin -> hỏi Douyin rồi ghi vào meta."""
+        from ..douyin import DouyinError
+        if not re.fullmatch(r"\d{6,30}", vid) or not store.one("SELECT 1 FROM videos WHERE id=? AND page_id=?", (vid, pid)):
+            return PlainTextResponse("Không còn video này", 404)
+        try:
+            meta = _merge_meta(pid, vid, _douyin_detail(vid))
+        except DouyinError as e:
+            return PlainTextResponse(f"Không tra được tên kênh: {e}"[:300], 400)
+        if not meta.get("nickname"):
+            return PlainTextResponse("Douyin không trả tên kênh của video này", 400)
+        return view_html(request, pid, vid)
 
     @app.get("/videos/{pid}/{vid}/file")
     def video_file(pid: int, vid: str):
@@ -3714,6 +3831,12 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         def run():
             autoio._jobs[key] = {"state": "running", "msg": title, "at": time.time()}
             box["note"] = fn() or ""
+            # bản edit đổi (xuất lại, dựng lại intro / outro…) -> tự kiểm tra lại bản cuối (qc.py)
+            from .. import qc
+            r = store.one("SELECT qc FROM videos WHERE id=? AND page_id=?", (vid, page["id"]))
+            final = data / "edited" / f"p{int(page['id'])}_{vid}.mp4"
+            if r is not None and final.is_file() and not qc.fresh(qc.parse(r["qc"]), final):
+                worker.run_qc(page, vid)
 
         def end(err):
             autoio._jobs[key] = {"state": "error" if err else "done", "at": time.time(),
@@ -3894,6 +4017,34 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         return render(request, "_video_settings.html", v=v, ch=ch, own=own, io_job=autoio.job(pid, vid), part=part,
                       s=store.video_settings(v, v), groups=VIDEO_KEY_GROUPS, sent=sent, msg=msg, ok=ok,
                       tt=v["platform"] == "tiktok" or bool(int(ch.get("tiktok_mirror") or 0)))
+
+    def _qc_ctx(pid: int, vid: str, raw) -> dict:
+        """Dữ liệu khối Tự kiểm tra (_qc.html, qc.py)."""
+        from .. import autoio, editproj, qc
+        q = qc.parse(raw)
+        return {"qc": q, "qc_fresh": qc.fresh(q, data / "edited" / f"p{pid}_{vid}.mp4"), "qc_job": autoio.job(pid, vid),
+                "has_proj": editproj.exists(data, pid, vid), "pid": pid, "vid": vid, "now_ts": time.time()}
+
+    @app.get("/videos/{pid}/{vid}/qc", response_class=HTMLResponse)
+    def video_qc(request: Request, pid: int, vid: str):
+        r = store.one("SELECT qc FROM videos WHERE page_id=? AND id=?", (pid, vid))
+        if not r or not (data / "edited" / f"p{pid}_{vid}.mp4").is_file():
+            return PlainTextResponse("", 404)
+        return render(request, "_qc.html", **_qc_ctx(pid, vid, r["qc"]))
+
+    @app.post("/videos/{pid}/{vid}/qc", response_class=HTMLResponse)
+    def video_qc_run(request: Request, pid: int, vid: str):
+        """Nút Kiểm tra / Kiểm tra lại: tự kiểm tra bản edit hiện tại qua bảng tiến trình (worker.side_job)."""
+        page = store.one("SELECT * FROM pages WHERE id=?", (pid,))
+        r = store.one("SELECT qc FROM videos WHERE page_id=? AND id=?", (pid, vid))
+        if not page or not r or not (data / "edited" / f"p{pid}_{vid}.mp4").is_file():
+            return PlainTextResponse("Video chưa có bản edit", 400)
+        # xoá kết quả cũ trước: _video_job tự chạy lại kiểm tra khi kết quả không còn khớp file
+        store.x("UPDATE videos SET qc=NULL WHERE page_id=? AND id=?", (pid, vid))
+        why = _video_job(page, vid, "Tự kiểm tra bản edit", lambda: "")
+        if why:
+            return PlainTextResponse(why, 400)
+        return render(request, "_qc.html", **_qc_ctx(pid, vid, None))
 
     @app.get("/videos/{pid}/{vid}/io-status", response_class=HTMLResponse)
     def video_io_status(request: Request, pid: int, vid: str):

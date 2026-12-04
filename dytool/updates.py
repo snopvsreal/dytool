@@ -830,18 +830,21 @@ def _do_tdl(worker) -> None:
         VENDOR.replace(old)
         new.replace(VENDOR)
         _set("tdl", "installing", "Đang cài thư viện của backend tải…")
-        p = subprocess.run([_uv(), "sync", "--python", "3.12", "--default-index", "https://pypi.org/simple"],
-                           cwd=str(VENDOR), env=_uv_env(), capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", timeout=1800)
-        if p.returncode != 0:
+        try:
+            p = subprocess.run([_uv(), "sync", "--python", "3.12", "--default-index", "https://pypi.org/simple"],
+                               cwd=str(VENDOR), env=_uv_env(), capture_output=True, text=True, encoding="utf-8",
+                               errors="replace", timeout=1800)
+            err = "" if p.returncode == 0 else " | ".join((p.stderr or p.stdout or "").strip().splitlines()[-2:])
+        except (OSError, subprocess.SubprocessError) as e:     # hết giờ / không chạy được uv: vẫn phải trả bản cũ
+            err = f"{type(e).__name__}: {e}"
+        if err:
             # trả bản cũ (kèm .venv cũ) về chỗ
             VENDOR.replace(new)
             old.replace(VENDOR)
             if venv_moved and (new / ".venv").exists() and not (VENDOR / ".venv").exists():
                 (new / ".venv").replace(VENDOR / ".venv")
             shutil.rmtree(new, ignore_errors=True)
-            tail = " | ".join((p.stderr or p.stdout or "").strip().splitlines()[-2:])
-            raise RuntimeError(f"cài thư viện backend lỗi, đã giữ bản cũ: {tail[:200]}")
+            raise RuntimeError(f"cài thư viện backend lỗi, đã giữ bản cũ: {err[:200]}")
         _write_json(TDL_REV, {"sha": sha, "date": info.get("date", ""), "at": time.time()})
         shutil.rmtree(old, ignore_errors=True)
     _set("tdl", "done", f"Đã cập nhật lên {sha[:7]} — backend tự bật lại khi cần")

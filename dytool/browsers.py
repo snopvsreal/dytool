@@ -837,12 +837,13 @@ def attach(pw, acc_dir: Path, headless: bool):
         except Exception:
             pass
 
-    def close():
+    def close(keep_open: bool = False):
+        """keep_open: chỉ ngắt Playwright, để cửa sổ lại cho người dùng (vd. Douyin hiện captcha cần giải tay)."""
         try:
             browser.close()          # chỉ ngắt kết nối Playwright
         except Exception:
             pass
-        if sess is not None:
+        if sess is not None and not keep_open:
             try:
                 sess.stop()          # đóng nhân như ShardBrowser đóng hồ sơ (CDP Browser.close -> lưu cookie)
             except Exception:

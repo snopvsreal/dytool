@@ -70,10 +70,28 @@ def _even(x: float) -> int:
     return int(round(x / 2)) * 2
 
 
+# Thông số mã hoá bản cuối (người dùng 2026-12-04 "video chất lượng cao hơn về mọi mặt"): TikTok / Facebook nén lại
+# mọi video — file gửi lên càng sạch thì bản sau nén càng đẹp. Trước: crf 20 + medium (ô crf / preset trong config.yaml
+# nằm nhầm dưới `dub:` nên không có tác dụng). slow ~2 lần thời gian mã hoá của medium — máy chạy nền, chất lượng hơn
+# tốc độ. Video đã edit trước đó giữ thông số cũ trong io.json (đoạn intro / outro nối không mã hoá lại phải khớp).
+CRF, PRESET = 18, "slow"
+
+
+def enc(cfg: dict) -> tuple[int, str]:
+    """(crf, preset) xuất bản cuối theo cfg["output"], mặc định CRF / PRESET."""
+    out = cfg.get("output") or {}
+    return int(out.get("crf", CRF)), str(out.get("preset", PRESET))
+
+
 def target_size(w: int, h: int, cfg: dict) -> tuple[int, int]:
-    """Thu nhỏ để cạnh dài <= max_long_edge (mặc định 1920) — video 2K/4K encode rất chậm mà FB cũng nén lại."""
-    m = cfg.get("output", {}).get("max_long_edge", 1920)
+    """Thu nhỏ để cạnh dài <= max_long_edge (mặc định 1920) — video 2K/4K encode rất chậm mà FB cũng nén lại.
+    Cạnh ngắn < min_short_edge (mặc định 1080) -> phóng lên (lanczos + làm nét ở build_filter): video 720p / 540p của
+    Douyin lên 1080×1920 — nền tảng xếp video 1080p vào bậc chất lượng cao hơn khi nén lại."""
+    out = cfg.get("output", {})
+    m, s = out.get("max_long_edge", 1920), out.get("min_short_edge", 1080)
     k = min(1.0, m / max(w, h))
+    if s and min(w, h) < s:
+        k = min(s / min(w, h), m / max(w, h))
     return _even(w * k), _even(h * k)
 
 
@@ -107,7 +125,7 @@ def build_filter(w: int, h: int, cfg: dict, ass_name: str | None, src_size: tupl
     if enhance:
         chain.append("hqdn3d=1.5:1.5:6:6")
     if src_size and src_size != (w, h):
-        chain.append(f"scale={w}:{h}")
+        chain.append(f"scale={w}:{h}:flags=lanczos")
     if enhance:
         chain.append("unsharp=5:5:0.6:5:5:0")
     for i, bx in enumerate(boxes or []):
@@ -177,15 +195,18 @@ def _ai_cfg(sub_cfg: dict) -> dict:
     """Phần cài đặt phụ đề ảnh hưởng tới bản dịch (khoá lưu kết quả dịch): bỏ cách trình bày (font, cỡ, vị trí…)
     để sửa kiểu chữ sau khi lỗi không làm mất bản dịch đã có."""
     skip = ("font", "size", "color", "outline", "shadow", "margin", "style", "band", "pos", "box", "bold", "align",
-            "highlight")
+            "highlight", "karaoke")
     return {k: v for k, v in sub_cfg.items() if not any(w in k for w in skip)}
 
 
-def text_regions(cues: list[dict], dur: float) -> list[dict]:
+def text_regions(cues: list[dict], dur: float, merge_gap: float = 0.3) -> list[dict]:
     """Ô chữ phụ đề Trung theo từng câu (hardsub.extract_cues "box") -> vùng xoá chữ cho build_filter: nới quanh chữ,
-    hiện sớm / tắt muộn 0,1 s, câu liền nhau cùng chỗ thì gộp. Câu không có ô (dữ liệu bản cũ) -> bỏ qua."""
+    hiện sớm / tắt muộn 0,1 s, câu liền nhau cùng chỗ thì gộp. Câu không có ô (dữ liệu bản cũ) -> bỏ qua.
+    Vùng gộp giữ ô + lúc hiện RIÊNG từng câu (`parts`, xoá bằng AI: inpaint.py) — so nét chữ trong ô bao cả chục câu
+    thì toàn là nền chuyển động, bước nối dài mặt nạ luôn tưởng chữ đã tắt -> sót vài khung đầu / cuối mỗi câu, chữ
+    Trung nhấp nháy dưới phụ đề Việt (người dùng 2026-12-04)."""
     out: list[dict] = []
-    for c in cues:
+    for c in sorted(cues, key=lambda c: float(c["start"])):
         b = c.get("box")
         if not b:
             continue
@@ -194,15 +215,19 @@ def text_regions(cues: list[dict], dur: float) -> list[dict]:
         x0, y0 = max(0.0, b[0] - th * 0.6), max(0.0, b[1] - th * 0.45)
         x1, y1 = min(1.0, b[2] + th * 0.6), min(1.0, b[3] + th * 0.45)
         t0, t1 = max(0.0, float(c["start"]) - 0.1), min(dur, float(c["end"]) + 0.1)
+        part = {"x": round(x0, 4), "y": round(y0, 4), "w": round(x1 - x0, 4), "h": round(y1 - y0, 4),
+                "spans": [[round(t0, 3), round(t1, 3)]]}
         last = out[-1] if out else None
-        if last and t0 - last["t1"] < 0.3 and abs((last["y"] + last["h"] / 2) - (y0 + y1) / 2) < 0.03:
+        if last and t0 - last["t1"] < merge_gap and abs((last["y"] + last["h"] / 2) - (y0 + y1) / 2) < 0.03:
             lx1, ly1 = last["x"] + last["w"], last["y"] + last["h"]
-            last.update(x=min(last["x"], x0), y=min(last["y"], y0), t1=t1)
+            last.update(x=min(last["x"], x0), y=min(last["y"], y0), t1=max(last["t1"], t1))
             last.update(w=max(lx1, x1) - last["x"], h=max(ly1, y1) - last["y"])
             last["spans"].append([round(t0, 3), round(t1, 3)])
+            last["parts"].append(part)
             continue
         out.append({"x": x0, "y": y0, "w": x1 - x0, "h": y1 - y0, "t0": t0, "t1": t1, "erase": True, "sub": True,
-                    "spans": [[round(t0, 3), round(t1, 3)]]})       # lúc chữ thật sự hiện (xoá bằng AI: inpaint.py)
+                    "spans": [[round(t0, 3), round(t1, 3)]],        # lúc chữ thật sự hiện (xoá bằng AI: inpaint.py)
+                    "parts": [part]})
     return [{k: (round(v, 4) if isinstance(v, float) else v) for k, v in r.items()} for r in out]
 
 
@@ -236,7 +261,11 @@ def _ai_erase(src: Path, band, src_size, work: Path, cfg: dict, sub_cfg: dict, s
             from .hardsub import extract_cues
             cues = steps.run("ocr", [list(band), 2], lambda: extract_cues(src, band, *src_size, dur),
                              label="Đọc phụ đề trên video (OCR)")
-        regions += text_regions(cues or [], dur)
+        from .hardsub import edge_flashes
+        flash = steps.run("flash", [list(band)], lambda: edge_flashes(src, band, *src_size, dur, cues or []))
+        # gộp câu cách nhau < 0,8 s vào 1 vùng: khoảng hở giữa 2 câu (OCR đọc hụt khung mẫu) được nối mặt nạ trong
+        # CÙNG 1 lượt STTN — 2 vùng riêng thì vùng sau mượn chữ câu trước chưa xoá trong khung cắt của nó, vẽ bóng chữ
+        regions += text_regions(list(cues or []) + list(flash or []), dur, merge_gap=0.8)
     items: list[dict] = []
     if cfg.get("hide_text", True):
         items = steps.run("screentext", [list(band) if band else None, 2],
@@ -251,6 +280,10 @@ def _ai_erase(src: Path, band, src_size, work: Path, cfg: dict, sub_cfg: dict, s
                        lambda: {str(k): v for k, v in screentext.translate(items, sub_cfg).items()},
                        label="AI dịch chữ trên hình, bỏ quảng cáo / tên kênh")
         overlay = screentext.overlay_items(items, {int(k): v for k, v in (vi or {}).items()})
+        if band:
+            # chữ Việt in lại nằm trong dải phụ đề -> đè phụ đề Việt (thử 2026-12-03: "Nhà hàng Hồng Vận" chồng lên câu
+            # thoại) -> chỉ xoá, không in lại
+            overlay = [o for o in overlay if not (band[0] - 0.06 <= (o["box"][1] + o["box"][3]) / 2 <= band[1] + 0.06)]
     if not regions and not blur:
         return None, overlay, []
     out = work / f"{src.stem}_clean.mp4"
@@ -264,11 +297,28 @@ def _ai_erase(src: Path, band, src_size, work: Path, cfg: dict, sub_cfg: dict, s
             vs_api.flush_memory(cfg.get("dub") or {})       # máy chủ ở nơi khác / bật từ lần mở app trước
     except Exception:           # noqa: BLE001 — máy chủ đang tắt / bận
         pass
-    n = steps.run("inpaint", [regions, blur, inpaint.MODEL_SHA256[:8]],
+    n = steps.run("inpaint", [regions, blur, inpaint.MODEL_SHA256[:8], inpaint.EDGE_EXT],
                   lambda: inpaint.clean(src, regions, out, work, frame_rate(src), dur, blur=blur),
                   files=lambda v: [out] if v else [])
     # chữ chạy theo cảnh đã làm mờ ngay trong video sạch -> không còn vùng nào cho bước xuất
     return (out if n and out.is_file() else None), overlay, []
+
+
+def _ai_upscale(src: Path, src_size, size, work: Path, steps, tag: str) -> Path | None:
+    """Phóng video gốc độ phân giải thấp lên cỡ xuất bằng Real-ESRGAN (upscale.py) — thay cho làm nét giả hqdn3d +
+    unsharp. Lỗi -> ném (edit dùng cách cũ). tag: nguồn là video gốc hay video đã xoá chữ (khoá stepcache)."""
+    from . import inpaint, upscale
+    dev = inpaint._device()
+    if dev != "cuda":
+        raise upscale.UpscaleError("máy không có GPU NVIDIA (CPU quá chậm, vài giây / khung)")
+    out = work / f"{Path(src).stem}_up.mp4"
+    dur, fps = duration(src), frame_rate(src)
+    n = upscale.count_frames(src, fps, dur)
+    steps.run("upscale", [upscale.VERSION, list(src_size), list(size), tag],
+              lambda: upscale.upscale(src, out, tuple(src_size), tuple(size), fps, dur, dev) or 1,
+              label=f"Phóng to bằng AI (Real-ESRGAN) {src_size[0]}×{src_size[1]} → {size[0]}×{size[1]}, {n} khung",
+              files=lambda v: [out])
+    return out if out.is_file() else None
 
 
 def pick_source(src: Path, band, src_size, work: Path, sub_cfg: dict, mode: str = "auto", steps=None,
@@ -331,7 +381,7 @@ def export(src: Path, dst: Path, work: Path, cfg: dict, w: int, h: int, src_size
         mask_input = 2 if audio_track else 1
         mask_args = ["-loop", "1", "-framerate", "30", "-t", f"{duration(src) + 1:.2f}",
                      "-i", str(feather_mask(work, w, h, band, feather).resolve())]
-    out = cfg.get("output", {})
+    crf, preset = enc(cfg)
     a_src = audio_track or src
     rate = audio_rate(a_src)
     # cân âm lượng (người dùng 2026-12-02): video nào cũng to như nhau ~ -14 LUFS (chuẩn Reels / TikTok). loudnorm
@@ -344,8 +394,10 @@ def export(src: Path, dst: Path, work: Path, cfg: dict, w: int, h: int, src_size
         "-filter_complex", build_filter(w, h, cfg, ass_name, src_size, band, feather, mask_input,
                                         frame_rate(src), boxes=boxes, enhance=enhance, overlay_ass=overlay_ass),
         "-map", "[v]", "-map", "1:a" if audio_track else "0:a?", *af,
-        "-c:v", "libx264", "-crf", str(out.get("crf", 20)), "-preset", out.get("preset", "medium"),
-        "-c:a", "aac", "-b:a", "128k", "-map_metadata", "-1", "-movflags", "+faststart",
+        # aq-mode 3: dồn bit cho vùng tối / trơn (trời, tường) — nguồn Douyin hay bị dải màu ở đó. Không đổi tiêu đề
+        # luồng H.264 nên đoạn intro / outro (vtemplate.render_piece) vẫn nối không mã hoá lại được
+        "-c:v", "libx264", "-crf", str(crf), "-preset", preset, "-x264-params", "aq-mode=3",
+        "-c:a", "aac", "-b:a", "192k", "-map_metadata", "-1", "-movflags", "+faststart",
         str(Path(dst).resolve()),
     ]
     progress.step("Xuất video (FFmpeg)")
@@ -480,7 +532,10 @@ def edit(src: Path, dst: Path, work: Path, cfg: dict) -> dict:
             from .hardsub import extract_cues
             cues = steps.run("ocr", [list(band), 2], lambda: extract_cues(src, band, *src_size, duration(src)),
                              label="Đọc phụ đề trên video (OCR)")
-        regions = text_regions(cues or [], duration(src))
+        from .hardsub import edge_flashes
+        flash = steps.run("flash", [list(band)],
+                          lambda: edge_flashes(src, band, *src_size, duration(src), cues or []))
+        regions = text_regions(list(cues or []) + list(flash or []), duration(src))
         if regions:
             boxes = regions + list(boxes or [])
             blur_band = None
@@ -490,7 +545,6 @@ def edit(src: Path, dst: Path, work: Path, cfg: dict) -> dict:
         feather = round(subtitles.feather_px(band, w, h, sub_cfg))
     if ass_name or overlay_ass:
         subtitles.ensure_fonts(work)
-    out = cfg.get("output", {})
     tpl = cfg.get("template")
     auto = cfg.get("auto_io") or None       # intro / outro tự động (autoio.py)
     # không có mẫu edit: video chính XUẤT 1 LẦN, intro / outro là đoạn riêng nối vào không mã hoá lại (autoio.assemble)
@@ -503,19 +557,34 @@ def edit(src: Path, dst: Path, work: Path, cfg: dict) -> dict:
         dst = Path(cfg["keep_base"]) if cfg.get("keep_base") else work / f"{src.stem}_base.mp4"
         dst.parent.mkdir(parents=True, exist_ok=True)
     vsrc = clean_src or src          # đã xoá chữ bằng AI: xuất từ video sạch
-    export(vsrc, dst, work, cfg, w, h, src_size, blur_band, feather, ass_name, dub_track, boxes=boxes, enhance=enhance,
+    x_size, x_enh, up_src = src_size, enhance, None
+    erased = bool(clean_src)
+    if enhance and cfg.get("upscale_ai", True):
+        # nguồn độ phân giải thấp: phóng to bằng AI (Real-ESRGAN) thay làm nét giả — người dùng 2026-12-04
+        try:
+            up_src = _ai_upscale(vsrc, src_size, (w, h), work, steps, "clean" if clean_src else "raw")
+        except progress.Cancelled:
+            raise
+        except Exception as e:      # noqa: BLE001 — không GPU / card lỗi / hết VRAM -> làm nét như cũ
+            print(f"Phóng to bằng AI không chạy được: {e} — làm nét thường", flush=True)
+            progress.detail(f"phóng to bằng AI không chạy được ({e}) — làm nét thường")
+            up_src = None
+        if up_src:
+            vsrc, x_size, x_enh = up_src, (w, h), False
+    export(vsrc, dst, work, cfg, w, h, x_size, blur_band, feather, ass_name, dub_track, boxes=boxes, enhance=x_enh,
            overlay_ass=overlay_ass)
     keep_proj = cfg.get("keep_project")
     if keep_proj:
         # dự án edit: đủ để sửa từng câu / xuất lại mà không lồng tiếng lại cả video (editproj.py). Lỗi chỉ ghi log
         try:
             from . import editproj
-            editproj.capture(Path(keep_proj), src, proj, cfg=cfg, sub_cfg=sub_cfg, w=w, h=h, src_size=src_size,
-                             band=band, feather=feather, boxes=boxes, enhance=enhance, blur_band=bool(blur_band),
+            # đã phóng to bằng AI: dự án giữ bản phóng to (xuất lại không phóng lại vài phút)
+            editproj.capture(Path(keep_proj), src, proj, cfg=cfg, sub_cfg=sub_cfg, w=w, h=h, src_size=x_size,
+                             band=band, feather=feather, boxes=boxes, enhance=x_enh, blur_band=bool(blur_band),
                              main_kind="autoio" if auto else ("proj" if tpl else "edited"), tpl=tpl,
-                             sub_lines=sub_lines if not proj.get("lines") else None, clean=clean_src,
+                             sub_lines=sub_lines if not proj.get("lines") else None, clean=up_src or clean_src,
                              overlay=overlay)
-            if clean_src and (Path(keep_proj) / "clean.mp4").is_file():
+            if (up_src or clean_src) and (Path(keep_proj) / "clean.mp4").is_file():
                 clean_src = Path(keep_proj) / "clean.mp4"      # giữ lâu hơn work/: intro + xuất lại dùng bản này
         except progress.Cancelled:
             raise
@@ -525,13 +594,21 @@ def edit(src: Path, dst: Path, work: Path, cfg: dict) -> dict:
             traceback.print_exc()
     if seg:
         from . import autoio
-        if auto.get("intro"):
-            _intro_src(auto["intro"], clean_src or src, band, cfg, proj, dub_track, keep_proj, dst.parent)
+        it = auto.get("intro")
+        if it and it.get("style") == "hook":
+            # mở đầu bằng cao trào: đoạn 2–4 s hấp dẫn nhất cắt từ chính bản edit vừa xuất (autoio.pick_hook)
+            cues = [(float(x["start"]), float(x["end"]), t) for x, t in zip(sub_lines, sub_texts)]
+            progress.step("Chọn đoạn cao trào để mở đầu video")
+            pick = steps.run("hook", [cues, it.get("tc")],
+                             lambda: autoio.pick_hook(cues, duration(src), sub_cfg.get("context", ""), it.get("tc")),
+                             label="AI chọn đoạn cao trào để mở đầu")
+            autoio.apply_hook(it, dst, pick, overlay)
+        elif it:
+            _intro_src(it, clean_src or src, band, cfg, proj, dub_track, keep_proj, dst.parent)
         if cfg.get("auto_io_finish"):
             cfg["auto_io_finish"](auto)      # giọng đọc lời mời outro: đọc sau lồng tiếng (máy chủ giọng nói đang bật)
         try:
-            autoio.assemble(dst.parent, dst, final, auto, int(out.get("crf", 20)), out.get("preset", "medium"),
-                            work / f"{src.stem}_io")
+            autoio.assemble(dst.parent, dst, final, auto, *enc(cfg), work / f"{src.stem}_io")
         finally:
             if not cfg.get("keep_base"):
                 dst.unlink(missing_ok=True)
@@ -546,8 +623,7 @@ def edit(src: Path, dst: Path, work: Path, cfg: dict) -> dict:
         progress.step("Áp mẫu edit (intro / outro, hiệu ứng)")
         keep = cfg.get("keep_base") if auto else None
         try:
-            vtemplate.apply(dst, final, work, tpl, work.parent, crf=int(out.get("crf", 20)),
-                            preset=out.get("preset", "medium"), auto=auto)
+            vtemplate.apply(dst, final, work, tpl, work.parent, crf=enc(cfg)[0], preset=enc(cfg)[1], auto=auto)
             if keep:
                 # giữ bản edit chưa intro / outro: sửa chữ intro / outro sau này chỉ dựng lại bước này (autoio.rerender)
                 Path(keep).parent.mkdir(parents=True, exist_ok=True)
@@ -560,4 +636,5 @@ def edit(src: Path, dst: Path, work: Path, cfg: dict) -> dict:
             dst.unlink(missing_ok=True)
     steps.clear()            # edit xong: lần Edit lại sau dịch / đọc mới
     return {"sub_lines": n_lines, "band": band, "dubbed": bool(dub_track), "text_source": source,
-            "boxes": len(boxes), "ai_erased": bool(clean_src), "text_vi": len(overlay)}
+            "boxes": len(boxes), "ai_erased": erased, "text_vi": len(overlay),
+            "upscaled": bool(up_src)}

@@ -594,15 +594,32 @@
       const r = await fetch(`/videos/${key}/studio/open`, { method: 'POST' }).catch(() => null);
       if (!r || r.status !== 204) window.open(`/videos/${key}/studio`, 'dy-studio-' + key.replace('/', '_'), 'width=1440,height=900');
     });
+    // Tự kiểm tra (_qc.html): bấm mốc giờ = tua bản đã edit tới đó (đang xem bản gốc thì chuyển sang bản edit trước)
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest?.('[data-seek]'); if (!b) return;
+      const box = b.closest('dialog') || document, t = Math.max(0, parseFloat(b.dataset.seek) - 0.5);
+      const go = (v) => { v.currentTime = t; v.play?.().catch(() => {}); };
+      const v = box.querySelector('video.vv-video');
+      if (!v) return;
+      if ((v.getAttribute('src') || '').includes('/media/edited/')) return go(v);
+      const eb = box.querySelector('[data-vv-src*="/media/edited/"]');
+      if (!eb) return go(v);
+      eb.click();
+      const v2 = box.querySelector('video.vv-video');
+      v2.addEventListener('loadedmetadata', () => go(v2), { once: true });
+    });
     // Lưu video đã edit về máy: app desktop -> hộp "Lưu thành…" của Windows (máy chủ mở, 204 = bấm Huỷ);
     // trình duyệt thường / điện thoại (404) -> tải file, trình duyệt hỏi chỗ lưu theo cài đặt của nó
+    // (cùng cách cho [data-save-post] + [data-save-get]: Tải cover / Ảnh bìa Douyin ở tab Cover)
     document.addEventListener('click', async (e) => {
-      const b = e.target.closest?.('[data-save-video]'); if (!b) return;
+      const b = e.target.closest?.('[data-save-video], [data-save-post]'); if (!b || b.disabled) return;
       const key = b.dataset.saveVideo;
+      const post = key ? `/videos/${key}/save-file` : b.dataset.savePost;
+      const get = key ? `/videos/${key}/file` : b.dataset.saveGet;
       b.disabled = true;
       try {
-        const r = await fetch(`/videos/${key}/save-file`, { method: 'POST' });
-        if (r.status === 404) { location.href = `/videos/${key}/file`; return; }
+        const r = await fetch(post, { method: 'POST' });
+        if (r.status === 404) { location.href = get; return; }
         if (r.status === 204) return;
         const t = await r.text();
         toast(t, r.ok);
