@@ -2693,3 +2693,9 @@ th.th-sort .th-subs a.th-sub { display: inline; margin: 0; }
 .ai-card > .row:first-child b, .ai-card > .row:first-child .pill { white-space: nowrap; }
 .ai-card > .row:first-child .pill { font-size: 12px; padding: 0; }
 .ai-card > p.small { min-height: calc(3 * 1.5em); }
+
+/* Cài đặt › Dung lượng (_disk.html) */
+.disk-list { display: flex; flex-direction: column; gap: 6px; max-width: 560px; }
+.disk-it { display: flex; align-items: center; gap: 8px; margin: 0; }
+.disk-it > span { flex: 1; min-width: 0; }
+.disk-sz { font-variant-numeric: tabular-nums; white-space: nowrap; }

@@ -98,6 +98,16 @@
   </div>
 </section>
 
+{# Dung lượng (diskclean.py) #}
+<section class="section" id="dung-luong" aria-labelledby="h-disk">
+  <h2 id="h-disk">Dung lượng</h2>
+  <div class="card">
+    <div id="disk-box" hx-get="/partials/disk" hx-trigger="load" hx-swap="outerHTML">
+      <div class="set-row"><div class="set-label"><b>dytool đang dùng</b></div><div>Đang tính…</div></div>
+    </div>
+  </div>
+</section>
+
 {# Gỡ lỗi (debugmode.py) #}
 <section class="section" id="go-loi" aria-labelledby="h-dbg">
   <h2 id="h-dbg">Gỡ lỗi</h2>
@@ -152,6 +162,7 @@
   <a href="#thong-bao">Thông báo</a>
   <a href="#dien-thoai">Điện thoại</a>
   <a href="#sao-luu">Sao lưu</a>
+  <a href="#dung-luong">Dung lượng</a>
   <a href="#go-loi">Gỡ lỗi</a>
   <a href="#thong-tin">Thông tin</a>
 </aside>

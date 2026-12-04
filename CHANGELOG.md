@@ -8,6 +8,14 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.9.5] — 2026-12-04
+
+**Dọn dung lượng**
+
+- ✨ **Cài đặt › Dung lượng**: xem dytool đang chiếm bao nhiêu ổ đĩa và dọn những thứ xoá được — model Whisper medium không dùng khi lồng tiếng (~1,5 GB), bộ nhớ đệm của hồ sơ trình duyệt (vẫn giữ đăng nhập), thùng rác hồ sơ trình duyệt, file FFmpeg thừa, bộ nhớ tạm npm, bản sao dữ liệu cũ. Chọn mục rồi bấm Dọn — thường lấy lại được 3–4 GB.
+
+---
+
 ## [0.9.4] — 2026-12-04
 
 **Soát giao diện: không còn chỗ bị cắt, chữ thống nhất**

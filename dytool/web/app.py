@@ -599,6 +599,31 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         store.log(f"Gỡ lỗi: {'hiện' if on else 'ẩn'} cửa sổ trình duyệt khi đăng")
         return tpl.TemplateResponse(request, "_debug.html", {"dbg_show": debugmode.show_browser()})
 
+    def _disk_html(request: Request) -> HTMLResponse:
+        from .. import diskclean
+        return tpl.TemplateResponse(request, "_disk.html", {"dk": diskclean.snapshot(), "dkfmt": diskclean.fmt})
+
+    @app.get("/partials/disk", response_class=HTMLResponse)
+    async def disk_get(request: Request, rescan: int = 0):
+        """Cài đặt › Dung lượng (diskclean.py): đo ở nền, khối tự hỏi lại khi đang đo / dọn."""
+        from .. import diskclean
+        s = diskclean.snapshot()
+        if rescan or (s["state"] == "idle" and not s["at"]):
+            diskclean.scan(cfg)
+        return _disk_html(request)
+
+    @app.post("/settings/disk-clean", response_class=HTMLResponse)
+    async def disk_clean(request: Request):
+        from .. import diskclean
+        form = await request.form()
+        keys = [str(k) for k in form.getlist("k")]
+        if not keys:
+            return PlainTextResponse("Chưa chọn mục nào", 400)
+        if not diskclean.clean(keys, cfg):
+            return PlainTextResponse("Đang đo / dọn, chờ chút rồi thử lại", 400)
+        store.log("Dọn dung lượng: " + ", ".join(keys))
+        return _disk_html(request)
+
     def _tg_ctx() -> dict:
         from .. import notify
         tg = notify.load()
