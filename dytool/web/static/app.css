@@ -2616,3 +2616,32 @@ fieldset.vs-lock[disabled] summary, fieldset.vs-lock[disabled] label { pointer-e
   color: var(--primary-text); cursor: pointer; }
 .qc-t:hover { text-decoration: underline; }
 span.qc-t { cursor: default; }
+
+/* ===================== PHẢN HỒI KHI BẤM (người dùng 2026-12-04: "bấm đâu cũng nên có hiệu ứng") =====================
+   Nhấn = lún 1px + hơi nhỏ lại; đang chờ máy chủ = nút có vòng quay + mờ, không bấm lặp (script cuối base.html);
+   chờ > 150 ms = vạch chạy trên đầu cửa sổ. */
+:where(.btn, button, [role=button], [role=tab], summary, .nav-item, label.chip, .chip, a.card, [data-vview]) {
+  transition-property: background, border-color, box-shadow, color, transform, opacity;
+  transition-duration: .12s, .12s, .12s, .12s, .06s, .12s; }
+:where(.btn, button, [role=button], [role=tab], label.chip, .chip):not(:disabled):active { transform: translateY(1px) scale(.97); }
+:where(.nav-item, summary, a.card, [data-vview]):active { transform: translateY(1px); }
+.winctl button:active { transform: none; }
+.btn.dy-busy, button.dy-busy { position: relative; cursor: progress; pointer-events: none; opacity: .8; }
+.btn.dy-busy::before, button.dy-busy::before { content: ""; flex: none; display: inline-block; width: 12px; height: 12px;
+  border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .7s linear infinite; }
+.btn.icon.dy-busy > svg, button.dy-busy.icon > svg { display: none; }
+.dy-busy-soft { opacity: .6; cursor: progress; transition: opacity .12s; }
+#dy-loadbar { position: fixed; top: 0; left: 0; right: 0; height: 2px; z-index: 2147483000; pointer-events: none;
+  overflow: hidden; opacity: 0; transition: opacity .15s; }
+#dy-loadbar::before { content: ""; position: absolute; top: 0; bottom: 0; width: 35%; background: var(--primary);
+  animation: run-slide 1s ease-in-out infinite; }
+html.dy-loading #dy-loadbar { opacity: 1; }
+html.dy-loading, html.dy-loading * { cursor: progress; }
+@media (prefers-reduced-motion: reduce) {
+  :where(.btn, button, [role=button], [role=tab], summary, .nav-item, label.chip, .chip, a.card, [data-vview]):active { transform: none; }
+  #dy-loadbar::before { animation-duration: 2.5s; }
+}
+/* nút đặt vị trí bằng transform (ảnh kênh bật / tắt ở menu) — giữ vị trí khi nhấn */
+.nav-chan-row > .av-tgl:active { transform: translateY(-50%) scale(.92); }
+.chan-cell .av-tgl:active { transform: scale(.92); }
+@media (max-width: 900px) { .nav-chan-row > .av-tgl:active { transform: translate(-50%, -50%) scale(.92); } }

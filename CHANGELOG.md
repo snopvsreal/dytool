@@ -8,6 +8,16 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.9.2] — 2026-12-04
+
+**Bấm đâu cũng thấy đã bấm**
+
+- 🎨 **Mọi nút có hiệu ứng khi nhấn** (lún xuống), mục menu / chip lọc / tab / ô video cũng vậy.
+- 🎨 **Đang chờ app trả lời**: nút vừa bấm hiện vòng quay và không bấm lặp được; chờ lâu thì có vạch chạy trên đầu cửa sổ.
+- ✨ **Quét nguồn báo ngay** "Đang quét nguồn …" (hoặc "Đã xếp hàng…" khi app đang bận việc khác), không tải lại trang kênh.
+
+---
+
 ## [0.9.1] — 2026-12-04
 
 **Chuyển chỗ cài · gói gọn mọi thứ trong 1 thư mục · cập nhật hỏi GitHub trước**

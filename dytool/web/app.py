@@ -3089,8 +3089,9 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         return HTMLResponse('<span class="small muted">Đang lấy link bài… tự hiện khi xong</span>')
 
     @app.post("/pages/{pid}/scan")
-    def scan_now(pid: int):
-        """Nút "Quét nguồn ngay": quét cả khi chạy tự động đang tắt (luồng việc bấm tay) / kênh đang tắt."""
+    def scan_now(pid: int, request: Request):
+        """Nút "Quét nguồn ngay": quét cả khi chạy tự động đang tắt (luồng việc bấm tay) / kênh đang tắt.
+        Bấm trong app (htmx) -> trả thông báo ngay (dy-note), không tải lại trang."""
         page = store.one("SELECT name FROM pages WHERE id=?", (pid,))
         if not page:
             return PlainTextResponse("Không có kênh này", 404)
@@ -3100,6 +3101,10 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             return PlainTextResponse(str(e), 400)
         store.log(f"[{page['name']}] Bấm quét nguồn ngay" + (" — chờ việc đang chạy xong" if r == "queued" else ""),
                   page_id=pid)
+        if request.headers.get("HX-Request"):
+            msg = (f"Đã xếp hàng quét nguồn {page['name']} — chờ việc đang chạy xong" if r == "queued"
+                   else f"Đang quét nguồn {page['name']} — xem tiến trình ở thẻ Chạy tự động")
+            return Response("", headers={"HX-Trigger": json.dumps({"dy-note": msg})})
         return RedirectResponse(f"/pages/{pid}", 303)
 
     # ---------------- Duyệt (trên trang Hôm nay, trong hộp xem trước video) ----------------

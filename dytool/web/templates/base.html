@@ -670,6 +670,11 @@
       const vv = document.getElementById('vview'); if (vv?.open) vv.close();
       setTimeout(() => window.__dyLiveNow?.(), 50);      // chờ htmx gỡ lớp htmx-request rồi vẽ lại
     });
+    // máy chủ báo đã nhận việc (HX-Trigger {"dy-note": "…"}) — vd Quét nguồn: hiện ngay, không chờ việc chạy xong
+    document.addEventListener('dy-note', (e) => {
+      toast(e.detail.value || 'Đã nhận', true);
+      setTimeout(() => window.__dyLiveNow?.(), 50);
+    });
     document.addEventListener('htmx:responseError', (e) => {
       const x = e.detail.xhr, body = (x.responseText || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
       const poll = (e.detail.elt.getAttribute('hx-trigger') || '').includes('every');   // poll lỗi lẻ tẻ: bỏ qua
@@ -704,5 +709,62 @@
     upd();
   }
 </script>
+<script>
+  // Bấm đâu cũng thấy đã bấm (người dùng 2026-12-04: "bấm Quét nguồn app đứng yên 1 lúc rồi mới thấy chạy"):
+  // nhấn = nút lún xuống (app.css "PHẢN HỒI KHI BẤM"); yêu cầu do người dùng bấm (trong 1,5 s sau cú bấm / Enter) ->
+  // nút đó hiện vòng quay + mờ, không bấm lặp; chờ > 150 ms thì có thêm vạch chạy trên đầu cửa sổ. Poll tự làm mới
+  // (hx-trigger every, cập nhật trực tiếp) không tính.
+  if (!window.__dyPress) {
+    window.__dyPress = true;
+    const CLICKABLE = 'button, .btn, a[href], [role=button], [role=tab], summary, [data-vview], [data-ch-set], label.chip, input[type=submit]';
+    let act = null, pending = 0, barT = 0;
+    const root = document.documentElement;
+    const note = (el) => { if (el && !el.disabled) act = { el, t: Date.now() }; };
+    document.addEventListener('pointerdown', (e) => note(e.target.closest?.(CLICKABLE)), true);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') note(e.target.closest?.(CLICKABLE) || e.target);
+    }, true);
+    document.addEventListener('submit', (e) => note(e.submitter || e.target.querySelector('[type=submit], button:not([type=button])') || e.target), true);
+    const fresh = () => act && Date.now() - act.t < 1500;
+    const start = (el) => {
+      if (el && el.isConnected && el.matches?.('button, .btn, input[type=submit]')) el.classList.add('dy-busy');
+      else if (el && el.isConnected) el.classList.add('dy-busy-soft');
+      pending++;
+      if (pending === 1) { clearTimeout(barT); barT = setTimeout(() => pending && root.classList.add('dy-loading'), 150); }
+      return el;
+    };
+    const stop = (el) => {
+      el?.classList?.remove('dy-busy', 'dy-busy-soft');
+      pending = Math.max(0, pending - 1);
+      if (!pending) { clearTimeout(barT); root.classList.remove('dy-loading'); }
+    };
+    // htmx (hx-boost, hx-post…, htmx.ajax)
+    document.addEventListener('htmx:beforeSend', (e) => {
+      const trig = e.detail.elt?.getAttribute?.('hx-trigger') || '';
+      if (/\bevery\b/.test(trig) || !fresh()) return;
+      e.detail.xhr.__dyEl = start(act.el); act = null;
+      setTimeout(() => { if (e.detail.xhr.__dyEl !== undefined) { stop(e.detail.xhr.__dyEl); e.detail.xhr.__dyEl = undefined; } }, 60000);
+    });
+    const done = (e) => {
+      const x = e.detail.xhr; if (!x || x.__dyEl === undefined) return;
+      stop(x.__dyEl); x.__dyEl = undefined;
+    };
+    ['htmx:afterRequest', 'htmx:sendError', 'htmx:timeout', 'htmx:xhr:abort'].forEach(n => document.addEventListener(n, done));
+    // fetch() của các script trong trang (mở hộp xem video, Lưu về máy…) — bỏ qua yêu cầu cập nhật trực tiếp
+    const ofetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const url = String(input && input.url || input), live = init?.headers && (init.headers['X-Live'] || init.headers['x-live']);
+      if (live || url.includes('/partials/rev') || !fresh()) return ofetch(input, init);
+      const el = start(act.el); act = null;
+      let closed = false;
+      const end = () => { if (!closed) { closed = true; stop(el); } };
+      setTimeout(end, 60000);
+      return ofetch(input, init).finally(end);
+    };
+    // trang thay toàn bộ (hx-boost) -> nút cũ đã mất; dọn vạch chạy nếu đếm lệch
+    document.addEventListener('htmx:afterSettle', () => { if (!pending) root.classList.remove('dy-loading'); });
+  }
+</script>
+<div id="dy-loadbar" aria-hidden="true"></div>
 </body>
 </html>
