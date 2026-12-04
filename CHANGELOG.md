@@ -8,6 +8,14 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.9.3] — 2026-12-04
+
+**Sửa lỗi đăng Facebook**
+
+- 🛠️ **Đăng Facebook không còn kẹt sau bước điền mô tả** ("Locator.click: Timeout 120000ms exceeded" ở "Chi tiết về thước phim"): bước bấm ra ngoài để đóng gợi ý #hashtag giờ chỉ chờ vài giây, bị che thì bấm cách khác, vẫn không được thì đăng tiếp.
+
+---
+
 ## [0.9.2] — 2026-12-04
 
 **Bấm đâu cũng thấy đã bấm**

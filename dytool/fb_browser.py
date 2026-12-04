@@ -145,6 +145,29 @@ def _btn(page, labels):
     return page.get_by_role("button", name=_names(labels))
 
 
+def _click_away(page) -> None:
+    """Đóng gợi ý #hashtag sau khi gõ mô tả bằng cách bấm vào tiêu đề "Chi tiết về thước phim". Không bao giờ ném lỗi:
+    tiêu đề bị lớp khác che / nằm ngoài màn hình (máy khác, cửa sổ hẹp) thì click thường chờ mãi -> chỉ chờ 3 s, rồi
+    bấm bằng JS, rồi bỏ focus ô soạn thảo. KHÔNG bấm Escape (có thể hỏi huỷ bài)."""
+    try:
+        det = page.get_by_text(_names(L_DETAILS)).first
+        if det.count():
+            try:
+                det.click(timeout=3000)
+                return
+            except Exception:       # noqa: BLE001
+                pass
+            try:
+                det.dispatch_event("mousedown", timeout=2000)
+                det.dispatch_event("mouseup", timeout=2000)
+                det.dispatch_event("click", timeout=2000)
+            except Exception:       # noqa: BLE001
+                pass
+        page.evaluate("() => { const a = document.activeElement; if (a && a.blur) a.blur(); }")
+    except Exception as e:      # noqa: BLE001
+        print(f"Không đóng được gợi ý hashtag (bỏ qua): {e}", flush=True)
+
+
 # ô mô tả của trình đăng thước phim: ưu tiên ô có nhãn / chữ gợi ý về mô tả, không thì ô soạn thảo đầu tiên đang hiện
 _CAPTION_HINT = ("mô tả", "description", "describe", "caption", "viết gì", "write something", "chú thích")
 
@@ -671,9 +694,9 @@ def publish(data_dir: Path, video: Path, caption: str, cfg: dict, dry_run: bool 
                 _fill_caption(page, caption, log_dir, stamp)
                 page.screenshot(path=str(log_dir / f"{stamp}_{video.stem}_caption.png"))
                 # đóng gợi ý hashtag đang mở bằng cách bấm ra ngoài
-                det = page.get_by_text(_names(L_DETAILS)).first
-                if det.count():
-                    det.click()
+                # Chỉ để đóng gợi ý — KHÔNG được làm hỏng lượt đăng: máy khác có lớp phủ / cửa sổ hẹp che tiêu đề
+                # -> click thường chờ hết 120 s rồi lỗi "Locator.click: Timeout" (người dùng 2026-12-04)
+                _click_away(page)
                 page.wait_for_timeout(500)
 
             # ảnh cover: thử ở bước Chi tiết; bước này không có mục ảnh thu nhỏ thì thử ở từng bước sau (Chỉnh sửa…)
