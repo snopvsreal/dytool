@@ -74,7 +74,38 @@ def page_voices(s: dict) -> dict:
         picked = (s.get(f"voice_{g}_profile") or "").strip()
         if picked:
             out[g] = {"name": picked, "fixed": True}
+    # giọng nhân vật thứ 2, 3 mỗi giới (speakers.py): chọn sẵn trong Giọng đã lưu, không thì thiết kế theo mô tả cố định
+    # khác giọng chính (OmniVoice instruct chỉ điều khiển giới tính / tuổi / cao độ) + seed riêng
+    for key, (instruct, add) in VOICE_VARIANTS.items():
+        picked = (s.get(f"voice_{key}_profile") or "").strip()
+        if picked:
+            out[key] = {"name": picked, "fixed": True}
+        else:
+            tag2 = hashlib.md5(f"{instruct}|{seed + add}".encode()).hexdigest()[:6]
+            out[key] = {"name": f"dy-{'nu' if key.startswith('female') else 'nam'}{key[-1]}-{tag2}",
+                        "instruct": instruct, "seed": seed + add}
     return out
+
+
+# giọng tự thiết kế cho nhân vật phụ (khoá = giới + thứ tự nhân vật; chính = "male" / "female")
+VOICE_VARIANTS = {
+    "male2": ("male, middle-aged, low pitch", 11),
+    "male3": ("male, young adult, high pitch", 23),
+    "female2": ("female, middle-aged, moderate pitch", 15),
+    "female3": ("female, teenager, high pitch", 27),
+}
+VOICE_LABELS = {"male": "Nam", "male2": "Nam 2", "male3": "Nam 3",
+                "female": "Nữ", "female2": "Nữ 2", "female3": "Nữ 3"}
+
+
+def voice_key(gender: str, rank: int = 0) -> str:
+    """Giới tính + thứ tự nhân vật trong giới đó (0 = nói nhiều nhất) -> khoá giọng trong cfg["voices"]."""
+    g = "female" if gender == "female" else "male"
+    return g if not rank else f"{g}{min(int(rank), 2) + 1}"
+
+
+def key_gender(key: str | None) -> str:
+    return "female" if str(key or "").startswith("female") else "male"
 
 
 class VoiceStudio:
@@ -180,6 +211,18 @@ class VoiceStudio:
         voices = self.cfg.get("voices") or {}
         if gender in voices:
             return voices[gender]
+        if gender and gender not in ("male", "female"):
+            # khoá nhân vật phụ ("male2"…) nhưng cấu hình cũ chưa có -> giọng thiết kế sẵn, không có nữa thì giọng chính
+            base = key_gender(gender)
+            if gender in VOICE_VARIANTS:
+                instruct, add = VOICE_VARIANTS[gender]
+                import hashlib
+                seed = int(self.cfg.get("voice_seed") or 7) + add
+                tag = hashlib.md5(f"{instruct}|{seed}".encode()).hexdigest()[:6]
+                return {"name": f"dy-{'nu' if base == 'female' else 'nam'}{gender[-1]}-{tag}", "instruct": instruct,
+                        "seed": seed}
+            if base in voices:
+                return voices[base]
         return {"name": self.cfg.get("voice", "dytool-vi"), "instruct": self.cfg.get("voice_instruct", ""),
                 "seed": self.cfg.get("voice_seed", 42), "ref_audio": self.cfg.get("voice_ref_audio", ""),
                 "ref_text": self.cfg.get("voice_ref_text", "")}
@@ -494,7 +537,22 @@ def dub_audio(video: Path, segments: list[dict], work: Path, cfg: dict,
                             lambda: detect_genders(vocals, utts), label="Nhận giọng nam/nữ")
     else:
         genders = [mode] * len(utts)
-    voice_names = {g: vs.ensure_voice(work, vs.voice_spec(g)) for g in set(genders)}
+    # mỗi nhân vật 1 giọng (speakers.py): gom các lượt theo giọng người nói; giới tính theo cả nhân vật
+    ranks = [0] * len(utts)
+    if cfg.get("speakers", True) and len(utts) > 1:
+        from . import speakers
+        try:
+            r = steps.run("speakers", [[[u["start"], u["end"]] for u in utts], genders, mode, speakers.VERSION],
+                          lambda: speakers.assign(vocals, utts, genders, fixed_gender=mode != "auto"),
+                          label="Nhận ra từng nhân vật theo giọng nói")
+            genders, ranks = r["genders"], r["speakers"]
+            if r.get("n", 1) > 1:
+                progress.detail(f"{r['n']} nhân vật")
+        except Exception as e:      # noqa: BLE001 — chỉ là phần thêm: lỗi thì mỗi giới 1 giọng như trước
+            progress.check()
+            progress.detail(f"không nhận ra được nhân vật ({e}) — mỗi giới 1 giọng")
+    keys = [voice_key(g, k) for g, k in zip(genders, ranks)]
+    voice_names = {k: vs.ensure_voice(work, vs.voice_spec(k)) for k in dict.fromkeys(keys)}
 
     pc = pace(cfg)
     max_drift = pc["drift"]
@@ -539,7 +597,7 @@ def dub_audio(video: Path, segments: list[dict], work: Path, cfg: dict,
         window = max(0.4, min(total, nxt + max_drift) - start - phrasing.COMMA_PAUSE * 0.5)
         clip = clip_dir / f"{i:03d}.wav"
         progress.detail(f"câu {i + 1}/{len(utts)}: {text[:60]}")
-        voice = voice_names[genders[i]]
+        voice = voice_names[keys[i]]
         # câu đã đọc ở lần trước (cùng chữ, khung thời gian, giọng, cài đặt đọc) -> dùng lại clip + mốc phụ đề
         tts_cfg = {k: cfg.get(k) for k in ("pace", "max_shorten", "num_step", "language", "voice_seed", "model",
                                             "recheck")}
@@ -556,7 +614,8 @@ def dub_audio(video: Path, segments: list[dict], work: Path, cfg: dict,
         subs += line["subs"]
         lines.append({"i": i, "start": round(start, 3), "d": round(d, 3), "window": round(window, 3),
                       "src": [round(u["start"], 3), round(u["end"], 3)], "zh": u["text"], "asr": u.get("asr", ""),
-                      "vi0": text, "vi": said, "gender": genders[i], "voice": voice, "clip": str(clip),
+                      "vi0": text, "vi": said, "gender": genders[i], "vkey": keys[i], "voice": voice,
+                      "clip": str(clip),
                       "subs": line["subs"], "heard": line.get("heard", ""), "score": line.get("score"),
                       "seed": line.get("seed"), "rereads": line.get("rereads", 0),
                       "rate": round(phrasing.syl(said) / max(d, 0.1), 2)})

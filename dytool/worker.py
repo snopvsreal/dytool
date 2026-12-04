@@ -44,7 +44,8 @@ def release_models() -> bool:
     import sys
     freed = False
     for mod, fn in (("dytool.subtitles", "_whisper"), ("dytool.hardsub", "_ocr"), ("dytool.gender", "_model"),
-                    ("dytool.inpaint", "_model"), ("dytool.upscale", "_model")):
+                    ("dytool.inpaint", "_model"), ("dytool.upscale", "_model"),
+                    ("dytool.speakers", "_session")):
         f = getattr(sys.modules.get(mod), fn, None)
         if f is not None and f.cache_info().currsize:
             f.cache_clear()
@@ -526,6 +527,7 @@ class Worker:
         dub["duck_bg"] = bool(s.get("dub_duck_bg", True))
         dub["gender"] = s["gender"]
         dub["recheck"] = bool(s.get("dub_recheck", True))
+        dub["speakers"] = bool(s.get("dub_speakers", True))   # mỗi nhân vật 1 giọng (speakers.py)
         from .dub import page_voices
         dub["voices"] = page_voices(s)
         sub = e["subtitles"]

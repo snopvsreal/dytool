@@ -1,5 +1,5 @@
 {
- "source": "VieNeu-TTS v3 Turbo (SDK vieneu 3.8.5)",
+ "source": "VieNeu-TTS v3 Turbo (SDK vieneu 3.8.5) + SDK vieneu 3.8.6",
  "text": "Xin chào các bạn, hôm nay mình sẽ kể cho các bạn nghe một câu chuyện rất thú vị. Nhớ theo dõi đến cuối video nhé.",
  "voices": [
   {
@@ -176,6 +176,27 @@
    "pick": false,
    "file": "24.flac",
    "dur": 6.09
+  },
+  {
+   "id": "Anh Khôi",
+   "label": "Anh Khôi — Nam · Bắc · Phong cách kể chuyện",
+   "pick": true,
+   "file": "25.flac",
+   "dur": 5.82
+  },
+  {
+   "id": "Minh Quân Pro",
+   "label": "Minh Quân Pro — Nam · Bắc · Phong cách tự nhiên",
+   "pick": true,
+   "file": "26.flac",
+   "dur": 5.7
+  },
+  {
+   "id": "Mạnh Dũng",
+   "label": "Mạnh Dũng — Nam · Bắc · Phong cách tự nhiên",
+   "pick": false,
+   "file": "27.flac",
+   "dur": 5.52
   }
  ]
 }

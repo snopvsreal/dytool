@@ -1,0 +1,13 @@
+{
+ "source": "Piper rhasspy/piper-voices@9642c3d66c983be64ac78d7c95eaa30aee17f638",
+ "text": "Xin chào các bạn, hôm nay mình sẽ kể cho các bạn nghe một câu chuyện rất thú vị. Nhớ theo dõi đến cuối video nhé.",
+ "voices": [
+  {
+   "id": "VAIS-1000 Nữ",
+   "preset": "vais1000",
+   "gender": "female",
+   "file": "p01.flac",
+   "dur": 5.57
+  }
+ ]
+}

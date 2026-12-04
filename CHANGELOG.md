@@ -8,6 +8,16 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.8.2] — 2026-12-04
+
+**Mỗi nhân vật 1 giọng riêng · thêm 14 giọng tiếng Việt (6 giọng nữ)**
+
+- ✨ **Mỗi nhân vật 1 giọng lồng tiếng riêng**: dytool nhận ra ai đang nói theo giọng gốc (model CAM++ 28 MB, tự tải lần đầu) — video nhiều người cùng giới không còn chung 1 giọng. Mỗi giới tối đa 3 giọng (Nam, Nam 2, Nam 3, Nữ, Nữ 2, Nữ 3); giọng phụ tự thiết kế khác giọng chính, hoặc chọn giọng đã lưu ở Cài đặt kênh › Edit & lồng tiếng. Người nói ít (< 3 giây) dùng giọng chính. Tắt ở Cài đặt kênh hoặc Cài đặt riêng của video.
+- ✨ Xem lại bản edit: đổi giọng từng câu giữa Nam / Nam 2 / Nam 3 / Nữ / Nữ 2 / Nữ 3; khối trên dòng thời gian tô màu theo nhân vật.
+- ✨ **Thư viện giọng có sẵn 25 → 39 giọng (17 giọng nữ)**: thêm 3 giọng VieNeu-TTS (Anh Khôi, Minh Quân Pro, Mạnh Dũng), 10 giọng mẫu Supertonic 3 (5 nữ, 5 nam) và 1 giọng nữ VAIS-1000. Lọc theo nguồn ở Giọng nói › Giọng đã lưu. Video dùng giọng Supertonic nên bật nhãn "nội dung AI" khi đăng (điều kiện giấy phép).
+
+---
+
 ## [0.8.1] — 2026-12-04
 
 **Video nét hơn, tự kiểm tra trước khi duyệt, mở đầu bằng cao trào**

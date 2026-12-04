@@ -183,7 +183,8 @@ def state(data: Path, pid: int, vid: str, proj: dict | None = None) -> dict | No
         clip = d / ln["clip"]
         lines.append({"i": ln["i"], "start": ln["start"], "d": ln["d"], "end": round(ln["start"] + ln["d"], 3),
                       "window": ln.get("window"), "src": ln.get("src"), "zh": ln.get("zh", ""), "asr": ln.get("asr", ""),
-                      "vi": ln.get("vi", ""), "gender": ln.get("gender"), "heard": ln.get("heard", ""),
+                      "vi": ln.get("vi", ""), "gender": ln.get("gender"), "vkey": ln.get("vkey") or ln.get("gender"),
+                      "heard": ln.get("heard", ""),
                       "score": ln.get("score"), "rate": ln.get("rate"), "muted": bool(ln.get("muted")),
                       "edited": bool(ln.get("edited")), "flags": fl, "warn": any(f["warn"] for f in fl),
                       "clip": base + ln["clip"] + (f"?v={int(clip.stat().st_mtime)}" if clip.is_file() else "")})
@@ -333,7 +334,7 @@ def redo_line(data: Path, pid: int, vid: str, i: int, ecfg: dict, text: str | No
     câu, trộn bản nháp. Trả lời nhắn ngắn."""
     import random
     from . import autoio, phrasing, progress
-    from .dub import VoiceStudio, pace, read_checked
+    from .dub import VOICE_LABELS, VoiceStudio, key_gender, pace, read_checked
     from .subtitles import retranslate_line
     d = pdir(data, pid, vid)
     with _lock(pid, vid):
@@ -364,10 +365,13 @@ def redo_line(data: Path, pid: int, vid: str, i: int, ecfg: dict, text: str | No
         raise RuntimeError("Máy chủ giọng nói chưa bật được — xem trang Giọng nói")
     vs = VoiceStudio(dub_cfg)
     voice = ln.get("voice")
-    g = gender if gender in ("male", "female") else ln.get("gender")
-    if g != ln.get("gender") or not voice:
-        voice = vs.ensure_voice(d, vs.voice_spec(g))
-        note.append("đổi giọng " + ("nữ" if g == "female" else "nam"))
+    # gender = khoá giọng (dub.VOICE_LABELS): male / male2 / male3 / female… — mỗi nhân vật 1 giọng
+    cur = ln.get("vkey") or ln.get("gender") or "male"
+    key = gender if gender in VOICE_LABELS else cur
+    g = key_gender(key)
+    if key != cur or not voice:
+        voice = vs.ensure_voice(d, vs.voice_spec(key))
+        note.append("đổi giọng " + VOICE_LABELS[key].lower())
     seed = random.randint(1, 99999) if new_seed else ln.get("seed")
     ver = int(ln.get("ver") or 0) + 1
     clip = d / "clips" / f"{int(i):03d}_v{ver}.wav"
@@ -381,7 +385,7 @@ def redo_line(data: Path, pid: int, vid: str, i: int, ecfg: dict, text: str | No
         old = ln.get("clip")
         ln.update(vi=r["text"], d=round(min(r["d"], total - float(ln["start"])), 3), clip=f"clips/{clip.name}",
                   subs=r["subs"], heard=r.get("heard", ""), score=r.get("score"), seed=r.get("seed"),
-                  rereads=r.get("rereads", 0), gender=g, voice=voice, edited=True, ver=ver,
+                  rereads=r.get("rereads", 0), gender=g, vkey=key, voice=voice, edited=True, ver=ver,
                   rate=round(phrasing.syl(r["text"]) / max(r["d"], 0.1), 2))
         if old and old != ln.get("clip0") and old != ln["clip"]:
             (d / old).unlink(missing_ok=True)

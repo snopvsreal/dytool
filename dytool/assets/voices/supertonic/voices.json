@@ -1,0 +1,76 @@
+{
+ "source": "Supertonic 3 (SDK supertonic 1.3.1)",
+ "text": "Xin chào các bạn, hôm nay mình sẽ kể cho các bạn nghe một câu chuyện rất thú vị. Nhớ theo dõi đến cuối video nhé.",
+ "voices": [
+  {
+   "id": "Supertonic Nữ 1",
+   "preset": "F1",
+   "gender": "female",
+   "file": "s01.flac",
+   "dur": 10.37
+  },
+  {
+   "id": "Supertonic Nữ 2",
+   "preset": "F2",
+   "gender": "female",
+   "file": "s02.flac",
+   "dur": 9.79
+  },
+  {
+   "id": "Supertonic Nữ 3",
+   "preset": "F3",
+   "gender": "female",
+   "file": "s03.flac",
+   "dur": 10.65
+  },
+  {
+   "id": "Supertonic Nữ 4",
+   "preset": "F4",
+   "gender": "female",
+   "file": "s04.flac",
+   "dur": 8.95
+  },
+  {
+   "id": "Supertonic Nữ 5",
+   "preset": "F5",
+   "gender": "female",
+   "file": "s05.flac",
+   "dur": 10.05
+  },
+  {
+   "id": "Supertonic Nam 1",
+   "preset": "M1",
+   "gender": "male",
+   "file": "s06.flac",
+   "dur": 10.38
+  },
+  {
+   "id": "Supertonic Nam 2",
+   "preset": "M2",
+   "gender": "male",
+   "file": "s07.flac",
+   "dur": 10.16
+  },
+  {
+   "id": "Supertonic Nam 3",
+   "preset": "M3",
+   "gender": "male",
+   "file": "s08.flac",
+   "dur": 8.59
+  },
+  {
+   "id": "Supertonic Nam 4",
+   "preset": "M4",
+   "gender": "male",
+   "file": "s09.flac",
+   "dur": 9.77
+  },
+  {
+   "id": "Supertonic Nam 5",
+   "preset": "M5",
+   "gender": "male",
+   "file": "s10.flac",
+   "dur": 10.36
+  }
+ ]
+}

@@ -340,6 +340,19 @@
             </select></div>
         {% endfor %}
       </div>
+      <label class="check"><input type="checkbox" name="dub_speakers" {{ 'checked' if s.dub_speakers }}>
+        <span>Mỗi nhân vật 1 giọng riêng</span></label>
+      <div class="grid g2" style="gap:0 12px">
+        {% for key, label in (('male2', 'Nhân vật nam thứ 2'), ('female2', 'Nhân vật nữ thứ 2'), ('male3', 'Nhân vật nam thứ 3'), ('female3', 'Nhân vật nữ thứ 3')) %}
+          {% set cur = s['voice_' ~ key ~ '_profile'] %}
+          <div><label for="vp-{{ key }}">{{ label }}</label>
+            <select id="vp-{{ key }}" name="voice_{{ key }}_profile">
+              <option value="">Tự thiết kế giọng khác giọng chính</option>
+              {% for pr in lib %}<option value="{{ pr.name }}" {{ 'selected' if cur == pr.name }}>{{ pr.name }}</option>{% endfor %}
+              {% if cur and cur not in lib|map(attribute='name')|list %}<option value="{{ cur }}" selected>{{ cur }} (không thấy trong Giọng đã lưu)</option>{% endif %}
+            </select></div>
+        {% endfor %}
+      </div>
       <label for="vm">Mô tả giọng nam</label>
       <input type="text" autocomplete="off" id="vm" name="voice_male" value="{{ s.voice_male }}">
       <label for="vf">Mô tả giọng nữ</label>

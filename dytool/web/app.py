@@ -417,14 +417,14 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
 
     def _voice_usage() -> dict[str, list[str]]:
         """tên giọng (chữ thường) -> kênh đang dùng nó để lồng tiếng."""
-        from ..dub import page_voices
+        from ..dub import VOICE_LABELS, page_voices
         use: dict[str, list[str]] = {}
         for pg in store.q("SELECT * FROM pages ORDER BY id"):
             s = store.page_settings(pg)
             if not s.get("dub_enabled"):
                 continue
             for g, v in page_voices(s).items():
-                use.setdefault(v["name"].lower(), []).append(f"{pg['name']} · {'nam' if g == 'male' else 'nữ'}")
+                use.setdefault(v["name"].lower(), []).append(f"{pg['name']} · {VOICE_LABELS.get(g, g).lower()}")
         return use
 
     def _channel_voices() -> list[dict]:
@@ -1325,7 +1325,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             return PlainTextResponse(str(e), 400)
         return _vs_back(f"Giọng nói: đã xoá giọng '{prof.get('name')}'")
 
-    # ----- Giọng tiếng Việt có sẵn (VieNeu-TTS, Apache-2.0 — voice_presets.py) -----
+    # ----- Giọng tiếng Việt có sẵn (VieNeu-TTS Apache-2.0, Supertonic 3 Open RAIL-M — voice_presets.py) -----
     @app.get("/voicestudio/presets/{key}/audio")
     def vs_preset_audio(key: str):
         from fastapi.responses import FileResponse
@@ -1352,7 +1352,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             return PlainTextResponse(str(e), 400)
         if not added:
             return _vs_back(tab="voices")
-        return _vs_back(f"Giọng nói: đã thêm {len(added)} giọng VieNeu vào Giọng đã lưu"
+        return _vs_back(f"Giọng nói: đã thêm {len(added)} giọng có sẵn vào Giọng đã lưu"
                         + (f" ({', '.join(added)})" if len(added) <= 3 else ""))
 
     def _safe_profiles() -> list[dict]:

@@ -6,6 +6,8 @@
   const B = document.body, PID = B.dataset.pid, VID = B.dataset.vid, BASE = `/videos/${PID}/${VID}/studio`;
   const $ = (id) => document.getElementById(id);
   const V = $('st-video'), DR = $('st-draft'), AUX = $('st-aux'), IO = $('st-io');
+  // giọng nhân vật (dub.VOICE_LABELS): mỗi nhân vật 1 giọng — chính + nhân vật thứ 2, 3 mỗi giới
+  const VKEYS = [['male', 'Nam'], ['male2', 'Nam 2'], ['male3', 'Nam 3'], ['female', 'Nữ'], ['female2', 'Nữ 2'], ['female3', 'Nữ 3']];
   const HD = 104;                     // bề rộng cột tên hàng (px) — khớp studio.css
   let S = null, sel = null, pps = 60, loadedMain = '', loadedDraft = '', jobWas = '', pollT = null, auxStop = null;
 
@@ -189,9 +191,10 @@
     if (S.mode === 'dub') {
       let ls = '';
       S.lines.forEach((l, n) => {
-        const cls = (l.muted ? 'mute' : l.warn ? 'warn' : l.gender === 'female' ? 'f' : '') + (l.edited ? ' ed' : '');
+        const vk = l.vkey || l.gender || 'male', sn = /\d$/.test(vk) ? ' s' + vk.slice(-1) : '';
+        const cls = (l.muted ? 'mute' : l.warn ? 'warn' : vk.startsWith('female') ? 'f' + sn : sn.trim()) + (l.edited ? ' ed' : '');
         ls += blk('line', l.i, l.start, l.end, cls, `${n + 1}. ${l.muted ? '(giọng gốc) ' : ''}${l.vi}`,
-                  `Câu ${n + 1}: ${l.vi}${l.warn ? '\n⚠ ' + l.flags.filter((f) => f.warn).map((f) => f.text).join(' · ') : ''}`);
+                  `Câu ${n + 1} · ${(VKEYS.find(([k]) => k === vk) || ['', 'Nam'])[1]}: ${l.vi}${l.warn ? '\n⚠ ' + l.flags.filter((f) => f.warn).map((f) => f.text).join(' · ') : ''}`);
       });
       rows += `<div class="tl-row"><div class="tl-hd">Lồng tiếng</div><div class="st-track">${ls}</div></div>`;
     }
@@ -311,7 +314,7 @@
       const flags = l.flags.map((f) => `<div class="st-flag ${f.warn ? 'warn' : ''}">${f.warn ? ICO.warn : ICO.info}<div>${esc(f.text)}` +
         (f.k === 'heard' && l.heard ? `<br>Máy nghe được: <q>${esc(l.heard)}</q>` : '') + '</div></div>').join('');
       P.innerHTML = `
-        <h2>Câu ${n} <span class="sub">${fmtM(l.start)} – ${fmtM(l.end)} · ${l.gender === 'female' ? 'giọng nữ' : 'giọng nam'}${l.edited ? ' · đã sửa' : ''}</span></h2>
+        <h2>Câu ${n} <span class="sub">${fmtM(l.start)} – ${fmtM(l.end)} · giọng ${(VKEYS.find(([k]) => k === (l.vkey || l.gender)) || ['', 'nam'])[1].toLowerCase()}${l.edited ? ' · đã sửa' : ''}</span></h2>
         ${flags}
         <div><div class="lbl">Câu gốc</div><div class="zh" lang="zh">${esc(l.zh)}</div>${l.asr && l.asr !== l.zh ? `<div class="asr" lang="zh">Nghe được: ${esc(l.asr)}</div>` : ''}</div>
         <div><div class="lbl"><span>Tiếng Việt (máy đọc câu này)</span><span>${l.rate ? l.rate.toFixed(1) + ' âm tiết / giây' : ''}</span></div>
@@ -329,9 +332,8 @@
           </div></div>
         <div><div class="lbl">Giọng đọc</div>
           <div class="row" style="align-items:center">
-            <div class="st-seg" role="group" aria-label="Giọng nam / nữ">
-              <button type="button" data-act="gender" data-g="male" aria-pressed="${l.gender !== 'female'}" ${dis}>Nam</button>
-              <button type="button" data-act="gender" data-g="female" aria-pressed="${l.gender === 'female'}" ${dis}>Nữ</button></div>
+            <div class="st-seg" role="group" aria-label="Giọng nhân vật">
+              ${VKEYS.map(([k, t]) => `<button type="button" data-act="gender" data-g="${k}" aria-pressed="${(l.vkey || l.gender || 'male') === k}" ${dis}>${t}</button>`).join('')}</div>
             <button type="button" class="ed-b" data-act="voice" ${dis} title="Đọc lại cùng câu, cách đọc khác">Đọc kiểu khác</button>
             <button type="button" class="ed-b" data-act="${l.muted ? 'unmute' : 'mute'}" ${dis}>${l.muted ? 'Dùng lại lồng tiếng' : 'Bỏ lồng tiếng câu này'}</button>
           </div></div>

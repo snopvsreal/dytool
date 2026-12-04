@@ -147,6 +147,12 @@ DEFAULT_PAGE_SETTINGS = {
     "voice_seed": 7,
     "voice_male_profile": "",       # tên giọng có sẵn trong thư viện VoiceStudio ("" = thiết kế theo mô tả + seed)
     "voice_female_profile": "",
+    "dub_speakers": True,           # mỗi nhân vật 1 giọng: nhận ra từng người nói (speakers.py), nhân vật thứ 2, 3 mỗi giới
+                                    # đọc bằng giọng phụ bên dưới
+    "voice_male2_profile": "",      # giọng nhân vật nam thứ 2 / 3, nữ thứ 2 / 3 ("" = tự thiết kế, dub.VOICE_VARIANTS)
+    "voice_male3_profile": "",
+    "voice_female2_profile": "",
+    "voice_female3_profile": "",
     "tpl": {},                      # Mẫu edit kiểu CapCut (vtemplate) — sửa ở cửa sổ Mẫu edit, áp sau bước edit chính
 }
 
@@ -154,7 +160,7 @@ DEFAULT_PAGE_SETTINGS = {
 # full = edit lại cả video · io = dựng lại intro / outro (nhanh) · cover = làm lại ảnh cover · caption = viết lại caption
 VIDEO_KEY_GROUPS = {
     "full": ("subs_enabled", "dub_enabled", "dub_text_only", "dub_keep_sfx", "dub_duck_bg", "dub_pace", "text_source",
-             "gender", "voice_male_profile", "voice_female_profile", "hflip"),
+             "gender", "voice_male_profile", "voice_female_profile", "dub_speakers", "hflip"),
     "io": ("auto_intro", "auto_intro_style", "auto_intro_dur", "auto_outro", "auto_outro_dur", "outro_cta", "outro_voice"),
     "cover": ("tt_cover", "tt_cover_style"),
     "caption": ("caption_template", "caption_ai"),

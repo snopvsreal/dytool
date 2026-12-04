@@ -1,0 +1,12 @@
+Đoạn giọng mẫu p01.flac được tạo bằng giọng Piper `vi_VN-vais1000-medium` — scripts/make_piper_voices.py
+(piper-tts 1.9.0; model huggingface.co/rhasspy/piper-voices bản 9642c3d66c983be64ac78d7c95eaa30aee17f638,
+SHA256 file .onnx 0567643f67b8329a46b3f0b549befc58e1e7e21ef558677768068d23a41d8471).
+
+  Giọng (model) : https://huggingface.co/rhasspy/piper-voices — MIT
+  Dữ liệu       : VAIS-1000 Vietnamese Speech Synthesis Corpus (VAIS), 1 người đọc nữ thu âm cho mục đích làm giọng
+                  tổng hợp — https://ieee-dataport.org/documents/vais-1000-vietnamese-speech-synthesis-corpus
+  License dữ liệu: Creative Commons Attribution 4.0 (CC BY 4.0) — https://creativecommons.org/licenses/by/4.0/
+                  (dùng thương mại được, phải ghi nguồn)
+
+Ghi nguồn (attribution): Voice derived from the VAIS-1000 Vietnamese Speech Synthesis Corpus (VAIS), CC BY 4.0,
+via the Piper voice vi_VN-vais1000-medium (rhasspy/piper-voices, MIT). Changes: synthesized sample sentence.

@@ -1,5 +1,7 @@
 Đoạn giọng mẫu trong thư mục này được tạo bằng các giọng preset của VieNeu-TTS v3 Turbo
-(SDK vieneu 3.8.5) — scripts/make_vieneu_voices.py.
+(SDK vieneu 3.8.5 / 3.8.6) — scripts/make_vieneu_voices.py.
+Giọng 25–27 (Anh Khôi, Minh Quân Pro, Mạnh Dũng) lấy từ gguf/voices của cùng kho model (bản
+61b85e3d937fbbacb387714180e8182823512523) — cùng giấy phép và cùng mục FAQ bên dưới.
 
   Mã nguồn : https://github.com/pnnbao97/VieNeu-TTS
   Model    : https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo

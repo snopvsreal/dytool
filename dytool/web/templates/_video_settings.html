@@ -85,6 +85,7 @@
       {{ choose('dub_pace', 'Tốc độ đọc', [('slow', 'Chậm rãi'), ('normal', 'Vừa'), ('fast', 'Nhanh')]) }}
       {{ choose('text_source', 'Lấy lời từ', [('auto', 'Tự động'), ('ocr', 'Phụ đề trên video'), ('asr', 'Nghe giọng nói')]) }}
       {{ choose('gender', 'Giọng', [('auto', 'Tự nhận nam / nữ'), ('male', 'Luôn giọng nam'), ('female', 'Luôn giọng nữ')]) }}
+      {{ check('dub_speakers', 'Mỗi nhân vật 1 giọng riêng') }}
       {% set lib = vs_cached_voices() %}
       {% for g, label in (('male', 'Giọng nam'), ('female', 'Giọng nữ')) %}
         {% set k = 'voice_' ~ g ~ '_profile' %}

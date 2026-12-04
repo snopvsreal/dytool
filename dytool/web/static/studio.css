@@ -97,6 +97,11 @@
   font-size: 11.5px; line-height: 1.2; white-space: nowrap; color: #eafffb; background: #1d6f66; border-left: 2px solid #3fd6c5; }
 .st-blk span { overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .st-blk.f { background: #6b3d6e; border-left-color: #e38be8; color: #fff0ff; }
+/* nhân vật thứ 2, 3 (mỗi nhân vật 1 giọng) — cùng tông giới tính, sáng / tối khác */
+.st-blk.s2 { background: #2d5d86; border-left-color: #6fb6f0; color: #eef7ff; }
+.st-blk.s3 { background: #4f6420; border-left-color: #b4d65a; color: #f6ffe6; }
+.st-blk.f.s2 { background: #8a3a52; border-left-color: #f08aa8; color: #fff0f4; }
+.st-blk.f.s3 { background: #5a3f8f; border-left-color: #b49af0; color: #f5f0ff; }
 .st-blk.warn { background: #7a4b12; border-left-color: #f0a346; color: #fff1dd; }
 .st-blk.ed::after { content: ""; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: #fff; }
 .st-blk.mute { background: repeating-linear-gradient(135deg, #2a2a2f 0 6px, #232327 6px 12px); border-left-color: #84848e; color: var(--t3); }
