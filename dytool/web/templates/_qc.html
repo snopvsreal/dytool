@@ -18,7 +18,7 @@
     <li class="{{ 'muted' if it.level != 'warn' }}">
       {% if it.t is defined %}<button type="button" class="qc-t num" data-seek="{{ it.t }}" title="Tua tới đây">{{ '%d:%02d'|format((it.t|int) // 60, (it.t|int) % 60) }}</button>{% else %}<span class="qc-t"></span>{% endif %}
       <span>{{ it.text }}</span>
-      {% if it.k == 'dub' and has_proj %}<button type="button" class="linkbtn small" data-studio="{{ pid }}/{{ vid }}">Mở xem lại</button>{% endif %}
+      {% if it.k == 'dub' and has_proj %}<button type="button" class="linkbtn small" data-studio="{{ pid }}/{{ vid }}">Mở trình edit</button>{% endif %}
     </li>
     {% endfor %}
   </ul>

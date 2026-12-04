@@ -1,9 +1,10 @@
-"""Cửa sổ Xem lại bản edit (timeline kiểu CapCut) của 1 video — editproj.py giữ dữ liệu, file này chỉ là đường vào.
+"""Trình edit kiểu CapCut của 1 video: dòng thời gian nhiều track (nle.py) dựng trên bản edit của luồng tự động + sửa
+từng câu lồng tiếng / phụ đề / vùng che chữ / intro · outro của luồng đó (editproj.py).
 
-Mở từ hộp xem video (nút "Xem lại bản edit") -> cửa sổ riêng /videos/<pid>/<vid>/studio (app desktop: open_window;
-trình duyệt: window.open). Giao diện do static/studio.js vẽ từ JSON /studio/state. Việc cần máy chủ giọng nói / FFmpeg nặng
-(đọc lại câu, xuất lại) chạy qua worker.side_job (bảng tiến trình, Dừng được) bằng _video_job của app.py — trạng thái ở
-autoio._jobs, cửa sổ tự hỏi lại."""
+Mở từ hộp xem video (nút "Trình edit") -> cửa sổ riêng /videos/<pid>/<vid>/studio (app desktop: open_window; trình duyệt:
+window.open). Giao diện do static/nle.js vẽ từ /studio/nle (dòng thời gian) + /studio/state (luồng tự động). Việc nặng
+(đọc lại câu, dựng thử, xuất) chạy qua worker.side_job (bảng tiến trình, Dừng được) bằng _video_job của app.py — trạng thái
+ở autoio._jobs, cửa sổ tự hỏi lại."""
 from __future__ import annotations
 
 import time
@@ -56,9 +57,9 @@ def register(app, store, data: Path, render, worker, video_job) -> None:
             return Response(status_code=404)
         try:
             app.state.open_window(f"studio{pid}_{vid}", f"/videos/{pid}/{vid}/studio",
-                                  f"Xem lại bản edit · {row['page_name']} · dytool", (1440, 900))
+                                  f"Trình edit · {row['page_name']} · dytool", (1440, 900))
         except Exception as e:      # noqa: BLE001
-            print("Không mở được cửa sổ Xem lại bản edit:", e, flush=True)
+            print("Không mở được cửa sổ Trình edit:", e, flush=True)
             return Response(status_code=404)
         return Response(status_code=204)
 
@@ -68,9 +69,9 @@ def register(app, store, data: Path, render, worker, video_job) -> None:
         if not row:
             return bad("Không thấy video này", 404)
         st = editproj.state(data, pid, vid)
-        if st is None:
-            return JSONResponse({"none": True, "status": row["status"]})
         job = autoio.job(pid, vid) or {}
+        if st is None:
+            st = {"none": True}
         st["io"] = io_info(pid, vid)
         st.update(status=row["status"], page=row["page_name"], why_locked=editable(row),
                   title=(row["caption"] or row["desc_vi"] or row["desc"] or "")[:120],
@@ -241,10 +242,14 @@ def register(app, store, data: Path, render, worker, video_job) -> None:
 
     @app.post("/videos/{pid}/{vid}/studio/export")
     def studio_export(pid: int, vid: str):
+        """Xuất: câu lồng tiếng / phụ đề / vùng che đã sửa -> xuất lại bản edit tự động (editproj.rerender, dòng thời gian
+        tự dựng lại lên trên qua nle.after_pipeline); chỉ sửa dòng thời gian -> nle.export."""
         try:
-            row, page = _ctx(pid, vid)
+            row, page = _nle_ctx(pid, vid)
         except (LookupError, PermissionError) as e:
             return bad(str(e))
+        pst = editproj.state(data, pid, vid) if editproj.exists(data, pid, vid) else None
+        proj_dirty = bool(pst and pst.get("dirty"))
         # video đã duyệt (chờ đăng / chờ gửi lịch): về Chờ duyệt trước khi thay nội dung — đã sửa thì phải duyệt lại
         back = store.set_video_if(vid, pid, QUEUED, status="review")
         if back:
@@ -257,10 +262,225 @@ def register(app, store, data: Path, render, worker, video_job) -> None:
             return bool(r) and r["status"] in REVIEWABLE
 
         def run():
-            msg = editproj.rerender(data, page, vid, s, ecfg, still_ok=still_ok)
+            if proj_dirty:
+                msg = editproj.rerender(data, page, vid, s, ecfg, still_ok=still_ok)
+            else:
+                msg = nle.export(data, pid, vid, still_ok)
             store.set_video_if(vid, pid, REVIEWABLE, error=None)     # đổi giờ cập nhật -> trang app vẽ lại video mới
             return msg
-        why = video_job(page, vid, "Xuất lại bản edit", run)
+        why = video_job(page, vid, "Xuất video", run)
         if why:
             return bad(why)
         return JSONResponse({"ok": True, "job": True, "held": bool(back)})
+
+    # ==================================================================================================================
+    # Trình edit kiểu CapCut (nle.py): dòng thời gian nhiều track dựng TRÊN bản edit của luồng tự động
+    # ==================================================================================================================
+    from .. import nle
+
+    def _nle_ctx(pid: int, vid: str):
+        row, page = row_of(pid, vid), page_of(pid)
+        if not row or not page:
+            raise LookupError("Không thấy video này")
+        why = editable(row)
+        if why:
+            raise PermissionError(why)
+        if not nle.main_source(data, pid, vid):
+            raise LookupError("Video chưa có bản edit trên máy")
+        return row, page
+
+    def _src_entry(pid: int, vid: str, key: str, info: dict) -> dict:
+        from urllib.parse import quote
+        q = f"k={quote(key)}&v={info.get('mt', 0)}"
+        e = {**info, "url": f"/videos/{pid}/{vid}/studio/src?{q}"}
+        if info["kind"] in ("video", "image"):
+            e["strip"] = f"/videos/{pid}/{vid}/studio/strip?{q}"
+            e["n"] = 1 if info["kind"] == "image" else nle.strip_n(max(0.5, info["dur"]))
+        if info["kind"] in ("video", "audio") and info.get("audio"):
+            e["wave"] = f"/videos/{pid}/{vid}/studio/wave?{q}"
+        if info["kind"] == "audio":
+            e["audio"] = True
+            e["wave"] = f"/videos/{pid}/{vid}/studio/wave?{q}"
+        return e
+
+    def _nle_payload(pid: int, vid: str, st: dict | None = None) -> dict:
+        st = st or nle.get(data, pid, vid)
+        si = nle.srcinfo_fn(data, pid, vid)
+        keys = {"main", "orig"} | {c["src"] for c in st["tl"]["clips"] if c.get("src")}
+        srcs = {}
+        for k in sorted(keys):
+            info = si(k)
+            if info:
+                srcs[k] = _src_entry(pid, vid, k, info)
+        pv = nle.preview_path(data, pid, vid)
+        return {"tl": st["tl"], "rev": st["rev"], "dirty": st["dirty"], "noop": st["noop"], "srcs": srcs,
+                "preview": (f"/videos/{pid}/{vid}/studio/preview.mp4?v={int(pv.stat().st_mtime)}"
+                            if pv.is_file() else "")}
+
+    @app.get("/videos/{pid}/{vid}/studio/nle")
+    def nle_get(pid: int, vid: str):
+        row = row_of(pid, vid)
+        if not row:
+            return bad("Không thấy video này", 404)
+        if not nle.main_source(data, pid, vid):
+            return JSONResponse({"none": True})
+        out = _nle_payload(pid, vid)
+        out["why_locked"] = editable(row)
+        return JSONResponse(out)
+
+    @app.get("/nle/catalogs")
+    def nle_catalogs():
+        return JSONResponse(nle.catalogs(), headers={"Cache-Control": "no-cache"})
+
+    @app.post("/videos/{pid}/{vid}/studio/nle")
+    async def nle_save(request: Request, pid: int, vid: str):
+        """Tự lưu dòng thời gian. `rev` = bản cửa sổ đang có: việc nền vừa thêm đoạn (đọc chữ thành giọng) thì rev máy
+        chủ lớn hơn -> 409 kèm bản mới, cửa sổ nạp lại rồi áp thao tác của người dùng lên."""
+        try:
+            body = await request.json()
+        except ValueError:
+            return bad("Dữ liệu không hợp lệ")
+        try:
+            _nle_ctx(pid, vid)
+        except (LookupError, PermissionError) as e:
+            return bad(str(e))
+        from starlette.concurrency import run_in_threadpool
+        cur = nle.load_raw(data, pid, vid)
+        if int(body.get("rev") or 0) < int(cur.get("rev") or 0):
+            return JSONResponse(await run_in_threadpool(_nle_payload, pid, vid), status_code=409)
+        st = await run_in_threadpool(nle.save, data, pid, vid, body.get("tl") or {})
+        return JSONResponse(await run_in_threadpool(_nle_payload, pid, vid, st))
+
+    @app.get("/videos/{pid}/{vid}/studio/src")
+    def nle_src(pid: int, vid: str, k: str):
+        p = nle.source_path(data, pid, vid, k)
+        if not p:
+            return bad("Không có nguồn này", 404)
+        ext = p.suffix[1:].lower()
+        mt = {"mp4": "video/mp4", "mov": "video/quicktime", "webm": "video/webm", "mp3": "audio/mpeg", "m4a": "audio/mp4",
+              "wav": "audio/wav", "aac": "audio/aac", "ogg": "audio/ogg", "flac": "audio/flac", "png": "image/png",
+              "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp"}.get(ext, "application/octet-stream")
+        return FileResponse(p, media_type=mt, headers={"Cache-Control": "no-cache"})
+
+    def _preview_img(pid, vid, k, what):
+        p = nle.source_path(data, pid, vid, k)
+        if not p or (what == "strip" and nle.source_kind(p) == "audio"):
+            return bad("", 404)
+        img = nle.preview_image(data, p, what)
+        if not img:
+            return bad("", 404)
+        return FileResponse(img, media_type="image/jpeg" if what == "strip" else "image/png",
+                            headers={"Cache-Control": "max-age=86400"})
+
+    @app.get("/videos/{pid}/{vid}/studio/strip")
+    def nle_strip(pid: int, vid: str, k: str):
+        return _preview_img(pid, vid, k, "strip")
+
+    @app.get("/videos/{pid}/{vid}/studio/wave")
+    def nle_wave(pid: int, vid: str, k: str):
+        return _preview_img(pid, vid, k, "wave")
+
+    @app.get("/videos/{pid}/{vid}/studio/srcinfo")
+    def nle_srcinfo(pid: int, vid: str, k: str):
+        """Thông tin 1 nguồn (thả file / sticker / âm thanh vào dòng thời gian): độ dài, cỡ, link dải khung hình."""
+        info = nle.source_info(data, pid, vid, k)
+        if not info:
+            return bad("Không có nguồn này", 404)
+        return JSONResponse(_src_entry(pid, vid, k, info))
+
+    @app.get("/nle/font/{key}")
+    def nle_font(key: str):
+        f = nle.FONTS.get(key)
+        if not f:
+            return bad("", 404)
+        return FileResponse(nle.FONT_DIR / f[1], media_type="font/ttf", headers={"Cache-Control": "max-age=604800"})
+
+    @app.post("/nle/lut")
+    async def nle_lut(request: Request):
+        """Tải LUT .cube lên thư viện (dùng chung): kiểm tra là file văn bản có LUT_3D_SIZE."""
+        import hashlib
+        form = await request.form()
+        f = form.get("file")
+        if not hasattr(f, "read"):
+            return bad("Chưa chọn file")
+        raw = await f.read((20 << 20) + 1)
+        if len(raw) > 20 << 20:
+            return bad("File LUT lớn hơn 20 MB")
+        try:
+            txt = raw.decode("utf-8", "strict")
+        except UnicodeDecodeError:
+            return bad("File .cube không hợp lệ")
+        if "LUT_3D_SIZE" not in txt:
+            return bad("Chỉ nhận LUT 3D (.cube có LUT_3D_SIZE)")
+        from ..vtemplate import tdir
+        name = hashlib.sha256(raw).hexdigest()[:16] + ".cube"
+        d = tdir(data) / "assets"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / name).write_bytes(raw)
+        return JSONResponse({"name": name, "title": (getattr(f, "filename", "") or "LUT")[:60]})
+
+    @app.get("/nle/luts")
+    def nle_luts():
+        from ..vtemplate import tdir
+        d = tdir(data) / "assets"
+        out = sorted((f.name for f in d.glob("*.cube") if nle.ASSET_RE.fullmatch(f.name)), key=lambda n: -(d / n).stat().st_mtime) if d.is_dir() else []
+        return JSONResponse(out)
+
+    @app.post("/videos/{pid}/{vid}/studio/freeze")
+    async def nle_freeze(request: Request, pid: int, vid: str):
+        form = await request.form()
+        try:
+            _nle_ctx(pid, vid)
+            t = float(form.get("t") or 0)
+        except (LookupError, PermissionError, ValueError) as e:
+            return bad(str(e))
+        p = nle.source_path(data, pid, vid, str(form.get("k") or "main"))
+        if not p or nle.source_kind(p) != "video":
+            return bad("Chỉ dừng hình được trên đoạn video")
+        from starlette.concurrency import run_in_threadpool
+        try:
+            name = await run_in_threadpool(nle.freeze_frame, data, p, t)
+        except RuntimeError as e:
+            return bad(str(e))
+        key = "a:" + name
+        return JSONResponse({"key": key, "src": _src_entry(pid, vid, key, nle.source_info(data, pid, vid, key))})
+
+    @app.get("/videos/{pid}/{vid}/studio/beats")
+    def nle_beats(pid: int, vid: str, k: str):
+        p = nle.source_path(data, pid, vid, k)
+        if not p or nle.source_kind(p) == "image":
+            return bad("Chỉ dò nhịp được trên nhạc / video", 404)
+        return JSONResponse({"beats": nle.beats(p)})
+
+    @app.post("/videos/{pid}/{vid}/studio/tts")
+    async def nle_tts(request: Request, pid: int, vid: str):
+        form = await request.form()
+        text = " ".join(str(form.get("text") or "").split())[:400]
+        if not text:
+            return bad("Chữ đang trống")
+        try:
+            row, page = _nle_ctx(pid, vid)
+            start = max(0.0, float(form.get("start") or 0))
+        except (LookupError, PermissionError, ValueError) as e:
+            return bad(str(e))
+        s = store.video_settings(page, row)
+        ecfg = worker.page_edit_cfg(page, s)
+        voice = str(form.get("voice") or "female")
+        why = video_job(page, vid, "Đọc chữ thành giọng", lambda: nle.tts(data, pid, vid, ecfg, text, voice, start))
+        return bad(why) if why else JSONResponse({"ok": True, "job": True})
+
+    @app.post("/videos/{pid}/{vid}/studio/preview")
+    def nle_preview(pid: int, vid: str):
+        try:
+            row, page = _nle_ctx(pid, vid)
+        except (LookupError, PermissionError) as e:
+            return bad(str(e))
+        why = video_job(page, vid, "Dựng bản xem thử", lambda: nle.render_preview(data, pid, vid))
+        return bad(why) if why else JSONResponse({"ok": True, "job": True})
+
+    @app.get("/videos/{pid}/{vid}/studio/preview.mp4")
+    def nle_preview_file(pid: int, vid: str):
+        p = nle.preview_path(data, pid, vid)
+        if not p.is_file():
+            return bad("Chưa có bản xem thử", 404)
+        return FileResponse(p, media_type="video/mp4", headers={"Cache-Control": "no-cache"})

@@ -581,6 +581,15 @@ def assemble(d: Path, main: Path, final: Path, auto: dict, crf: int, preset: str
 
 
 def rerender(data: Path, page, vid: str, s: dict, dub_cfg: dict | None, still_ok=None, replan: bool = False) -> str:
+    """Dựng lại bước mẫu edit / intro / outro (_rerender) rồi áp lại dòng thời gian của trình dựng phim (nle.py) nếu
+    video có — bản edit mới làm nguồn, chỉnh sửa trên timeline không mất."""
+    msg = _rerender(data, page, vid, s, dub_cfg, still_ok, replan)
+    from . import nle
+    extra = nle.after_pipeline(data, int(page["id"]), vid, still_ok)
+    return msg + (f" — {extra}" if extra else "")
+
+
+def _rerender(data: Path, page, vid: str, s: dict, dub_cfg: dict | None, still_ok=None, replan: bool = False) -> str:
     """Dựng lại bước mẫu edit từ base.mp4. replan = lập lại intro / outro theo cài đặt `s` (bật / tắt, độ dài, lời
     mời… đổi ở Cài đặt riêng của video); không thì giữ cách dựng lần trước, chỉ thay chữ."""
     from . import vtemplate

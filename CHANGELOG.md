@@ -8,6 +8,20 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.9.0] — 2026-12-04
+
+**Trình edit kiểu CapCut · lồng tiếng đè giữ giọng gốc · phụ đề ngắt chuẩn hơn · cover Facebook**
+
+- ✨ **Trình edit kiểu CapCut** (nút Trình edit trong hộp xem video, mọi video đã edit): cắt / tách / ghép đoạn, tốc độ, đảo ngược, khung hình chính, hiệu ứng vào / ra, chỉnh màu, chữ (8 phông), sticker, chuyển cảnh, nhạc, dừng hình, tách tiếng, đọc chữ thành giọng; hoàn tác / làm lại, phím tắt như CapCut. Câu lồng tiếng, phụ đề, intro / outro của bản tự động vẫn sửa được ngay trên dòng thời gian. Dựng thử nhanh rồi Xuất.
+- ✨ **Lồng tiếng đè (mặc định)**: giọng gốc nhân vật vẫn nghe nhỏ phía sau giọng Việt (−16 dB, chỉnh được), ngoài lúc giọng Việt đọc thì to như gốc — giữ tiếng cười, khóc, cảm xúc. Chọn "Bỏ hẳn" ở Cài đặt kênh › Edit & lồng tiếng nếu muốn như cũ.
+- ✨ **Phụ đề ngắt câu chuẩn hơn**: chia theo cả câu — không cắt đôi từ ghép ("bố / mẹ"), không tách giữa số ("sáu trăm / tám mươi"), không để cụm quá ngắn chớp qua.
+- ✨ **Phụ đề tránh đè mặt người**: câu nào đè lên mặt thì tự dời lên / xuống (tắt ở Cài đặt kênh).
+- ✨ Lồng tiếng: tiếng cười / khóc ("hu hu", "ha ha") không bị đọc thành chữ; xưng hô theo giới tính người nói; số viết bằng chữ số trên phụ đề; từ nước ngoài / viết tắt (TikTok, KPI…) đọc kiểu Việt; câu máy nghe lại chưa khớp được đọc lại tới 3 lần.
+- ✨ **Cover Facebook chạy được trên Facebook thật**: đặt ảnh cover vào mục Hình thu nhỏ của thước phim (bật ở Cài đặt kênh › Cover).
+- 🛠️ Chấm "máy nghe lại" không còn chấm oan câu có số (chữ số vs chữ viết).
+
+---
+
 ## [0.8.2] — 2026-12-04
 
 **Mỗi nhân vật 1 giọng riêng · thêm 14 giọng tiếng Việt (6 giọng nữ)**

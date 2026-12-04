@@ -113,10 +113,20 @@
   </ul>
   {% endcall %}
 
-  {% call topic('xem-lai', 'Xem lại bản edit và sửa từng câu', 'timeline kiểu CapCut, đọc lại đúng câu chưa hay') %}
+  {% call topic('xem-lai', 'Trình edit (kiểu CapCut) và sửa từng câu', 'cắt ghép, chữ, nhạc, hiệu ứng, đọc lại đúng câu chưa hay') %}
   <ul>
-    <li>Mở 1 video đã edit → nút <b>Xem lại bản edit</b> dưới video: cửa sổ riêng gồm trình phát và <b>dòng thời gian
-      chạy theo video</b> với các hàng Hình · Che chữ · Lồng tiếng (mỗi câu 1 khối) · Phụ đề · Âm thanh.</li>
+    <li>Mở 1 video đã edit → nút <b>Trình edit</b> dưới video: cửa sổ riêng bố cục như CapCut — thư viện bên trái (Tư liệu ·
+      Âm thanh · Chữ · Sticker · Hiệu ứng · Chuyển cảnh · Bộ lọc · Chỉnh màu · Lồng tiếng · Phụ đề), khung xem giữa, thuộc tính bên phải,
+      dòng thời gian bên dưới. Kéo thả hoặc bấm vào thư viện để thêm.</li>
+    <li>Bấm 1 đoạn để chỉnh: vị trí / cỡ / xoay (kéo ngay trên khung xem), âm lượng, tốc độ (cả đường cong), hiệu ứng vào /
+      ra, màu, mặt nạ, chữ. Nút ◆ cạnh thanh trượt = đặt khung hình chính.</li>
+    <li>Thao tác: Ctrl+B tách · Q / W xoá phần trước / sau đầu phát · Delete xoá · Ctrl+C / X / V / D · bấm chuột phải để
+      xem đủ (dừng hình, đảo ngược, lật, tách tiếng, đánh dấu, dò nhịp…) · M đánh dấu · Ctrl+Z / Y hoàn tác. Bấm chỗ nối
+      2 đoạn để chọn chuyển cảnh.</li>
+    <li><b>Dựng thử</b> xem đúng như video xuất ra; <b>Xuất</b> chọn độ phân giải / khung hình / chất lượng rồi thay bản
+      edit của video (video đã duyệt về Chờ duyệt). Chỉnh sửa tự lưu; luồng tự động edit lại video thì trình edit áp lại
+      chỉnh sửa lên bản mới.</li>
+    <li>Các hàng của bản edit tự động (Che chữ · Lồng tiếng · Phụ đề · Intro · outro) nằm cùng dòng thời gian, sửa như dưới đây.</li>
     <li>Khối <b>màu cam</b> = câu máy thấy có vấn đề: máy nghe lại không khớp chữ (đọc sai, nuốt hoặc cụt chữ) hoặc đọc
       quá nhanh. Nút <b>Câu cần xem</b> (phím N) nhảy tới từng câu đó.</li>
     <li>Bấm 1 câu: xem câu gốc tiếng Trung, sửa chữ tiếng Việt rồi <b>Đọc lại câu này</b>; hoặc <b>Dịch lại bằng AI</b>
@@ -129,8 +139,8 @@
     <li>Hàng <b>Intro · outro</b> (kênh bật intro / outro tự động): dòng thời gian là cả video cuối cùng, bấm Phát chạy
       liền intro → video → outro. Bấm khối Intro để sửa chữ và chọn vị trí chữ (Tự chọn / Trên / Giữa / Dưới), khối Outro
       để sửa tên kênh, lời mời → <b>Lưu &amp; dựng lại</b>: chỉ dựng lại đoạn đó, vài giây.</li>
-    <li>Phím tắt: Space phát / dừng · ← → lùi / tiến 1 giây · ↑ ↓ câu trước / sau · Ctrl + lăn chuột để thu phóng.</li>
-    <li>Video edit trước khi có tính năng này không mở được timeline — bấm <b>Edit lại</b> một lần.</li>
+    <li>Phím tắt: Space phát / dừng · ← → lùi / tiến 1 khung (Shift: 1 giây) · ↑ ↓ nhảy tới mép đoạn / dấu trước, sau · Home / End · Ctrl + = / − hoặc Ctrl + lăn chuột để thu phóng.</li>
+    <li>Video edit trước khi có dự án edit chỉ cắt ghép / thêm chữ được, không sửa từng câu — bấm <b>Edit lại</b> một lần.</li>
   </ul>
   {% endcall %}
 
@@ -188,9 +198,17 @@
     <li><b>Tốc độ đọc</b> (Cài đặt kênh › Edit &amp; lồng tiếng): Chậm rãi / Vừa / Nhanh. Đọc chậm hơn thì câu dịch được
       viết gọn hơn cho vừa thời lượng, giữa các câu có chỗ nghỉ rõ.</li>
     <li><b>Tự giảm nhạc nền</b>: nhạc to hơn giọng đọc thì dytool hạ xuống, và nhạc nhỏ đi lúc giọng Việt đang đọc.</li>
+    <li><b>Giọng gốc nhân vật</b> (mặc định Giữ nhỏ phía sau): như các kênh lồng tiếng — giọng gốc vẫn nghe, nhỏ đi
+      (mặc định 16 dB) lúc giọng Việt đang đọc, ngoài đó trở lại như gốc nên tiếng cười, khóc, thở dài của diễn viên vẫn
+      còn. Video một người kể chuyện liên tục thì chọn Bỏ hẳn cho sạch.</li>
+    <li><b>Tiếng cười / khóc</b> không bị đọc thành chữ ("hu hu", "ha ha"): bỏ khỏi câu đọc, giữ tiếng thật của nhân vật.
+      Câu dịch xưng hô theo đúng giới tính giọng đọc của câu đó. Từ nước ngoài, viết tắt (Olympic, KPI…) được đọc theo
+      kiểu người Việt, phụ đề vẫn ghi nguyên chữ.</li>
     <li><b>Máy nghe lại từng câu</b>: đọc xong mỗi câu, dytool nghe lại và so với chữ cần đọc — câu đọc sai, nuốt hoặc cụt
-      chữ thì tự đọc lại 1 lần, vẫn chưa ổn thì tô cam trong <b>Xem lại bản edit</b>. Số được đọc kiểu Việt
-      ("3,5kg" → "ba phẩy năm ki lô gam", "50%" → "năm mươi phần trăm"), phụ đề vẫn ghi chữ số.</li>
+      chữ thì tự đọc lại (tối đa 3 lần, giữ bản khớp nhất), vẫn chưa ổn thì tô cam trong <b>Trình edit</b>. Số được đọc
+      kiểu Việt ("3,5kg" → "ba phẩy năm ki lô gam", "50%" → "năm mươi phần trăm"), phụ đề ghi chữ số.</li>
+    <li><b>Phụ đề</b> ngắt ở chỗ người đọc nghỉ (dấu phẩy, chữ nối), không cắt đôi từ ghép hay con số, không có cụm hiện
+      quá nhanh. <b>Phụ đề tránh đè mặt người</b> (mặc định bật): câu nào đè lên khuôn mặt thì dời lên / xuống.</li>
     <li><b>Dịch 3 bước</b> (mặc định bật, cần AI): AI đọc cả video trước để ghi nhân vật, xưng hô (vd. mèo tự xưng
       "Mi", gọi "mẹ"), tên riêng, chữ trên video bị đọc sai → dịch từng câu đúng nghĩa câu đó → soát lại cả bài so với
       câu gốc. Thêm khoảng 20–30 giây mỗi video.</li>

@@ -523,6 +523,11 @@ class Worker:
         dub["enabled"] = bool(s["dub_enabled"])
         dub["text_only"] = bool(s["dub_text_only"])
         dub["keep_sfx"] = bool(s.get("dub_keep_sfx", True))
+        dub["orig_mode"] = "replace" if s.get("dub_orig") == "replace" else "under"   # lồng tiếng đè (dub.mix_dub)
+        try:
+            dub["orig_db"] = max(-40.0, min(-3.0, float(s.get("dub_orig_db", -16))))
+        except (TypeError, ValueError):
+            dub["orig_db"] = -16.0
         dub["pace"] = s.get("dub_pace") or "normal"
         dub["duck_bg"] = bool(s.get("dub_duck_bg", True))
         dub["gender"] = s["gender"]
@@ -533,6 +538,7 @@ class Worker:
         sub = e["subtitles"]
         sub["tone"] = s.get("dub_tone") or "natural"          # giọng văn bản dịch (subtitles.TONES)
         sub["glossary"] = s.get("glossary") or ""            # bảng thuật ngữ "中文 = tiếng Việt"
+        sub["avoid_faces"] = bool(s.get("sub_avoid_faces", True))   # dời phụ đề khỏi khuôn mặt
         sub["highlight"] = bool(s.get("sub_highlight", True))  # tô vàng từ khoá phụ đề
         sub["karaoke"] = bool(s.get("sub_karaoke", False))     # tô vàng từng từ theo giọng đọc (thay từ khoá)
         sub["review"] = bool(s.get("translate_review", True))  # AI đọc cả video trước + soát lại bản dịch

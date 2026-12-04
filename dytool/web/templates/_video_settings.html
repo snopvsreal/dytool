@@ -79,6 +79,8 @@
       {{ check('subs_enabled', 'Phụ đề tiếng Việt') }}
       {{ check('dub_enabled', 'Lồng tiếng Việt') }}
       {{ check('dub_text_only', 'Lồng tiếng video chỉ có chữ') }}
+      {{ choose('dub_orig', 'Giọng gốc nhân vật', [('under', 'Giữ nhỏ phía sau'), ('replace', 'Bỏ hẳn')]) }}
+      {{ num('dub_orig_db', 'Giọng gốc nhỏ đi (dB)', -40, -3) }}
       {{ check('dub_keep_sfx', 'Giữ tiếng ngoài lời nói') }}
       {{ check('dub_duck_bg', 'Tự giảm nhạc nền') }}
       {{ check('hflip', 'Lật ngang video') }}

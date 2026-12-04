@@ -267,6 +267,8 @@
       <label class="check"><input type="checkbox" name="subs_enabled" {{ 'checked' if s.subs_enabled }}> Phụ đề tiếng Việt</label>
       <label class="check"><input type="checkbox" name="sub_highlight" {{ 'checked' if s.sub_highlight }}>
         <span>Tô vàng từ khoá trong phụ đề</span></label>
+      <label class="check"><input type="checkbox" name="sub_avoid_faces" {{ 'checked' if s.sub_avoid_faces }}>
+        <span>Phụ đề tránh đè mặt người</span></label>
       <label class="check"><input type="checkbox" name="sub_karaoke" {{ 'checked' if s.sub_karaoke }}>
         <span>Tô vàng từng từ theo giọng đọc (video lồng tiếng)</span></label>
       <label for="f-hide_style">Che chữ Trung</label>
@@ -288,6 +290,13 @@
       <label class="check"><input type="checkbox" name="dub_enabled" {{ 'checked' if s.dub_enabled }}> Lồng tiếng Việt</label>
       <label class="check"><input type="checkbox" name="dub_text_only" {{ 'checked' if s.dub_text_only }}>
         <span>Lồng tiếng cả video chỉ có chữ</span></label>
+      <label for="dorig">Giọng gốc nhân vật</label>
+      <select id="dorig" name="dub_orig">
+        <option value="under" {{ 'selected' if s.dub_orig != 'replace' }}>Giữ nhỏ phía sau giọng Việt</option>
+        <option value="replace" {{ 'selected' if s.dub_orig == 'replace' }}>Bỏ hẳn, chỉ còn giọng Việt</option>
+      </select>
+      <label for="dorigdb">Giọng gốc nhỏ đi (dB)</label>
+      <input id="dorigdb" type="number" name="dub_orig_db" min="-40" max="-3" step="1" value="{{ s.dub_orig_db }}">
       <label class="check"><input type="checkbox" name="dub_keep_sfx" {{ 'checked' if s.dub_keep_sfx }}>
         <span>Giữ tiếng gốc ngoài lời nói (mèo kêu, tiếng động…)</span></label>
       <label class="check"><input type="checkbox" name="dub_duck_bg" {{ 'checked' if s.dub_duck_bg }}>

@@ -298,6 +298,72 @@ def _close_new_dialog(page, base: int) -> None:
             return
 
 
+L_THUMB_HEAD = ("Hình thu nhỏ", "Thumbnail")
+L_THUMB_UPLOAD = ("Tải hình ảnh lên", "Tải ảnh lên", "Upload image", "Upload")
+L_THUMB_CHANGE = ("Thay đổi hình ảnh", "Change image")
+
+
+def _set_reel_thumb(page, path: str, log_dir: Path, stamp: str) -> str | None:
+    """Mục "Hình thu nhỏ" của trình đăng thước phim Business Suite (đo trên Facebook thật 2026-12-04): tab nút
+    "Tải hình ảnh lên" -> trong mục hiện liên kết "Tải hình ảnh lên" -> hộp chọn file accept image/* -> xong thì liên
+    kết đổi thành "Thay đổi hình ảnh", ảnh hiện viền chọn. Không có ô input sẵn trên trang (Facebook tạo lúc bấm).
+    None = xong; "no_ui" = không có mục này; chuỗi khác = lỗi."""
+    head = page.locator("xpath=//*[@role='heading' and (" + " or ".join(
+        f"normalize-space(.)='{t}'" for t in L_THUMB_HEAD) + ")]").first
+    try:
+        if not head.count():
+            return "no_ui"
+        head.scroll_into_view_if_needed(timeout=5000)
+    except Exception:       # noqa: BLE001
+        return "no_ui"
+    sec = head.locator("xpath=ancestor::*[6]")
+    tab = sec.get_by_role("button", name=_names(L_THUMB_UPLOAD))
+    # mục nạp chậm (các ảnh gợi ý tạo xong mới hiện nút) — chờ tối đa 40 s
+    for _ in range(40):
+        if _visible_first(tab) is not None:
+            break
+        page.wait_for_timeout(1000)
+    btn = _visible_first(tab)
+    if btn is None:
+        return "mục Hình thu nhỏ không có nút Tải hình ảnh lên"
+    try:
+        btn.click(timeout=10_000)
+        page.wait_for_timeout(1500)
+    except Exception as e:      # noqa: BLE001
+        return f"không bấm được Tải hình ảnh lên ({type(e).__name__})"
+    link = _visible_first(sec.get_by_role("link", name=_names(L_THUMB_UPLOAD + L_THUMB_CHANGE)))
+    if link is None:
+        return "không thấy liên kết tải ảnh trong mục Hình thu nhỏ"
+    try:
+        with page.expect_file_chooser(timeout=15_000) as fc:
+            link.click(timeout=10_000)
+        chooser = fc.value
+    except Exception as e:      # noqa: BLE001
+        return f"bấm tải ảnh nhưng không mở hộp chọn file ({type(e).__name__})"
+    acc = (chooser.element.get_attribute("accept") or "").lower()
+    if "video" in acc or "image" not in acc:
+        return f"ô chọn file không phải ô ảnh (accept={acc!r}) — không đưa file vào"
+    try:
+        browsers.set_files(page, chooser.element, path, timeout=60_000)
+    except Exception as e:      # noqa: BLE001
+        return f"không đưa được ảnh vào Facebook ({type(e).__name__})"
+    for _ in range(20):
+        page.wait_for_timeout(1000)
+        if _visible_first(sec.get_by_role("link", name=_names(L_THUMB_CHANGE))) is not None:
+            break
+    else:
+        try:
+            page.screenshot(path=str(log_dir / f"{stamp}_cover.png"))
+        except Exception:       # noqa: BLE001
+            pass
+        return "đã đưa ảnh nhưng Facebook không nhận (không thấy Thay đổi hình ảnh) — xem *_cover.png trong fb_logs"
+    try:
+        sec.screenshot(path=str(log_dir / f"{stamp}_cover.png"))
+    except Exception:       # noqa: BLE001
+        pass
+    return None
+
+
 def _set_cover_fb(page, cover: Path, log_dir: Path, stamp: str) -> str | None:
     """Đặt ảnh cover cho thước phim. None = xong; "no_ui" = bước này không có mục ảnh thu nhỏ (thử lại ở bước sau);
     chuỗi khác = lý do không đặt được (hộp cover đã mở thì được đóng lại để bước đăng tiếp tục được).
@@ -306,6 +372,10 @@ def _set_cover_fb(page, cover: Path, log_dir: Path, stamp: str) -> str | None:
     if not cover.is_file():
         return f"không thấy file cover {cover.name}"
     path = str(cover.resolve())
+    # trình đăng thước phim hiện tại (kiểm tra thật 2026-12-04 trên Page Meow Meow): mục "Hình thu nhỏ" ngay bước đầu
+    res = _set_reel_thumb(page, path, log_dir, stamp)
+    if res != "no_ui":
+        return res
     try:
         base = page.evaluate(_DIALOGS_JS)
         before = page.evaluate(_BLOB_IMGS_JS)

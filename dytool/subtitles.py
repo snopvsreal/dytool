@@ -207,7 +207,7 @@ def make_brief(lines: list[str], asr: list[str] | None, cfg: dict) -> str:
 
 
 def review_translation(lines: list[str], asr: list[str] | None, texts: list[str], limits: list[int] | None,
-                       cfg: dict) -> list[str]:
+                       cfg: dict, speakers: list | None = None) -> list[str]:
     """Bước 3 của dịch: AI soát lại cả bản dịch so với câu gốc — sai nghĩa, lẫn ý câu khác, thiếu ý chính, xưng hô
     không thống nhất, câu cứng kiểu dịch máy, vượt số âm tiết -> sửa. Kết quả lỗi / lệch số câu -> giữ bản dịch cũ."""
     if not lines or cfg.get("translator", "claude") != "claude":
@@ -220,13 +220,17 @@ def review_translation(lines: list[str], asr: list[str] | None, texts: list[str]
             it["zh_nghe"] = asr[i]
         if limits:
             it["max_am_tiet"] = limits[i]
+        if speakers and i < len(speakers) and _speaker_tag(speakers[i]):
+            it["nguoi_noi"] = _speaker_tag(speakers[i])
         items.append(it)
     prompt = (
         "Bạn là biên tập viên soát bản dịch lồng tiếng video ngắn Douyin (tiếng Trung -> tiếng Việt). Soát TỪNG câu `vi` "
         "so với câu gốc `zh` (và `zh_nghe` nếu có), sửa khi:\n"
         "1. Sai nghĩa, thiếu ý chính, thêm ý không có, hoặc lấy lẫn ý của câu khác — mỗi câu chỉ dịch đúng câu gốc của nó;\n"
         "2. Chữ OCR đọc sai làm hiểu sai — đoán chữ đúng theo ngữ cảnh / lời nghe được;\n"
-        "3. Xưng hô, tên riêng không thống nhất cả video (theo ghi chú ngữ cảnh);\n"
+        "3. Xưng hô, tên riêng không thống nhất cả video (theo ghi chú ngữ cảnh)"
+        + ("; xưng hô / tự xưng không hợp giới tính người nói `nguoi_noi`" if speakers else "") + ";\n"
+        "3b. Số viết bằng chữ -> đổi sang chữ số; câu có số đọc lên dễ nghe nhầm -> viết lại;\n"
         "4. Câu cứng, kiểu dịch máy — viết lại như người Việt nói;\n"
         + ("5. Vượt `max_am_tiet` âm tiết — rút gọn bằng cách bỏ từ đệm, KHÔNG bỏ ý chính.\n" if limits else "")
         + "Câu đã ổn thì giữ nguyên. " + phrasing.PROMPT_RULES + style_rules(cfg) +
@@ -274,8 +278,22 @@ def _translate_claude(lines: list[str], cfg: dict, limits: list[int] | None = No
     return [str(x) for x in result]
 
 
+SPEAKER_RULE = ("`nguoi_noi` = người đang nói câu đó (giới tính + nhân vật thứ mấy, máy nhận theo giọng gốc; câu sẽ "
+                "được ĐỌC bằng giọng đúng giới tính này): xưng hô, tự xưng phải hợp giới tính người nói — giọng nữ không "
+                "tự xưng \"anh\", giọng nam không tự xưng \"em\" với người nhỏ tuổi hơn… Cùng nhân vật thì xưng hô "
+                "thống nhất cả video.\n")
+
+
+def _speaker_tag(sp) -> str:
+    """("female", 1) -> "nữ 2" (nhân vật nữ thứ 2); rank 0 -> "nữ"."""
+    g, k = (sp[0], int(sp[1] or 0)) if isinstance(sp, (list, tuple)) else (sp, 0)
+    name = "nam" if g == "male" else "nữ" if g == "female" else ""
+    return f"{name} {k + 1}" if name and k else name
+
+
 def translate_utterances(lines: list[str], windows: list[float], cfg: dict,
-                         asr: list[str] | None = None, rate: float | None = None) -> list[str]:
+                         asr: list[str] | None = None, rate: float | None = None,
+                         speakers: list | None = None) -> list[str]:
     """Dịch để LỒNG TIẾNG: mỗi lượt nói 1 câu tiếng Việt vừa thời lượng, dấu câu đặt đúng chỗ người Việt nghỉ."""
     from . import phrasing
     if not lines:
@@ -288,6 +306,10 @@ def translate_utterances(lines: list[str], windows: list[float], cfg: dict,
         for it, a in zip(items, asr):
             if a:
                 it["zh_nghe"] = a
+    if speakers:
+        for it, sp in zip(items, speakers):
+            if _speaker_tag(sp):
+                it["nguoi_noi"] = _speaker_tag(sp)
     prompt = (
         "Bạn là biên dịch lồng tiếng video ngắn Douyin sang tiếng Việt (giọng review/thuyết minh TikTok). "
         "Mỗi phần tử là MỘT LƯỢT NÓI liền mạch của nhân vật; dịch ĐÚNG NGHĨA lượt đó (không lấy ý lượt khác, không "
@@ -295,7 +317,8 @@ def translate_utterances(lines: list[str], windows: list[float], cfg: dict,
         "giữ đủ các câu, nối bằng dấu câu. Không vượt `max_am_tiet` âm tiết (để đọc vừa `giay` giây); thiếu chỗ thì "
         "bỏ từ đệm, câu lặp (vd. 好吃好吃好吃 -> “ngon quá”), không bỏ ý chính.\n"
         "`zh` là phụ đề chữ trên video (OCR — thường đúng nhưng có thể sai/thiếu vài chữ); nếu có `zh_nghe` là "
-        "lời nói nhận dạng từ giọng (có thể nghe nhầm từ đồng âm). Đối chiếu cả hai để hiểu đúng câu gốc rồi dịch.\n\n"
+        "lời nói nhận dạng từ giọng (có thể nghe nhầm từ đồng âm). Đối chiếu cả hai để hiểu đúng câu gốc rồi dịch.\n"
+        + (SPEAKER_RULE if speakers else "") + "\n"
         + phrasing.PROMPT_RULES + style_rules(cfg) +
         "\n\nGiữ nguyên số lượng và thứ tự. Chỉ trả về mảng JSON các chuỗi.\n\n" + json.dumps(items, ensure_ascii=False)
     )
@@ -324,6 +347,68 @@ RETRANSLATE_HINTS = {
     "funny": "hài hước, dí dỏm hơn",
     "other": "theo cách diễn đạt khác",
 }
+
+
+# âm tiết tiếng Việt không dấu hợp lệ (phụ âm đầu + vần + âm cuối) — chữ Latin KHÔNG khớp là từ nước ngoài / viết tắt
+_VI_SYL = re.compile(r"^(b|c|ch|d|g|gh|gi|h|k|kh|l|m|n|ng|ngh|nh|p|ph|qu|r|s|t|th|tr|v|x)?"
+                     r"(a|ai|ao|au|ay|e|eo|i|ia|iu|o|oa|oai|oay|oe|oi|u|ua|uay|ue|ui|uo|uoi|uou|uy|uya|uyu|y|ye|yeu|ieu|"
+                     r"ie|uye|ua|ue)(c|ch|m|n|ng|nh|p|t)?$")
+
+
+def foreign_words(texts: list[str]) -> list[str]:
+    """Chữ trong câu lồng tiếng mà giọng đọc tiếng Việt dễ đọc sai: từ Latin không phải âm tiết tiếng Việt (Olympic,
+    TikTok, game) và chữ viết tắt in hoa (KPI, CEO, AI)."""
+    out = []
+    for t in texts:
+        for w in re.findall(r"[\w'&-]+", t or ""):
+            w = w.strip("'&-")
+            if not re.fullmatch(r"[A-Za-z][A-Za-z0-9'&-]*", w or "") or w.isdigit():
+                continue                    # có chữ tiếng Việt có dấu / chỉ là số -> không phải từ nước ngoài
+            low = w.lower()
+            acr = len(w) >= 2 and w.isupper()
+            if (acr or not _VI_SYL.match(low)) and w not in out:
+                out.append(w)
+    return out[:40]
+
+
+def pronounce_map(texts: list[str], cfg: dict) -> dict:
+    """Cách đọc kiểu người Việt cho từ nước ngoài / viết tắt trong câu lồng tiếng (người dùng 2026-12-04 "lồng tiếng
+    thật hay"): {"Olympic": "Ô-lim-pích", "KPI": "ca pê i"}. Chỉ thay chữ GỬI CHO GIỌNG ĐỌC (VoiceStudio.speak), phụ
+    đề giữ nguyên. Không có từ nào / không có AI / lỗi -> {}."""
+    words = foreign_words(texts)
+    if not words or cfg.get("translator", "claude") != "claude":
+        return {}
+    prompt = (
+        "Đây là các từ nước ngoài / viết tắt xuất hiện trong lời lồng tiếng tiếng Việt của 1 video. Giọng đọc máy "
+        "(text-to-speech tiếng Việt) sẽ đọc chúng. Với từ nào người Việt hay đọc theo cách riêng (phiên âm kiểu Việt, "
+        "đánh vần chữ viết tắt), viết cách đọc bằng chữ tiếng Việt có dấu, các âm tiết cách nhau bằng dấu cách "
+        "(vd. Olympic -> \"Ô lim pích\", KPI -> \"ca pê i\", TikTok -> \"tích tóc\", OK -> \"ô kê\"). Từ là tiếng Việt "
+        "không dấu hoặc đọc nguyên kiểu tiếng Anh vẫn tự nhiên thì BỎ QUA. Trả về đúng 1 đối tượng JSON "
+        "{\"từ\": \"cách đọc\"}, không giải thích.\n"
+        + "Câu chứa các từ: " + " / ".join(t for t in texts if any(w in t for w in words))[:1500] + "\n"
+        + "Các từ: " + json.dumps(words, ensure_ascii=False))
+    try:
+        text = _claude(cfg, prompt)
+        res = json.loads(text[text.find("{"): text.rfind("}") + 1])
+    except Exception as e:      # noqa: BLE001
+        print(f"Cách đọc từ nước ngoài lỗi: {e}", flush=True)
+        return {}
+    out = {}
+    for k, v in (res.items() if isinstance(res, dict) else []):
+        v = " ".join(str(v or "").replace("-", " ").split())
+        # chỉ nhận từ có trong danh sách, cách đọc là chữ (không số / ký hiệu), không dài quá
+        if k in words and v and len(v) <= 4 * len(k) + 12 and re.fullmatch(r"[^\W\d_]+( [^\W\d_]+)*", v):
+            out[k] = v
+    return out
+
+
+def apply_pronounce(text: str, pron: dict | None) -> str:
+    """Thay từ nước ngoài bằng cách đọc (chỉ chữ gửi cho giọng đọc)."""
+    if not pron:
+        return text
+    for k in sorted(pron, key=len, reverse=True):
+        text = re.sub(r"(?<![\w])" + re.escape(k) + r"(?![\w])", pron[k], text)
+    return text
 
 
 def retranslate_line(zh: str, asr: str, current: str, max_syl: int, cfg: dict, hint: str = "natural",
@@ -593,6 +678,78 @@ def feather_px(band: tuple[float, float], width: int, height: int, cfg: dict) ->
     return max(core * 0.35, (two_lines - core) / 2 + height * 0.012)
 
 
+def face_safe_y(video: Path, segments: list[dict], texts: list[str], width: int, height: int,
+                cfg: dict) -> list[float | None]:
+    """Phụ đề tránh đè mặt người (người dùng 2026-12-04 "phụ đề thật chuẩn"): mỗi câu lấy 2 khung trong lúc câu hiện,
+    nhận khuôn mặt (faces.py, YuNet); khối chữ ở chỗ mặc định đè lên mặt (> 20 % diện tích mặt) thì chọn chỗ gần chỗ
+    mặc định nhất không đè mặt nào. Trả tâm khối chữ theo tỉ lệ chiều cao (None = giữ chỗ mặc định). Video khác tỉ
+    lệ khung xuất (có đệm / cắt) hoặc lỗi -> toàn None."""
+    n = len(segments)
+    try:
+        import cv2
+        from . import faces
+        cap = cv2.VideoCapture(str(video))
+        vw, vh = cap.get(cv2.CAP_PROP_FRAME_WIDTH), cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
+        if not vw or not vh or abs(vw / vh - width / height) > 0.02:
+            cap.release()
+            return [None] * n
+    except Exception as e:      # noqa: BLE001 — chỉ là phần thêm
+        print(f"Phụ đề tránh mặt: không mở được video ({e})", flush=True)
+        return [None] * n
+    font = cfg.get("font") or DEFAULT_FONT
+    if font == "Arial":
+        font = DEFAULT_FONT
+    size = sub_size(width, height, cfg)
+    measure = _measure(font, size)
+    max_w = width - 2 * round(width * 0.07)
+    margin_v = round(height * cfg.get("margin_v_pct", 0.18))
+    band = cfg.get("band")
+    out = []
+    try:
+        for seg, text in zip(segments, texts):
+            text = _clean(text)
+            a, b = float(seg["start"]), float(seg["end"])
+            if not text or b <= a:
+                out.append(None)
+                continue
+            lines = wrap_line(text, max_w, measure, hard_w=width * 0.92)[:2]
+            bw = max(measure(x) for x in lines) + size * 0.4
+            bh = len(lines) * size * 1.25
+            base = (band[0] + band[1]) / 2 * height if band else height - margin_v - bh / 2
+            boxes = []
+            for t in (a + (b - a) * 0.3, a + (b - a) * 0.75):
+                cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000)
+                ok, img = cap.read()
+                if not ok:
+                    continue
+                k = 360 / img.shape[1]
+                small = cv2.resize(img, (360, max(1, round(img.shape[0] * k))))
+                boxes += [(x * width, y * height, w * width, h * height) for x, y, w, h in faces.detect(small, 0.9)
+                          if w * h > 0.004 and 0.8 <= (h * height) / max(1e-6, w * width) <= 2.0]           # mặt quá nhỏ (người ở xa) thì đè cũng không sao
+            if not boxes:
+                out.append(None)
+                continue
+
+            def hits(cy):
+                x0, x1, y0, y1 = (width - bw) / 2, (width + bw) / 2, cy - bh / 2, cy + bh / 2
+                for fx, fy, fw, fh in boxes:
+                    ov = max(0.0, min(x1, fx + fw) - max(x0, fx)) * max(0.0, min(y1, fy + fh) - max(y0, fy))
+                    if ov > 0.2 * fw * fh:
+                        return True
+                return False
+
+            if not hits(base):
+                out.append(None)
+                continue
+            # chỗ thay thế: giữ trong vùng an toàn của Reels / TikTok (không sát nút, chữ mô tả ở đáy, không sát đỉnh)
+            cands = sorted((height * f for f in (0.74, 0.66, 0.58, 0.42, 0.32, 0.22)), key=lambda c: abs(c - base))
+            pick = next((c for c in cands if not hits(c)), None)
+            out.append(round(pick / height, 4) if pick is not None else None)
+    finally:
+        cap.release()
+    return out
+
+
 def write_ass(segments: list[dict], texts: list[str], path: Path, width: int, height: int, cfg: dict) -> Path:
     """Phụ đề kiểu video ngắn: chữ đậm trắng viền đen + bóng mềm (`style: outline`, mặc định) hoặc hộp nền
     mờ (`style: box`). Tự ngắt dòng cân đối theo độ rộng thật của font; dòng ngắn được giữ đủ lâu để đọc,
@@ -629,13 +786,16 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     measure = _measure(font, size)
     max_w = width - 2 * margin_h
     karaoke = bool(cfg.get("karaoke"))
-    cues = sorted(((float(s["start"]), float(s["end"]), _clean(t), _word_times(s, _clean(t)) if karaoke else None)
+    cues = sorted(((float(s["start"]), float(s["end"]), _clean(t), _word_times(s, _clean(t)) if karaoke else None,
+                    s.get("y") if isinstance(s, dict) else None)
                    for s, t in zip(segments, texts)), key=lambda c: c[0])
     cues = [c for c in cues if c[2]]
     min_dur = float(cfg.get("min_duration", 0.9))
     phrases = [p for p in (cfg.get("highlights") or []) if isinstance(p, str) and p.strip()]
     events = []
-    for i, (a, b, text, wt) in enumerate(cues):
+    for i, (a, b, text, wt, y) in enumerate(cues):
+        # câu đã dời khỏi khuôn mặt (face_safe_y) -> tâm khối chữ ở y
+        p = f"{{\\an5\\pos({width // 2},{round(float(y) * height)})}}" if y is not None else pos
         nxt = cues[i + 1][0] if i + 1 < len(cues) else None
         b = max(b, a + min_dur)                 # dòng ngắn: giữ đủ lâu để kịp đọc
         if nxt is not None:
@@ -660,10 +820,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             if wt:
                 # chia lần hiện theo mốc từ thật: lần hiện này kết thúc khi từ đầu của lần sau bắt đầu
                 e = b if c is chunks[-1] else max(t + 0.05, min(b, wt[k0 + n][0]))
-                events += _karaoke_events(lines, wt[k0:k0 + n], t, e, pos)
+                events += _karaoke_events(lines, wt[k0:k0 + n], t, e, p)
             else:
                 e = b if c is chunks[-1] else t + (b - a) * len(c) / total
-                events.append(f"Dialogue: 0,{_ts(t)},{_ts(e)},Default,,0,0,0,," + pos
+                events.append(f"Dialogue: 0,{_ts(t)},{_ts(e)},Default,,0,0,0,," + p
                               + "\\N".join(_paint(x, phrases) for x in lines))
             t = e
             k0 += n

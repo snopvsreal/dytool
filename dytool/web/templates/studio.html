@@ -3,74 +3,118 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Xem lại bản edit · {{ v.page_name }} · dytool</title>
+  <title>Trình edit · {{ v.page_name }} · dytool</title>
   <link rel="icon" type="image/png" href="/static/favicon.png">
   {# như cửa sổ Mẫu edit: KHÔNG nạp app.css (kiểu chung của app đè bố cục); nền móng nút / ô nhập lấy từ editor.css #}
   <link rel="stylesheet" href="/static/ui-fonts.css?v={{ static_v('ui-fonts.css') }}">
   <link rel="stylesheet" href="/static/editor.css?v={{ static_v('editor.css') }}">
-  <link rel="stylesheet" href="/static/studio.css?v={{ static_v('studio.css') }}">
+  <link rel="stylesheet" href="/static/nle.css?v={{ static_v('nle.css') }}">
 </head>
-{# Cửa sổ Xem lại bản edit của 1 video (editproj.py): trình phát + dòng thời gian chạy theo video (hình · che chữ ·
-   lồng tiếng từng câu · phụ đề · âm thanh) + bảng sửa thứ đang chọn. Câu máy nghe lại thấy lỗi tô cam. Sửa / đọc lại 1 câu
-   -> nghe bản nháp ngay (draft.m4a); Xuất lại = dựng video 1 lần. Giao diện do studio.js vẽ từ /studio/state. #}
-<body class="ed st" data-pid="{{ v.page_id }}" data-vid="{{ v.id }}">
+{# Trình edit kiểu CapCut của 1 video (nle.py + editproj.py): thư viện (trái) · trình phát (giữa) · thuộc tính (phải) ·
+   dòng thời gian nhiều track (dưới). Video thành phẩm của luồng tự động là đoạn đầu trên track chính; câu lồng tiếng /
+   phụ đề / vùng che chữ / intro · outro của luồng tự động là các hàng tham chiếu sửa được. Giao diện do static/nle.js vẽ. #}
+<body class="ed nl" data-pid="{{ v.page_id }}" data-vid="{{ v.id }}">
 {% macro ico(d, s=18) %}<svg viewBox="0 0 24 24" width="{{ s }}" height="{{ s }}" aria-hidden="true">{{ d|safe }}</svg>{% endmacro %}
-<div class="st-app" id="st">
-  <header class="st-top">
-    <div class="st-title">
+<div class="nl-app" id="nl">
+  <header class="nl-top">
+    <div class="nl-title">
       <span class="ed-logo">{{ ico('<rect x="3" y="4" width="18" height="16"/><path d="M3 14h18M8 14v6M14 14v6"/>') }}</span>
-      <b>Xem lại bản edit</b><span class="ed-chan">{{ v.page_name }}</span>
-      <span class="st-vtitle" id="st-vtitle"></span>
+      <b>Trình edit</b><span class="ed-chan">{{ v.page_name }}</span>
+      <span class="nl-vtitle" id="nl-vtitle"></span>
     </div>
-    <div class="st-actions">
-      <span class="st-job" id="st-job" aria-live="polite"></span>
-      <button type="button" class="ed-b" id="st-next-warn" title="Tới câu máy thấy có vấn đề (N)">
-        {{ ico('<path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17v.5"/>', 15) }}<span>Câu cần xem</span><span class="st-n" id="st-warn-n">0</span></button>
-      <button type="button" class="ed-b pri" id="st-export" disabled title="Dựng lại video với các chỗ đã sửa">
-        {{ ico('<path d="M5 12h12M13 6l6 6-6 6"/>', 15) }}<span id="st-export-l">Xuất lại video</span></button>
+    <div class="nl-mid">
+      <button type="button" class="ed-ib" id="nl-undo" title="Hoàn tác (Ctrl+Z)" aria-label="Hoàn tác" disabled>{{ ico('<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>') }}</button>
+      <button type="button" class="ed-ib" id="nl-redo" title="Làm lại (Ctrl+Y)" aria-label="Làm lại" disabled>{{ ico('<path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>') }}</button>
+      <span class="ed-save" id="nl-save">Đã lưu</span>
+    </div>
+    <div class="nl-actions">
+      <span class="nl-job" id="nl-job" aria-live="polite"></span>
+      <button type="button" class="ed-b" id="nl-warn" hidden title="Tới câu máy thấy có vấn đề">
+        {{ ico('<path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17v.5"/>', 15) }}<span>Câu cần xem</span><span class="nl-n" id="nl-warn-n">0</span></button>
+      <button type="button" class="ed-b" id="nl-preview" title="Dựng nhanh bản xem thử đúng như khi xuất">
+        {{ ico('<circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4z"/>', 15) }}<span>Dựng thử</span></button>
+      <button type="button" class="ed-b pri" id="nl-export">
+        {{ ico('<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>', 15) }}<span id="nl-export-l">Xuất</span></button>
     </div>
   </header>
 
-  <section class="st-stage">
-    <div class="st-player">
-      <div class="st-frame" id="st-frame">
-        <div class="st-vbox" id="st-vbox">
-          <video id="st-video" playsinline preload="auto"></video>
-          <video id="st-io" class="st-io" playsinline preload="auto" hidden></video>
-          <div class="st-band" id="st-band" hidden></div>
-          <div class="st-ovl" id="st-ovl" hidden></div>
-          <div class="st-draft" id="st-draft-tag" hidden title="Đang nghe bản nháp: tiếng đã trộn lại với câu vừa sửa — phụ đề mới hiện ở khung tối, video thật có sau khi Xuất lại">Bản nháp</div>
-        </div>
-        <div class="st-empty" id="st-empty" hidden></div>
-      </div>
-      <div class="st-ctrl">
-        <button type="button" class="ed-ib" id="st-prev" title="Câu trước (↑)" aria-label="Câu trước">{{ ico('<path d="M6 5v14M18 6l-9 6 9 6V6z"/>') }}</button>
-        <button type="button" class="ed-ib" id="st-back" title="Lùi 1 giây (←)" aria-label="Lùi 1 giây">{{ ico('<path d="M11 7l-5 5 5 5M18 7l-5 5 5 5"/>') }}</button>
-        <button type="button" class="ed-ib st-play" id="st-play" title="Phát / dừng (Space)" aria-label="Phát">{{ ico('<path d="M8 5v14l11-7z"/>', 20) }}</button>
-        <button type="button" class="ed-ib" id="st-fwd" title="Tiến 1 giây (→)" aria-label="Tiến 1 giây">{{ ico('<path d="M13 7l5 5-5 5M6 7l5 5-5 5"/>') }}</button>
-        <button type="button" class="ed-ib" id="st-next" title="Câu sau (↓)" aria-label="Câu sau">{{ ico('<path d="M18 5v14M6 6l9 6-9 6V6z"/>') }}</button>
-        <span class="st-time" id="st-time">0:00,0 / 0:00</span>
-      </div>
-    </div>
-    <aside class="st-insp" id="st-insp" aria-live="polite"></aside>
+  <section class="nl-lib" aria-label="Thư viện">
+    <nav class="nl-tabs" id="nl-tabs" role="tablist"></nav>
+    <div class="nl-libbody" id="nl-libbody"></div>
   </section>
 
-  <section class="st-tl">
-    <div class="ed-tlbar">
-      <span class="ed-note" id="st-legend"></span>
-      <span class="ed-grow"></span>
-      <label class="st-chk"><input type="checkbox" id="st-follow" checked> Theo vạch phát</label>
-      <span class="ed-lbl">Thu phóng</span>
-      <input type="range" id="st-zoom" min="0" max="100" value="20" aria-label="Thu phóng dòng thời gian">
+  <section class="nl-stage">
+    <div class="nl-frame" id="nl-frame">
+      <div class="nl-canvas" id="nl-canvas">
+        <canvas class="nl-bgblur" id="nl-bg" width="96" height="96"></canvas>
+        <div class="nl-layers" id="nl-layers"></div>
+        <div class="nl-gizmo" id="nl-gizmo" hidden>
+          <i class="gz-c tl" data-gz="s"></i><i class="gz-c tr" data-gz="s"></i><i class="gz-c bl" data-gz="s"></i><i class="gz-c br" data-gz="s"></i>
+          <i class="gz-r" data-gz="r" title="Xoay"></i>
+        </div>
+        <div class="nl-guide v" id="nl-gv" hidden></div><div class="nl-guide h" id="nl-gh" hidden></div>
+      </div>
+      <video class="nl-pvvideo" id="nl-pvvideo" playsinline hidden></video>
+      <div class="nl-pvtag" id="nl-pvtag" hidden>Bản dựng thử</div>
+      <div class="nl-empty" id="nl-empty" hidden></div>
     </div>
-    <div class="ed-tlscroll" id="st-scroll">
-      <div class="st-tlinner" id="st-tlinner"></div>
+    <div class="nl-ctrl">
+      <span class="nl-time"><b id="nl-tcur">00:00:00</b><span id="nl-ttot"> / 00:00:00</span></span>
+      <span class="ed-grow"></span>
+      <button type="button" class="ed-ib" id="nl-home" title="Về đầu (Home)" aria-label="Về đầu">{{ ico('<path d="M6 5v14M18 6l-9 6 9 6V6z"/>') }}</button>
+      <button type="button" class="ed-ib nl-play" id="nl-play" title="Phát / dừng (Space)" aria-label="Phát">{{ ico('<path d="M8 5v14l11-7z"/>', 22) }}</button>
+      <button type="button" class="ed-ib" id="nl-end" title="Tới cuối (End)" aria-label="Tới cuối">{{ ico('<path d="M18 5v14M6 6l9 6-9 6V6z"/>') }}</button>
+      <span class="ed-grow"></span>
+      <select id="nl-ratio" aria-label="Tỉ lệ khung hình" title="Tỉ lệ khung hình"></select>
+      <button type="button" class="ed-ib" id="nl-full" title="Toàn màn hình" aria-label="Toàn màn hình">{{ ico('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>') }}</button>
+    </div>
+  </section>
+
+  <aside class="nl-insp" id="nl-insp" aria-label="Thuộc tính"></aside>
+
+  <section class="nl-tl" id="nl-tlwrap">
+    <div class="nl-tools" id="nl-tools">
+      <button type="button" class="ed-ib" data-tool="split" title="Tách (Ctrl+B)" aria-label="Tách">{{ ico('<path d="M12 3v18"/><path d="M5 8l-2 4 2 4M19 8l2 4-2 4"/>') }}</button>
+      <button type="button" class="ed-ib" data-tool="dleft" title="Xoá bên trái vạch phát (Q)" aria-label="Xoá bên trái">{{ ico('<path d="M14 4v16"/><path d="M4 8h6v8H4z" fill="currentColor"/><path d="M18 8l2 4-2 4"/>') }}</button>
+      <button type="button" class="ed-ib" data-tool="dright" title="Xoá bên phải vạch phát (W)" aria-label="Xoá bên phải">{{ ico('<path d="M10 4v16"/><path d="M14 8h6v8h-6z" fill="currentColor"/><path d="M6 8l-2 4 2 4"/>') }}</button>
+      <button type="button" class="ed-ib" data-tool="del" title="Xoá (Delete)" aria-label="Xoá">{{ ico('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>') }}</button>
+      <span class="ed-sep"></span>
+      <button type="button" class="ed-ib" data-tool="freeze" title="Dừng hình (3 giây)" aria-label="Dừng hình">{{ ico('<rect x="4" y="5" width="16" height="14"/><path d="M10 9v6M14 9v6"/>') }}</button>
+      <button type="button" class="ed-ib" data-tool="reverse" title="Đảo ngược" aria-label="Đảo ngược">{{ ico('<path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v4h4"/>') }}</button>
+      <button type="button" class="ed-ib" data-tool="mirror" title="Lật ngang" aria-label="Lật ngang">{{ ico('<path d="M12 3v18"/><path d="M9 7 4 17h5zM15 7l5 10h-5z"/>') }}</button>
+      <button type="button" class="ed-ib" data-tool="rotate" title="Xoay 90°" aria-label="Xoay 90 độ">{{ ico('<path d="M20 12a8 8 0 1 1-3-6.2"/><path d="M20 4v4h-4"/>') }}</button>
+      <button type="button" class="ed-ib" data-tool="crop" title="Cắt khung" aria-label="Cắt khung">{{ ico('<path d="M6 2v16h16"/><path d="M2 6h16v16"/>') }}</button>
+      <button type="button" class="ed-ib" data-tool="detach" title="Tách tiếng ra track riêng" aria-label="Tách tiếng">{{ ico('<path d="M3 8v8M7 5v14M11 9v6M15 7v10M19 10v4"/>') }}</button>
+      <button type="button" class="ed-ib" data-tool="marker" title="Thêm điểm đánh dấu (M)" aria-label="Đánh dấu">{{ ico('<path d="M6 3h12v12l-6 6-6-6z"/>') }}</button>
+      <span class="ed-grow"></span>
+      <button type="button" class="ed-ib nl-tg" id="nl-snap" aria-pressed="true" title="Hút vào mép đoạn / vạch phát (N)" aria-label="Hút">{{ ico('<path d="M6 3v8a6 6 0 0 0 12 0V3"/><path d="M6 7h4M14 7h4"/>') }}</button>
+      <button type="button" class="ed-ib" id="nl-zout" title="Thu nhỏ (Ctrl+-)" aria-label="Thu nhỏ">{{ ico('<circle cx="11" cy="11" r="7"/><path d="M8 11h6M20 20l-4-4"/>') }}</button>
+      <input type="range" id="nl-zoom" min="0" max="100" value="30" aria-label="Thu phóng dòng thời gian">
+      <button type="button" class="ed-ib" id="nl-zin" title="Phóng to (Ctrl+=)" aria-label="Phóng to">{{ ico('<circle cx="11" cy="11" r="7"/><path d="M8 11h6M11 8v6M20 20l-4-4"/>') }}</button>
+      <button type="button" class="ed-ib" id="nl-zfit" title="Vừa khung (Shift+Z)" aria-label="Vừa khung">{{ ico('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>') }}</button>
+    </div>
+    <div class="nl-tlscroll" id="nl-scroll">
+      <div class="nl-tlinner" id="nl-tl"></div>
     </div>
   </section>
 </div>
-<audio id="st-draft" preload="auto"></audio>
-<audio id="st-aux" preload="auto"></audio>
-<div class="st-toast" id="st-toast" role="status" hidden></div>
-<script src="/static/studio.js?v={{ static_v('studio.js') }}"></script>
+
+<dialog class="nl-dlg" id="nl-expdlg" aria-labelledby="nl-exph">
+  <form method="dialog" id="nl-expform">
+    <h2 id="nl-exph">Xuất video</h2>
+    <div class="nl-expbody" id="nl-expbody"></div>
+    <div class="nl-dlgfoot">
+      <button type="button" class="ed-b" value="cancel" id="nl-expcancel">Huỷ</button>
+      <button type="submit" class="ed-b pri" value="ok" id="nl-expok">Xuất</button>
+    </div>
+  </form>
+</dialog>
+<div class="nl-menu" id="nl-menu" role="menu" hidden></div>
+<input type="file" id="nl-file" multiple accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime,video/webm,audio/*" hidden>
+<input type="file" id="nl-lutfile" accept=".cube" hidden>
+<audio id="nl-draft" preload="auto"></audio>
+<audio id="nl-aux" preload="auto"></audio>
+<div class="st-toast nl-toast" id="nl-toast" role="status" hidden></div>
+<script src="/static/nle.js?v={{ static_v('nle.js') }}"></script>
 </body>
 </html>

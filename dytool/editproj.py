@@ -483,6 +483,10 @@ def rerender(data: Path, page, vid: str, s: dict, ecfg: dict, still_ok=None) -> 
         else:
             main_tmp.replace(edited)
             msg = "Đã xuất lại"
+        if kind != "autoio":        # autoio.rerender tự áp lại timeline
+            from . import nle
+            extra = nle.after_pipeline(data, pid, vid, still_ok)
+            msg += f" — {extra}" if extra else ""
         with _lock(pid, vid):
             proj = load(data, pid, vid) or proj
             for ln in proj.get("lines", []):

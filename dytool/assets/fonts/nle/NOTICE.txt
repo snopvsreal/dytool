@@ -1,0 +1,4 @@
+Phông chữ cho trình dựng phim (cửa sổ Xem lại bản edit) — tải từ github.com/google/fonts (thư mục ofl/), 2026-12-04.
+Mọi phông ở đây dùng SIL Open Font License 1.1 (dùng thương mại được, không bán riêng phông): https://openfontlicense.org
+Anton, Bangers, Bungee, Chakra Petch (Bold), Lobster, Pacifico, Patrick Hand, Paytone One — bản quyền thuộc tác giả từng phông
+(xem OFL.txt / METADATA trong kho google/fonts).

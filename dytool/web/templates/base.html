@@ -587,7 +587,7 @@
       const b = e.target.closest?.('[data-ch-set]'); if (!b) return;
       e.preventDefault(); openChSet(b.dataset.chSet, b.dataset.tab || '');
     });
-    // Xem lại bản edit (timeline): app desktop -> cửa sổ riêng (204), trình duyệt thường -> tab / cửa sổ mới
+    // Trình edit (studio): app desktop -> cửa sổ riêng (204), trình duyệt thường -> tab / cửa sổ mới
     document.addEventListener('click', async (e) => {
       const b = e.target.closest?.('[data-studio]'); if (!b || b.disabled) return;
       const key = b.dataset.studio;

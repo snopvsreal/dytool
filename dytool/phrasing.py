@@ -119,4 +119,8 @@ PROMPT_RULES = f"""Quy tắc ngắt nghỉ (đo từ giọng đọc review phim/
 - Chỗ nghỉ tự nhiên: TRƯỚC các từ nối nhưng / nếu / sau đó / dù / lúc / khi / vì / nên / mà / còn / rồi / thế là;
   SAU tiểu từ cuối câu ấy / vậy / sao / rồi / đó / này / gì / đi / nhé.
 - TUYỆT ĐỐI không đặt dấu phẩy ngay sau: một, cho, của, trong, đã, thì, với, có, là, không, những, các, đang, sẽ, được.
-- Viết số bằng chữ, không viết tắt, không dùng ký tự đặc biệt (để giọng đọc phát âm đúng)."""
+- Tiếng cười, khóc, rên, thở dài (哈哈, 呜呜, 嘿嘿…) KHÔNG viết thành chữ ("ha ha", "hu hu") — bỏ đi, giọng gốc
+  của nhân vật được giữ ở chỗ đó; lượt chỉ có tiếng cười / khóc thì trả chuỗi rỗng.
+- Con số viết bằng CHỮ SỐ (18 tuổi, lớp 11, 687 điểm, top 100, 3,5 kg, 50%) — phụ đề hiện chữ số, giọng đọc tự đọc
+  đúng kiểu Việt. Không viết tắt khác, không dùng ký tự đặc biệt. Tránh câu số đọc lên dễ nghe nhầm: KHÔNG để chữ
+  "năm" đứng ngay trước số ("Năm 18 tuổi" nghe như "năm mươi tám") -> viết "Năm tôi 18 tuổi" / "Hồi 18 tuổi"."""

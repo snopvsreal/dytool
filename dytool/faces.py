@@ -42,8 +42,9 @@ def _detector(w: int, h: int):
     return cv2.FaceDetectorYN.create(str(_ensure()), "", (w, h), 0.7, 0.3, 50)
 
 
-def detect(img: np.ndarray) -> list[tuple[float, float, float, float]]:
-    """Khuôn mặt trong ảnh BGR -> [(x, y, w, h)] theo tỉ lệ ảnh. Lỗi (không tải được model…) -> []."""
+def detect(img: np.ndarray, min_score: float = 0.0) -> list[tuple[float, float, float, float]]:
+    """Khuôn mặt trong ảnh BGR -> [(x, y, w, h)] theo tỉ lệ ảnh. Lỗi (không tải được model…) -> [].
+    min_score: chỉ lấy mặt có độ tin cậy ≥ mức này (YuNet nhận nhầm bàn tay ~0,7–0,8)."""
     try:
         h, w = img.shape[:2]
         _, faces = _detector(w, h).detect(img)
@@ -52,4 +53,5 @@ def detect(img: np.ndarray) -> list[tuple[float, float, float, float]]:
         return []
     if faces is None:
         return []
-    return [(float(f[0]) / w, float(f[1]) / h, float(f[2]) / w, float(f[3]) / h) for f in faces]
+    return [(float(f[0]) / w, float(f[1]) / h, float(f[2]) / w, float(f[3]) / h) for f in faces
+            if float(f[14]) >= min_score]

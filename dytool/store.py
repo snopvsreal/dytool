@@ -125,6 +125,8 @@ DEFAULT_PAGE_SETTINGS = {
     "text_source": "auto",          # auto | ocr (phụ đề trên video) | asr (giọng nói)
     "dub_text_only": False,         # lồng tiếng cả video chỉ có chữ, không có lời
     "dub_keep_sfx": True,
+    "dub_orig": "under",            # giọng gốc nhân vật: under = giữ nhỏ phía sau giọng Việt (lồng tiếng đè) | replace = bỏ hẳn
+    "dub_orig_db": -16,             # under: giọng gốc nhỏ đi bấy nhiêu dB lúc giọng Việt đọc (dub.ORIG_UNDER_DB)
     "dub_pace": "normal",           # tốc độ đọc lồng tiếng: slow | normal | fast (dub.PACES)
     "dub_duck_bg": True,            # nhạc nền to hơn giọng thì hạ + nhỏ xuống lúc giọng Việt đang đọc
     "dub_recheck": True,            # máy nghe lại từng câu đọc, câu đọc lỗi (sai / nuốt / cụt chữ) thì tự đọc lại 1 lần
@@ -133,6 +135,7 @@ DEFAULT_PAGE_SETTINGS = {
     "dub_tone": "natural",          # giọng văn bản dịch: natural | funny | story | formal | review (subtitles.TONES)
     "glossary": "",                 # bảng thuật ngữ: mỗi dòng "中文 = tiếng Việt" — dịch thống nhất tên riêng, từ chuyên môn
     "sub_karaoke": False,           # phụ đề tô vàng từng từ đúng lúc giọng đọc tới (chỉ video lồng tiếng)
+    "sub_avoid_faces": True,        # phụ đề đè mặt người thì dời câu đó lên / xuống (subtitles.face_safe_y)
     "sub_highlight": True,          # phụ đề tô vàng 1 cụm đáng nhấn mỗi câu (AI chọn)
     "hide_style": "ai",             # che chữ Trung: ai = xoá bằng AI (STTN, cần GPU NVIDIA; không có thì như erase) |
                                     # erase = xoá đúng ô chữ lúc câu hiện (delogo) | blur = dải mờ cả bề ngang (cũ)
@@ -159,7 +162,7 @@ DEFAULT_PAGE_SETTINGS = {
 # Cài đặt chỉnh riêng được cho từng video (hộp xem › Cài đặt riêng). Nhóm = cách áp dụng khi đổi lúc video đã edit:
 # full = edit lại cả video · io = dựng lại intro / outro (nhanh) · cover = làm lại ảnh cover · caption = viết lại caption
 VIDEO_KEY_GROUPS = {
-    "full": ("subs_enabled", "dub_enabled", "dub_text_only", "dub_keep_sfx", "dub_duck_bg", "dub_pace", "text_source",
+    "full": ("subs_enabled", "dub_enabled", "dub_text_only", "dub_keep_sfx", "dub_orig", "dub_orig_db", "dub_duck_bg", "dub_pace", "text_source",
              "gender", "voice_male_profile", "voice_female_profile", "dub_speakers", "hflip"),
     "io": ("auto_intro", "auto_intro_style", "auto_intro_dur", "auto_outro", "auto_outro_dur", "outro_cta", "outro_voice"),
     "cover": ("tt_cover", "tt_cover_style"),

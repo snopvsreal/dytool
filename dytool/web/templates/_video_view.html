@@ -56,12 +56,12 @@
               title="{{ 'Video gốc trên máy' if raw and not raw_src.startswith('/media/preview/') else 'Video gốc phát từ Douyin (lần đầu 5–10 giây)' }}"{% else %}disabled title="Đang xem bản gốc"{% endif %}
               aria-pressed="{{ 'false' if edited else 'true' }}">Bản gốc</button>
     </div>
-    {# Xem lại bản edit: timeline từng câu lồng tiếng / phụ đề / vùng che chữ, sửa + đọc lại đúng câu đó (editproj.py) #}
+    {# Trình edit kiểu CapCut (nle.py + editproj.py): dòng thời gian nhiều track trên bản edit + sửa từng câu lồng tiếng #}
     <button type="button" class="btn vv-studio"
-            {% if has_proj %}data-studio="{{ v.page_id }}/{{ v.id }}" title="Xem tool đã edit những gì, sửa / đọc lại từng câu"{% else %}disabled
-            title="{{ 'Video edit trước khi có tính năng này — bấm Edit lại để có timeline' if edited else 'Chưa có bản edit' }}"{% endif %}>
+            {% if edited %}data-studio="{{ v.page_id }}/{{ v.id }}" title="Cắt, ghép, chữ, nhạc, hiệu ứng, sửa từng câu lồng tiếng"{% else %}disabled
+            title="Chưa có bản edit"{% endif %}>
       <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><rect x="3" y="4" width="18" height="16"/><path d="M3 14h18M8 14v6M14 14v6M7 9h4M7 11h7"/></svg>
-      Xem lại bản edit</button>
+      Trình edit</button>
     {# thanh công cụ của video: 4 nút luôn ở đúng chỗ #}
     <div class="vv-tools">
       {% if v.status in ('new', 'downloaded') %}

@@ -195,7 +195,7 @@ def _ai_cfg(sub_cfg: dict) -> dict:
     """Phần cài đặt phụ đề ảnh hưởng tới bản dịch (khoá lưu kết quả dịch): bỏ cách trình bày (font, cỡ, vị trí…)
     để sửa kiểu chữ sau khi lỗi không làm mất bản dịch đã có."""
     skip = ("font", "size", "color", "outline", "shadow", "margin", "style", "band", "pos", "box", "bold", "align",
-            "highlight", "karaoke")
+            "highlight", "karaoke", "avoid_faces")
     return {k: v for k, v in sub_cfg.items() if not any(w in k for w in skip)}
 
 
@@ -489,6 +489,20 @@ def edit(src: Path, dst: Path, work: Path, cfg: dict) -> dict:
                 sub_cfg["highlights"] = steps.run("highlight", [hl_src],
                                                   lambda: subtitles.pick_highlights(hl_src, sub_cfg),
                                                   label="Chọn từ khoá tô màu phụ đề")
+            if sub_cfg.get("avoid_faces", True) and cfg.get("hide_style") != "blur":
+                # phụ đề đè mặt người -> dời câu đó lên / xuống (y lưu trong câu phụ đề: dự án edit xuất lại vẫn giữ)
+                ys = steps.run("subpos", [[[round(float(s["start"]), 3), round(float(s["end"]), 3)] for s in sub_lines],
+                                          sub_texts, [w, h], sub_cfg.get("band"), 1],
+                               lambda: subtitles.face_safe_y(src, sub_lines, sub_texts, w, h, sub_cfg),
+                               label="Phụ đề tránh đè mặt người")
+                for s, y in zip(sub_lines, ys):
+                    if y is None:
+                        s.pop("y", None)
+                    else:
+                        s["y"] = y
+                moved = sum(1 for y in ys if y is not None)
+                if moved:
+                    progress.detail(f"dời {moved} câu phụ đề khỏi khuôn mặt")
             ass_name = subtitles.write_ass(sub_lines, sub_texts, work / f"{src.stem}.ass", w, h, sub_cfg).name
 
     # che phụ đề Trung: "erase" (mặc định kênh) = xoá đúng ô chữ của từng câu lúc câu hiện (text_regions) — dải mờ cả
