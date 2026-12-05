@@ -42,17 +42,17 @@
       <form class="cv-title" hx-post="{{ base }}">
         <input type="hidden" name="act" value="title">
         <label class="cv-lbl" for="cv-t-{{ vid }}">Chữ trên cover</label>
-        <textarea id="cv-t-{{ vid }}" name="title" rows="2" maxlength="150" autocomplete="off" {{ 'disabled' if not st }}
+        <textarea id="cv-t-{{ vid }}" name="title" rows="2" maxlength="150" autocomplete="off" {{ 'disabled' if not st }} {% if not st %}title="Chưa có cover — bấm Tạo cover trước"{% endif %}
                   placeholder="Để trống = không chữ · Enter = xuống dòng">{{ st.title if st else '' }}</textarea>
         <div class="cv-title-act">
           <div class="seg" role="group" aria-label="Kiểu cover">
             {% for key, name in styles.items() %}
-            <button type="button" aria-pressed="{{ 'true' if st and st.style == key else 'false' }}" {{ 'disabled' if not st }}
+            <button type="button" aria-pressed="{{ 'true' if st and st.style == key else 'false' }}" {{ 'disabled' if not st }} {% if not st %}title="Chưa có cover — bấm Tạo cover trước"{% endif %}
                     hx-post="{{ base }}" hx-vals='{"act": "style", "style": "{{ key }}"}'>{{ name }}</button>
             {% endfor %}
           </div>
           <span class="spacer"></span>
-          <button class="btn sm primary" {{ 'disabled' if not st }}>Lưu chữ</button>
+          <button class="btn sm primary" {{ 'disabled' if not st }} {% if not st %}title="Chưa có cover — bấm Tạo cover trước"{% endif %}>Lưu chữ</button>
         </div>
       </form>
       <div class="cv-acts">
@@ -64,7 +64,7 @@
                 title="{{ 'Lấy khung đẹp nhất từ video gốc' if has_raw else 'Không còn video gốc trên máy' }}">Tạo cover</button>
         {% endif %}
         <button type="button" class="btn sm" {{ 'disabled' if not st }} hx-post="{{ base }}" hx-vals='{"act": "ai"}'
-                title="AI xem lại các khung, chọn khung + viết chữ mới">AI chọn lại</button>
+                title="{{ 'AI xem lại các khung, chọn khung + viết chữ mới' if st else 'Chưa có cover — bấm Tạo cover trước' }}">AI chọn lại</button>
         {# tải về máy: cover dytool làm / ảnh bìa gốc trên Douyin (script data-save-post ở base.html) #}
         <button type="button" class="btn sm" {% if st %}data-save-post="/videos/{{ pid }}/{{ vid }}/save-cover?src=made"
                 data-save-get="/videos/{{ pid }}/{{ vid }}/cover-file?src=made" title="Lưu ảnh cover thành file .jpg"{% else %}disabled
@@ -74,7 +74,7 @@
         <button type="button" class="btn sm ghost" data-save-post="/videos/{{ pid }}/{{ vid }}/save-cover?src=douyin"
                 data-save-get="/videos/{{ pid }}/{{ vid }}/cover-file?src=douyin" title="Tải ảnh bìa gốc của video trên Douyin">Ảnh bìa Douyin</button>
         <span class="spacer"></span>
-        <label class="sw-row" title="Tắt = đăng không đặt ảnh bìa (nền tảng tự lấy khung đầu)">
+        <label class="sw-row" title="{{ 'Tắt = đăng không đặt ảnh bìa (nền tảng tự lấy khung đầu)' if st else 'Chưa có cover — bấm Tạo cover trước' }}">
           <span>Dùng khi đăng</span>
           <span class="sw"><input type="checkbox" {{ 'checked' if st and not st.off and cover_on }} {{ 'disabled' if not st }}
                  hx-post="{{ base }}" hx-trigger="change" hx-vals='js:{"act": event.target.checked ? "on" : "off"}'><span></span></span>

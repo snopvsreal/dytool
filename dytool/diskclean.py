@@ -101,14 +101,17 @@ def _items(cfg: dict | None) -> list[dict]:
     extra = [p for p in (ff / "bin" / "ffplay.exe", ff / "doc") if p.exists()]
     if extra:
         items.append({"key": "ffplay", "label": "ffplay + tài liệu FFmpeg (không dùng)", "paths": extra})
-    npm = Path(os.environ.get("npm_config_cache") or ROOT / ".cache" / "npm")
-    if npm.is_dir() and _under(npm, ROOT):
+    npm = ROOT / ".cache" / "npm"      # chỉ thư mục portable.py đặt — biến môi trường có thể trỏ vào nơi khác
+    if npm.is_dir():
         items.append({"key": "npm-cache", "label": "Bộ nhớ tạm npm", "paths": [npm]})
     baks = sorted(p for p in ROOT.glob("data.bak*") if p.is_dir())
     if baks:
         items.append({"key": "data-bak", "label": "Bản sao dữ liệu cũ (" + ", ".join(p.name for p in baks) + ")",
                       "paths": baks})
     return items
+
+
+UNCHECKED = ("data-bak", "browser-trash")      # mặc định không tick (giao diện + số trên nút Dọn)
 
 
 def _under(p: Path, root: Path) -> bool:
@@ -147,7 +150,7 @@ def scan(cfg: dict | None) -> None:
     with _lock:
         if _state["state"] != "idle":
             return
-        _state.update(state="scanning", total=None)
+        _state.update(state="scanning", total=None, msg="", err=False)
     threading.Thread(target=_run, args=(_scan, cfg), name="diskclean", daemon=True).start()
 
 
@@ -193,7 +196,8 @@ def snapshot() -> dict:
         s = dict(_state)
         s["items"] = [dict(i) for i in _state["items"]]
     s["rows"] = s["items"]
-    s["freeable"] = sum(i["size"] for i in s["items"])
+    s["unchecked"] = UNCHECKED
+    s["freeable"] = sum(i["size"] for i in s["items"] if i["key"] not in UNCHECKED)
     return s
 
 

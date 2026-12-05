@@ -1,6 +1,6 @@
 [project]
 name = "dytool"
-version = "0.9.5"
+version = "0.10.0"
 description = "Douyin → edit → lồng tiếng Việt bằng AI → đăng theo lịch lên Facebook Page / TikTok"
 requires-python = ">=3.12,<3.13"
 dependencies = [
@@ -30,6 +30,7 @@ dependencies = [
     # — không cần cài app VoiceStudio. GHIM: voice_server gọi generate() / create_voice_clone_prompt().
     "omnivoice==0.2.1",
     "accelerate>=1.0",
+    "yt-dlp>=2025.1",
 ]
 
 [project.optional-dependencies]

@@ -15,11 +15,14 @@
 {# 7 tab (người dùng 2026-12-02: 10 tab trộn công cụ với quản lý, 1280px phải lướt ngang). Mục gần nhau là tab con:
    Tổng quan + Nhật ký, Tạo giọng nói (viết sẵn) + Theo mô tả, Giọng đã lưu + Phát âm. ?tab= cũ vẫn dùng được. #}
 {% set groups = [('', 'Tổng quan', ('', 'log')), ('speak', 'Tạo giọng nói', ('speak', 'brief')), ('batch', 'Đọc hàng loạt', ('batch',)),
+                 ('book', 'Sách nói & truyện', ('book', 'story')),
                  ('dubfile', 'Lồng tiếng video', ('dubfile',)), ('stt', 'Giọng → chữ', ('stt',)),
-                 ('voices', 'Giọng đã lưu', ('voices', 'pron')), ('history', 'Lịch sử', ('history',))] %}
+                 ('voices', 'Giọng đã lưu', ('voices', 'pron', 'eleven')), ('history', 'Lịch sử', ('history',))] %}
 {% set subs = {'': [('', 'Trạng thái'), ('log', 'Nhật ký')], 'log': [('', 'Trạng thái'), ('log', 'Nhật ký')],
                'speak': [('speak', 'Viết sẵn văn bản'), ('brief', 'Theo mô tả giọng')], 'brief': [('speak', 'Viết sẵn văn bản'), ('brief', 'Theo mô tả giọng')],
-               'voices': [('voices', 'Giọng'), ('pron', 'Phát âm')], 'pron': [('voices', 'Giọng'), ('pron', 'Phát âm')]} %}
+               'voices': [('voices', 'Giọng'), ('pron', 'Phát âm'), ('eleven', 'ElevenLabs')], 'pron': [('voices', 'Giọng'), ('pron', 'Phát âm'), ('eleven', 'ElevenLabs')],
+               'eleven': [('voices', 'Giọng'), ('pron', 'Phát âm'), ('eleven', 'ElevenLabs')],
+               'book': [('book', 'Sách nói'), ('story', 'Truyện nhiều giọng')], 'story': [('book', 'Sách nói'), ('story', 'Truyện nhiều giọng')]} %}
 <nav class="filters" aria-label="Mục Giọng nói">
   {% for k, label, members in groups %}
     <a href="/voicestudio{{ '?tab=' ~ k if k }}" class="pill {{ 'on' if tab in members }}" {{ 'aria-current=page' if tab in members }}>{{ label }}</a>
@@ -33,13 +36,13 @@
 {% endif %}
 
 {# máy chủ giọng nói tắt: vẫn vẽ đủ mục, mờ đi (fieldset disabled) — không để form biến mất (review 2026-12-02) #}
-{% set vs_off = tab in ('speak', 'batch', 'voices', 'history', 'pron') and st != 'ok' %}
+{% set vs_off = tab in ('speak', 'batch', 'voices', 'history', 'pron', 'book', 'story', 'convert') and st != 'ok' %}
 {% if vs_off %}
   {% include "_vs_status.html" %}
   <div hx-get="/partials/vs-ready" hx-trigger="every 3s [!document.hidden]" hx-swap="none"></div>
 {% endif %}
 <fieldset class="vs-lock" {{ 'disabled' if vs_off }}>
-{% if tab in ('speak', 'batch', 'voices', 'history', 'pron') and err and not vs_off %}
+{% if tab in ('speak', 'batch', 'voices', 'history', 'pron', 'book', 'story', 'convert') and err and not vs_off %}
   {% from "_macros.html" import empty %}
   {% call empty('box', 'Không lấy được dữ liệu giọng nói', act='<a class="btn sm" href="/voicestudio?tab=' ~ tab ~ '">Thử lại</a>') %}{{ err }}{% endcall %}
 
@@ -208,6 +211,90 @@
     </div>
   </form>
 
+{# ======================= Sách nói (voicelab_routes.register_book) ======================= #}
+{% elif tab == 'book' %}
+  {% if book %}
+    {% if book_sum and book_sum.run and not book_sum.finished and (tasks.book or {}).state != 'run' %}
+      <div class="card row" style="gap:10px; margin-bottom:12px; flex-wrap:wrap">
+        <span class="small"><b>{{ book_sum.title }}</b> đang đọc dở · {{ book_sum.done }} / {{ book_sum.total }} đoạn</span>
+        <div class="spacer"></div>
+        <button class="btn sm primary" hx-post="/voicestudio/book/resume" hx-target="#task-book" hx-swap="outerHTML">Đọc tiếp</button>
+      </div>
+    {% endif %}
+    {% include "_vl_book_plan.html" %}
+  {% else %}
+    <form class="card" style="max-width:860px" hx-post="/voicestudio/book/plan" hx-encoding="multipart/form-data"
+          hx-target="this" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
+      <div class="grid g2" style="gap:0 12px">
+        <div><label for="bk-file">File sách</label>
+          <input id="bk-file" type="file" name="file" accept=".txt,.md,.epub,.srt,.vtt,text/plain,application/epub+zip"></div>
+        <div><label for="bk-title">Tên sách</label>
+          <input id="bk-title" type="text" name="title" maxlength="120" autocomplete="off" placeholder="Lấy theo tên file nếu để trống"></div>
+      </div>
+      <label for="bk-text">Hoặc dán văn bản</label>
+      <textarea id="bk-text" name="text" rows="12" maxlength="2000000" placeholder="Chương 1: …&#10;…&#10;&#10;Chương 2: …"></textarea>
+      <button type="submit" class="btn primary" style="margin-top:10px">Chia chương</button>
+      <span class="hint htmx-indicator" style="margin-left:8px">Đang đọc file…</span>
+    </form>
+  {% endif %}
+
+{# ======================= Truyện nhiều giọng (voicelab_routes.register_story) ======================= #}
+{% elif tab == 'story' %}
+  <form class="card" style="max-width:860px" hx-post="/voicestudio/story/cast" hx-target="this" hx-swap="outerHTML"
+        hx-disabled-elt="find button[type=submit]">
+    <label for="st-script">Kịch bản</label>
+    <textarea id="st-script" name="script" rows="14" maxlength="300000" required
+              placeholder="Ngày xưa có hai anh em sống bên bờ sông.&#10;An: Hôm nay mình đi câu cá nhé!&#10;Bình: Được, đợi em lấy cần.&#10;[Mẹ] Hai đứa nhớ về trước tối nhé."></textarea>
+    <button type="submit" class="btn primary" style="margin-top:10px">Chọn giọng nhân vật</button>
+  </form>
+
+{# ======================= ElevenLabs: nghe + lưu bản nghe thử (eleven.py) ======================= #}
+{% elif tab == 'eleven' %}
+  {% if not el_key %}
+  <div class="card empty" style="max-width:980px">
+    <b>Chưa có API key ElevenLabs</b>
+    <div style="margin-top:10px"><a class="btn primary" href="/settings#elevenlabs">Đăng nhập ở Cài đặt</a></div>
+  </div>
+  {% endif %}
+  {% if el_key %}
+  <div class="card" style="max-width:980px">
+    <form class="row" style="gap:8px; flex-wrap:wrap" hx-get="/partials/el-list" hx-target="#el-list" hx-swap="outerHTML" hx-trigger="submit, change from:select">
+      <select name="src" aria-label="Nguồn giọng" style="width:auto">
+        <option value="mine">Giọng trong tài khoản</option>
+        <option value="shared">Thư viện cộng đồng</option>
+      </select>
+      <input type="search" name="q" maxlength="100" placeholder="Tìm theo tên, giọng, ngôn ngữ…" style="flex:1; min-width:200px">
+      <button class="btn">Tìm</button>
+    </form>
+    <audio id="el-player" preload="none" style="display:none"></audio>
+    <div hx-get="/partials/el-list?src=mine" hx-trigger="load" hx-swap="outerHTML"><div id="el-list"><span class="spin" aria-hidden="true"></span> <span class="small muted">Đang lấy danh sách giọng…</span></div></div>
+  </div>
+  <script>
+  if (!window.__dyElPlay) { window.__dyElPlay = 1;
+    // 1 trình phát chung: bấm giọng B khi đang phát A -> dừng A, phát B; bấm lại đúng giọng đang phát -> dừng
+    document.addEventListener('click', e => {
+      const b = e.target.closest('[data-el-play]'); if (!b) return;
+      const p = document.getElementById('el-player'); if (!p) return;
+      const id = b.dataset.elPlay, same = p.dataset.voice === id && !p.paused;
+      document.querySelectorAll('[data-el-play]').forEach(x => { x.textContent = '▶'; x.classList.remove('on'); });
+      if (same) { p.pause(); return; }
+      p.dataset.voice = id; p.src = '/voicestudio/el/preview/' + encodeURIComponent(id);
+      b.textContent = '…';
+      p.play().catch(err => { if (err && err.name === 'AbortError') return;   // bấm giọng khác giữa chừng
+        b.textContent = '▶'; window.__dyToast && __dyToast('Không phát được bản nghe thử — kiểm tra mạng'); });
+    });
+    document.addEventListener('playing', e => { if (e.target.id !== 'el-player') return;
+      const b = document.querySelector(`[data-el-play="${CSS.escape(e.target.dataset.voice || '')}"]`);
+      if (b) { b.textContent = '■'; b.classList.add('on'); } }, true);
+    document.addEventListener('ended', e => { if (e.target.id === 'el-player')
+      document.querySelectorAll('[data-el-play]').forEach(x => { x.textContent = '▶'; x.classList.remove('on'); }); }, true);
+    document.addEventListener('error', e => { if (e.target.id === 'el-player') {
+      document.querySelectorAll('[data-el-play]').forEach(x => { x.textContent = '▶'; });
+      window.__dyToast && __dyToast('Không phát được bản nghe thử'); } }, true);
+  }
+  </script>
+  {% endif %}
+
 {# ======================= Lồng tiếng video ======================= #}
 {% elif tab == 'dubfile' %}
   <div class="grid g2" style="align-items:start">
@@ -277,10 +364,30 @@
         </div>
         <label for="cl-text">Lời nói trong file</label>
         <textarea id="cl-text" name="ref_text" rows="2" maxlength="1000" placeholder="Để trống = tự nghe ra chữ"></textarea>
+        <label class="check"><input type="checkbox" name="separate"> Bỏ nhạc nền / tạp âm (Demucs, thêm ~20 giây)</label>
         <label class="check"><input type="checkbox" name="consent" required> Tôi có quyền dùng giọng này</label>
         <button class="btn primary" style="margin-top:8px">Nhân bản giọng</button>
         <span class="hint htmx-indicator" style="margin-left:8px">Đang nhân bản (10–60 giây)…</span>
       </form>
+
+      <div class="card">
+        <form hx-post="/voicestudio/voices/link/fetch" hx-target="#task-vimport" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
+          <h3 style="margin:0 0 4px">Nhập từ link video</h3>
+          <label for="vl-url">Link video</label>
+          <input id="vl-url" type="url" name="url" required maxlength="500" autocomplete="off" placeholder="https://… (video của bạn hoặc giọng đã được cấp phép)">
+          <div class="grid g2" style="gap:0 10px">
+            <div><label for="vl-start">Bắt đầu từ</label>
+              <input id="vl-start" type="text" name="start" value="0:00" inputmode="numeric" pattern="[0-9:.,]{1,12}" placeholder="1:23"></div>
+            <div><label for="vl-len">Độ dài (giây)</label>
+              <input id="vl-len" type="number" name="length" min="3" max="20" step="1" value="10"></div>
+            <div><label for="vl-lang">Ngôn ngữ</label>
+              <select id="vl-lang" name="language">{{ lang_opts('vi') }}</select></div>
+          </div>
+          <label class="check"><input type="checkbox" name="separate"> Bỏ nhạc nền (Demucs, thêm ~20 giây)</label>
+          <button type="submit" class="btn" style="margin-top:8px" {{ 'disabled' if (tasks.vimport or {}).state == 'run' }}>Tải đoạn mẫu</button>
+        </form>
+        {% with key = 'vimport', t = tasks.get('vimport') %}{% include "_vs_import.html" %}{% endwith %}
+      </div>
 
       <form class="card" method="post" action="/voicestudio/voices/design-save" hx-disabled-elt="find button">
         <h3 style="margin:0 0 4px">Thiết kế theo mô tả</h3>

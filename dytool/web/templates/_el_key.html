@@ -1,0 +1,32 @@
+{# API key ElevenLabs (Cài đặt › AI & giọng nói): đăng nhập để tự lấy key / dán tay / xoá. Danh sách giọng ở trang
+   Giọng nói › Giọng đã lưu › ElevenLabs. #}
+<div id="el-key-card" style="min-width:0">
+  <div class="row" style="gap:8px; flex-wrap:wrap; align-items:center">
+    <div class="small muted" style="min-width:0">{% if el_key %}<span class="pill ok">Đã có key</span> {{ el_key }}{% if el_account %} · {{ el_account }}{% endif %}{% if el_key_env %} · biến môi trường ELEVENLABS_API_KEY{% endif %}{% else %}<span class="pill">Chưa có key</span>{% endif %}</div>
+    <div class="spacer"></div>
+    <button type="button" class="btn primary" hx-post="/voicestudio/el/login" hx-swap="none" hx-disabled-elt="this">{{ 'Lấy key mới' if el_key else 'Đăng nhập ElevenLabs' }}</button>
+    {% if el_key and not el_key_env %}
+      <button type="button" class="btn ghost danger" hx-post="/voicestudio/el/key" hx-vals='{"clear": "1"}' hx-swap="none"
+              hx-confirm="Xoá API key ElevenLabs đã lưu trong dytool?" data-confirm-ok="Xoá">Xoá key</button>
+    {% endif %}
+    {% if el_key %}<a class="btn ghost" href="/voicestudio?tab=eleven">Danh sách giọng</a>{% endif %}
+  </div>
+  <div id="el-login" class="lp-slot" hx-get="/partials/login/elevenlabs" hx-trigger="load, every 1s [!document.hidden]"
+       hx-swap="innerHTML" style="margin-top:8px"></div>
+  <details style="margin-top:6px">
+    <summary class="small muted">Dán key thủ công</summary>
+    <form class="row" style="gap:8px; flex-wrap:wrap; align-items:center; margin-top:6px" hx-post="/voicestudio/el/key" hx-swap="none" hx-disabled-elt="find button">
+      <input type="password" name="key" autocomplete="off" spellcheck="false" maxlength="128"
+             aria-label="API key ElevenLabs" placeholder="sk_… (quyền Voices: Read)" style="width:320px; max-width:100%">
+      <button class="btn">Lưu key</button>
+    </form>
+  </details>
+</div>
+<script>
+if (!window.__dyElKey) { window.__dyElKey = 1;
+  // đăng nhập xong (khung tiến trình báo el-key-refresh) -> vẽ lại trang để hiện key mới
+  document.body.addEventListener('el-key-refresh', () => {
+    if (document.getElementById('el-key-card')) location.reload();
+  });
+}
+</script>

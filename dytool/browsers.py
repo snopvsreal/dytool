@@ -363,7 +363,8 @@ def parse_extra_args(text: str) -> list[str]:
     try:
         args = shlex.split(text or "", posix=True)
     except ValueError as e:
-        raise BrowserError(f"Tham số khởi động sai cú pháp: {e}") from e
+        why = "thiếu dấu ngoặc kép đóng" if "quotation" in str(e) else "dấu \\ ở cuối dòng" if "escape" in str(e) else str(e)
+        raise BrowserError(f"Tham số khởi động sai cú pháp: {why}") from e
     for a in args:
         if not a.startswith("--"):
             raise BrowserError(f"Tham số phải bắt đầu bằng -- : {a}")
@@ -808,6 +809,14 @@ def _attach_ws(s, pid: str, choice: dict, headless: bool):
         raise
     except Exception as e:
         raise BrowserError(f"Không mở được hồ sơ '{choice.get('profile_name') or pid}': {e}") from e
+    if not sess.cdp_url and sess.process and sess.process.poll() is None and sess.user_data_dir:
+        # SDK chỉ chờ cổng điều khiển 15 s; hồ sơ MỚI mở lần đầu có cửa sổ, máy đang bận -> lâu hơn (2026-12-05: đăng
+        # nhập ElevenLabs lần đầu báo lỗi trong khi cửa sổ vẫn đang mở). Trình duyệt còn chạy -> chờ thêm.
+        try:
+            from shardx.browser import _read_cdp_endpoint
+            sess.cdp_url = _read_cdp_endpoint(Path(sess.user_data_dir), timeout=45.0)
+        except Exception:
+            pass
     if not sess.cdp_url:
         sess.stop()
         raise BrowserError("Nhân trình duyệt ShardX không mở cổng điều khiển (CDP) — thử lại, hoặc Cài lại thư viện")

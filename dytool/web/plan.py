@@ -5,7 +5,7 @@ import datetime as dt
 import json
 import time
 
-from ..store import vn_fmt, vn_time, vn_ts
+from ..store import search_cond, vn_fmt, vn_time, vn_ts
 
 # màu từng kênh (theo thứ tự id) — dùng chung ở menu, Hôm nay, Lịch đăng
 PALETTE = ["#0f766e", "#2563eb", "#e11d48", "#c2620a", "#7c3aed", "#0891b2", "#db2777", "#65a30d"]
@@ -100,10 +100,11 @@ def _slots(text: str) -> list[str]:
     for t in (text or "").replace(";", ",").split(","):
         t = t.strip()
         try:
-            h, m = t.split(":")
-            out.append(f"{int(h):02d}:{int(m):02d}")
+            h, m = (int(x) for x in t.split(":"))
         except ValueError:
             continue
+        if 0 <= h <= 23 and 0 <= m <= 59:
+            out.append(f"{h:02d}:{m:02d}")
     return out
 
 
@@ -329,8 +330,8 @@ def channel_videos(store, pid: int, st: str = "", q: str = "", pg: int = 1, per:
     else:   # "Tất cả" = trừ video bị bỏ / lọc (thường rất nhiều, ít khi cần xem)
         conds.append("v.status NOT IN ('rejected','skipped')")
     if q.strip():
-        like = f"%{q.strip()}%"
-        conds.append("(v.id LIKE ? OR v.desc LIKE ? OR v.caption LIKE ? OR v.desc_vi LIKE ?)"); args += [like] * 4
+        c, a = search_cond(q)
+        conds.append(c); args += a
     where = " WHERE " + " AND ".join(conds)
     total = store.one("SELECT COUNT(*) n FROM videos v" + where, tuple(args))["n"]
     pages = max(1, -(-total // per))

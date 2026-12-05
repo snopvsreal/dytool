@@ -35,8 +35,13 @@ def samples(store, data: Path, pid: int) -> list[dict]:
     files.sort(key=lambda p: -p.stat().st_mtime)
     mine = [p for p in files if p.name.startswith(f"p{pid}_")][:10]
     others = [p for p in files if not p.name.startswith(f"p{pid}_")][:6]
+    # nhãn = đầu caption / mô tả (6 số cuối mã video hay trùng nhau: "Đã edit · 001000" ×2 — soát 2026-12-05)
+    def name_of(vid: str) -> str:     # ≤ 24 video -> hỏi từng cái (CSDL lớn: không đọc cả bảng videos)
+        r = store.one("SELECT caption, desc_vi, desc FROM videos WHERE id=? LIMIT 1", (vid,))
+        t = " ".join(str((r["caption"] or r["desc_vi"] or r["desc"]) if r else "").split())
+        return (t[:32] + ("…" if len(t) > 32 else "")) if t else vid[-6:]
     out = [{"key": "e:" + p.name, "url": f"/media/edited/{p.name}", "raw": False,
-            "label": "Đã edit · " + p.stem.split("_", 1)[1][-6:]} for p in mine]
+            "label": "Đã edit · " + name_of(p.stem.split("_", 1)[1])} for p in mine]
     n_raw = 0
     for r in store.q("SELECT id FROM videos WHERE page_id=? AND status NOT IN ('new','failed') ORDER BY rowid DESC LIMIT 40", (pid,)):
         p = data / "raw" / f"{r['id']}.mp4"
@@ -45,12 +50,12 @@ def samples(store, data: Path, pid: int) -> list[dict]:
         if video_codec(p) not in ("h264", ""):
             continue
         out.append({"key": "r:" + r["id"], "url": f"/media/raw/{r['id']}", "raw": True,
-                    "label": "Chưa edit · " + r["id"][-6:]})
+                    "label": "Chưa edit · " + name_of(r["id"])})
         n_raw += 1
     for p in others:
         ppid = int(p.name[1:p.name.index("_")])
         out.append({"key": "e:" + p.name, "url": f"/media/edited/{p.name}", "raw": False,
-                    "label": names.get(ppid, "Kênh khác") + " · " + p.stem.split("_", 1)[1][-6:]})
+                    "label": names.get(ppid, "Kênh khác") + " · " + name_of(p.stem.split("_", 1)[1])})
     if True:         # tạo khi trình phát xin /tpl/demo.mp4 lần đầu (~5 s) — không làm chậm lúc mở cửa sổ
         out.append({"key": "d:demo", "url": "/tpl/demo.mp4", "raw": True, "label": "Video mẫu dựng sẵn (9:16)"})
     return out

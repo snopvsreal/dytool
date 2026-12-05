@@ -188,7 +188,13 @@ def vn_ts(d: _dt.datetime) -> int:
 
 
 def vn_fmt(ts, fmt: str = "%H:%M %d/%m") -> str:
-    return vn_time(ts).strftime(fmt) if ts else ""
+    if not ts:
+        return ""
+    t = vn_time(ts)
+    # ngày dạng "%d/%m" ở năm khác năm nay (lịch xa, bài cũ) -> thêm năm, không thì "01/12" đọc như ngày đã qua
+    if fmt.endswith("%d/%m") and t.year != vn_time(time.time()).year:
+        fmt += "/%Y"
+    return t.strftime(fmt)
 
 
 def parse_number(v, default):
@@ -203,14 +209,38 @@ def parse_number(v, default):
     return int(f) if isinstance(default, int) and f.is_integer() else f
 
 
+def fold(s) -> str:
+    """Chữ thường, bỏ dấu (đ -> d). Dùng để tìm kiếm không cần gõ dấu."""
+    import unicodedata
+    if not s:
+        return ""
+    s = unicodedata.normalize("NFD", str(s).lower().replace("đ", "d"))
+    return "".join(c for c in s if unicodedata.category(c) != "Mn")
+
+
+def search_cond(q: str, alias: str = "v") -> tuple[str, list]:
+    """Điều kiện tìm video theo mã / mô tả / caption / bản dịch. Gõ không dấu -> khớp cả chữ có dấu."""
+    q = q.strip()
+    like = f"%{q}%"
+    if q.isascii():
+        fl = f"%{fold(q)}%"
+        return (f"({alias}.id LIKE ? OR {alias}.desc LIKE ? OR fold({alias}.caption) LIKE ? "
+                f"OR fold({alias}.desc_vi) LIKE ?)", [like, like, fl, fl])
+    return (f"({alias}.id LIKE ? OR {alias}.desc LIKE ? OR {alias}.caption LIKE ? OR {alias}.desc_vi LIKE ?)",
+            [like] * 4)
+
+
 class Store:
     def __init__(self, path: Path):
         self.path = path
         self.lock = threading.RLock()
+        self._rev_bump = 0
         self._log_rows = 0          # số dòng nhật ký đã ghi — rev() trừ đi (xem rev)
         self.conn = sqlite3.connect(path, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys=ON")
+        # fold(x): chữ thường + bỏ dấu tiếng Việt — tìm "meo" ra "mèo" (soát 2026-12-05)
+        self.conn.create_function("fold", 1, fold, deterministic=True)
         self.migrate()
 
     def migrate(self) -> None:
@@ -302,7 +332,10 @@ class Store:
 
     def q(self, sql: str, args: tuple = ()) -> list[sqlite3.Row]:
         with self.lock:
-            return self.conn.execute(sql, args).fetchall()
+            try:
+                return self.conn.execute(sql, args).fetchall()
+            except OverflowError:       # id trên URL quá lớn cho SQLite (/pages/999…9) = không có dòng nào
+                return []
 
     def one(self, sql: str, args: tuple = ()):
         rows = self.q(sql, args)
@@ -471,7 +504,12 @@ class Store:
         KHÔNG tính dòng nhật ký: worker ghi nhật ký mỗi vài giây -> trước đây trang vẽ lại cả trang 3 s / lần suốt lúc
         chạy (đo: 13 lần / 40 s, trang tốn ~16% 1 nhân). Nhật ký có ô tự hỏi riêng (hộp Nhật ký) / hiện ở lần đổi kế."""
         with self.lock:
-            return self.conn.total_changes - self._log_rows
+            return self.conn.total_changes - self._log_rows + self._rev_bump
+
+    def bump_rev(self) -> None:
+        """Đổi rev khi dữ liệu thay mà total_changes không đếm (khôi phục sao lưu bằng sqlite backup)."""
+        with self.lock:
+            self._rev_bump += 1_000_000
 
     def counts(self, page_id: int | None = None) -> dict:
         sql = "SELECT status, COUNT(*) n FROM videos" + (" WHERE page_id=?" if page_id else "") + " GROUP BY status"
@@ -488,10 +526,11 @@ class Store:
         hm = []
         for t in times:
             try:
-                h, m = t.split(":")
-                hm.append((int(h), int(m)))
+                h, m = (int(x) for x in t.split(":"))
             except ValueError:
                 continue
+            if 0 <= h <= 23 and 0 <= m <= 59:       # 25:00 / 07:60 (lưu từ bản cũ) -> bỏ, không ValueError ở dt.time
+                hm.append((h, m))
         if not hm:
             return None
         taken = [r["scheduled_at"] for r in self.q(
@@ -523,4 +562,7 @@ class Store:
         with self.lock:
             self.x("INSERT INTO logs(ts, level, page_id, msg) VALUES (?,?,?,?)", (int(time.time()), level, page_id, msg))
             self._log_rows += 1
-        print(time.strftime("%H:%M:%S"), level.upper(), msg, flush=True)
+        try:        # stdout cp1252 / không có console: in lỗi không được làm hỏng việc đang làm
+            print(time.strftime("%H:%M:%S"), level.upper(), msg, flush=True)
+        except Exception:
+            pass

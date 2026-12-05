@@ -1,0 +1,41 @@
+{# Truyện nhiều giọng bước 2: gán giọng cho từng nhân vật (voicelab_routes.register_story) #}
+<form id="story-cast" class="vs-speak" hx-post="/voicestudio/story/render" hx-target="#task-story" hx-swap="outerHTML"
+      hx-disabled-elt="find button[type=submit]">
+  <input type="hidden" name="script" value="{{ script }}">
+  <div class="vs-speak-main">
+    <div class="card">
+      <div class="row" style="gap:8px"><h3 style="margin:0">Giọng của từng nhân vật</h3>
+        <span class="small muted">{{ nlines }} câu · {{ cast|length }} nhân vật</span></div>
+      {% if not profiles %}<p class="hint">Chưa có giọng nào — tạo ở <a href="/voicestudio?tab=voices">Giọng đã lưu</a>.</p>{% endif %}
+      <div style="margin-top:8px">
+        {% for c in cast %}
+          <div class="row" style="gap:10px; padding:6px 0; border-top:1px solid var(--line)">
+            <label for="sv{{ loop.index0 }}" style="margin:0; flex:1; min-width:0" class="trunc"><b>{{ c }}</b>
+              <span class="small muted">· {{ counts[c] }} câu</span></label>
+            <select id="sv{{ loop.index0 }}" name="v{{ loop.index0 }}" style="width:min(320px, 50%)">
+              {% for pr in profiles %}<option value="{{ pr.id }}" {{ 'selected' if default[c] == pr.id }}>{{ pr.name }}</option>{% endfor %}
+            </select>
+          </div>
+        {% endfor %}
+      </div>
+      <div class="row" style="gap:10px; margin-top:12px">
+        <button type="submit" class="btn primary" {{ 'disabled' if not profiles or (tasks.story or {}).state == 'run' }}>Đọc truyện</button>
+        <a class="btn ghost" href="/voicestudio?tab=story">Sửa kịch bản</a>
+      </div>
+      {% with key = 'story', t = tasks.get('story') %}{% include "_vs_task.html" %}{% endwith %}
+    </div>
+  </div>
+  <div class="card vs-speak-opts">
+    <div class="grid g2" style="gap:0 10px">
+      <div><label for="st-lang2">Ngôn ngữ</label>
+        <select id="st-lang2" name="language">{% for k, l in va.LANGS %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div>
+      <div><label for="st-fx">Xử lý âm thanh</label>
+        <select id="st-fx" name="effect">{% for k, l in va.EFFECTS %}<option value="{{ k }}">{{ l.split(' — ')[0] }}</option>{% endfor %}</select></div>
+      <div><label for="st-speed">Tốc độ</label>
+        <input id="st-speed" type="number" name="speed" min="0.5" max="2" step="0.05" value="1"></div>
+      <div><label for="st-gap">Nghỉ giữa câu (giây)</label>
+        <input id="st-gap" type="number" name="gap" min="0" max="3" step="0.05" value="0.35"></div>
+    </div>
+    <label class="check"><input type="checkbox" name="pronounce" checked> Áp dụng <a href="/voicestudio?tab=pron">từ điển phát âm</a></label>
+  </div>
+</form>

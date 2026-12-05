@@ -732,7 +732,7 @@ def build_app():
             pid = _new_id()
             to_wav_file(data, ref_audio.filename or "ref.wav", DATA / "profiles" / f"{pid}.wav", clean=True)
             prof = {"id": pid, "name": name, "ref_text": ref_text.strip()[:2000], "instruct": instruct.strip(),
-                    "language": language or "vi", "seed": int(seed) if seed.strip().lstrip("-").isdigit() else None,
+                    "language": language or "vi", "seed": int(seed) if seed.strip().lstrip("-").isdecimal() else None,
                     "kind": kind or "clone", "created_at": time.time()}
             items.append(prof)
             _save("profiles.json", items)

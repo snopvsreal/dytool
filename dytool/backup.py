@@ -101,12 +101,19 @@ def restore(store, data: Path, zip_path: Path, version: str = "") -> dict:
         auto_dir = data / "backups"
         auto_dir.mkdir(parents=True, exist_ok=True)
         auto = export(store, data, version)
-        kept = auto_dir / ("auto-before-restore-" + auto.name.split("dytool-backup-", 1)[-1])
+        # tên có giây + số thứ tự: khôi phục 2 lần trong 1 phút không được ghi đè bản sao lưu trước đó
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        kept = auto_dir / f"auto-before-restore-{stamp}.zip"
+        n = 1
+        while kept.exists():
+            n += 1
+            kept = auto_dir / f"auto-before-restore-{stamp}-{n}.zip"
         auto.replace(kept)
         with store.lock:
             src.backup(store.conn)
             store.migrate()         # bản sao lưu từ bản dytool cũ: thêm cột còn thiếu
             held = store.hold_uploads()     # video chờ đăng trong bản sao lưu có thể đã đăng rồi -> không tự đăng
+            store.bump_rev()        # backup() không đổi total_changes -> giao diện phải biết dữ liệu đã đổi
         src.close()
         n = 0
         for name in names:

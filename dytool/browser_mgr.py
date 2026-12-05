@@ -104,7 +104,7 @@ def add_rotating(kind: str, provider: str, key: str, new_url: str, cur_url: str,
                 raise BrowserError("Key không hợp lệ (chỉ chữ, số, - _ .)")
             rot["key"] = key
             rot["isp"] = isp if isp in pr.PROXYVN_ISP else "random"
-            rot["region"] = str(int(region)) if region.strip().isdigit() else "0"
+            rot["region"] = str(int(region)) if region.strip().isdecimal() else "0"
     else:
         try:
             url = normalize_proxy(fixed, scheme)
@@ -255,9 +255,9 @@ def normalize_proxy(line: str, scheme: str = "socks5") -> str:
             s = f"{scheme}://{s}"
         elif len(parts) == 2:
             s = f"{scheme}://{s}"
-        elif len(parts) == 4 and parts[1].isdigit():                      # host:port:user:pass
+        elif len(parts) == 4 and parts[1].isdecimal():                      # host:port:user:pass
             s = f"{scheme}://{parts[2]}:{parts[3]}@{parts[0]}:{parts[1]}"
-        elif len(parts) == 4 and parts[3].isdigit():                      # user:pass:host:port
+        elif len(parts) == 4 and parts[3].isdecimal():                      # user:pass:host:port
             s = f"{scheme}://{parts[0]}:{parts[1]}@{parts[2]}:{parts[3]}"
         else:
             raise ValueError("không nhận ra dạng proxy")
@@ -304,15 +304,35 @@ def delete_proxy(proxy_id: str) -> list[str]:
     """Xoá proxy; hồ sơ đang dùng nó chuyển về không proxy. Trả tên các hồ sơ bị bỏ proxy."""
     _save_proxies([p for p in list_proxies() if p.get("id") != proxy_id])
     net = douyin_net()
-    if net.get("proxy_id") == proxy_id:
-        save_douyin_net("", bool(net.get("rotate_on_captcha")))
     names = []
+    if net.get("proxy_id") == proxy_id:
+        save_douyin_net("", False)      # không còn proxy -> "tự đổi IP khi captcha" vô nghĩa
+        names.append("tìm / tải Douyin")
     for p in browsers.list_profiles():
         m = read_meta(p["id"])
         if m.get("proxy_id") == proxy_id:
             write_meta(p["id"], proxy_id="")
             names.append(p["name"])
     return names
+
+
+_PROXY_ERRS = (     # lỗi tiếng Anh của SDK / thư viện mạng -> câu dễ hiểu (soát 2026-12-05)
+    (("unsupported proxy scheme", "unknown scheme"), "Kiểu proxy không hỗ trợ — chỉ http, https, socks5"),
+    (("407", "proxy authentication", "auth"), "Sai tên đăng nhập / mật khẩu proxy"),
+    (("timed out", "timeout"), "Proxy không trả lời (quá thời gian chờ)"),
+    (("refused", "10061"), "Proxy từ chối kết nối — sai cổng hoặc proxy đã tắt"),
+    (("getaddrinfo", "name or service not known", "nodename", "11001"), "Không tìm thấy máy chủ proxy — sai địa chỉ"),
+    (("reset", "10054", "remote end closed", "eof"), "Proxy ngắt kết nối giữa chừng"),
+)
+
+
+def proxy_error_vi(e) -> str:
+    t = str(e) or type(e).__name__
+    low = t.lower()
+    for keys, vi in _PROXY_ERRS:
+        if any(k in low for k in keys):
+            return f"{vi} ({t[:100]})"
+    return t
 
 
 def check_proxy(proxy_id: str) -> dict:
@@ -331,13 +351,17 @@ def check_proxy(proxy_id: str) -> dict:
                    timezone=g.timezone, udp_ms=round(r["udp_ms"]) if r["udp_ms"] is not None else None,
                    ms=int((time.time() - t) * 1000))
     except Exception as e:
-        res.update(ok=False, error=str(e)[:200])
-    items = list_proxies()
-    for x in items:
-        if x["id"] == proxy_id:
-            x["check"] = res
-    _save_proxies(items)
+        res.update(ok=False, error=proxy_error_vi(e)[:200])
+    with _check_lock:       # "Kiểm tra tất cả" chạy song song: đọc - sửa - ghi proxies.json lần lượt, không mất kết quả
+        items = list_proxies()
+        for x in items:
+            if x["id"] == proxy_id:
+                x["check"] = res
+        _save_proxies(items)
     return res
+
+
+_check_lock = __import__("threading").Lock()
 
 
 def proxy_usage() -> dict[str, list[str]]:
@@ -422,7 +446,7 @@ def save_launch(pid: str, screen_mode: str, quic: str, hide_name: bool, android_
         except ValueError:
             raise BrowserError("IP công khai cho WebRTC không hợp lệ (vd. 203.0.113.5) — để trống = tự lấy theo proxy")
     rr = refresh_rate.strip()
-    if rr and not (rr.isdigit() and 24 <= int(rr) <= 480):
+    if rr and not (rr.isdecimal() and 24 <= int(rr) <= 480):
         raise BrowserError("Tần số quét phải từ 24 đến 480 Hz (để trống = 60 Hz như phần lớn máy)")
     write_meta(pid, screen_mode=screen_mode if screen_mode in browsers.SCREEN_MODES else None,
                quic=quic if quic in ("on", "off") else None, hide_name=True if hide_name else None,
@@ -720,8 +744,12 @@ def add_extension(src: str) -> dict:
     try:
         r = httpx.get(url, follow_redirects=True, timeout=httpx.Timeout(60, connect=15))
         r.raise_for_status()
+    except httpx.HTTPStatusError as e:
+        if e.response.status_code in (204, 404):
+            raise BrowserError(f"Không có tiện ích mã {ext_id} trên Chrome Web Store (sai mã hoặc đã bị gỡ)") from e
+        raise BrowserError(f"Google từ chối tải tiện ích {ext_id} (mã {e.response.status_code}) — thử lại sau") from e
     except httpx.HTTPError as e:
-        raise BrowserError(f"Không tải được tiện ích {ext_id}: {e}") from e
+        raise BrowserError(f"Không tải được tiện ích {ext_id} — kiểm tra mạng rồi thử lại ({type(e).__name__})") from e
     b = r.content
     if b[:4] != b"Cr24":
         raise BrowserError("Google không trả về tiện ích (sai mã, tiện ích đã gỡ khỏi Web Store hoặc không cho tải)")

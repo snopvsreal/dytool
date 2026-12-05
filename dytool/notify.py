@@ -64,7 +64,12 @@ def _call(token: str, method: str, **params) -> dict:
     except Exception as e:      # noqa: BLE001
         raise NotifyError(f"Không kết nối được Telegram: {e}") from e
     if not js.get("ok"):
-        raise NotifyError(f"Telegram báo lỗi: {js.get('description') or r.status_code}")
+        desc = str(js.get("description") or r.status_code)
+        if r.status_code == 401 or "Unauthorized" in desc:
+            raise NotifyError("Token bot không đúng hoặc đã bị thu hồi — lấy lại token ở @BotFather")
+        if "chat not found" in desc:
+            raise NotifyError("Không thấy cuộc trò chuyện — nhắn 1 tin cho bot trước rồi bấm lấy chat lại")
+        raise NotifyError(f"Telegram báo lỗi: {desc}")
     return js
 
 

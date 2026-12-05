@@ -8,6 +8,24 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.10.0] — 2026-12-05
+
+**Giọng nói làm được hết việc của VoiceStudio · ElevenLabs: đăng nhập lấy key, nghe & lưu preview · soát toàn app**
+
+- ✨ **Nhập giọng từ link video** (Giọng nói › Giọng đã lưu): dán 1 link, chọn đoạn 5–15 giây, bỏ nhạc nền nếu cần, nghe lại rồi lưu thành giọng — chỉ dùng cho video của bạn hoặc giọng đã được cho phép (có ô xác nhận).
+- ✨ **Sách nói & truyện** (Giọng nói): đọc văn bản dài (TXT, EPUB, SRT) theo từng chương, dừng / đọc tiếp được; truyện nhiều giọng dạng "Nhân vật: lời", mỗi nhân vật 1 giọng.
+- ✨ **ElevenLabs** (Giọng nói › Giọng đã lưu › ElevenLabs): nghe thử giọng trong tài khoản và thư viện cộng đồng. Ở Thư viện cộng đồng, nút **Lưu preview** cạnh ▶ lưu đoạn nghe thử thành MP3 (giữ nguyên file gốc) hoặc WAV. Giọng do chính tài khoản bạn tạo tải được bản nghe thử và bản ghi mẫu.
+- ✨ **Đăng nhập ElevenLabs** ở Cài đặt › AI & giọng nói: bạn tự đăng nhập trong cửa sổ mở ra, dytool tự tạo và lưu API key (chỉ quyền đọc giọng); vẫn dán key tay được.
+- ✨ Tìm kiếm không cần gõ dấu: "meo" ra "mèo" (trang Video, trang kênh, hộp Tìm).
+- 🛠️ Trình edit: chữ bị lật không còn biến mất khi Dựng thử / Xuất; đoạn có mặt nạ giữ độ mờ và hiện / ẩn dần; cắt rồi thêm chuyển cảnh không còn lỗi; ẩn track chính không mất tiếng; không xuất 2 lần cùng lúc.
+- 🛠️ Trang Video: tìm khi đang chọn "Mọi kênh" không còn lỗi; khung giờ đăng sai (25:00…) báo lỗi thay vì lưu rồi làm hỏng trang kênh.
+- 🛠️ Edit: video không có tiếng / file không phải video báo lỗi rõ ràng; Whisper lặp chữ không còn làm phụ đề lặp; lồng tiếng khi máy chủ giọng nói đang tắt thì tự bật và chờ.
+- 🛠️ Trình duyệt mở chậm lần đầu (hồ sơ mới) không còn làm hỏng việc đăng nhập.
+- 🛠️ Nguồn kiểu Kênh kiểm tra link ngay lúc thêm; proxy kiểm tra song song (nhanh hơn ~4 lần), lỗi báo tiếng Việt; Điện thoại báo đúng khi cổng bị chiếm; sao lưu / khôi phục, dung lượng, cập nhật sửa nhiều lỗi nhỏ.
+- 🎨 Khổ điện thoại: bảng video cuộn ngang, không còn ép mất cột; trang Hôm nay vừa khung 1280×720; trang Giọng nói không còn ghi "Đang tắt" khi máy chủ đang bận.
+
+---
+
 ## [0.9.5] — 2026-12-04
 
 **Dọn dung lượng**

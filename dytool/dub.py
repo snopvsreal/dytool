@@ -629,7 +629,15 @@ def dub_audio(video: Path, segments: list[dict], work: Path, cfg: dict,
     sub_cfg = sub_cfg or {}
     steps = steps or NoSteps()
     vs = VoiceStudio(cfg)
-    vs.check()
+    try:
+        vs.check()
+    except DubError:
+        # máy chủ đang tắt (tự tắt khi rảnh / bước xoá chữ lần trước tắt nó): tự bật và chờ model nạp (≤ 5 phút) thay
+        # vì báo lỗi sau khi đã chạy Whisper + OCR (soát 2026-12-05)
+        from .autoio import _ensure_server
+        if not _ensure_server(cfg):
+            raise
+        vs.check()
     from . import progress
     sep = steps.run("demucs", [], lambda: [str(p) for p in separate(video, work)],
                     label="Tách giọng gốc khỏi nhạc nền (Demucs)", files=lambda v: v)

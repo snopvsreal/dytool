@@ -11,6 +11,7 @@ DONE_SHOW_SEC = 5   # sau khi đăng nhập xong, thanh tiến trình hiện th�
 DOUYIN_STEPS =["Mở trình duyệt", "Tải douyin.com", "Chờ bạn quét mã QR", "Lưu cookie"]
 FB_STEPS = ["Mở trình duyệt", "Tải facebook.com", "Chờ bạn đăng nhập", "Lưu phiên", "Tìm các Page"]
 TT_STEPS = ["Mở trình duyệt", "Tải tiktok.com", "Chờ bạn đăng nhập", "Lưu phiên", "Lấy tên kênh"]
+EL_STEPS = ["Mở trình duyệt", "Tải elevenlabs.io", "Chờ bạn đăng nhập ElevenLabs", "Tạo API key", "Lưu key"]
 
 HINTS = {
     "Mở trình duyệt": "Đang mở cửa sổ Chromium riêng của tool…",
@@ -24,6 +25,12 @@ HINTS = {
                          "nhập mã 2 lớp nếu có). Tool không đọc mật khẩu, tự nhận khi đăng nhập xong.",
     "Lưu cookie":"Đã đăng nhập — đang lưu cookie vào config.yaml.",
     "Lưu phiên": "Đã đăng nhập — đang lưu phiên Facebook.",
+    "Tải elevenlabs.io": "Đang mở trang đăng nhập ElevenLabs…",
+    "Chờ bạn đăng nhập ElevenLabs": "Trong cửa sổ vừa mở: đăng nhập ElevenLabs (email + mật khẩu, hoặc Google). "
+                                    "Tool không đọc mật khẩu, tự nhận khi đăng nhập xong.",
+    "Tạo API key": "Đã đăng nhập — đang tạo API key tên “dytool” (quyền Voices: Read) ở Developers › API Keys. Tool không "
+                   "tự bấm được thì bạn bấm Create API Key trong cửa sổ, tool tự lấy key vừa hiện ra.",
+    "Lưu key": "Đã có key — đang lưu và thử key.",
     "Tìm các Page": "Đang tìm các Page bạn quản lý (khoảng 10–30 giây)…",
 }
 

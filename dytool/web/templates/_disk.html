@@ -1,10 +1,10 @@
 {# Cài đặt › Dung lượng (diskclean.py). GET /partials/disk, POST /settings/disk-clean trả lại khối này #}
 {% set busy = dk.state != 'idle' %}
-<div id="disk-box" {% if busy or dk.total is none %}hx-get="/partials/disk" hx-trigger="every 2s [!document.hidden]" hx-swap="outerHTML"{% endif %}>
+<div id="disk-box" {% if busy or (dk.total is none and not dk.err) %}hx-get="/partials/disk" hx-trigger="every 2s [!document.hidden]" hx-swap="outerHTML"{% endif %}>
   <div class="set-row">
     <div class="set-label"><b>dytool đang dùng</b></div>
     <div class="row" style="gap:10px">
-      <b>{{ dkfmt(dk.total) if dk.total is not none else 'Đang tính…' }}</b>
+      <b>{{ dkfmt(dk.total) if dk.total is not none else ('Không đo được' if dk.err and not busy else 'Đang tính…') }}</b>
       <button class="btn sm ghost" hx-get="/partials/disk?rescan=1" hx-target="#disk-box" hx-swap="outerHTML"
               {{ 'disabled' if busy }}>Đo lại</button>
     </div>
@@ -15,23 +15,32 @@
       {% if dk.state == 'cleaning' %}
         <p class="small" role="status" style="margin:0"><span class="spin"></span> Đang dọn…</p>
       {% elif not dk.at %}
-        <p class="small" role="status" style="margin:0">Đang tính…</p>
+        <p class="small" role="status" style="margin:0">{{ 'Không đo được' if dk.err and not busy else 'Đang tính…' }}</p>
       {% elif not dk.rows %}
         <p class="small" role="status" style="margin:0">Không còn gì để dọn</p>
       {% else %}
-        <form hx-post="/settings/disk-clean" hx-target="#disk-box" hx-swap="outerHTML" hx-disabled-elt="find button"
+        <form hx-post="/settings/disk-clean" onchange="dyDiskSum(this)" hx-target="#disk-box" hx-swap="outerHTML" hx-disabled-elt="find button"
               data-confirm-ok="Xoá" hx-confirm="Xoá các mục đã chọn? Không khôi phục được.">
           <div class="disk-list">
           {% for it in dk.rows %}
-            <label class="check disk-it"><input type="checkbox" name="k" value="{{ it.key }}"
-                {{ 'checked' if it.key != 'data-bak' and it.key != 'browser-trash' }}>
+            <label class="check disk-it"><input type="checkbox" name="k" value="{{ it.key }}" data-size="{{ it.size }}"
+                {{ 'checked' if it.key not in dk.unchecked }}>
               <span>{{ it.label }}</span><b class="disk-sz">{{ dkfmt(it.size) }}</b></label>
           {% endfor %}
           </div>
-          <button class="btn primary" style="margin-top:10px" {{ 'disabled' if busy }}>Dọn ({{ dkfmt(dk.freeable) }})</button>
+          <button class="btn primary" style="margin-top:10px" {{ 'disabled' if busy or not dk.freeable }}>Dọn (<span data-disk-sum>{{ dkfmt(dk.freeable) }}</span>)</button>
         </form>
       {% endif %}
       {% if dk.msg %}<p class="small" role="status" style="margin:8px 0 0{% if dk.err %}; color:var(--err-text){% else %}; color:var(--ok-text){% endif %}">{{ dk.msg }}</p>{% endif %}
     </div>
   </div>
 </div>
+<script>
+window.dyDiskSum = window.dyDiskSum || function (f) {
+  let n = 0;
+  f.querySelectorAll('input[name=k]:checked').forEach(c => { n += +c.dataset.size || 0; });
+  const t = n >= 1024 ** 3 ? (n / 1024 ** 3).toFixed(1).replace('.', ',') + ' GB' : Math.round(n / 1024 ** 2) + ' MB';
+  f.querySelector('[data-disk-sum]').textContent = t;
+  f.querySelector('button.primary').disabled = !n;
+};
+</script>

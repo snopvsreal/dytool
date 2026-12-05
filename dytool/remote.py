@@ -72,11 +72,12 @@ def private_ip(ip: str) -> bool:
 
 def lan_ips() -> list[str]:
     """Địa chỉ IPv4 của máy trong mạng nhà (để ghi link mở trên điện thoại)."""
-    ips = set()
+    ips, primary = set(), ""
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.connect(("10.255.255.255", 1))        # không gửi gì — chỉ để hệ điều hành chọn card mạng
-        ips.add(s.getsockname()[0])
+        primary = s.getsockname()[0]            # card mạng chính (đường ra mặc định)
+        ips.add(primary)
         s.close()
     except OSError:
         pass
@@ -86,8 +87,12 @@ def lan_ips() -> list[str]:
     except OSError:
         pass
     # wifi / mạng dây nhà thường là 192.168.x — xếp trước card ảo (Hyper-V / WSL hay là 172.x)
-    return sorted((ip for ip in ips if private_ip(ip) and not ip.startswith("127.")),
-                  key=lambda ip: (not ip.startswith("192.168."), ip))
+    ips = sorted((ip for ip in ips if private_ip(ip) and not ip.startswith("127.")),
+                 key=lambda ip: (ip != primary, not ip.startswith("192.168."), ip))
+    # 172.16–31.x thường là card ảo (Hyper-V / WSL / Docker) — điện thoại không vào được -> bỏ, TRỪ khi đó là card mạng
+    # chính (có mạng nhà dùng dải 172.x — Codex soát 2026-12-05)
+    virt = [ip for ip in ips if ip != primary and ip.startswith("172.") and 16 <= int(ip.split(".")[1]) <= 31]
+    return [ip for ip in ips if ip not in virt] or ips
 
 
 LOGIN_HTML = """<!doctype html><html lang="vi"><head><meta charset="utf-8">
@@ -195,6 +200,21 @@ def _esc(s: str) -> str:
 def running() -> int:
     s = _server["srv"]
     return _server["port"] if s is not None and _server["thread"] and _server["thread"].is_alive() else 0
+
+
+def port_free(port: int) -> bool:
+    """Cổng còn trống để máy chủ mạng nhà nghe (0.0.0.0)? Chương trình khác đang giữ -> False."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sk:
+        try:
+            sk.bind(("0.0.0.0", port))
+            return True
+        except OSError:
+            return False
+
+
+def serving_on(port: int) -> bool:
+    """Máy chủ mạng nhà của chính dytool đang nghe đúng cổng này."""
+    return running() and _server.get("port") == port
 
 
 def start(app, local_port: int) -> int:

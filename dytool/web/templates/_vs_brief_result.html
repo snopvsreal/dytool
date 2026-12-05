@@ -45,7 +45,7 @@
       </div>
     </div>
   {% elif t and t.state == 'err' %}
-    <span class="hint" style="margin:0; color:var(--err-text)">Lỗi ({{ t.label }}): {{ t.msg }}</span>
+    <span class="hint" style="margin:0; color:var(--err-text)">Lỗi ({{ t.label }}): {{ mem_hint(t.msg) or t.msg }}</span>
   {% else %}
     <p class="hint" style="margin:0">Chưa có bản nghe thử.</p>
   {% endif %}

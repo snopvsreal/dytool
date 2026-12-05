@@ -43,7 +43,7 @@ def cookie_status(header: str) -> dict:
     c = parse_header(header)
     expires = None
     parts = unquote(c.get("sid_guard", "")).split("|")
-    if len(parts) >= 3 and parts[1].isdigit() and parts[2].isdigit():
+    if len(parts) >= 3 and parts[1].isdecimal() and parts[2].isdecimal():
         expires = int(parts[1]) + int(parts[2])
     logged = is_logged_in(c) and (expires is None or expires > time.time())
     return {"logged_in": logged, "expired": bool(is_logged_in(c) and expires and expires <= time.time()),

@@ -70,6 +70,20 @@
       <a class="pill {{ 'on' if vids.st == g.key }}" {{ 'aria-current=page' if vids.st == g.key }} href="/pages/{{ page.id }}?st={{ g.key }}{{ keep }}">{{ g.label }}{% if g.n %}<span class="count{{ ' err' if g.key == 'failed' }}">{{ g.n }}</span>{% endif %}</a>
     {% endfor %}
   </div>
+  <script>
+    // cửa sổ hẹp: hàng tab cuộn ngang (không thanh cuộn) -> tab đang chọn luôn thấy, lăn chuột dọc = lướt ngang
+    (() => {
+      const f = document.currentScript.previousElementSibling, on = f && f.querySelector('.pill.on');
+      if (on && f.scrollWidth > f.clientWidth) f.scrollLeft = on.offsetLeft - (f.clientWidth - on.offsetWidth) / 2;
+      if (window.__dyChTabWheel) return;
+      window.__dyChTabWheel = true;
+      document.addEventListener('wheel', (e) => {
+        const row = e.target.closest && e.target.closest('.ch-filters');
+        if (!row || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || row.scrollWidth <= row.clientWidth) return;
+        e.preventDefault(); row.scrollLeft += e.deltaY;
+      }, { passive: false });
+    })();
+  </script>
 </div>
 
 <div class="ch-list">

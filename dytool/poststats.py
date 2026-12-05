@@ -22,7 +22,7 @@ def _num(v):
         return None
     if isinstance(v, (int, float)):
         return int(v)
-    if isinstance(v, str) and v.isdigit():
+    if isinstance(v, str) and v.isdecimal():
         return int(v)
     if isinstance(v, dict):         # vd {"count": 12}
         for k in ("count", "total_count", "value"):

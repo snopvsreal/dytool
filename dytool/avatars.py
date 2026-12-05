@@ -51,7 +51,7 @@ def fetch_fb(data: Path, page_id: int, ids: list[str]) -> bool:
     """Ảnh Page Facebook công khai. ids: [asset_id, profile_id] — chỉ số."""
     import httpx
     for fid in ids:
-        if not (fid or "").isdigit():
+        if not (fid or "").isdecimal():
             continue
         try:
             r = httpx.get(f"https://graph.facebook.com/{fid}/picture",

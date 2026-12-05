@@ -119,7 +119,7 @@ def parse_response(text: str, scheme: str = "http") -> dict:
     if not alts:                                        # dạng {"ip": "...", "port": 123}
         host = vals.get("ip") or vals.get("host")
         port = vals.get("port") or vals.get("httpport") or vals.get("http_port")
-        if host and port and str(port).isdigit():
+        if host and port and str(port).isdecimal():
             alts["http" if scheme == "http" else scheme] = _url(scheme, str(host), str(port), user, pw)
     if bad or not alts:
         raise RotateError(f"API báo: {msg or json.dumps(js, ensure_ascii=False)[:160]}", _wait_secs(msg))

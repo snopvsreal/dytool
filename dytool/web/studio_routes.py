@@ -185,7 +185,7 @@ def register(app, store, data: Path, render, worker, video_job) -> None:
             if form.get("band"):
                 a, b = (float(x) for x in str(form["band"]).split(",")[:2])
                 band = (a, b)
-            box = int(form["box"]) if str(form.get("box") or "").isdigit() else None
+            box = int(form["box"]) if str(form.get("box") or "").isdecimal() else None
             editproj.set_look(data, pid, vid, band=band, box=box, box_off=form.get("off") == "1")
         except (LookupError, PermissionError, ValueError) as e:
             return bad(str(e))
@@ -345,10 +345,18 @@ def register(app, store, data: Path, render, worker, video_job) -> None:
         except (LookupError, PermissionError) as e:
             return bad(str(e))
         from starlette.concurrency import run_in_threadpool
-        cur = nle.load_raw(data, pid, vid)
-        if int(body.get("rev") or 0) < int(cur.get("rev") or 0):
+        if not isinstance(body, dict) or not isinstance(body.get("tl") or {}, dict):
+            return bad("Dữ liệu không hợp lệ")
+        try:
+            rev = int(body.get("rev") or 0)
+        except (TypeError, ValueError):
+            return bad("Dữ liệu không hợp lệ")
+        try:
+            st = await run_in_threadpool(nle.save, data, pid, vid, body.get("tl") or {}, False, rev)
+        except (TypeError, ValueError, AttributeError):
+            return bad("Dòng thời gian không hợp lệ")
+        if st is None:      # việc nền vừa thêm đoạn -> trả bản mới, cửa sổ nạp lại rồi áp thao tác lên
             return JSONResponse(await run_in_threadpool(_nle_payload, pid, vid), status_code=409)
-        st = await run_in_threadpool(nle.save, data, pid, vid, body.get("tl") or {})
         return JSONResponse(await run_in_threadpool(_nle_payload, pid, vid, st))
 
     @app.get("/videos/{pid}/{vid}/studio/src")

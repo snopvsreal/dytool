@@ -31,12 +31,16 @@ def video_codec(path: Path) -> str:
 
 
 def probe(path: Path) -> tuple[int, int]:
-    out = subprocess.run(
+    r = subprocess.run(
         ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
          "stream=width,height:stream_side_data=rotation", "-of", "json", str(path)],
-        capture_output=True, text=True, check=True).stdout
-    st = json.loads(out)["streams"][0]
-    w, h = st["width"], st["height"]
+        capture_output=True, text=True)
+    try:
+        st = json.loads(r.stdout)["streams"][0]
+        w, h = int(st["width"]), int(st["height"])
+    except (ValueError, KeyError, IndexError, TypeError):
+        why = (r.stderr or "").strip().splitlines()[-1:] or ["không có hình"]
+        raise RuntimeError(f"File không phải video đọc được (hỏng / tải dở?): {path.name} — {why[0][:160]}") from None
     rot = next((abs(int(d.get("rotation", 0))) for d in st.get("side_data_list", [])), 0)
     return (h, w) if rot in (90, 270) else (w, h)
 

@@ -7,12 +7,16 @@
   <div class="vs-head">
     <div>
       {% if st == 'ok' and m.get('loaded') %}<span class="pill ok">Sẵn sàng lồng tiếng</span>
+      {% elif st == 'ok' and m.get('state') == 'error' %}<span class="pill err">Nạp model giọng lỗi</span>
       {% elif st == 'ok' %}<span class="pill warn">Đang nạp model giọng{{ ' · ' ~ m.progress ~ '%' if m.get('progress') }}</span>
       {% elif st == 'starting' %}<span class="pill warn">Đang bật…</span>
       {% elif st == 'missing' %}{% set dl = info.download or {} %}<span class="pill {{ 'warn' if dl.phase in ('downloading', 'verifying') else 'err' }}">{{ {'downloading': 'Đang tải model', 'verifying': 'Đang kiểm tra model', 'error': 'Tải model lỗi'}.get(dl.phase, 'Chưa có model') }}</span>
+      {% elif st == 'checking' %}<span class="pill">Đang kiểm tra…</span>
       {% else %}<span class="pill">Đang tắt</span>{% endif %}
       <p class="hint" style="margin-top:8px">
         {% if st == 'ok' and m.get('loaded') %}
+        {% elif st == 'ok' and m.get('state') == 'error' %}{% set e = m.get('error') or m.get('detail') or '' %}{{ mem_hint(e) or 'Không nạp được model — bấm Khởi động lại.' }}
+          {% if e %}<details style="margin-top:4px"><summary class="hint">Chi tiết kỹ thuật</summary><code style="font-size:12px; word-break:break-all">{{ e }}</code></details>{% endif %}
         {% elif st == 'ok' %}{{ m.get('detail') or 'Đang nạp model vào card đồ hoạ…' }}
         {% elif st == 'starting' %}{{ (info.boot or {}).get('label') or 'Đang khởi động backend (15 giây – 1 phút)…' }}
         {% elif st == 'missing' %}{% set dl = info.download or {} %}{% if dl.phase in ('downloading', 'verifying') %}{{ '%.1f'|format((dl.done or 0) / 1e9) }} / {{ '%.1f'|format((dl.total or 0) / 1e9) }} GB

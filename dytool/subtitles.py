@@ -12,9 +12,20 @@ HASHTAG = re.compile(r"#\S+")
 def load_pcm(path: Path, sr: int = 16000):
     """Giải mã audio bằng ffmpeg -> numpy float32 mono (tránh lỗi PyAV của faster-whisper)."""
     import numpy as np
-    pcm = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(path), "-vn", "-ac", "1", "-ar", str(sr),
-                          "-f", "f32le", "-"], capture_output=True, check=True).stdout
-    return np.frombuffer(pcm, dtype=np.float32)
+    r = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(path), "-vn", "-ac", "1", "-ar", str(sr),
+                        "-f", "f32le", "-"], capture_output=True)
+    if r.returncode:        # lỗi giữa chừng cũng báo lỗi (không nhận âm thanh cụt — Codex soát 2026-12-05)
+        if not r.stdout and Path(path).is_file() and not has_audio(path):   # video không có luồng tiếng: im lặng
+            return np.zeros(0, dtype=np.float32)
+        raise subprocess.CalledProcessError(r.returncode, r.args, r.stdout, r.stderr)
+    return np.frombuffer(r.stdout, dtype=np.float32)
+
+
+def has_audio(path: Path) -> bool:
+    """File có luồng âm thanh không (ffprobe)."""
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index",
+                          "-of", "csv=p=0", str(path)], capture_output=True, text=True).stdout
+    return bool(out.strip())
 
 
 @lru_cache(maxsize=2)
@@ -25,19 +36,26 @@ def _whisper(model: str):
 
 def transcribe(video: Path, work: Path, model: str = "small", lang: str = "zh", split: bool = True) -> list[dict]:
     """split=True: cắt câu ngắn để làm phụ đề. split=False: giữ nguyên câu Whisper (dùng cho lồng tiếng)."""
-    import numpy as np
     # Giải mã audio bằng ffmpeg (tránh phụ thuộc phiên bản PyAV của faster-whisper)
-    pcm = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(video), "-vn", "-ac", "1",
-                          "-ar", "16000", "-f", "f32le", "-"], capture_output=True, check=True).stdout
-    audio = np.frombuffer(pcm, dtype=np.float32)
+    audio = load_pcm(video)
     if audio.size < 16000:
         return []
+    # condition_on_previous_text=False: câu trước không dẫn câu sau -> Whisper không rơi vào vòng lặp "不要不要…" (450 chữ
+    # trên 1 video thử 2026-12-05, ra phụ đề lặp + lệch giờ)
     segments, _ = _whisper(model).transcribe(audio, language=lang, vad_filter=True, word_timestamps=True,
-                                             initial_prompt="以下是普通话的句子。")
+                                             initial_prompt="以下是普通话的句子。", condition_on_previous_text=False)
     segments = list(segments)
     if split:
         return _split(segments)
-    return [{"start": sg.start, "end": sg.end, "text": sg.text.strip()} for sg in segments if sg.text.strip()]
+    return [{"start": sg.start, "end": sg.end, "text": t} for sg in segments if (t := collapse_repeats(sg.text))]
+
+
+_REPEAT = re.compile(r"(.{2,8}?)(?:[,，、。 ]*\1){3,}")      # cụm ≥ 2 chữ lặp ≥ 4 lần
+
+
+def collapse_repeats(text: str) -> str:
+    """Whisper đôi khi lặp 1 cụm nhiều lần ("不要,不要,不要,不要…"): còn 2 lần. "哈哈哈" / "好吃好吃" giữ nguyên."""
+    return _REPEAT.sub(lambda m: m.group(1) + "，" + m.group(1), text.strip())
 
 
 def listen(clip: Path) -> tuple[list[tuple[float, float, str]], str, float]:

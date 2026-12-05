@@ -648,7 +648,9 @@ class Worker:
         work = self.data / "work"
         if work.exists():
             for p in work.iterdir():
-                if now - p.stat().st_mtime > 86400:
+                # sách nói đọc dở (voicelab) có thể đọc tiếp sau nhiều ngày -> giữ 14 ngày
+                keep = 14 * 86400 if p.name == "vs_task_book" else 86400
+                if now - p.stat().st_mtime > keep:
                     rm(p)
         final = ",".join(f"'{s}'" for s in self.FINAL)
         old = int(now - 3 * 86400)

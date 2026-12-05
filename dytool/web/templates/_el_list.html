@@ -1,0 +1,64 @@
+{# Danh sách giọng ElevenLabs (voicelab_routes.register_eleven): Nghe thử mọi giọng có preview; Tải MP3 / WAV CHỈ
+   với giọng của chính tài khoản (máy chủ kiểm tra lại với ElevenLabs trước khi tải). #}
+<div id="el-list">
+  {% if err %}
+    <p class="hint" style="color:var(--err-text)">{{ err }}</p>
+  {% elif not rows %}
+    <p class="small muted">Không có giọng nào{{ ' khớp "' ~ q ~ '"' if q }}.</p>
+  {% else %}
+    <table class="el-table" style="width:100%; border-collapse:collapse">
+      <tbody>
+      {% for v in rows %}
+        <tr style="border-top:1px solid var(--line)" data-el-row="{{ v.id }}">
+          <td style="padding:8px 6px; white-space:nowrap; width:1%">
+            {% if v.preview_url %}
+              <button type="button" class="btn sm ghost el-play" data-el-play="{{ v.id }}" aria-label="Nghe thử {{ v.name }}" title="Nghe thử">▶</button>
+              {% if v.shared %}
+                <details class="check-menu el-dl el-dl-left" style="display:inline-block">
+                  <summary class="btn sm ghost" aria-label="Lưu preview {{ v.name }}">Lưu preview</summary>
+                  <div class="check-pop">
+                    {% for f in ('mp3', 'wav') %}
+                      <button type="button" data-save-post="/voicestudio/el/save/{{ v.id }}?fmt={{ f }}&amp;src=shared"
+                              data-save-get="/voicestudio/el/file/{{ v.id }}?fmt={{ f }}&amp;src=shared">Lưu {{ f|upper }}</button>
+                    {% endfor %}
+                  </div>
+                </details>
+              {% endif %}
+            {% endif %}
+          </td>
+          <td style="padding:8px 6px; min-width:0">
+            <b class="trunc" style="display:block">{{ v.name }}</b>
+            <span class="small muted trunc" style="display:block">{{ v.labels or v.category }}{% if v.own %} · giọng của bạn{% endif %}</span>
+            {% if not v.preview_url %}<span class="small muted">Giọng này chưa có bản nghe thử</span>{% endif %}
+          </td>
+          <td style="padding:8px 6px; text-align:right; white-space:nowrap">
+            {% if v.downloadable and v.preview_url %}
+              <details class="check-menu el-dl" style="display:inline-block">
+                <summary class="btn sm" title="Tải bản nghe thử về máy">Tải nghe thử</summary>
+                <div class="check-pop">
+                  {% for f in ('mp3', 'wav') %}
+                    <button type="button" data-save-post="/voicestudio/el/save/{{ v.id }}?fmt={{ f }}"
+                            data-save-get="/voicestudio/el/file/{{ v.id }}?fmt={{ f }}">Tải {{ f|upper }}</button>
+                  {% endfor %}
+                  {% for sid in v.samples %}
+                    <button type="button" data-save-post="/voicestudio/el/save/{{ v.id }}?fmt=mp3&amp;sid={{ sid }}"
+                            data-save-get="/voicestudio/el/file/{{ v.id }}?fmt=mp3&amp;sid={{ sid }}">Bản ghi mẫu {{ loop.index }} (MP3)</button>
+                  {% endfor %}
+                </div>
+              </details>
+            {% elif v.preview_url and not v.shared %}
+              <span class="small muted" title="Không phải giọng do tài khoản bạn tạo — dytool chỉ cho tải bản nghe thử giọng của chính bạn">Chỉ nghe</span>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% if src == 'shared' and (page > 0 or more) %}
+      <div class="row" style="gap:8px; margin-top:10px">
+        {% if page > 0 %}<button type="button" class="btn sm ghost" hx-get="/partials/el-list?src=shared&amp;q={{ q|urlencode }}&amp;page={{ page - 1 }}" hx-target="#el-list" hx-swap="outerHTML">‹ Trang trước</button>{% endif %}
+        {% if more %}<button type="button" class="btn sm ghost" hx-get="/partials/el-list?src=shared&amp;q={{ q|urlencode }}&amp;page={{ page + 1 }}" hx-target="#el-list" hx-swap="outerHTML">Trang sau ›</button>{% endif %}
+      </div>
+    {% endif %}
+  {% endif %}
+</div>

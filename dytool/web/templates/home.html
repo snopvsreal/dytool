@@ -15,7 +15,7 @@
 {% set t = totals %}
 {% set hour = vnt(time.time(), '%H')|int %}
 {% set wd = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'][vnt(time.time(), '%w')|int] %}
-{% set greet = 'Chào buổi sáng' if hour < 11 else ('Chào buổi trưa' if hour < 14 else ('Chào buổi chiều' if hour < 18 else 'Chào buổi tối')) %}
+{% set greet = 'Chào buổi tối' if hour < 4 else 'Chào buổi sáng' if hour < 11 else ('Chào buổi trưa' if hour < 14 else ('Chào buổi chiều' if hour < 18 else 'Chào buổi tối')) %}
 
 <div class="today">
 <header class="today-hero">
@@ -61,7 +61,7 @@
     <span class="rv-chan" style="--c: {{ colors.get(v.page_id, 'var(--primary)') }}">{{ v.page_name }}</span></span>
   <span class="rv-meta"><b class="clamp2">{{ v.caption or v.desc_vi or v.desc or v.id }}</b>
     <span class="small muted rv-plat">{{ plat_icon(v.platform == 'tiktok', 12) }}
-      {%- if v.status != 'review' %} <span class="pill info rv-auto">Tự duyệt · {% if v.status == 'schedule_pending' and v.scheduled_at %}{{ vnt(v.scheduled_at, '%H:%M %d/%m') }}{% elif v.status == 'publish_now' %}đăng ngay{% else %}chờ lượt{% endif %}</span>
+      {%- if v.status != 'review' %} <span class="pill info rv-auto" title="Đã duyệt (tự động hoặc bằng tay), chưa gửi lên nền tảng">Đã duyệt · {% if v.status == 'schedule_pending' and v.scheduled_at %}{{ vnt(v.scheduled_at, '%H:%M %d/%m') }}{% elif v.status == 'publish_now' %}đăng ngay{% else %}chờ lượt{% endif %}</span>
       {%- else %} ♥ {{ '{:,}'.format(v.likes or 0) }}{% endif %}</span></span>
 </div>
 {% endmacro %}

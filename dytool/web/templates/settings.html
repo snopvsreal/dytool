@@ -51,6 +51,10 @@
       <div class="set-label"><b>Chạy lồng tiếng bằng</b></div>
       {% with mode = voice_mode, devices = voice_devices, msg = '' %}{% include '_voice_device.html' %}{% endwith %}
     </div>
+    <div class="set-row" id="elevenlabs">
+      <div class="set-label"><b>ElevenLabs</b></div>
+      {% include '_el_key.html' %}
+    </div>
   </div>
 </section>
 

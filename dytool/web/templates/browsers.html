@@ -47,7 +47,7 @@
 {# thao tác hàng loạt (như ShardBrowser): tick ô ở góc hồ sơ -> chọn việc -> Làm. Ô tick gắn vào form này bằng form="bulk" #}
 <form id="bulk" method="post" action="/browsers/bulk" class="card bulk-bar" hx-disabled-elt="find button"
       data-confirm-trash="Bỏ các hồ sơ đã chọn vào thùng rác? Khôi phục được trong 30 ngày.">
-  <input type="hidden" name="back" value="/browsers{{ '?tag=' ~ tag|urlencode if tag }}">
+  <input type="hidden" name="back" value="/browsers?{{ 'tag=' ~ tag|urlencode if tag }}{{ '&' if tag and q }}{{ 'q=' ~ q|urlencode if q }}">
   <label class="check" style="margin:0"><input type="checkbox" id="bulk-all"> Chọn tất cả</label>
   <span class="small muted" id="bulk-n" aria-live="polite">0 đã chọn</span>
   <label for="bulk-act" class="sr-only">Việc cần làm</label>

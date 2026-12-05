@@ -46,6 +46,9 @@ def ensure_tdl(cfg: dict, config_path: str = "config.yaml", wait: float = 90) ->
         if tdl_alive(cfg):
             time.sleep(10)          # backend còn cập nhật tham số Douyin vài giây sau khi mở cổng
             return True
+        p = _proc
+        if p is not None and p.poll() is not None and not tdl_alive(cfg):
+            return False            # backend chết ngay khi bật (xem data/tdl_server.log) -> báo luôn, không chờ hết giờ
         time.sleep(2)
     return False
 
@@ -247,6 +250,21 @@ def vs_set_idle_minutes(minutes: int) -> None:
 _vs_info: dict = {"at": 0.0, "v": {}, "busy": False}
 
 
+MEM_ERRORS = ("os error 1455", "paging file", "mkl_malloc", "out of memory", "cannot allocate memory",
+              "memoryerror", "failed to allocate", "bad_alloc")
+
+
+def mem_hint(err) -> str:
+    """Lỗi hết RAM / bộ nhớ ảo / VRAM (máy chủ giọng nói, Demucs, Whisper…) -> câu dễ hiểu; lỗi khác -> ''."""
+    e = str(err or "").lower()
+    if not any(k in e for k in MEM_ERRORS):
+        return ""
+    if "cuda" in e or "vram" in e:
+        return "Card đồ hoạ hết bộ nhớ — tắt bớt việc đang dùng GPU rồi thử lại."
+    return ("Máy không đủ RAM / bộ nhớ ảo — đóng bớt ứng dụng (trình duyệt, việc edit đang chạy) rồi bấm "
+            "Khởi động lại.")
+
+
 def vs_info(cfg: dict) -> dict:
     """Trạng thái chi tiết cho trang VoiceStudio (poll 3 s): trả kết quả gần nhất NGAY, hỏi lại ở luồng nền — backend
     đang nạp model trả lời chậm, trang tự làm mới không được đứng chờ (bài học "app đơ")."""
@@ -264,7 +282,8 @@ def vs_info(cfg: dict) -> dict:
         t.start()
         if not _vs_info["v"]:
             t.join(1.5)             # lần đầu mở trang: chờ chút để có dữ liệu thật (tối đa 1,5 s, không đứng chờ lâu)
-    return _vs_info["v"] or {"state": "off"}
+    # chưa có kết quả (máy chủ bận đọc nên trả lời chậm): "checking" — trước ghi "Đang tắt" + nút Bật dù đang chạy
+    return _vs_info["v"] or {"state": "checking"}
 
 
 def _vs_probe(cfg: dict) -> dict:

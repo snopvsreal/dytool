@@ -869,7 +869,7 @@ def discover_pages(acc_dir: Path, on_step=_noop) -> dict:
             total = len(found)
             for i, (name, pid) in enumerate(found.items()):
                 on_step(50 + 45 * i // max(total, 1), f"Lấy mã Page {i + 1}/{total}: {name}")
-                url = (f"https://www.facebook.com/profile.php?id={pid}" if pid.isdigit()
+                url = (f"https://www.facebook.com/profile.php?id={pid}" if pid.isdecimal()
                        else f"https://www.facebook.com/{pid}")
                 page.goto(url, wait_until="domcontentloaded")
                 m = None

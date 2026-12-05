@@ -9,7 +9,7 @@
 {% set verb = 'Đổi giờ' if v.status != 'review' else 'Duyệt' %}
 {# nút chính nói rõ sẽ làm gì (đổi theo lựa chọn "Đăng lúc", base.html: data-go) #}
 {% set go_slot = verb ~ ' · lên lịch ' ~ slot_label if slot else '' %}
-<form class="rv-side rv-in-dialog" method="post" action="/review/act" id="vv-form" hx-disabled-elt="find button"
+<form class="rv-side rv-in-dialog" method="post" action="/review/act" id="vv-form" hx-disabled-elt="#vv-form button"
       hx-post="/review/act" hx-target="#vview" hx-swap="innerHTML">
   <input type="hidden" name="pid" value="{{ v.page_id }}">
   <input type="hidden" name="vid" value="{{ v.id }}">

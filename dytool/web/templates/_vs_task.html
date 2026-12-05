@@ -34,6 +34,9 @@
         <label for="stt-out" class="sr-only">Lời nghe được</label>
         <textarea id="stt-out" rows="8" readonly style="width:100%">{{ t.text }}</textarea>
       {% endif %}
+      {% if key == 'story' and 'truyen.mp3' in t.files %}
+        <audio controls preload="none" src="/voicestudio/task/story/file/truyen.mp3?t={{ t.at|int }}" aria-label="Truyện" style="width:100%"></audio>
+      {% endif %}
       {% if key == 'batch' and 'tat-ca.wav' in t.files %}
         <audio controls preload="none" src="/voicestudio/task/batch/file/tat-ca.wav?t={{ t.at|int }}" aria-label="Ghép tất cả"></audio>
       {% endif %}
@@ -55,6 +58,6 @@
       {% endif %}
     </div>
   {% elif t and t.state == 'err' %}
-    <span class="hint" style="margin:0; color:var(--err-text)">Lỗi ({{ t.label }}): {{ t.msg }}</span>
+    <span class="hint" style="margin:0; color:var(--err-text)">Lỗi ({{ t.label }}): {{ mem_hint(t.msg) or t.msg }}</span>
   {% endif %}
 </div>

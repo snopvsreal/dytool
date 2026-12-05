@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from .. import config
-from ..store import DEFAULT_PAGE_SETTINGS, Store
+from ..store import DEFAULT_PAGE_SETTINGS, Store, search_cond
 from ..worker import Worker
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -187,6 +187,10 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     tpl.env.filters["fromjson"] = lambda t: (json.loads(t) if t else {})     # meta video trong template
     from ..poststats import fmt as _fmt_n
     tpl.env.globals["fmt_n"] = _fmt_n       # 12.3k / 1.2M (số liệu bài đã đăng)
+    from ..services import mem_hint as _mem_hint
+    tpl.env.globals["mem_hint"] = _mem_hint   # lỗi hết RAM / VRAM -> câu dễ hiểu (trang Giọng nói)
+    from ..voice_import import BASIS as _vi_basis
+    tpl.env.globals["vi_basis"] = _vi_basis   # lựa chọn quyền dùng giọng (Nhập giọng từ link)
 
     def _setup_failed() -> str | None:
         """Lần cài / cập nhật thư viện gần nhất chưa xong (setup_app.ps1 ghi data/setup_failed.txt) -> nội dung lỗi."""
@@ -407,7 +411,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
 
     # ---------------- Trang VoiceStudio: điều khiển + toàn bộ tính năng VoiceStudio bằng giao diện dytool ----------------
     # (không nhúng giao diện của VoiceStudio — mọi trang gọi API backend qua vs_api.py)
-    VS_TABS = ("speak", "brief", "batch", "dubfile", "stt", "voices", "history", "pron", "log")
+    VS_TABS = ("speak", "brief", "batch", "dubfile", "stt", "voices", "history", "pron", "log", "book", "story", "convert", "eleven")
+    _VL_CTX: list = []          # voicelab_routes thêm hàm (tab) -> dict cho trang Giọng nói
     # Whisper nhận được (mã của Whisper); "" = tự nhận
     STT_LANGS = (("", "Tự nhận ngôn ngữ"), ("vi", "Tiếng Việt"), ("zh", "Tiếng Trung"), ("en", "Tiếng Anh"),
                  ("yue", "Tiếng Quảng Đông"), ("ja", "Tiếng Nhật"), ("ko", "Tiếng Hàn"), ("th", "Tiếng Thái"),
@@ -447,7 +452,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             ctx["prog"] = progress.snapshot()
             ctx["channels"] = _channel_voices()
             ctx["stt_langs"] = STT_LANGS
-        if tab in ("speak", "brief", "voices", "history", "batch") and ctx["info"]["state"] == "ok":
+        if tab in ("speak", "brief", "voices", "history", "batch", "book", "story", "convert") and ctx["info"]["state"] == "ok":
             try:
                 ctx["profiles"] = vs_api.profiles(cfg)
                 if tab in ("speak", "history"):
@@ -482,6 +487,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         ctx.setdefault("history", [])
         ctx.setdefault("pron", [])
         ctx["usage"] = _voice_usage()
+        for _f in _VL_CTX:
+            ctx.update(_f(tab))
         if not tab:
             ctx["idle_choices"] = services.IDLE_CHOICES
             ctx["channels"] = _channel_voices()
@@ -608,7 +615,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         """Cài đặt › Dung lượng (diskclean.py): đo ở nền, khối tự hỏi lại khi đang đo / dọn."""
         from .. import diskclean
         s = diskclean.snapshot()
-        if rescan or (s["state"] == "idle" and not s["at"]):
+        if rescan or (s["state"] == "idle" and not s["at"] and not s.get("err")):
             diskclean.scan(cfg)
         return _disk_html(request)
 
@@ -731,7 +738,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     # khoá -> {"state": run|ok|err|stopped, "label", "at", "msg", "done", "total", "detail", "files": {tên: nhãn},
     #          "text", "stop"}
     _vs_tasks: dict = {}
-    TASK_KEYS = ("batch", "dubfile", "stt", "brief")
+    TASK_KEYS = ["batch", "dubfile", "stt", "brief"]       # voicelab_routes thêm khoá của nó
+    TASK_TPL = {"brief": "_vs_brief_result.html"}             # khoá -> template riêng (mặc định _vs_task.html)
     TASK_FILE_RE = __import__("re").compile(r"^[A-Za-z0-9_.-]{1,60}$")
 
     def _task_dir(key: str) -> Path:
@@ -791,7 +799,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         from .. import progress, voice_brief
         if key not in TASK_KEYS:
             return PlainTextResponse("", 400)
-        return tpl.TemplateResponse(request, "_vs_brief_result.html" if key == "brief" else "_vs_task.html",
+        return tpl.TemplateResponse(request, TASK_TPL.get(key, "_vs_task.html"),
                                     {"key": key, "t": _vs_tasks.get(key), "prog": progress.snapshot(),
                                      "vb": voice_brief})
 
@@ -850,7 +858,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             gap = max(0.0, min(5.0, float(g("gap", "0.5") or 0)))
         except ValueError:
             speed, gap = 1.0, 0.5
-        sd = int(seed) if seed.lstrip("-").isdigit() else None
+        sd = int(seed) if seed.lstrip("-").isdecimal() else None
         if instruct and sd is None:          # giọng thiết kế: cố định seed để mọi dòng cùng 1 giọng
             sd = random.randint(0, 2 ** 31 - 1)
         kw = dict(profile_id=prof, instruct=instruct, language=language, speed=speed, seed=sd,
@@ -1042,7 +1050,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         language = g("language", "vi") if g("language", "vi") in vs_api.LANG_NAMES else "vi"
         src = g("src", "saved")
         seed = g("seed").strip()
-        sd = int(seed) if seed.lstrip("-").isdigit() else None
+        sd = int(seed) if seed.lstrip("-").isdecimal() else None
         prof, instruct, ref, ref_name = "", "", None, ""
         if src == "saved":
             prof = g("voice")
@@ -1286,14 +1294,39 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             return PlainTextResponse("Chọn file ghi âm giọng mẫu", 400)
         if form.get("consent") != "on":
             return PlainTextResponse("Xác nhận bạn có quyền dùng giọng này (giọng của bạn hoặc người đã đồng ý)", 400)
-        audio = await f.read()
+        audio, fname = await f.read(), f.filename
+        if form.get("separate") == "on":      # bỏ nhạc nền (Demucs) + cân âm lượng trước khi nhân bản
+            import tempfile
+            from .. import voice_import
+            if len(audio) > 200 * 1024 * 1024:
+                return PlainTextResponse("File quá lớn (tối đa 200 MB)", 400)
+
+            def _clean() -> bytes:
+                with tempfile.TemporaryDirectory(dir=data / "work") as tmp:
+                    raw = Path(tmp) / ("goc" + (Path(fname).suffix.lower()[:6] or ".bin"))
+                    raw.write_bytes(audio)
+                    return voice_import.clean(raw, Path(tmp), separate=True).read_bytes()
+            try:
+                (data / "work").mkdir(parents=True, exist_ok=True)
+                audio, fname = await run_in_threadpool(_clean), "mau.wav"
+            except Exception as e:
+                return PlainTextResponse(f"Không lọc được nhạc nền: {e}", 400)
         lang = str(form.get("language") or "vi")
         try:
-            await run_in_threadpool(vs_api.clone, cfg, str(form.get("name", "")), audio, f.filename,
+            await run_in_threadpool(vs_api.clone, cfg, str(form.get("name", "")), audio, fname,
                                     str(form.get("ref_text", "")), lang if lang in vs_api.LANG_NAMES else "vi")
         except vs_api.VSError as e:
             return PlainTextResponse(str(e), 400)
         return _vs_back(f"Giọng nói: đã nhân bản giọng '{form.get('name')}'")
+
+    from types import SimpleNamespace as _NS
+    from .voicelab_routes import register as _reg_voicelab     # nhập giọng từ link… (voicelab_routes.py)
+    _reg_voicelab(app, _NS(store=store, cfg=cfg, data=data, tasks=_vs_tasks, task_keys=TASK_KEYS, task_tpl=TASK_TPL,
+                           start_task=_start_task, task_busy=_task_busy, task_dir=_task_dir,
+                           fresh_task_dir=_fresh_task_dir, save_upload=_save_upload, vs_ready=_vs_ready,
+                           task_partial=lambda r, k: vs_task_partial(r, k), render=render, page_ctx=_VL_CTX,
+                           save_as=lambda *a: _save_as(*a),
+                           can_save_dialog=lambda: bool(getattr(app.state, "save_dialog", None))))
 
     @app.post("/voicestudio/voices/design-preview", response_class=HTMLResponse)
     async def vs_design_preview(request: Request):
@@ -1534,6 +1567,17 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                          "href": "/queue?status=failed", "btn": "Xem video lỗi"})
         relog = [a for a in store.q("SELECT * FROM accounts ORDER BY id")
                  if a["status"] != "da_dang_nhap" or browsers.had_old_profile(store.account_dir(data, a["id"]))]
+        # video đã bấm Đăng ngay / Đặt lịch nhưng tài khoản chưa gắn hồ sơ trình duyệt: worker bỏ qua (chờ) -> không
+        # được kẹt im lặng
+        stuck = [r for r in store.q("SELECT v.id, v.page_id, p.account_id, a.name FROM videos v JOIN pages p ON "
+                                    "p.id=v.page_id JOIN accounts a ON a.id=p.account_id WHERE v.status IN "
+                                    "('publish_now','schedule_pending')")
+                 if browsers.missing_profile(store.account_dir(data, r["account_id"]))]
+        if stuck:
+            names = sorted({r["name"] for r in stuck})
+            todo.append({"kind": "acc", "n": len(stuck), "title": "Video chờ đăng nhưng tài khoản chưa đăng nhập",
+                         "sub": "Đăng nhập " + ", ".join(names[:3]) + " để gửi video lên nền tảng",
+                         "href": "/accounts", "btn": "Đăng nhập"})
         if relog:
             todo.append({"kind": "acc", "n": len(relog), "title": "Tài khoản cần đăng nhập",
                          "sub": ", ".join(a["name"] for a in relog[:3]), "href": "/accounts", "btn": "Đăng nhập"})
@@ -1615,8 +1659,13 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
 
     @app.post("/worker/toggle", response_class=HTMLResponse)
     def worker_toggle(request: Request, where: str = ""):
-        worker.stop() if worker.running else worker.start()
-        store.log("Đã bật chạy tự động" if worker.running else "Đã tạm dừng chạy tự động")
+        if worker.running:
+            worker.stop()               # worker.stop / start tự ghi nhật ký
+        else:
+            worker.start()
+            if not worker.running:      # bật không được (dytool khác đang chạy…) — worker.start đã ghi lý do
+                return PlainTextResponse("Không bật được chạy tự động: đang có 1 dytool khác chạy trên máy này. "
+                                         "Đóng bản kia rồi bật lại.", 400)
         if where == "pop":
             return progress_partial(request)
         return runcard(request)
@@ -1625,7 +1674,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     @app.get("/partials/palette", response_class=HTMLResponse)
     def palette(request: Request, q: str = ""):
         from . import plan
-        ql = q.strip().lower()
+        from ..store import fold
+        ql = fold(q.strip())
         cmds = [("Hôm nay", "/", "Trang"), ("Duyệt video", "/#cho-duyet", "Trang"), ("Lịch đăng", "/calendar", "Trang"),
                 ("Video", "/queue", "Trang"), ("Video lỗi", "/queue?status=failed", "Trang"),
                 ("Tài khoản", "/accounts", "Trang"), ("Trình duyệt · hồ sơ", "/browsers", "Trang"),
@@ -1633,15 +1683,15 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                 ("Hướng dẫn sử dụng", "/guide", "Trang"), ("Bắt đầu · thiết lập lần đầu", "/guide#bat-dau", "Trang"),
                 ("Đăng nhập Douyin", "/accounts#douyin", "Lệnh"), ("Thêm tài khoản / kênh", "/accounts", "Lệnh"),
                 ("Cài / đăng nhập AI (Claude, Codex, Gemini)", "/settings#ai", "Lệnh"), ("Cập nhật dytool, backend tải, trình duyệt…", "/settings?upd=1", "Lệnh")]
-        items = [{"label": l, "href": h, "kind": k} for l, h, k in cmds if not ql or ql in l.lower()]
+        items = [{"label": l, "href": h, "kind": k} for l, h, k in cmds if not ql or ql in fold(l)]
         for p in plan.nav_pages(store):
-            if not ql or ql in p["name"].lower():
+            if not ql or ql in fold(p["name"]):
                 items.append({"label": p["name"], "href": f"/pages/{p['id']}", "kind": "Kênh", "color": p["color"]})
         if len(ql) >= 2:
-            like = f"%{q.strip()}%"
+            c, a = search_cond(q)
             for v in store.q("SELECT v.id, v.page_id, v.desc, v.desc_vi, v.caption, v.status, p.name page_name, p.platform "
-                             "FROM videos v JOIN pages p ON p.id=v.page_id WHERE v.id LIKE ? OR v.desc LIKE ? OR v.caption "
-                             "LIKE ? OR v.desc_vi LIKE ? ORDER BY v.updated_at DESC LIMIT 8", (like, like, like, like)):
+                             "FROM videos v JOIN pages p ON p.id=v.page_id WHERE " + c +
+                             " ORDER BY v.updated_at DESC LIMIT 8", tuple(a)):
                 href = (f"/?v={v['page_id']}:{v['id']}" if v["status"] in ("review",) + QUEUED
                         else f"/queue?q={v['id']}")
                 items.append({"label": (v["caption"] or v["desc_vi"] or v["desc"] or v["id"])[:80], "href": href,
@@ -1894,6 +1944,60 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     def douyin_login_dismiss():
         return _dismiss(data / "douyin_login.json", _alive("douyin"))
 
+    # ---- Đăng nhập ElevenLabs -> tool tự tạo + lưu API key (eleven.browser_login, tiến trình riêng) — lấy lại 2026-12-05
+    @app.post("/voicestudio/el/login")
+    def eleven_login(request: Request):
+        """Mở cửa sổ ElevenLabs (hồ sơ trình duyệt riêng data/elevenlabs) — người dùng tự đăng nhập, tool tự tạo +
+        lưu API key. Trang tải lại -> khung tiến trình (đã dừng hỏi khi rỗng) bắt đầu theo dõi."""
+        from .. import loginstate
+        if not _auto_profile(data / "elevenlabs", "dytool · ElevenLabs", "Đăng nhập ElevenLabs", english=True):
+            return PlainTextResponse("Không tạo được hồ sơ trình duyệt — xem Nhật ký", 400)
+        st = data / "elevenlabs_login.json"
+        p = procs.get("elevenlabs")
+        if not p or p.poll() is not None:
+            loginstate.write(st, loginstate.EL_STEPS, "Mở trình duyệt")
+            log = open(data / "elevenlabs_login.log", "w", encoding="utf-8")
+            env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+            procs["elevenlabs"] = p = subprocess.Popen(
+                [sys.executable, "-m", "dytool.cli", "-c", str(ROOT / config_path), "elevenlabs-login"],
+                cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, env=env)
+            store.log("Mở cửa sổ đăng nhập ElevenLabs — đăng nhập xong tool tự tạo và lưu API key")
+
+            def report():
+                from .. import eleven
+                p.wait()
+                log.close()
+                with eleven._lock:              # key mới (có thể khác tài khoản) -> danh sách / bản nghe thử lấy lại
+                    eleven._voices.clear()
+                    eleven._audio.clear()
+                lines = [ln for ln in (data / "elevenlabs_login.log").read_text("utf-8", "replace").splitlines()
+                         if ln.strip()]
+                if p.returncode == 0:
+                    store.log("Đăng nhập ElevenLabs xong, đã lưu API key")
+                else:
+                    err = lines[-1][:200] if lines else f"mã {p.returncode}"
+                    loginstate.fail(st, err)
+                    store.log(f"Đăng nhập ElevenLabs lỗi: {err} (chi tiết: data/elevenlabs_login.log)", "error")
+            threading.Thread(target=report, daemon=True).start()
+        return HTMLResponse("", headers={"HX-Refresh": "true"})     # vẽ lại trang -> khung tiến trình hỏi lại từ đầu
+
+    el_done: set = set()     # lần đăng nhập đã làm mới trang (theo giờ ghi trạng thái)
+
+    @app.get("/partials/login/elevenlabs", response_class=HTMLResponse)
+    def eleven_login_partial(request: Request):
+        from .. import loginstate
+        path = data / "elevenlabs_login.json"
+        r = _login_view(request, "Đăng nhập ElevenLabs", path, _alive("elevenlabs"), "/partials/login/elevenlabs")
+        d = loginstate.read(path) or {}
+        if d.get("state") == "done" and d.get("ts") not in el_done:
+            el_done.add(d.get("ts"))
+            r.headers["HX-Trigger"] = "el-key-refresh"     # key vừa lưu -> tab ElevenLabs vẽ lại (danh sách giọng)
+        return r
+
+    @app.post("/partials/login/elevenlabs/dismiss", response_class=HTMLResponse)
+    def eleven_login_dismiss():
+        return _dismiss(data / "elevenlabs_login.json", _alive("elevenlabs"))
+
     @app.get("/partials/login/fb/{aid}", response_class=HTMLResponse)
     def fb_login_partial(request: Request, aid: int):
         acc = store.one("SELECT platform FROM accounts WHERE id=?", (aid,))
@@ -1956,7 +2060,14 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                       config_file=str(ROOT / config_path), accel=accel,
                       voice_mode=services.voice_device(), voice_devices=services.VOICE_DEVICES,
                       **_tg_ctx(), **app.state.remote_ctx(),
-                      dbg_show=_dbg.show_browser(), n_updates=updates.pending(), vs_state=health().get("vs"))
+                      dbg_show=_dbg.show_browser(), n_updates=updates.pending(), vs_state=health().get("vs"),
+                      **_el_ctx())
+
+    def _el_ctx() -> dict:
+        from .. import eleven as el
+        k = el.api_key()
+        return {"el_key": el.masked(k) if k else "", "el_key_env": bool(k and not el.saved_key()),
+                "el_account": el.saved_account()}
 
     # tăng tốc AI: phiên bản torch (bản "+cu…" = có CUDA; không import torch -> không khởi động CUDA / tốn VRAM) và
     # tên card NVIDIA. nvidia-smi mất ~1.2 s -> đọc 1 lần ở luồng nền lúc mở app, trang Cài đặt chỉ đọc kết quả
@@ -2010,11 +2121,20 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         try:
             res = fn()
         except (browsers.BrowserError, ValueError) as e:
+            store.log(f"Trình duyệt / proxy: {e}", "warn")     # thông báo nổi tự tắt -> còn dấu vết ở Nhật ký
             return PlainTextResponse(str(e), 400)
         msg = ok_msg(res) if callable(ok_msg) else ok_msg
+        resp = RedirectResponse(back(res) if callable(back) else back, 303)
         if msg:
             store.log(msg)
-        return RedirectResponse(back(res) if callable(back) else back, 303)
+            _flash(resp, msg)
+        return resp
+
+    def _flash(resp, msg: str):
+        """Lời "Đã …" hiện ở trang sau khi chuyển hướng (base.html đọc cookie dy_note rồi xoá)."""
+        from urllib.parse import quote
+        resp.set_cookie("dy_note", quote(msg[:200]), max_age=30, path="/", samesite="strict")
+        return resp
 
     def _pname(pid: str) -> str:
         from .. import browsers
@@ -2118,7 +2238,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                      template: str = Form(""), refresh_rate: str = Form("")):
         from .. import browser_mgr, browsers
         name = " ".join(name.split())[:80] or "Hồ sơ mới"
-        rr = int(refresh_rate) if refresh_rate.isdigit() and 24 <= int(refresh_rate) <= 480 else None
+        rr = int(refresh_rate) if refresh_rate.isdecimal() and 24 <= int(refresh_rate) <= 480 else None
         if template:
             try:
                 known = {t for ids in browser_mgr.templates().values() for t in ids}
@@ -2142,13 +2262,18 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     _proxy_checking: dict = {"on": False}
 
     @app.post("/browsers/proxies/add")
-    def proxies_add(text: str = Form(""), scheme: str = Form("socks5"), label: str = Form("")):
+    def proxies_add(request: Request, text: str = Form(""), scheme: str = Form("socks5"), label: str = Form("")):
         from .. import browser_mgr
         added, bad = browser_mgr.add_proxies(text, scheme, label)
         if bad and not added:
-            return PlainTextResponse("Không thêm được proxy nào: " + "; ".join(bad[:3]), 400)
-        store.log(f"Đã thêm {added} proxy" + (f" ({len(bad)} dòng lỗi: {'; '.join(bad[:3])})" if bad else ""),
-                  "error" if bad else "info")
+            return PlainTextResponse(f"Không thêm được proxy nào ({len(bad)} dòng lỗi): " + "; ".join(bad[:3]), 400)
+        store.log(f"Đã thêm {added} proxy" + (f" ({len(bad)} dòng lỗi: {'; '.join(bad)})" if bad else ""),
+                  "warn" if bad else "info")
+        if bad and request.headers.get("HX-Request"):
+            # dòng lỗi không được bỏ lặng lẽ: báo ngay trên màn hình (trang tự vẽ lại sau thông báo)
+            more = f" (+{len(bad) - 3} dòng nữa trong Nhật ký)" if len(bad) > 3 else ""
+            msg = f"Đã thêm {added} proxy, bỏ {len(bad)} dòng lỗi: " + "; ".join(bad[:3]) + more
+            return Response("", headers={"HX-Trigger": json.dumps({"dy-note": msg}, ensure_ascii=True)})
         return RedirectResponse("/browsers/proxies", 303)
 
     @app.post("/browsers/proxies/add-rotating")
@@ -2196,9 +2321,11 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             _proxy_checking["on"] = True
 
             def run():
+                # song song 5 proxy / lần: 1 proxy chết giữ 8–18 s -> lần lượt 16 proxy mất ~3 phút (soát 2026-12-05)
+                from concurrent.futures import ThreadPoolExecutor
                 try:
-                    for x in browser_mgr.list_proxies():
-                        browser_mgr.check_proxy(x["id"])
+                    with ThreadPoolExecutor(5) as ex:
+                        list(ex.map(lambda x: browser_mgr.check_proxy(x["id"]), browser_mgr.list_proxies()))
                 finally:
                     _proxy_checking["on"] = False
             import threading
@@ -2213,7 +2340,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     @app.post("/browsers/proxies/{proxy_id}/label")
     def proxies_label(proxy_id: str, label: str = Form("")):
         from .. import browser_mgr
-        return _bop(lambda: browser_mgr.update_proxy(proxy_id, label), "/browsers/proxies")
+        return _bop(lambda: browser_mgr.update_proxy(proxy_id, label), "/browsers/proxies", "Đã đổi nhãn proxy")
 
     @app.post("/browsers/proxies/{proxy_id}/delete")
     def proxies_delete(proxy_id: str):
@@ -2804,6 +2931,22 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         store.set_crosspost(vid, src, dst, status="pending", error=None, scheduled_at=when)
         return HTMLResponse('<span class="pill info">Chờ đăng lại</span>')
 
+    def _slot_list(text: str) -> list[str] | None:
+        """"7:00; 19:30" -> ["07:00", "19:30"] (bỏ trùng, xếp theo giờ). Có mục sai (25:00, 07:60, abc) -> None."""
+        out = set()
+        for t in text.replace(";", ",").split(","):
+            t = t.strip()
+            if not t:
+                continue
+            try:
+                h, m = (int(x) for x in t.split(":"))
+            except ValueError:
+                return None
+            if not (0 <= h <= 23 and 0 <= m <= 59):
+                return None
+            out.add(f"{h:02d}:{m:02d}")
+        return sorted(out)
+
     @app.post("/pages/{pid}/settings")
     async def page_save(request: Request, pid: int):
         from ..store import parse_number
@@ -2827,13 +2970,22 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                         s[k] = parse_number(v, default)
                     except ValueError:
                         bad.append(k)
+                        continue
+                    if s[k] < 0:                    # số âm không có nghĩa ở ô nào (like, phút, bài / ngày…)
+                        bad.append(k)
+                elif k == "schedule_slots":
+                    slots = _slot_list(str(v))
+                    if slots is None:
+                        bad.append("khung giờ (dạng 07:00, 19:30 — giờ 0–23, phút 0–59)")
+                    else:
+                        s[k] = ", ".join(slots)
                 else:
                     s[k] = v
         auto = request.headers.get("HX-Request") == "true"      # tự lưu khi sửa (trang kênh mới)
         if bad:
             # không lưu gì cả, báo đúng ô sai (trước đây: lỗi 500, người dùng không thấy gì và mất thay đổi)
             if auto:
-                return PlainTextResponse("Chưa lưu — ô sau không phải số: " + ", ".join(bad), 400)
+                return PlainTextResponse("Chưa lưu — ô sau không hợp lệ: " + ", ".join(bad), 400)
             from urllib.parse import quote
             return RedirectResponse(f"/pages/{pid}/settings?tab=lich&bad={quote(','.join(bad))}", 303)
         store.save_page_settings(pid, s)
@@ -2956,7 +3108,15 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             if vi:
                 params["vi"] = vi[:120]
             return pick[:120], None
-        if kind != "keyword" or not value:
+        if kind == "channel":
+            # kiểm tra ngay lúc thêm (trước: link sai vẫn lưu, tới lượt quét mới báo lỗi — soát 2026-12-05)
+            from ..douyin import DouyinError, sec_uid_from_url
+            try:
+                sec_uid_from_url(value)
+            except DouyinError:
+                return None, f"'{value[:80]}' không phải link kênh Douyin — cần dạng douyin.com/user/…"
+            return value, None
+        if not value:
             return value, None
         pick = " ".join((zh or "").split())
         if not keywords.is_chinese(pick):
@@ -2982,12 +3142,20 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         """Cụm tiếng Trung người dùng chọn ở phần xem trước, theo dòng (zh_src[i] -> zh[i])."""
         return {" ".join(s.split()): z for s, z in zip(zh_src, zh)}
 
-    def _source_params(kind: str, max_results: int, sort_type: int) -> dict:
-        """Quét mọi thời gian (không lọc ngày đăng): kênh = mọi video; từ khoá = N video, mặc định nhiều like (hot)."""
+    def _source_params(kind: str, max_results, sort_type) -> dict:
+        """Quét mọi thời gian (không lọc ngày đăng): kênh = mọi video; từ khoá = N video, mặc định nhiều like (hot).
+        Ô số sai (chữ, trống) -> giá trị mặc định, không lỗi 422."""
         if kind == "channel":
             return {}
-        return {"max_results": max(5, min(int(max_results), 500)),
-                "sort_type": sort_type if sort_type in (0, 1, 2) else 1}
+        try:
+            mr = int(str(max_results).strip())
+        except ValueError:
+            mr = 50
+        try:
+            st = int(str(sort_type).strip())
+        except ValueError:
+            st = 1
+        return {"max_results": max(5, min(mr, 500)), "sort_type": st if st in (0, 1, 2) else 1}
 
     def _warm_translate(kind: str, lines: list[str], picked: dict) -> None:
         """Dịch song song các dòng chưa có bản xem trước (keywords.translate nhớ kết quả) — 20 dòng không phải chờ nối tiếp."""
@@ -3013,7 +3181,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         from .. import keywords
         import re
         uid = uid if re.fullmatch(r"[\w-]{1,20}", uid) else "new"
-        lines = _source_lines(value)
+        # link (kênh douyin.com/user/…) không phải từ khoá: không đem đi dịch (AI / Google chờ ~36 s rồi lỗi)
+        lines = [x for x in _source_lines(value) if not re.match(r"(?i)(https?://|www\.|\S*douyin\.com/)", x)]
         if kind != "keyword" or not lines:
             return HTMLResponse("")
         _warm_translate(kind, lines, {})
@@ -3027,14 +3196,18 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         return render(request, "_kw_preview.html", items=items, uid=uid)
 
     @app.post("/pages/{pid}/sources")
-    def add_source(pid: int, kind: str = Form(...), value: str = Form(...), max_results: int = Form(50),
-                   sort_type: int = Form(1), zh: list[str] = Form([]), zh_src: list[str] = Form([])):
+    def add_source(pid: int, kind: str = Form(...), value: str = Form(...), max_results: str = Form("50"),
+                   sort_type: str = Form("1"), zh: list[str] = Form([]), zh_src: list[str] = Form([])):
         """Mỗi dòng của ô nhập = 1 nguồn. Dòng trùng nguồn đã có thì bỏ qua; dòng dịch lỗi ghi nhật ký kênh."""
         if kind not in ("keyword", "channel"):
             return PlainTextResponse("Loại nguồn không hợp lệ", 400)
         lines = _source_lines(value)
         if not lines:
             return PlainTextResponse("Nhập ít nhất 1 từ khoá hoặc link kênh", 400)
+        total = len({" ".join(x.split()) for x in value.splitlines() if x.strip()})
+        if total > MAX_SOURCE_LINES:
+            return PlainTextResponse(f"Tối đa {MAX_SOURCE_LINES} dòng mỗi lần — bạn dán {total} dòng. Chia làm nhiều lần.",
+                                     400)
         picked = _zh_map(zh, zh_src)
         _warm_translate(kind, lines, picked)
         have = {r["value"] for r in store.q("SELECT value FROM sources WHERE page_id=? AND kind=?", (pid, kind))}
@@ -3060,8 +3233,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         return RedirectResponse(f"/pages/{pid}/settings?tab=nguon", 303)
 
     @app.post("/sources/{sid}/update")
-    def update_source(sid: int, kind: str = Form(...), value: str = Form(...), max_results: int = Form(50),
-                      sort_type: int = Form(1), enabled: str = Form(None),
+    def update_source(sid: int, kind: str = Form(...), value: str = Form(...), max_results: str = Form("50"),
+                      sort_type: str = Form("1"), enabled: str = Form(None),
                       zh: list[str] = Form([]), zh_src: list[str] = Form([])):
         row = store.one("SELECT page_id FROM sources WHERE id=?", (sid,))
         if not row:
@@ -3150,7 +3323,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     def review_next(pid: int, vid: str, seq: str, before: list[str]) -> str:
         """Video chờ duyệt kế tiếp để hộp duyệt tự mở sau khi duyệt / bỏ: video đứng SAU video này trong danh sách lúc
         trước khi bấm (before), vòng lại đầu; video mới vào hàng chờ xếp cuối. seq = "0" (mọi kênh) hoặc id kênh."""
-        now = [r["key"] for r in review_list(int(seq) if seq.isdigit() and seq != "0" else None, only_review=True)]
+        now = [r["key"] for r in review_list(int(seq) if seq.isdecimal() and seq != "0" else None, only_review=True)]
         key = f"{pid}:{vid}"
         i = before.index(key) if key in before else -1
         order = before[i + 1:] + before[:max(i, 0)] + [k for k in now if k not in before]
@@ -3193,7 +3366,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         allowed = ("review",) + QUEUED
         prev = store.one("SELECT status, scheduled_at FROM videos WHERE id=? AND page_id=?", (vid, pid))
         before = ([r["key"] for r in review_list(int(seq) if seq != "0" else None, only_review=True)]
-                  if seq.isdigit() else [])
+                  if seq.isdecimal() else [])
         new = "schedule_pending"
         if mode in ("slot", "at"):
             if mode == "slot":
@@ -3253,12 +3426,12 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         ok_states = ("review", "rejected") + QUEUED
         if frm not in ok_states or to not in ("review",) + QUEUED:
             return PlainTextResponse("Không hoàn tác được", 400)
-        if not t.isdigit() or time.time() - int(t) > 600:
+        if not t.isdecimal() or time.time() - int(t) > 600:
             return PlainTextResponse("Đã quá 10 phút — không hoàn tác nữa, hãy duyệt / đổi giờ lại video này", 400)
-        sched = int(at) if at.isdigit() else None
+        sched = int(at) if at.isdecimal() else None
         ok = store.set_video_if(vid, pid, (frm,), status=to, scheduled_at=sched)
         if ok:
-            store.log(f"Hoàn tác duyệt {vid}", page_id=pid)
+            store.log(f"Hoàn tác {'bỏ' if frm == 'rejected' else 'duyệt'} {vid}", page_id=pid)
         return view_html(request, pid, vid, seq=seq, msg_ok=ok,
                          msg="Đã hoàn tác" if ok else "Không hoàn tác được — tool đã nhận video này đi đăng")
 
@@ -3423,7 +3596,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                    else f"/media/raw/{vid}")
         # chỉ duyệt được khi đã có bản edit (giống Hộp duyệt: ở đó chỉ có video đã edit)
         can_review = v["status"] in ("review",) + QUEUED and edited
-        seq = seq if seq.isdigit() else ""
+        seq = seq if seq.isdecimal() else ""
         # vị trí trong danh sách chờ duyệt ("2 / 5") + video trước / sau (J / K) khi mở từ danh sách
         pos = total = 0
         prv = nxt = ""
@@ -3450,7 +3623,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
 
     # ---------------- Lịch đăng ----------------
     @app.get("/calendar", response_class=HTMLResponse)
-    def calendar(request: Request, week: str = "", page: int | None = None, view: str = "week", msg: str = ""):
+    def calendar(request: Request, week: str = "", page: str = "", view: str = "week", msg: str = ""):
+        page = int(page) if page.isdecimal() else None    # "Mọi kênh" gửi page= rỗng (trước: 422)
         from . import plan
         start = plan.week_start(week)
         w = plan.week(store, store.page_settings, start, page)
@@ -3491,7 +3665,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     def calendar_auto(week: str = Form(""), page: str = Form("")):
         from urllib.parse import urlencode
         from . import plan
-        done, full = plan.auto_place(store, store.page_settings, int(page) if page.isdigit() else None)
+        done, full = plan.auto_place(store, store.page_settings, int(page) if page.isdecimal() else None)
         msg = f"Đã xếp {done} video" + (f", {full} video không còn khung giờ trống trong 30 ngày" if full else "")
         store.log("Tự xếp lịch: " + msg)
         return RedirectResponse("/calendar?" + urlencode({k: v for k, v in (("week", week), ("page", page), ("msg", msg)) if v}), 303)
@@ -3585,7 +3759,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         except (OSError, ValueError):
             last = ""
         if not last or not Path(last).is_dir():
-            pref = Path.home() / ("Videos" if ext == ".mp4" else "Pictures")
+            pref = Path.home() / ("Videos" if ext == ".mp4" else "Music" if ext in (".mp3", ".wav") else "Pictures")
             last = str(pref) if pref.is_dir() else str(Path.home())
         try:
             dest = dlg(name, last, types)
@@ -4020,8 +4194,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             return PlainTextResponse(f'Chỉ edit được video "Tìm thấy" / "Đã tải" — video này đang ở '
                                      f'"{STATUS_VI.get(row["status"], row["status"])}". Tải lại trang để xem mới.', 400)
         if row["status"] == "downloaded" and not (data / "raw" / f"{vid}.mp4").exists():
-            return PlainTextResponse("Không thấy file video gốc trên máy (có thể đã bị dọn) — bấm Bỏ rồi để tool "
-                                     "tìm lại, hoặc chờ chạy tự động tải lại", 400)
+            return PlainTextResponse("Không thấy file video gốc trên máy (có thể đã bị dọn) — bấm Xoá rồi Quét "
+                                     "nguồn để tool tìm lại, hoặc chờ chạy tự động tải lại", 400)
         try:
             r = worker.request_edit(pid, vid)
         except RuntimeError as e:
@@ -4160,7 +4334,9 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         if "full" in kinds or ("io" in kinds and not io_ok) or ("io" in kinds and s.get("auto_intro")
                                                                  and cover.state(data, pid, vid) is None):
             err = _reedit(pid, vid, v, "Cài đặt riêng: edit lại")
-            return (err, False) if err else ("Đã lưu — đang edit lại video theo cài đặt mới, xong về Chờ duyệt", True)
+            if err:     # cài đặt riêng VẪN được lưu -> nói rõ, không để người dùng tưởng mất
+                return f"Đã lưu cài đặt riêng — nhưng chưa edit lại ngay được: {err}", False
+            return "Đã lưu — đang edit lại video theo cài đặt mới, xong về Chờ duyệt", True
         parts = []
         if "caption" in kinds:
             parts.append("caption")
@@ -4349,8 +4525,9 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
 
     # ---------------- Tiến trình ----------------
     @app.get("/queue", response_class=HTMLResponse)
-    def queue(request: Request, status: str | None = None, page: int = 1, q: str = "", ch: int | None = None,
+    def queue(request: Request, status: str | None = None, page: int = 1, q: str = "", ch: str = "",
               sort: str = ""):
+        ch = int(ch) if ch.isdecimal() else None     # ô chọn "Mọi kênh" gửi ch= rỗng (trước: 422)
         from .plan import VIDEO_SORTS
         sort = sort if sort in VIDEO_SORTS else ""
         per = 50        # chia trang: 100 dòng = ~300 KB HTML vẽ lại mỗi lần dữ liệu đổi (đo 2026-12-02)
@@ -4367,15 +4544,16 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         if ch:
             conds.append("v.page_id=?"); args.append(ch)
         if q.strip():
-            like = f"%{q.strip()}%"
-            conds.append("(v.id LIKE ? OR v.desc LIKE ? OR v.caption LIKE ? OR v.desc_vi LIKE ?)"); args += [like] * 4
+            c, a = search_cond(q)
+            conds.append(c); args += a
         where, args = (" WHERE " + " AND ".join(conds) if conds else ""), tuple(args)
         total = store.one("SELECT COUNT(*) n FROM videos v" + where, args)["n"]
         sql = ("SELECT v.*, p.name page_name FROM videos v JOIN pages p ON p.id=v.page_id" + where
                + " ORDER BY " + (VIDEO_SORTS[sort][1] if sort else "v.updated_at DESC") + " LIMIT ? OFFSET ?")
         from . import plan
-        totals = store.counts()
-        ai_total = store.one(f"SELECT COUNT(*) n FROM videos v WHERE {AI_COND}")["n"]
+        totals = store.counts(ch)      # số trên tab theo kênh đang lọc (trước: luôn đếm mọi kênh — soát 2026-12-05)
+        ai_total = store.one(f"SELECT COUNT(*) n FROM videos v WHERE {AI_COND}" + (" AND v.page_id=?" if ch else ""),
+                             (ch,) if ch else ())["n"]
         groups = [{"key": k, "label": l, "n": ai_total if sts is None else sum(totals.get(x, 0) for x in sts)}
                   for k, l, sts, _ in VIDEO_GROUPS]
         return render(request, "queue.html", videos=store.q(sql, (*args, per, (page - 1) * per)),
@@ -4395,7 +4573,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
 
     @app.post("/settings/remote", response_class=HTMLResponse)
     async def remote_set(request: Request):
-        """Cài đặt › Điện thoại: bật / tắt máy chủ mạng nhà, đặt mật khẩu (≥ 6 ký tự), cổng."""
+        """Cài đặt › Điện thoại: bật / tắt máy chủ mạng nhà, đặt mật khẩu (≥ 8 ký tự), cổng."""
         form = await request.form()
         d = _remote.load()
         msg, err = "", False
@@ -4404,13 +4582,16 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         try:
             port = int(form.get("port") or d.get("port") or _remote.DEFAULT_PORT)
         except ValueError:
-            port = _remote.DEFAULT_PORT
+            port = 0            # chữ / số lẻ -> báo lỗi bên dưới, không lặng lẽ thành cổng mặc định
         if not 1024 <= port <= 65535 or port == _LOCAL_PORT:
             msg, err = "Cổng phải từ 1024 tới 65535 và khác cổng của app", True
-        elif pw and len(pw) < 8:
-            msg, err = "Mật khẩu cần ít nhất 8 ký tự", True
+        elif pw and len(pw.strip()) < 8:
+            msg, err = "Mật khẩu cần ít nhất 8 ký tự (không tính dấu cách)", True
         elif on and not (pw or d.get("password")):
             msg, err = "Đặt mật khẩu trước khi bật", True
+        elif on and not _remote.serving_on(port) and not _remote.port_free(port):
+            # uvicorn chạy ở luồng phụ, lỗi "cổng đã dùng" không về tới đây -> kiểm tra trước, không báo "Đã bật" sai
+            msg, err = f"Cổng {port} đang bị chương trình khác dùng — nhập cổng khác rồi Lưu", True
         else:
             if pw:
                 d["password"] = _remote.hash_pw(pw)
@@ -4426,7 +4607,11 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             else:
                 msg = "Đã tắt"
             store.log(f"Mở trên điện thoại: {'bật, cổng ' + str(port) if on else 'tắt'}")
-        return tpl.TemplateResponse(request, "_remote.html", {**_remote_ctx(), "msg": msg, "err": err})
+        ctx = _remote_ctx()
+        if err:     # báo lỗi: giữ đúng thứ vừa nhập (trước: form vẽ lại theo dữ liệu đã lưu, bấm Lưu lần nữa = tắt)
+            ctx["rm"] = {**ctx["rm"], "on": on}
+            ctx["rm_port"] = str(form.get("port") or ctx["rm_port"])[:6]
+        return tpl.TemplateResponse(request, "_remote.html", {**ctx, "msg": msg, "err": err})
 
     app.state.remote_ctx = _remote_ctx
 
@@ -4474,9 +4659,9 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         if r.get("held"):
             store.log(f"{r['held']} video đang chờ đăng trong bản sao lưu đã được đưa về Chờ duyệt — kiểm tra trên "
                       "Facebook / TikTok trước khi duyệt lại", "warn")
-        return HTMLResponse(f'<div class="notice" role="status">Đã khôi phục ({r["files"]} file kèm theo). Dữ liệu trước '
-                            f'đó đã được sao lưu ở <code>{r["auto_backup"]}</code>. Đăng nhập lại các tài khoản ở trang '
-                            f'Tài khoản.</div>')
+        return HTMLResponse(f'<div class="notice" role="status"><span style="min-width:0;overflow-wrap:anywhere">Đã khôi phục '
+                            f'({r["files"]} file kèm theo). Dữ liệu trước đó đã được sao lưu ở <code>{r["auto_backup"]}'
+                            f'</code>. Đăng nhập lại các tài khoản ở trang Tài khoản.</span></div>')
     # bật lại máy chủ mạng nhà lúc mở app (nếu đã bật) — đợi máy chủ chính lên trước
     threading.Timer(5, lambda: _remote.start(app, _LOCAL_PORT)).start()
 

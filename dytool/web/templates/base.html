@@ -454,7 +454,7 @@
       const k = e.key.toLowerCase();
       if (k === 'e') { const c = d.querySelector('#vv-cap'); if (c) { e.preventDefault(); c.focus(); } return; }
       if (e.key === ' ') {        // Space trên nút / link thì để nút đó chạy; chỉ phát / dừng khi focus ở nền hộp / video
-        if (e.target !== d && tag !== 'video') return;
+        if (e.target !== d) return;     // focus ở <video>: trình phát tự phát / dừng — bật thêm ở đây = bật 2 lần
         const v = d.querySelector('video'); if (v) { e.preventDefault(); v.paused ? v.play() : v.pause(); } return;
       }
       const b = d.querySelector('[data-vv-key="' + k + '"]');
@@ -515,6 +515,15 @@
       t.textContent = msg; t.classList.toggle('ok', !!ok); t.classList.add('show');
       clearTimeout(window.__dyToastT); window.__dyToastT = setTimeout(() => t.classList.remove('show'), ok ? 3500 : 7000);
     };
+    // thao tác xong rồi chuyển trang (303) không mang theo header -> máy chủ để lời "Đã …" trong cookie dy_note 1 lần
+    const flashNote = () => {
+      const m = document.cookie.match(/(?:^|; )dy_note=([^;]*)/);
+      if (!m) return;
+      document.cookie = 'dy_note=; Max-Age=0; path=/';
+      try { toast(decodeURIComponent(m[1]), true); } catch (_) {}
+    };
+    flashNote();
+    document.addEventListener('htmx:afterSettle', flashNote);
     // Cài đặt kênh = cửa sổ riêng: nút [data-ch-set="<page_id>"] (+ data-tab). App desktop: POST …/settings/open mở
     // cửa sổ pywebview (đã mở thì đưa lên); trình duyệt thường (404) -> window.open
     const chset = () => document.getElementById('chset');
@@ -546,6 +555,8 @@
       e.detail.target.querySelectorAll('form[method=post]:not([hx-post])').forEach(f => {
         f.setAttribute('hx-target', '#chset-body'); f.setAttribute('hx-select', '#ch-settings-root');
         f.setAttribute('hx-swap', 'innerHTML'); f.setAttribute('hx-push-url', 'false');
+        // ô con có hx-get riêng (xem trước từ khoá /partials/kw-translate) không được thừa kế hx-select này -> trống
+        f.setAttribute('hx-disinherit', 'hx-select hx-target hx-swap hx-push-url');
       });
       htmx.process(e.detail.target);
     });
@@ -616,6 +627,7 @@
       const key = b.dataset.saveVideo;
       const post = key ? `/videos/${key}/save-file` : b.dataset.savePost;
       const get = key ? `/videos/${key}/file` : b.dataset.saveGet;
+      const menu = b.closest('details[open]');
       b.disabled = true;
       try {
         const r = await fetch(post, { method: 'POST' });
@@ -624,7 +636,7 @@
         const t = await r.text();
         toast(t, r.ok);
       } catch (err) { toast('Không kết nối được dytool — app có đang chạy không?'); }
-      finally { b.disabled = false; }
+      finally { b.disabled = false; if (menu) menu.open = false; }    // nút nằm trong menu thả xuống: lưu xong đóng menu
     });
     // XOÁ HÀNG LOẠT (trang Video, trang kênh): ô .vsel trong khối [data-bulk], ô .vsel-all = chọn cả trang,
     // Shift + bấm = chọn cả đoạn. Đang chọn -> data-live-hold (cập nhật trực tiếp không vẽ lại đè mất ô đã chọn).
@@ -766,5 +778,28 @@
   }
 </script>
 <div id="dy-loadbar" aria-hidden="true"></div>
+<script>
+  // Ô chọn file: nút gốc ghi "Choose File / No file chosen" theo ngôn ngữ trình duyệt -> nút "Chọn file…" + tên file
+  // tiếng Việt. Ô gốc vẫn trong form (ẩn bằng opacity, không display:none -> bong bóng "required" vẫn hiện đúng chỗ).
+  if (!window.__dyFileInputs) {
+    window.__dyFileInputs = true;
+    const wrap = (root) => (root.querySelectorAll ? root : document).querySelectorAll('input[type=file]:not([data-dyf])').forEach((inp) => {
+      inp.dataset.dyf = '1';
+      if (inp.hidden || getComputedStyle(inp).display === 'none') return;
+      const w = document.createElement('span'); w.className = 'dy-file';
+      // span (không phải <button>): form dùng hx-disabled-elt="find button" sẽ nhặt nhầm nút này thay nút gửi
+      const b = document.createElement('span'); b.className = 'btn sm'; b.textContent = 'Chọn file…';
+      b.setAttribute('role', 'button'); b.tabIndex = 0;
+      b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inp.click(); } });
+      const n = document.createElement('span'); n.className = 'dy-file-name';
+      const show = () => { n.textContent = inp.files && inp.files.length ? [...inp.files].map((f) => f.name).join(', ') : 'Chưa chọn file'; };
+      inp.parentNode.insertBefore(w, inp); w.append(b, n, inp); inp.classList.add('dy-file-input'); show();
+      b.addEventListener('click', () => inp.click());
+      inp.addEventListener('change', show);
+      inp.form?.addEventListener('reset', () => setTimeout(show, 0));
+    });
+    htmx.onLoad(wrap);
+  }
+</script>
 </body>
 </html>

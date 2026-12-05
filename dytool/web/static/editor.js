@@ -163,8 +163,7 @@
         ${H.sw('base.hflip', 'Lật ngang')}
         ${H.rng('base.rotate_deg', 'Nghiêng', -5, 5, 0.5, 'deg')}
         <div class="ed-row">${H.color('base.tint_color', 'Màu phủ')}<div class="grow">${H.rng('base.tint_opacity', 'Độ đậm phủ', 0, 0.4, 0.01, 'pct')}</div></div>
-        <p class="ed-ihint">Video "Đã edit" đã có sẵn 3 chỉnh này — khung xem chỉ thể hiện chúng khi chọn video "Chưa edit", video tải lên hoặc video mẫu dựng sẵn.
-        Cắt đầu / cuối cũng kéo được ở mép khối "Video chính" dưới dòng thời gian.</p>`;
+`;
       else if (itab.main === 'adjust') b = adjustHTML();
       else b = `${H.chips('canvas.ratio', 'Tỉ lệ khung', ED.ratios)}
         ${H.chips('canvas.fit', 'Video không vừa khung', { blur: 'Nền mờ', black: 'Nền đen', crop: 'Cắt cho đầy' })}
@@ -363,15 +362,14 @@
     let h = '';
     if (k === 'media') {
       const media = assets.filter((a) => a.kind !== 'audio');
-      h = `<button type="button" class="ed-upload" data-act="upload" data-accept="video/*,image/*,audio/*"><b>＋ Nhập file</b>hoặc kéo thả video, ảnh, nhạc từ máy</button>
+      h = `<button type="button" class="ed-upload" data-act="upload" data-accept="video/*,image/*,audio/*" title="Hoặc kéo thả video, ảnh, nhạc từ máy vào đây"><b>＋ Nhập file</b></button>
         <h3>Của bạn <span class="ed-note">${media.length} file</span></h3>
         ${media.length ? `<div class="ed-grid">${media.map((a) => `<div class="ed-tile" ${drag({ type: 'asset', name: a.name, kind: a.kind, dur: a.dur })} title="${esc(a.label)}">
           <span class="th" style="background-image:url(/tpl/thumb/${a.name})">${a.kind === 'video' ? `<span class="dur">${fmt(a.dur, 's')}</span>` : ''}
             <span class="add" data-act="add" title="${a.kind === 'video' ? (S.intro.enabled ? 'Dùng làm outro' : 'Dùng làm intro') : 'Thêm làm logo'}">+</span>
             <button type="button" class="x" data-act="hide:${a.name}" title="Bỏ khỏi thư viện">×</button></span>
           <span class="nm">${esc(a.label)}</span></div>`).join('')}</div>`
-        : '<p class="ed-libempty">Chưa có file. Nhập video intro / outro bạn làm sẵn và logo (ảnh PNG nền trong).</p>'}
-        <p class="ed-note ed-libhint">Video intro / outro → kéo vào ô "+ Intro" / "+ Outro" ở dòng thời gian (thay video cũ: thả đè lên). Logo → kéo lên khung xem.</p>`;
+        : '<p class="ed-libempty">Chưa có file</p>'}`;
     } else if (k === 'audio') {
       const au = assets.filter((a) => a.kind === 'audio');
       h = `<button type="button" class="ed-upload" data-act="upload" data-accept="audio/*"><b>＋ Nhập nhạc</b>mp3, m4a, wav, aac, ogg</button>

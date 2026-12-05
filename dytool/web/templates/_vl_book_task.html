@@ -1,0 +1,43 @@
+{# Tiến độ / kết quả đọc sách nói — đang chạy thì tự hỏi lại 2 s / lần #}
+<div class="vs-job vs-task" id="task-{{ key }}" aria-live="polite"
+     {% if t and t.state == 'run' %}hx-get="/partials/vs-task?key={{ key }}" hx-trigger="every 2s [!document.hidden]" hx-swap="outerHTML"{% endif %}>
+  {% if t and t.state == 'run' %}
+    <div class="row" style="gap:8px; width:100%; flex-wrap:wrap">
+      <span class="spin" aria-hidden="true"></span>
+      <b class="small">{{ t.label }}</b>
+      {% if t.total %}<span class="small muted">{{ t.done }} / {{ t.total }} đoạn</span>{% endif %}
+      <span class="small muted">· {{ ((time.time() - t.at)|int) // 60 }} phút {{ ((time.time() - t.at)|int) % 60 }} giây</span>
+      <div class="spacer"></div>
+      {% if not t.stop %}
+        <button type="button" class="btn sm ghost danger" hx-post="/voicestudio/task/{{ key }}/stop" hx-target="#task-{{ key }}" hx-swap="outerHTML">Dừng</button>
+      {% else %}<span class="small muted">Đang dừng…</span>{% endif %}
+    </div>
+    {% if t.total %}<progress max="{{ t.total }}" value="{{ t.done }}" style="width:100%">{{ t.done }} / {{ t.total }}</progress>{% endif %}
+    {% if t.detail %}<p class="small muted trunc" style="margin:0; width:100%">{{ t.detail }}</p>{% endif %}
+  {% elif t and t.state == 'stopped' %}
+    <p class="small muted" style="margin:0">Đã dừng ở đoạn {{ t.done }} / {{ t.total }} — phần đã đọc được giữ lại, bấm Đọc tiếp để làm nốt.</p>
+  {% elif t and t.state == 'ok' %}
+    <div style="width:100%">
+      <p class="small" style="margin:0 0 8px"><b>{{ t.label }}</b> · <span class="muted">xong trong {{ (((t.end or t.at) - t.at)|int) // 60 }} phút</span></p>
+      {% set first = (t.files|list)[0] if t.files else '' %}
+      {% if first.endswith('.mp3') %}<audio controls preload="none" src="/voicestudio/task/book/file/{{ first }}" style="width:100%"></audio>{% endif %}
+      <div class="row" style="gap:6px; flex-wrap:wrap; margin-top:8px">
+        {% for name, label in t.files.items() %}
+          {% if not name.startswith('chuong-') %}<a class="btn sm{{ ' primary' if loop.first }}" href="/voicestudio/task/book/file/{{ name }}?dl=1" download>Tải {{ label }}</a>{% endif %}
+        {% endfor %}
+      </div>
+      {% set chs = [] %}{% for n in t.files %}{% if n.startswith('chuong-') %}{% set _ = chs.append(n) %}{% endif %}{% endfor %}
+      {% if chs %}
+        <details style="margin-top:8px"><summary class="small">Nghe từng chương ({{ chs|length }})</summary>
+          {% for name in chs %}
+            <div class="row" style="gap:8px; margin-top:6px"><span class="small muted">{{ loop.index }}</span>
+              <audio controls preload="none" src="/voicestudio/task/book/file/{{ name }}" aria-label="Chương {{ loop.index }}"></audio>
+              <span class="small trunc">{{ t.files[name] }}</span></div>
+          {% endfor %}
+        </details>
+      {% endif %}
+    </div>
+  {% elif t and t.state == 'err' %}
+    <span class="hint" style="margin:0; color:var(--err-text)">Lỗi: {{ mem_hint(t.msg) or t.msg }}</span>
+  {% endif %}
+</div>

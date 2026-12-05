@@ -274,13 +274,19 @@ def _from_worker(keys: set[str]) -> set[str]:
         r = httpx.get(UPDATE_API, timeout=httpx.Timeout(10, connect=5), headers={"User-Agent": "dytool-updater"})
         r.raise_for_status()
         parts = r.json().get("parts") or {}
+        if not isinstance(parts, dict):
+            return got
     except Exception:       # noqa: BLE001 — Worker cũng lỗi: giữ kết quả cũ
         return got
     for key in keys:
         info = parts.get(key)
-        ok = bool(info) and (bool(info.get("version")) if key in ("dytool", "shardx") else True)
-        if key == "dytool" and ok:
-            ok = all(re.fullmatch(r"[0-9a-f]{64}|", (info.get(a) or {}).get("sha256", "")) for a in ("app", "setup"))
+        try:
+            ok = isinstance(info, dict) and bool(info) and (bool(info.get("version")) if key in ("dytool", "shardx") else True)
+            if key == "dytool" and ok:
+                ok = all(re.fullmatch(r"[0-9a-f]{64}|", (info.get(a) or {}).get("sha256", ""))
+                         for a in ("app", "setup"))
+        except (AttributeError, TypeError):      # Worker trả sai cấu trúc -> coi như không lấy được
+            ok = False
         if ok:
             with _lock:
                 _latest[key] = info

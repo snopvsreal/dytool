@@ -998,6 +998,7 @@ html.in-app .chip-link { app-region: no-drag; }
 /* Tạo giọng nói — công cụ văn bản, chọn nguồn giọng, thiết kế giọng, tinh chỉnh */
 .vs-tools { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-bottom: 8px; }
 .vs-tools .check-pop { left: 0; right: auto; max-height: 320px; overflow: auto; }
+.el-dl-left .check-pop { left: 0; right: auto; min-width: 160px; }   /* Lưu preview cạnh nút ▶: mở sang phải */
 .check-pop code { margin-left: 6px; font-size: 11px; color: var(--t3); }
 .vs-src { border: 0; margin: 0 0 6px; padding: 0; min-width: 0; }
 .vs-src legend { font-weight: 600; font-size: 13px; margin-bottom: 6px; padding: 0; }
@@ -2451,6 +2452,10 @@ main:has(> #ch-videos) { --ch-gap: var(--pg-gap); }
     flex: 1 1 auto; min-height: 180px; margin-bottom: 0; }
   main.fit > .fit-fill { overflow: auto; }
   main.fit > .table-card { overflow: auto; }
+  /* vùng tự cuộn phải là khối chứa: phần tử position:absolute bên trong (nhãn .sr-only…) không thoát ra ngoài kéo dài
+     cả cửa sổ (trang Giọng nói từng cuộn cả cửa sổ 321px ở 1280×720) */
+  main.fit > .fit-fill, main.fit > .table-card, .fit-list > .table-card, .fit-fill-row > *,
+  main.fit > .platforms > .platform { position: relative; }
   .fit-list { display: flex; flex-direction: column; }
   .fit-list > .table-card { flex: 1; min-height: 0; overflow: auto; margin: 0; }
   .fit-list > .bulk-bar { position: static; flex: none; margin: 12px 0 0; }
@@ -2463,7 +2468,7 @@ main:has(> #ch-videos) { --ch-gap: var(--pg-gap); }
   /* Lịch đăng: lưới tuần cuộn, hàng ngày đứng yên; cột Chưa xếp lịch cùng đỉnh / đáy */
   .cal-wrap.fit-fill-row > .cal-scroll { overflow: auto; }
   .cal-wrap.fit-fill-row .cal-hd { position: sticky; top: 0; z-index: 2; }
-  .cal-wrap.fit-fill-row > .cal-pend { align-self: stretch; }
+  .cal-wrap.fit-fill-row > .cal-pend { align-self: stretch; position: relative; top: auto; max-height: none; }
   /* Tài khoản: 2 cột Facebook / TikTok cao hết trang, mỗi cột tự cuộn */
   main.fit > .platforms { align-items: stretch; }
   main.fit > .platforms > .platform { min-height: 0; overflow: auto; }
@@ -2651,7 +2656,7 @@ html.dy-loading, html.dy-loading * { cursor: progress; }
    hàng Chặn tác giả / Xoá bị cắt) */
 .vview .vv-left { display: flex; flex-direction: column; overflow: hidden; }
 .vview .vv-left > * { flex: none; }
-.vview .vv-left > .vv-media { flex: 1 1 0; align-self: stretch; min-height: 180px; display: flex; align-items: center; justify-content: center; }
+.vview .vv-left > .vv-media { flex: 1 1 0; align-self: stretch; min-height: 180px; position: relative; display: flex; align-items: center; justify-content: center; }
 .vview .vv-media > .vv-video, .vview .vv-media > .vv-pv { width: 100%; height: 100%; max-height: none; }
 .vview .vv-video { aspect-ratio: auto; object-fit: contain; max-height: none; height: 100%; }
 .vview .vv-pv > .vv-video { height: 100%; }
@@ -2699,3 +2704,26 @@ th.th-sort .th-subs a.th-sub { display: inline; margin: 0; }
 .disk-it { display: flex; align-items: center; gap: 8px; margin: 0; }
 .disk-it > span { flex: 1; min-width: 0; }
 .disk-sz { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Ô chọn file tiếng Việt (script cuối base.html) */
+.dy-file { position: relative; display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; }
+.dy-file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--t2); }
+.dy-file-input { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+/* Hôm nay: câu tóm tắt dài ("… Và 1 việc cần xử lý") không được đẩy 3 nút xuống hàng dưới (1280×720 tràn 59px) */
+@media (min-width: 1101px) {
+  .today-hero { flex-wrap: nowrap; }
+  .today-hero > div:first-child { flex: 1 1 auto; }
+  .today-say { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .today-hero-act { flex: none; flex-wrap: nowrap; }
+}
+
+/* KHỔ ĐIỆN THOẠI (máy chủ Điện thoại, soát 2026-12-05): bảng video tự cuộn ngang trong khung thay vì ép cột
+   (cột Video teo mất, tiêu đề cột chồng nhau, cả trang cuộn ngang); đầu trang kênh xuống dòng, tên kênh luôn thấy */
+@media (max-width: 640px) {
+  .table-card:has(> .ch-vtable) { overflow-x: auto; max-width: 100%; }
+  .table-card > .ch-vtable { min-width: 620px; }
+  .ch-head { flex-wrap: wrap; }
+  .ch-head-main { min-width: 0; flex: 1 1 100%; }
+  .ch-head-main h1 { font-size: 20px; }
+}

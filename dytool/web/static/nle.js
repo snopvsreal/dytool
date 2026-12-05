@@ -244,6 +244,13 @@
       else { insertMain(c, t); return c; }
     }
     c.start = r4(Math.max(0, t));
+    // lớp mới (chữ, sticker, ảnh, hiệu ứng… — độ dài mặc định 3 s) đặt gần cuối: co cho vừa phần còn lại của video
+    // chính, không thì video xuất dài thêm 1 đoạn đen (QA 2026-12-05). Còn < 0,5 s thì giữ 3 s như cũ.
+    const mc = mainClips();
+    if (c.dur != null && mc.length) {
+      const room = Math.max(...mc.map(clipEnd)) - c.start;
+      if (room >= 0.5 && room < c.dur) c.dur = r4(room);
+    }
     const D = clipDur(c);
     if (!tr || tr.type !== want || tr.lock || overlaps(tr, c.start, c.start + D, c.id)) {
       tr = TL.tracks.find((x) => !x.main && x.type === want && !x.lock && !overlaps(x, c.start, c.start + D, c.id));
@@ -867,7 +874,11 @@
     const wrap = document.createElement('div');
     wrap.className = 'ly k-' + c.type; wrap.dataset.id = c.id;
     let media = null;
-    if (c.type === 'video') { media = document.createElement('video'); media.playsInline = true; media.preload = 'auto'; media.src = s.url; }
+    if (c.type === 'video') {
+      media = document.createElement('video'); media.playsInline = true; media.preload = 'auto'; media.src = s.url;
+      // chưa phát / tua lần nào thì WebView chưa giải mã khung đầu -> khung xem đen lúc mới mở: tua khẽ để có hình
+      const m = media; m.addEventListener('loadedmetadata', () => { if (m.paused && m.currentTime === 0) m.currentTime = 0.001; }, { once: true });
+    }
     else if (c.type === 'image' || c.type === 'sticker') { media = document.createElement('img'); media.src = s.url; media.draggable = false; }
     else if (c.type === 'audio') { media = document.createElement('audio'); media.preload = 'auto'; media.src = s.url; }
     else if (c.type === 'text') { media = document.createElement('div'); media.className = 'ly-text'; }
@@ -2017,8 +2028,12 @@
     const c = targetsAt(T).find((x) => x.type === 'video');
     if (!c) { toast('Đặt vạch phát lên 1 đoạn video', true); return; }
     const tau = T - c.start;
-    const r = await post(BASE + '/freeze', { t: srcAt(c, tau).toFixed(3), k: c.src });
+    if (toolFreeze.on) return;
+    toolFreeze.on = true; toast('Đang chụp khung hình…');
+    let r;
+    try { r = await post(BASE + '/freeze', { t: srcAt(c, tau).toFixed(3), k: c.src }); } finally { toolFreeze.on = false; }
     if (!r || !r.key) return;
+    $('nl-toast').hidden = true;
     SRCS[r.key] = r.src;
     const img = baseClip('image', { src: r.key, dur: 3, name: 'Dừng hình' });
     for (const k of ['x', 'y', 'scale', 'rot', 'opacity', 'flip_h', 'flip_v', 'blend', 'crop', 'filter', 'adj', 'lut', 'mask'])

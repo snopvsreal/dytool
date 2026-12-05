@@ -370,13 +370,32 @@ def main_source(data: Path, pid: int, vid: str) -> Path | None:
         cur = _stat(e)
         if out and cur and cur != out:
             with _lock(pid, vid):
-                _copy(e, f)
-                raw = load_raw(data, pid, vid)
-                raw["out"] = None
-                raw["rendered"] = ""
-                _write(data, pid, vid, raw)
+                raw = load_raw(data, pid, vid)       # đọc lại trong khoá: export có thể vừa ghi xong `out`
+                cur = _stat(e)
+                if raw.get("out") and cur and cur != raw.get("out"):
+                    _drop_default_tl(data, pid, vid, raw, f)
+                    _copy(e, f)
+                    raw["out"] = None
+                    raw["rendered"] = ""
+                    _write(data, pid, vid, raw)
         return f
     return e if e.is_file() else None
+
+
+def _drop_default_tl(data: Path, pid: int, vid: str, raw: dict, old_main: Path) -> None:
+    """Sắp thay nguồn "main" bằng bản mới của luồng tự động: timeline đã lưu mà vẫn là mặc định (so với nguồn CŨ) thì
+    bỏ đi — không thì đoạn mặc định giữ độ dài cũ, nguồn mới dài hơn bị cắt mất phần cuối."""
+    if not raw.get("tl") or not old_main.is_file():
+        return
+    old = {"kind": "video", **probe(old_main), "mt": int(old_main.stat().st_mtime)}
+
+    def si(k):
+        return old if k == "main" else source_info(data, pid, vid, k)
+    try:
+        if is_noop(normalize(raw["tl"], si), si):
+            raw.pop("tl", None)
+    except Exception:       # noqa: BLE001 — timeline hỏng: để normalize lo như cũ
+        pass
 
 
 def source_path(data: Path, pid: int, vid: str, key: str) -> Path | None:
@@ -442,7 +461,7 @@ def preview_image(data: Path, src: Path, what: str) -> Path | None:
     out = cache_dir(data) / f"{h}.{'jpg' if what == 'strip' else 'png'}"
     if out.is_file():
         return out
-    tmp = out.with_name("tmp_" + out.name)
+    tmp = out.with_name(f"tmp{threading.get_ident()}_" + out.name)
     kind = source_kind(src)
     if what == "strip":
         if kind == "image":
@@ -474,7 +493,7 @@ def sticker_png(data: Path, name: str) -> Path | None:
     out = d / f"{name}_v1.png"
     if not out.is_file():
         img = _draw_sticker(name)
-        tmp = out.with_suffix(".tmp.png")
+        tmp = out.with_suffix(f".tmp{threading.get_ident()}.png")
         img.save(tmp)
         tmp.replace(out)
     return out
@@ -568,7 +587,7 @@ def sfx_wav(data: Path, name: str) -> Path | None:
     d.mkdir(parents=True, exist_ok=True)
     out = d / f"{name}_v1.wav"
     if not out.is_file():
-        tmp = out.with_suffix(".tmp.wav")
+        tmp = out.with_suffix(f".tmp{threading.get_ident()}.wav")
         r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", _SFX_SRC[name],
                             "-ac", "2", "-ar", "44100", str(tmp)], capture_output=True)
         if r.returncode or not tmp.is_file():
@@ -750,7 +769,8 @@ def normalize(tl: dict, srcinfo) -> dict:
     for t in mains[1:]:
         t["main"] = False
     if not mains:
-        tracks.append({"id": "main", "type": "video", "main": True, "hide": False, "mute": False, "lock": False})
+        mid = "main" if "main" not in seen else next(f"main{i}" for i in range(2, 99) if f"main{i}" not in seen)
+        tracks.append({"id": mid, "type": "video", "main": True, "hide": False, "mute": False, "lock": False})
     # thứ tự: track hình (trên) … track chính … track tiếng (dưới)
     main = next(t for t in tracks if t["main"])
     vis = [t for t in tracks if t["type"] != "audio" and not t["main"]]
@@ -974,10 +994,13 @@ def get(data: Path, pid: int, vid: str) -> dict:
     return {"tl": tl, "rev": int(raw.get("rev") or 0), "rendered": rendered, "dirty": dirty, "noop": noop}
 
 
-def save(data: Path, pid: int, vid: str, tl: dict, bump: bool = False) -> dict:
+def save(data: Path, pid: int, vid: str, tl: dict, bump: bool = False, rev: int | None = None) -> dict | None:
+    """`rev` = bản cửa sổ đang có; nhỏ hơn bản đã lưu (việc nền vừa thêm đoạn) -> None, không ghi đè."""
     si = srcinfo_fn(data, pid, vid)
     with _lock(pid, vid):
         raw = load_raw(data, pid, vid)
+        if rev is not None and rev < int(raw.get("rev") or 0):
+            return None
         clean = normalize(tl, si)
         raw["tl"] = clean
         if bump:
@@ -1385,6 +1408,7 @@ def _layer(g: _G, c: dict, vlab: str, size: tuple, W: int, H: int, fps: float, w
         ck = c["chroma"]
         post.append(f"format=yuva420p,chromakey=color={_ff(ck['color'])}:similarity={_q(ck['sim'])}:blend={_q(ck['blend'])}")
     post.append("format=rgba")
+    k_alpha = len(post)     # từ đây: lọc chỉnh kênh alpha (độ mờ, fade) — phải chạy SAU mặt nạ
     mask_in = None
     if c.get("mask"):
         mf = work / f"mask_{c['id']}.png"
@@ -1405,13 +1429,14 @@ def _layer(g: _G, c: dict, vlab: str, size: tuple, W: int, H: int, fps: float, w
     o = g.lab("ly")
     chain = ",".join(post)
     if mask_in is not None:
+        # alphamerge THAY kênh alpha -> ghép mặt nạ trước, rồi mới độ mờ / fade (trước: mặt nạ xoá mất chúng — soát 2026-12-05)
         m1, m2 = g.lab("mk"), g.lab("mm")
-        g.add(f"[{src}]{chain}[{m1}]")
+        g.add(f"[{src}]{','.join(post[:k_alpha])}[{m1}]")
         g.add(f"[{mask_in}:v]format=gray,scale={pw_}:{ph_}[{m2}]")
         g.add(f"[{m1}][{m2}]alphamerge=shortest=1[{o}]")
-        src, chain = o, ""
+        src = o
         o = g.lab("ly")
-        g.add(f"[{src}]null[{o}]")
+        g.add(f"[{src}]{','.join(post[k_alpha:]) or 'null'}[{o}]")
     else:
         g.add(f"[{src}]{chain}[{o}]")
     # xoay (trước thu phóng: rotate cần cỡ khung cố định)
@@ -1549,9 +1574,13 @@ def _text_events(c: dict, W: int, H: int) -> list[str]:
         px, py = x * W, y * H
         ax = px + (-bw / 2 * s if an == 4 else bw / 2 * s if an == 6 else 0)
         sc = round(100 * s, 2)
-        fx = "\\fscx" + _q(sc * (-1 if c.get("flip_h") else 1)) if c.get("flip_h") else f"\\fscx{_q(sc)}"
-        fy = f"\\fscy{_q(sc)}"
-        common = f"\\org({_q(px)},{_q(py)})\\frz{_q(-r)}{fx}{fy}"
+        # lật = xoay 3D 180° (fry180 ngang, frx180 dọc): libass coi fscx / fscy âm là 0 -> chữ biến mất khi xuất
+        # (Codex soát 2026-12-05, đã thử). libass lật SAU khi xoay, khung xem (CSS) lật TRƯỚC -> lật đúng 1 trục thì
+        # đảo dấu góc xoay cho khớp.
+        fh, fv = bool(c.get("flip_h")), bool(c.get("flip_v"))
+        flip = ("\\fry180" if fh else "") + ("\\frx180" if fv else "")
+        rz = r if fh != fv else -r
+        common = f"\\org({_q(px)},{_q(py)})\\frz{_q(rz)}{flip}\\fscx{_q(sc)}\\fscy{_q(sc)}"
         tags = (f"{{\\an{an}\\pos({_q(ax)},{_q(py)}){common}\\fn{fn}\\fs{_q(fs)}\\b{1 if (c['bold'] or bold0) else 0}"
                 f"\\i{1 if c['italic'] else 0}\\u{1 if c['underline'] else 0}\\fsp{_q(c['spacing'] * fs)}"
                 f"\\c{_ass_color(color)}\\3c{_ass_color(c['stroke'])}\\bord{_q(c['stroke_w'] * fs)}"
@@ -1667,7 +1696,7 @@ def build(data: Path, pid: int, vid: str, tl: dict, work: Path, preview: bool = 
         return source_path(data, pid, vid, c["src"]), si(c["src"])
 
     # ---- track chính ----
-    mclips = by_track.get(main["id"], []) if not main["hide"] else []
+    mclips = by_track.get(main["id"], [])      # ẩn track chính: vẫn dựng để lấy tiếng, hình thay bằng nền
     chain_v, chain_a, chain_len = None, None, 0.0
     for k, c in enumerate(mclips):
         path, info = media(c)
@@ -1693,16 +1722,25 @@ def build(data: Path, pid: int, vid: str, tl: dict, work: Path, preview: bool = 
         td = trans_dur(prev, c)
         nv, na = g.lab("jv"), g.lab("ja")
         if td > 0:
-            g.add(f"[{chain_v}][{seg}]xfade=transition={prev['tr']['k']}:duration={_q(td)}:offset={_q(max(0, chain_len - td))}[{nv}]")
+            # xfade đòi 2 đầu vào cùng timebase: sau 1 chỗ nối concat (cắt thẳng) timebase là 1/1000000 -> FFmpeg lỗi
+            # "Nothing was written" (QA 2026-12-05: cắt thẳng rồi tới chuyển cảnh) -> đưa cả 2 về AVTB
+            t1, t2 = g.lab("tb"), g.lab("tb")
+            g.add(f"[{chain_v}]settb=AVTB[{t1}]")
+            g.add(f"[{seg}]settb=AVTB[{t2}]")
+            g.add(f"[{t1}][{t2}]xfade=transition={prev['tr']['k']}:duration={_q(td)}:offset={_q(max(0, chain_len - td))}[{nv}]")
             g.add(f"[{chain_a}][{alab}]acrossfade=d={_q(td)}[{na}]")
         else:
             g.add(f"[{chain_v}][{chain_a}][{seg}][{alab}]concat=n=2:v=1:a=1[{nv}][{na}]")
         chain_v, chain_a, chain_len = nv, na, chain_len + D - td
     comp = g.lab("cp")
-    if chain_v is None:
+    if chain_v is None or main["hide"]:
         g.add(f"color=c={_ff(tl['canvas']['bg_color'])}:s={W}x{H}:r={_q(fps)}:d={_q(total)},format=yuv420p,setsar=1[{comp}]")
         a0 = g.lab("a0")
-        g.add(f"anullsrc=r=44100:cl=stereo,atrim=duration={_q(total)}[{a0}]")
+        if chain_v is None:
+            g.add(f"anullsrc=r=44100:cl=stereo,atrim=duration={_q(total)}[{a0}]")
+        else:
+            g.add(f"[{chain_v}]nullsink")
+            g.add(f"[{chain_a}]apad,atrim=duration={_q(total)}[{a0}]")
     else:
         extra = max(0.0, total - chain_len)
         g.add(f"[{chain_v}]tpad=stop_mode=add:stop_duration={_q(extra + 0.1)}:color={_ff(tl['canvas']['bg_color'])},"
@@ -1879,9 +1917,15 @@ def _run_progress(cmd: list, work: Path, total: float, label: str) -> None:
     rc = p.wait()
     th.join(timeout=2)
     if rc:
-        msg = "".join(err).strip().splitlines()
+        lines = [x.strip() for x in "".join(err).strip().splitlines() if x.strip()]
         print("FFmpeg (nle) lỗi:\n" + "".join(err)[-4000:], flush=True)
-        raise RuntimeError("FFmpeg lỗi khi dựng video: " + (msg[-1][:300] if msg else f"mã {rc}"))
+        # dòng cuối thường chỉ là "Nothing was written…" / "Conversion failed!" — lấy dòng nói nguyên nhân thật
+        generic = ("Nothing was written", "Conversion failed", "Error while filtering", "Terminating thread")
+        cause = [x for x in lines if not any(g in x for g in generic)
+                 and any(k in x.lower() for k in ("error", "invalid", "not match", "failed", "no such", "cannot"))]
+        why = (cause or lines or [f"mã {rc}"])[-1]
+        raise RuntimeError("Không dựng được video — thử bỏ thao tác vừa thêm (chuyển cảnh, hiệu ứng…) rồi dựng lại. "
+                           "Chi tiết: " + why[:300])
 
 
 # ======================================================================================================================
@@ -1925,7 +1969,11 @@ def export(data: Path, pid: int, vid: str, still_ok=None) -> str:
             render(data, pid, vid, st["tl"], tmp)
             if still_ok and not still_ok():
                 raise RuntimeError("Video đã được đăng / đang đăng — không thay bản edit")
-            tmp.replace(edited)
+            with _lock(pid, vid):          # thay file + ghi `out` cùng 1 khoá: main_source không nhận nhầm bản NLE
+                tmp.replace(edited)
+                raw = load_raw(data, pid, vid)
+                raw["out"] = _stat(edited)
+                _write(data, pid, vid, raw)
         finally:
             tmp.unlink(missing_ok=True)
         msg = "Đã xuất video"
@@ -1947,7 +1995,12 @@ def after_pipeline(data: Path, pid: int, vid: str, still_ok=None) -> str:
     edited = edited_path(data, pid, vid)
     if not edited.is_file():
         return ""
-    _copy(edited, pdir(data, pid, vid) / "final_src.mp4")
+    fs = pdir(data, pid, vid) / "final_src.mp4"
+    with _lock(pid, vid):
+        raw = load_raw(data, pid, vid)
+        _drop_default_tl(data, pid, vid, raw, fs)
+        _copy(edited, fs)
+        _write(data, pid, vid, raw)
     st = get(data, pid, vid)
     if st["noop"]:
         with _lock(pid, vid):
@@ -1989,7 +2042,14 @@ def freeze_frame(data: Path, src: Path, t: float) -> str:
     if r.returncode or not tmp.is_file():
         raise RuntimeError("Không chụp được khung hình")
     try:
-        return store_asset(data, tmp.read_bytes(), "dung-hinh.png")
+        from .vtemplate import _meta, hide_asset
+        raw = tmp.read_bytes()
+        import hashlib
+        known = f"{hashlib.sha256(raw).hexdigest()[:16]}.png" in _meta(data)
+        name = store_asset(data, raw, "dung-hinh.png")
+        if not known:       # ảnh tạm của 1 video: không hiện trong thư viện Tư liệu dùng chung (file vẫn giữ)
+            hide_asset(data, name)
+        return name
     finally:
         tmp.unlink(missing_ok=True)
 
@@ -2005,11 +2065,17 @@ def beats(src: Path) -> list[float]:
         return []
     hop, win = 256, 1024
     n = 1 + (x.size - win) // hop
-    idx = np.arange(win)[None, :] + hop * np.arange(n)[:, None]
-    frames = x[idx] * np.hanning(win)[None, :]
-    mag = np.abs(np.fft.rfft(frames, axis=1))
-    mag = np.log1p(mag)
-    flux = np.maximum(0, np.diff(mag, axis=0)).sum(axis=1)
+    # tính theo khúc 4096 khung (~16 MB / khúc): cả 15 phút 1 lần = ~1,2 GB RAM (máy 8 GB — soát 2026-12-05)
+    hann = np.hanning(win).astype(np.float32)
+    flux_parts, prev = [], None
+    for a0 in range(0, n, 4096):
+        idx = np.arange(win)[None, :] + hop * np.arange(a0, min(n, a0 + 4096))[:, None]
+        mag = np.log1p(np.abs(np.fft.rfft(x[idx] * hann[None, :], axis=1))).astype(np.float32)
+        if prev is not None:
+            mag = np.vstack([prev, mag])
+        flux_parts.append(np.maximum(0, np.diff(mag, axis=0)).sum(axis=1))
+        prev = mag[-1:]
+    flux = np.concatenate(flux_parts) if flux_parts else np.zeros(0)
     if flux.size < 3:
         return []
     k = 16

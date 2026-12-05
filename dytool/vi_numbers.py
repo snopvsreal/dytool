@@ -81,7 +81,7 @@ def _num(s: str) -> str:
         # phần thập phân: "3,05" -> "ba phẩy không năm"; "3,5" -> "ba phẩy năm"; "3,25" -> "ba phẩy hai mươi lăm"
         tail = " ".join(DIGITS[int(c)] for c in frac) if frac.startswith("0") or len(frac) > 2 else read_int(int(frac))
         return f"{read_int(int(m.group(1)))} phẩy {tail}"
-    if s.isdigit():
+    if s.isdecimal():
         if len(s) > 1 and s.startswith("0"):
             return " ".join(DIGITS[int(c)] for c in s)      # số điện thoại / mã: đọc từng số
         return read_int(int(s))

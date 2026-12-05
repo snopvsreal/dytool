@@ -103,7 +103,7 @@
         <form method="post" action="/browsers/proxies/{{ x.id }}/check" style="display:inline" hx-disabled-elt="find button">
           <button class="btn sm">Kiểm tra</button></form>
         <form method="post" action="/browsers/proxies/{{ x.id }}/delete" style="display:inline"
-              hx-confirm="Xoá proxy {{ x.label or mask(x.url) }}?{% if used %} Hồ sơ đang dùng ({{ used|join(', ') }}) sẽ chuyển về không proxy.{% endif %}">
+              hx-confirm="Xoá proxy {{ x.label or mask(x.url) }}?{% if used %} Hồ sơ đang dùng ({{ used|join(', ') }}) sẽ chuyển về không proxy.{% endif %}{% if douyin_net.proxy_id == x.id %} Proxy này đang dùng cho tìm / tải Douyin — xoá thì Douyin dùng IP máy.{% endif %}">
           <button class="btn sm ghost danger">Xoá</button></form></td>
     </tr>
   {% endfor %}

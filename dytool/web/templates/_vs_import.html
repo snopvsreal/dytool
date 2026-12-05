@@ -1,0 +1,44 @@
+{# Kết quả bước 1 của Nhập giọng từ link (voicelab_routes.py): đang tải -> tự hỏi lại 2 s / lần; xong -> nghe lại +
+   xác nhận quyền + lưu. Không xác nhận thì không lưu được (máy chủ cũng kiểm tra). #}
+<div class="vs-job vs-task" id="task-{{ key }}" aria-live="polite"
+     {% if t and t.state == 'run' %}hx-get="/partials/vs-task?key={{ key }}" hx-trigger="every 2s [!document.hidden]" hx-swap="outerHTML"{% endif %}>
+  {% if t and t.state == 'run' %}
+    <div class="row" style="gap:8px; width:100%">
+      <span class="spin" aria-hidden="true"></span>
+      <span class="small">{{ t.detail or 'Đang bắt đầu…' }}</span>
+      <span class="small muted">· {{ ((time.time() - t.at)|int) }} giây</span>
+      <div class="spacer"></div>
+      {% if not t.stop %}
+        <button type="button" class="btn sm ghost danger" hx-post="/voicestudio/task/{{ key }}/stop" hx-target="#task-{{ key }}" hx-swap="outerHTML">Dừng</button>
+      {% else %}<span class="small muted">Đang dừng…</span>{% endif %}
+    </div>
+  {% elif t and t.state == 'ok' and 'mau.wav' in t.files %}
+    {% set inf = t.info or {} %}
+    <form style="width:100%" hx-post="/voicestudio/voices/link/save" hx-disabled-elt="find button[type=submit]">
+      <p class="small" style="margin:0 0 6px"><b class="trunc" style="display:inline-block; max-width:100%">{{ inf.title or 'Video' }}</b><br>
+        <span class="muted">{{ inf.uploader }}{{ ' · ' if inf.uploader }}đoạn {{ '%d:%02d'|format((inf.start or 0)//60, (inf.start or 0)%60) }}, {{ inf.length }} giây{{ ' · đã bỏ nhạc nền' if inf.separated }}</span></p>
+      <audio controls preload="metadata" src="/voicestudio/task/vimport/file/mau.wav?t={{ t.at|int }}" aria-label="Đoạn mẫu" style="width:100%"></audio>
+      <label for="vi-name">Tên giọng</label>
+      <input id="vi-name" type="text" name="name" maxlength="40" required autocomplete="off" placeholder="vd. Giọng của tôi">
+      <label for="vi-text">Lời nói trong đoạn</label>
+      <textarea id="vi-text" name="ref_text" rows="2" maxlength="1000" placeholder="Để trống = tự nghe ra chữ"></textarea>
+      <input type="hidden" name="language" value="{{ t.lang or 'vi' }}">
+      <fieldset class="vi-basis" style="border:0; padding:0; margin:10px 0 0">
+        <legend class="small"><b>Quyền dùng giọng</b></legend>
+        {% for k, l in vi_basis %}
+          <label class="check"><input type="radio" name="basis" value="{{ k }}" required> {{ l }}</label>
+        {% endfor %}
+        <label class="check"><input type="checkbox" name="consent" required> Tôi xác nhận điều trên là đúng và chịu trách nhiệm về việc dùng giọng này</label>
+      </fieldset>
+      <div class="row" style="gap:8px; margin-top:10px">
+        <button type="submit" class="btn primary">Lưu giọng</button>
+        <button type="button" class="btn ghost" hx-post="/voicestudio/voices/link/clear" hx-target="#task-{{ key }}" hx-swap="outerHTML">Bỏ</button>
+        <span class="hint htmx-indicator">Đang nhân bản (10–60 giây)…</span>
+      </div>
+    </form>
+  {% elif t and t.state == 'stopped' %}
+    <span class="small muted">Đã dừng.</span>
+  {% elif t and t.state == 'err' %}
+    <span class="hint" style="margin:0; color:var(--err-text)">{{ t.msg }}</span>
+  {% endif %}
+</div>

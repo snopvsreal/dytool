@@ -369,3 +369,10 @@
   .nl-app { grid-template-rows: 44px minmax(0, 1fr) minmax(200px, 36vh); }
 }
 .cl.k-sticker .cl-strip.rep { background-repeat: space no-repeat; background-size: auto 70%; background-position: 0 center; opacity: .45; }
+
+/* hàng tab bảng thuộc tính: 6 tab của đoạn video không vừa 330px (tab Mặt nạ bị khuất) -> xuống dòng */
+.ip-tabs { flex-wrap: wrap; overflow: visible; }
+
+/* nhãn mẫu chữ: xuống dòng thay vì cắt "Chữ th…" / "Truyện tr…" (soát 2026-12-05) */
+.li.tp > span { white-space: normal; line-height: 1.25; }
+.ip-tiles button { text-align: center; overflow: hidden; overflow-wrap: break-word; }
