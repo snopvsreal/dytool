@@ -341,6 +341,11 @@ def _unique(cfg: dict, name: str) -> str:
     return name
 
 
+def check_new_name(cfg: dict, name: str) -> None:
+    """Tên trống / đã có -> VSError (gọi trước khi xử lý file lớn)."""
+    _unique(cfg, name)
+
+
 def transcribe(cfg: dict, audio: bytes, filename: str, language: str = "vi") -> str:
     """Nghe file -> chữ (Whisper của VoiceStudio). Dùng làm lời mẫu khi nhân bản giọng mà người dùng không gõ lời."""
     r = _call(cfg, "POST", "/transcribe", timeout=300, files={"audio": (filename, audio)},

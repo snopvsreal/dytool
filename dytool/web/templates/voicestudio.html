@@ -588,7 +588,7 @@
                 <summary><span>Thay đoạn mẫu</span>{{ sdi('chev', 14) }}</summary>
                 <form hx-post="/voicestudio/voices/{{ pr.id }}/replace" hx-encoding="multipart/form-data" hx-swap="none" hx-disabled-elt="find button" class="kd-f col">
                   <label class="sd-lab" for="rp-f-{{ pr.id }}">File ghi âm mới</label>
-                  <input id="rp-f-{{ pr.id }}" type="file" name="file" accept="audio/*,video/mp4" required>
+                  <input id="rp-f-{{ pr.id }}" type="file" name="file" accept="audio/*,video/*" required>
                   <label class="sd-lab" for="rp-t-{{ pr.id }}">Lời nói trong file</label>
                   <textarea id="rp-t-{{ pr.id }}" name="ref_text" rows="2" maxlength="1000" placeholder="Để trống = tự nghe ra chữ"></textarea>
                   {% for k, l in vi_basis %}<label class="check"><input type="radio" name="basis" value="{{ k }}" required> {{ l }}</label>{% endfor %}
@@ -628,7 +628,7 @@
     <form class="vs-form" data-m="file" method="post" action="/voicestudio/voices/clone" enctype="multipart/form-data" hx-encoding="multipart/form-data"
           hx-disabled-elt="find button">
       {% call row('Tên giọng', 'cl-name') %}<input id="cl-name" type="text" name="name" maxlength="40" required autocomplete="off" placeholder="vd. Giọng kể chuyện">{% endcall %}
-      {% call row('File ghi âm', 'cl-file') %}<input id="cl-file" type="file" name="file" accept="audio/*,video/mp4" required>{% endcall %}
+      {% call row('File ghi âm / video', 'cl-file') %}<input id="cl-file" type="file" name="file" accept="audio/*,video/*" required>{% endcall %}
       {% call row('Ngôn ngữ', 'cl-lang') %}<select id="cl-lang" name="language">{{ lang_opts('vi') }}</select>{% endcall %}
       {% call row('Lời nói trong file', 'cl-text') %}<textarea id="cl-text" name="ref_text" rows="2" maxlength="1000" placeholder="Để trống = tự nghe ra chữ"></textarea>{% endcall %}
       {% call row('Tuỳ chọn') %}
@@ -636,8 +636,9 @@
         <label class="check"><input type="checkbox" name="consent" required> Tôi có quyền dùng giọng này</label>{% endcall %}
       <div class="vs-go">
         <button class="btn primary">Nhân bản giọng</button>
-        <span class="hint htmx-indicator">Đang nhân bản (10–60 giây)…</span>
+        <span class="hint htmx-indicator">Đang nhân bản (video lớn mất vài phút)…</span>
       </div>
+      <p class="vs-dlg-err" data-form-err role="alert" hidden></p>
     </form>
 
     <div class="vs-form" data-m="link">

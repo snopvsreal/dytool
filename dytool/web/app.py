@@ -1470,30 +1470,45 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             return PlainTextResponse("Chọn file ghi âm giọng mẫu", 400)
         if form.get("consent") != "on":
             return PlainTextResponse("Xác nhận bạn có quyền dùng giọng này (giọng của bạn hoặc người đã đồng ý)", 400)
-        audio, fname = await f.read(), f.filename
-        if form.get("separate") == "on":      # bỏ nhạc nền (Demucs) + cân âm lượng trước khi nhân bản
-            import tempfile
-            from .. import voice_import
-            if len(audio) > 200 * 1024 * 1024:
-                return PlainTextResponse("File quá lớn (tối đa 200 MB)", 400)
-
-            def _clean() -> bytes:
-                with tempfile.TemporaryDirectory(dir=data / "work") as tmp:
-                    raw = Path(tmp) / ("goc" + (Path(fname).suffix.lower()[:6] or ".bin"))
-                    raw.write_bytes(audio)
-                    return voice_import.clean(raw, Path(tmp), separate=True).read_bytes()
-            try:
-                (data / "work").mkdir(parents=True, exist_ok=True)
-                audio, fname = await run_in_threadpool(_clean), "mau.wav"
-            except Exception as e:
-                return PlainTextResponse(f"Không lọc được nhạc nền: {e}", 400)
-        lang = str(form.get("language") or "vi")
+        name, ref_text = str(form.get("name", "")), str(form.get("ref_text", ""))
         try:
-            await run_in_threadpool(vs_api.clone, cfg, str(form.get("name", "")), audio, fname,
-                                    str(form.get("ref_text", "")), lang if lang in vs_api.LANG_NAMES else "vi")
+            vs_api.check_new_name(cfg, name)      # tên trùng -> báo ngay, khỏi chờ xử lý file
+            audio, picked = await _voice_sample(f, form.get("separate") == "on")
+            lang = str(form.get("language") or "vi")
+            await run_in_threadpool(vs_api.clone, cfg, name, audio, "mau.wav",
+                                    "" if picked else ref_text,      # chỉ dùng 1 đoạn -> lời gõ cho cả file không khớp
+                                    lang if lang in vs_api.LANG_NAMES else "vi")
         except vs_api.VSError as e:
+            store.log(f"Giọng nói: không nhân bản được giọng '{name[:40]}' — {e}", "error")
             return PlainTextResponse(str(e), 400)
-        return _vs_back(f"Giọng nói: đã nhân bản giọng '{form.get('name')}'")
+        return _vs_back(f"Giọng nói: đã nhân bản giọng '{name}'" + _picked_note(picked))
+
+    def _picked_note(picked) -> str:
+        if not picked:
+            return ""
+        a, n = picked
+        return f" từ đoạn {int(a // 60)}:{int(a % 60):02d}, dài {n:.0f} giây"
+
+    async def _voice_sample(f, separate: bool = False):
+        """File người dùng chọn (ghi âm / video quay, có thể hàng GB) -> (wav mẫu, đoạn đã chọn | None). Chép ra đĩa từng
+        khúc, không đọc cả file vào RAM. Lỗi -> VSError (lời nhắn cho người dùng)."""
+        import tempfile
+        from starlette.concurrency import run_in_threadpool
+        from .. import voice_import, vs_api
+        (data / "work").mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=data / "work", ignore_cleanup_errors=True) as tmp:
+            raw = Path(tmp) / ("goc" + (Path(f.filename).suffix.lower()[:6] or ".bin"))
+
+            def run():
+                wav, picked = voice_import.sample_from_file(raw, Path(tmp), separate)
+                return wav.read_bytes(), picked
+            try:
+                await _save_upload(f, raw, voice_import.MAX_FILE_MB)
+                return await run_in_threadpool(run)
+            except (ValueError, voice_import.ImportError_) as e:
+                raise vs_api.VSError(str(e)) from e
+            except (subprocess.SubprocessError, OSError) as e:
+                raise vs_api.VSError(f"Không xử lý được file này: {voice_import._short(e)}") from e
 
     from types import SimpleNamespace as _NS
     from .voicelab_routes import register as _reg_voicelab     # nhập giọng từ link… (voicelab_routes.py)
@@ -1504,6 +1519,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                            save_as=lambda *a: _save_as(*a),
                            can_save_dialog=lambda: bool(getattr(app.state, "save_dialog", None)),
                            job_file=_job_file, start_job=_start_job, vd=_vd, voice_usage=_voice_usage, stt_langs=STT_LANGS,
+                           voice_sample=_voice_sample, picked_note=_picked_note,
                            safe_profiles=lambda: _safe_profiles()))
 
     @app.post("/voicestudio/voices/design-preview", response_class=HTMLResponse)

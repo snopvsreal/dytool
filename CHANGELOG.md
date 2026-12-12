@@ -8,6 +8,16 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.11.1] — 2026-12-12
+
+**Nhân bản giọng từ video quay bất kỳ, kể cả video lớn**
+
+- ✨ **Nhân bản giọng nhận thẳng video tới 4 GB** (trước: tối đa 25 MB). dytool chỉ lấy phần tiếng; file dài hơn 30 giây thì tự chọn một đoạn có tiếng nói (tối đa 15 giây, trong 10 phút đầu) và tự nghe ra lời. "Thay đoạn mẫu" của giọng đã lưu cũng vậy.
+- 🛠️ Nhân bản giọng lỗi thì lý do hiện ngay trong hộp Giọng mới, giữ lại ở đó và có trong Nhật ký — trước đây thông báo bị hộp che mất nên trông như không có gì xảy ra.
+- 🛠️ Tên giọng bị trùng được báo trước khi xử lý file.
+
+---
+
 ## [0.11.0] — 2026-12-12
 
 **dytool Create — tự dựng video toán · giao diện kiểu Claude, trình duyệt ngay trong app · trang Giọng nói làm lại · G-OmniVoice**

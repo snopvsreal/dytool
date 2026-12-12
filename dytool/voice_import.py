@@ -187,6 +187,77 @@ def clean(raw: Path, work: Path, separate: bool = False, note=lambda s: None, ma
             raw.unlink(missing_ok=True)
 
 
+# ---------------------------------------------------------------- mẫu từ file người dùng chọn (video quay vài trăm MB…)
+MAX_FILE_MB = 4096               # file chọn từ máy: chỉ lấy phần tiếng nên không cần giới hạn nhỏ
+KEEP_S = 30.0                    # file ngắn hơn mức này: dùng cả file (lời người dùng gõ vẫn khớp)
+PICK_S = 15.0                    # file dài hơn: tự chọn 1 đoạn nhiều tiếng nói nhất, tối đa chừng này
+SCAN_S = 600                     # chỉ tìm trong 10 phút đầu
+
+
+def pick_speech(spans: list[tuple[float, float]], max_s: float = PICK_S) -> tuple[float, float] | None:
+    """Các khúc có tiếng nói -> đoạn (bắt đầu, dài) ≤ max_s nhiều tiếng nói nhất, bắt đầu ở đầu 1 khúc và kết thúc ở
+    cuối 1 khúc (không cắt giữa câu, trừ khi 1 khúc dài hơn max_s). Bằng nhau thì lấy đoạn sớm hơn."""
+    best, best_talk = None, 0.0
+    for i, (a, _b) in enumerate(spans):
+        talk, end = 0.0, a
+        for s, e in spans[i:]:
+            if e - a > max_s:
+                if end == a:             # 1 khúc nói liền dài hơn max_s
+                    talk, end = max_s, a + max_s
+                break
+            talk, end = talk + e - s, e
+        if talk > best_talk + 0.5:
+            best, best_talk = (a, end - a), talk
+    return best if best and best_talk >= MIN_S else None
+
+
+def quiet_end(pcm, start: float, length: float, sr: int = 16000) -> float:
+    """Độ dài mới để đoạn [start, start + length] kết thúc ở chỗ im nhất (cửa sổ 0,1 s) trong 1/3 cuối của nó."""
+    import numpy as np
+    win, hop = sr // 10, sr // 50
+    lo, hi = int((start + length * 2 / 3) * sr), int((start + length) * sr) - win
+    spots = [i for i in range(lo, hi, hop) if i + win <= len(pcm)]
+    if not spots:
+        return length
+    i = min(spots, key=lambda k: float(np.mean(pcm[k:k + win] ** 2)))
+    return (i + win / 2) / sr - start
+
+
+def sample_from_file(src: Path, work: Path, separate: bool = False) -> tuple[Path, tuple[float, float] | None]:
+    """File ghi âm / video bất kỳ -> work/mau.wav để nhân bản giọng. File dài thì tự chọn 1 đoạn có tiếng nói.
+    Trả (wav, (bắt đầu, dài) của đoạn đã chọn | None = dùng cả file). Lỗi -> ImportError_ với lời nhắn dễ hiểu."""
+    from .subtitles import has_audio, load_pcm
+    if not has_audio(src):
+        raise ImportError_("File này không có tiếng — chọn video / bản ghi âm có giọng nói")
+    full = work / "tieng.wav"            # chỉ giữ phần tiếng (video 1 GB -> vài chục MB)
+    r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-t", str(SCAN_S), "-vn", "-ac", "2",
+                        "-ar", "44100", "-c:a", "pcm_s16le", str(full)], capture_output=True)
+    if r.returncode or not full.is_file() or full.stat().st_size < 4000:
+        raise ImportError_("Không đọc được âm thanh trong file này — thử file khác")
+    picked, cut = None, full
+    pcm = load_pcm(full)
+    if len(pcm) / 16000 > KEEP_S:
+        from faster_whisper.vad import VadOptions, get_speech_timestamps
+        # nghỉ ≥ 0,15 s đã tính là ranh giới -> đoạn chọn kết thúc ở chỗ nghỉ, không đứt giữa từ
+        ts = get_speech_timestamps(pcm, VadOptions(min_speech_duration_ms=250, min_silence_duration_ms=150,
+                                                   speech_pad_ms=60))
+        picked = pick_speech([(t["start"] / 16000, t["end"] / 16000) for t in ts])
+        if not picked:
+            raise ImportError_("Không nghe thấy đoạn nói nào đủ dài (từ 3 giây) trong file này")
+        if picked[1] > PICK_S - 0.05:    # nói liền mạch, phải cắt giữa khúc -> cắt ở chỗ im nhất trong 1/3 cuối
+            picked = (picked[0], quiet_end(pcm, *picked))
+        cut = work / "doan.wav"
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{picked[0]:.2f}", "-i", str(full), "-t",
+                        f"{picked[1]:.2f}", "-c:a", "pcm_s16le", str(cut)], check=True, capture_output=True)
+        full.unlink(missing_ok=True)
+    if separate:
+        return clean(cut, work, separate=True), picked
+    out = work / "mau.wav"               # không lọc ở đây: máy chủ giọng nói tự làm sạch lúc lưu (CLEAN_REF)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(cut), "-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le",
+                    str(out)], check=True, capture_output=True)
+    return out, picked
+
+
 # ---------------------------------------------------------------- ghi nhận xác nhận quyền
 def _consent_file(data: Path) -> Path:
     return data / "voice" / "consent.json"

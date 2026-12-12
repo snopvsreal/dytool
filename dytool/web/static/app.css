@@ -4842,6 +4842,8 @@ td.act-c .icon-btn + .icon-btn { margin-left: 4px; }
 dialog.vs-dlg { width: min(760px, 94vw); max-height: min(88vh, 900px); padding: 0; border: 1px solid var(--line);
   background: var(--raised); color: var(--t1); box-shadow: var(--shadow-float); }
 dialog.vs-dlg.sm { width: min(560px, 94vw); }
+.vs-dlg-err { margin: 12px 0 0; padding: 8px 12px; border-left: 3px solid var(--err); color: var(--err); font-size: 13.5px; }
+.vs-dlg-err[hidden] { display: none; }
 dialog.vs-dlg[open] { display: flex; flex-direction: column; }
 dialog.vs-dlg::backdrop { background: #0d1311a6; backdrop-filter: blur(2px); }
 .vs-dlg-h { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 20px; border-bottom: 1px solid var(--line); }

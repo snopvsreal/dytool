@@ -203,15 +203,15 @@ def register_voices(app, h) -> None:
         prof = next((p for p in h.safe_profiles() if p.get("id") == vid), None)
         if not prof:
             return PlainTextResponse("Không còn giọng này", 404)
-        audio = await f.read()
         try:
-            await run_in_threadpool(vs_api.replace_audio, h.cfg, vid, audio, f.filename,
-                                    str(form.get("ref_text") or ""), prof.get("language") or "vi")
+            audio, picked = await h.voice_sample(f)
+            await run_in_threadpool(vs_api.replace_audio, h.cfg, vid, audio, "mau.wav",
+                                    "" if picked else str(form.get("ref_text") or ""), prof.get("language") or "vi")
         except vs_api.VSError as e:
             return PlainTextResponse(str(e), 400)
         vi.record_consent(h.data, vid, prof.get("name") or vid, {"title": f"File {Path(f.filename).name[:80]}"}, basis)
         used = h.voice_usage().get((prof.get("name") or "").lower())
-        return _back(f"Giọng nói: đã thay đoạn mẫu của giọng '{prof.get('name')}'"
+        return _back(f"Giọng nói: đã thay đoạn mẫu của giọng '{prof.get('name')}'" + h.picked_note(picked)
                      + (f" (đang dùng cho {', '.join(used)})" if used else ""))
 
     def _export(vid: str) -> tuple[bytes, str]:
