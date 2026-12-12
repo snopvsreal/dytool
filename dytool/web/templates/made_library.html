@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Thư viện · dytool Create{% endblock %}
+{% block crumb %}<b>Thư viện</b>{% endblock %}
+{% block main_class %}fit{% endblock %}
+{% block body %}
+{# dytool Create › Thư viện: mọi video đã / đang tạo — lọc dạng / trạng thái / tìm, xem 1 video bên phải #}
+<div class="head mk-head"><div><h1>Thư viện</h1><p class="sub">{{ items|length }} / {{ all_items|length }} video</p></div>
+  <div class="row"><a class="btn primary" href="/made/new">Tạo video</a></div></div>
+<form class="mk-filter" method="get" action="/made/library">
+  <div class="mk-chips">
+    <a class="mk-chip-a {{ 'on' if not lf }}" href="/made/library?st={{ lst }}{% if lq %}&q={{ lq|urlencode }}{% endif %}">Mọi dạng</a>
+    {% for fk, f in formats.items() %}
+    <a class="mk-chip-a {{ 'on' if lf == fk }}" href="/made/library?f={{ fk }}{% if lst %}&st={{ lst }}{% endif %}{% if lq %}&q={{ lq|urlencode }}{% endif %}">{{ f.name }}</a>
+    {% endfor %}
+  </div>
+  <input type="hidden" name="f" value="{{ lf }}">
+  <select name="st" onchange="this.form.requestSubmit()" aria-label="Trạng thái">
+    <option value="">Mọi trạng thái</option>
+    {% for k, v in ST.items() %}<option value="{{ k }}" {{ 'selected' if lst == k }}>{{ v[0] }}</option>{% endfor %}
+  </select>
+  <input type="search" name="q" value="{{ lq }}" placeholder="Tìm tên, đề, caption" aria-label="Tìm video">
+</form>
+<div class="fit-fill-row made-wrap mk-lib">
+  <section class="made-mid" data-keep-scroll="made-mid">
+    {% include "_made_list.html" %}
+  </section>
+  <section class="made-view" id="made-detail" data-keep-scroll="made-view"
+           {% if sel %}hx-get="/made/{{ sel.id }}" hx-trigger="load"{% endif %}>
+    {% if not sel %}<p class="made-empty">Chọn 1 video để xem</p>{% endif %}
+  </section>
+</div>
+<script>
+  if (!window.__dyMadeRefresh) {
+    window.__dyMadeRefresh = true;
+    document.body.addEventListener('made-refresh', () => {
+      const l = document.getElementById('made-list');
+      if (l) htmx.ajax('GET', '/made/list?sel=' + (l.dataset.sel || '') + (l.dataset.qs ? '&' + l.dataset.qs : ''),
+                       {target: '#made-list', swap: 'outerHTML'});
+    });
+    document.body.addEventListener('click', (e) => {
+      const c = e.target.closest('.made-card');
+      if (!c) return;
+      document.querySelectorAll('.made-card.on').forEach(x => x.classList.remove('on'));
+      c.classList.add('on');
+      const l = document.getElementById('made-list');
+      if (l) l.dataset.sel = c.dataset.id;
+    });
+  }
+</script>
+{% endblock %}

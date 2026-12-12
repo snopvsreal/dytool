@@ -1,0 +1,36 @@
+{# Lịch sử ở cột phải trang Đọc (Đọc kiểu ElevenLabs, 2026-12-12): nhóm Hôm nay / Hôm qua / Trước đó, 30 bản gần nhất.
+   Gắn sao / xoá gửi part=sd -> máy chủ trả lại danh sách này (không tải lại trang: giữ chữ đang gõ) #}
+{% set names = names if names is defined else {} %}
+{% set day0 = time.time() - ((time.time() + 7 * 3600) % 86400) %}
+{% set grp = namespace(cur='') %}
+{% for h in history[:30] %}
+  {% set ts = h.created_at|float(0) %}
+  {% set g = 'Hôm nay' if ts >= day0 else ('Hôm qua' if ts >= day0 - 86400 else 'Trước đó') %}
+  {% if g != grp.cur %}{% set grp.cur = g %}<p class="sd-hg">{{ g }}</p>{% endif %}
+  {% set vname = names.get(h.profile_id) or ('Giọng thiết kế' if h.instruct else ('Giọng từ file' if h.mode == 'clone' else 'Giọng ngẫu nhiên')) %}
+  <div class="sd-hi{{ ' st' if h.starred }}">
+    <button type="button" class="sd-vplay" data-vs-play="/voicestudio/history/{{ h.id }}/audio" aria-label="Nghe bản đọc">▶</button>
+    <div class="sd-hm"><p title="{{ h.text }}">{{ h.text }}</p>
+      <span>{% if h.starred %}<b class="sd-st" title="Đã gắn sao">★</b> {% endif %}{{ vname }} · {{ '%.1f'|format(h.duration_seconds or 0) }} giây · {{ va.ago(h.created_at) }}</span></div>
+    <div class="sd-ha">
+      <a class="sd-ib" href="/voicestudio?tab=speak&amp;reuse={{ h.id }}" title="Dùng lại văn bản, giọng, seed" aria-label="Dùng lại">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5"/><path d="M4 4v4.5h4.5"/></svg></a>
+      <details class="check-menu sd-dl">
+        <summary class="sd-ib" title="Tải về" aria-label="Tải về">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></summary>
+        <div class="check-pop">{% for f in ('wav', 'mp3', 'flac', 'm4a') %}
+          <button type="button" data-save-post="/voicestudio/audio/save?src=hist:{{ h.id }}&amp;fmt={{ f }}"
+                  data-save-get="/voicestudio/audio/file?src=hist:{{ h.id }}&amp;fmt={{ f }}">{{ f|upper }}</button>{% endfor %}</div>
+      </details>
+      <form hx-post="/voicestudio/history/{{ h.id }}/star" hx-target="#sd-hist" hx-swap="innerHTML">
+        <input type="hidden" name="on" value="{{ '' if h.starred else '1' }}"><input type="hidden" name="part" value="sd">
+        <button class="sd-ib sd-star" aria-pressed="{{ 'true' if h.starred else 'false' }}"
+                title="{{ 'Bỏ gắn sao' if h.starred else 'Gắn sao — giữ lại khi lịch sử đầy' }}" aria-label="{{ 'Bỏ gắn sao' if h.starred else 'Gắn sao' }}">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="{{ 'currentColor' if h.starred else 'none' }}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l2.6 5.5 6 .7-4.4 4.1 1.2 5.9L12 16.8 6.6 19.7l1.2-5.9L3.4 9.7l6-.7z"/></svg></button>
+      </form>
+    </div>
+  </div>
+{% else %}
+  <p class="sd-empty">Chưa có bản đọc nào.</p>
+{% endfor %}
+{% if history|length > 30 %}<a class="sd-link sd-all" href="/voicestudio?tab=history">Xem tất cả ({{ history|length }})</a>{% endif %}

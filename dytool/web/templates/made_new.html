@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Tạo video · dytool Create{% endblock %}
+{% block crumb %}<b>Tạo video</b>{% endblock %}
+{% block main_class %}fit{% endblock %}
+{% block body %}
+{# dytool Create › Tạo video: chọn dạng (thẻ có ảnh mẫu) → kiểu → độ khó → số video. Ảnh xem trước đổi theo lựa chọn #}
+<div class="head mk-head"><div><h1>Tạo video</h1></div>
+  <div class="row"><a class="btn" href="/made/ideas">Tạo từ ý tưởng AI</a></div></div>
+<div class="fit-fill-row mk-new">
+  <form class="mk-col mk-new-form" id="mk-new" hx-post="/made/create" hx-swap="none" data-keep-scroll="mk-new">
+    <input type="hidden" name="go" value="library">
+    <h2>Dạng bài</h2>
+    <div class="mk-fcards">
+      {% for fk, f in formats.items() %}
+      <label class="mk-fcard">
+        <input type="radio" name="format" value="{{ fk }}" {{ 'checked' if fk == sel_f }}>
+        <img src="/made/sample/{{ fk }}/{{ (f.kinds|list|first) or '_' }}.jpg" alt="" loading="lazy">
+        <b>{{ f.name }}</b><small>{{ f.kinds|length or 3 }} kiểu</small>
+      </label>
+      {% endfor %}
+    </div>
+    {% for fk, f in formats.items() %}
+    {% if f.kinds %}
+    <fieldset class="mk-kinds" data-for="{{ fk }}">
+      <legend>Kiểu</legend>
+      <label class="mk-chip"><input type="radio" name="kind_{{ fk }}" value="" {{ 'checked' if not (fk == sel_f and sel_k) }}><span>Ngẫu nhiên</span></label>
+      {% for k, n in f.kinds.items() %}
+      <label class="mk-chip"><input type="radio" name="kind_{{ fk }}" value="{{ k }}" {{ 'checked' if fk == sel_f and k == sel_k }}><span>{{ n }}</span></label>
+      {% endfor %}
+    </fieldset>
+    {% endif %}
+    {% endfor %}
+    <fieldset class="mk-kinds mk-show">
+      <legend>Độ khó</legend>
+      <label class="mk-chip"><input type="radio" name="level" value="" checked><span>Mọi mức</span></label>
+      {% for k, v in levels.items() %}<label class="mk-chip"><input type="radio" name="level" value="{{ k }}"><span>{{ v }}</span></label>{% endfor %}
+    </fieldset>
+    <div class="mk-go">
+      <label>Số video <input type="number" name="count" value="1" min="1" max="20"></label>
+      <button class="btn primary lg" type="submit">Tạo video</button>
+    </div>
+  </form>
+  <aside class="mk-col mk-preview">
+    <img id="mk-prev" src="/made/sample/{{ sel_f }}/{{ sel_k or ((formats[sel_f].kinds|list|first) or '_') }}.jpg" alt="Ảnh mẫu dạng bài">
+  </aside>
+</div>
+<script>
+  // ảnh mẫu theo dạng / kiểu đang chọn (Ngẫu nhiên = kiểu đầu)
+  (() => {
+    const f = document.getElementById('mk-new'), img = document.getElementById('mk-prev');
+    if (!f || !img) return;
+    const upd = () => {
+      const fmt = f.querySelector('input[name=format]:checked')?.value || 'seq';
+      const box = f.querySelector('.mk-kinds[data-for="' + fmt + '"]');
+      let k = box?.querySelector('input:checked')?.value;
+      if (!k) k = box?.querySelector('input[value]:not([value=""])')?.value || '_';
+      img.src = '/made/sample/' + fmt + '/' + k + '.jpg';
+    };
+    f.addEventListener('change', upd);
+  })();
+</script>
+{% endblock %}

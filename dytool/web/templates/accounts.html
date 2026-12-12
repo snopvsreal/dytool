@@ -1,15 +1,21 @@
 {% extends "base.html" %}
 {% block title %}Tài khoản{% endblock %}
-{% block crumb %}Hệ thống › <b>Tài khoản</b>{% endblock %}
+{% block crumb %}<b>Tài khoản</b>{% endblock %}
 {% block main_class %}fit{% endblock %}
 {% block body %}
 <div class="head">
-  <div><h1>Tài khoản</h1>
-</div>
+  <div><h1>Tài khoản</h1></div>
+  <details class="acc-more acc-add">
+    <summary class="btn primary">+ Thêm tài khoản</summary>
+    <div class="acc-menu" role="menu">
+      <form method="post" action="/accounts"><input type="hidden" name="platform" value="facebook"><button role="menuitem">Facebook</button></form>
+      <form method="post" action="/accounts"><input type="hidden" name="platform" value="tiktok"><button role="menuitem">TikTok</button></form>
+    </div>
+  </details>
 </div>
 {% if logging_in %}<div hx-get="/partials/accounts" hx-trigger="every 3s [!document.hidden]" hx-swap="none"></div>{% endif %}
 
-{% from "_macros.html" import profile_line, empty, chan_av, plat_icon with context %}
+{% from "_macros.html" import profile_pick, chan_av, plat_icon with context %}
 
 {# vừa chuyển từ app ShardBrowser sang trình duyệt nhúng -> các tài khoản cũ phải đăng nhập lại 1 lần #}
 {% if relogin %}
@@ -18,95 +24,137 @@
   khoản có nhãn <b>Cần đăng nhập lại</b> — lịch đăng của những tài khoản này chờ tới khi đăng nhập xong.</div>
 {% endif %}
 
-{% macro account_card(a, platform) %}
-{% set tt = platform == 'tiktok' %}
-<div class="card acc">
-  <div class="row acc-head">
-    <h3 title="{{ a.name }}">{{ a.name }}</h3>
-    {% if a.id in logging_in %}
-      <span class="pill warn">Đang chờ đăng nhập</span>
-    {% elif a.id in relogin %}
-      <span class="pill warn">Cần đăng nhập lại</span>
-    {% elif a.status == 'da_dang_nhap' %}
-      <span class="pill ok">Đã đăng nhập</span>
-    {% else %}
-      <span class="pill err">Chưa đăng nhập</span>
-    {% endif %}
-    <div class="spacer"></div>
-    <div class="actions">
-      {% if a.status != 'da_dang_nhap' %}
+{% set gear = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>' %}
+{% set dots = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg>' %}
+
+{# 1 tài khoản = 1 dòng giống dòng Douyin: icon | tên + trạng thái + dòng phụ | Đăng nhập (khi cần) + ⋯;
+   Page / kênh thụt vào dưới; chọn hồ sơ trình duyệt nằm trong ô ẩn mở từ menu ⋯ #}
+{% macro account_row(a) %}
+{% set tt = a.platform == 'tiktok' %}
+{% set ok = a.status == 'da_dang_nhap' %}
+{% set ch = choices.get(a.id, {}) %}
+{% set mine = pages|selectattr('account_id', 'equalto', a.id)|list %}
+<section class="acc-row" id="acc-{{ a.id }}" aria-labelledby="h-acc-{{ a.id }}">
+  <div class="acc-main">
+    <span class="acc-ico {{ 'tt' if tt else 'fb' }}" aria-hidden="true">{{ plat_icon(tt, 18) }}</span>
+    <div class="acc-info">
+      <div class="acc-line"><h3 id="h-acc-{{ a.id }}" title="{{ a.name }}">{{ a.name }}</h3>
+        {% if a.id in logging_in %}<span class="pill warn">Đang chờ đăng nhập</span>
+        {% elif a.id in relogin %}<span class="pill warn">Cần đăng nhập lại</span>
+        {% elif ok %}<span class="pill ok">Đã đăng nhập</span>
+        {% else %}<span class="pill err">Chưa đăng nhập</span>{% endif %}</div>
+      <div class="acc-meta">
+        {%- if not tt %}<span>{{ mine|length }} Page</span>{% endif %}
+        <span>Hồ sơ: {{ ch.profile_name or ch.profile_id or 'tự tạo khi đăng nhập' }}</span>
+      </div>
+    </div>
+    <div class="acc-act">
+      {% if not ok or a.id in relogin %}
         <form method="post" action="/accounts/{{ a.id }}/login" hx-disabled-elt="find button"><button class="btn sm primary"
               aria-label="Đăng nhập {{ 'TikTok' if tt else 'Facebook' }} cho {{ a.name }}">Đăng nhập</button></form>
-      {% else %}
-        <form method="post" action="/accounts/{{ a.id }}/login" hx-disabled-elt="find button"><button class="btn sm ghost">Đăng nhập lại</button></form>
       {% endif %}
-      {% if not tt and a.status == 'da_dang_nhap' %}
-        <form method="post" action="/accounts/{{ a.id }}/discover"><button class="btn sm ghost" title="Tìm lại các Page tài khoản này quản lý">Quét lại Page</button></form>
-      {% endif %}
-      {% if a.status == 'da_dang_nhap' %}
-        <form method="post" action="/accounts/{{ a.id }}/refresh-info" hx-disabled-elt="find button"><button class="btn sm ghost"
-              title="{{ 'Đọc lại tên kênh và ảnh đại diện từ TikTok (mở trình duyệt của tài khoản vài giây)' if tt else 'Lấy lại ảnh đại diện các Page' }}">{{ 'Cập nhật tên & ảnh' if tt else 'Cập nhật ảnh' }}</button></form>
-      {% endif %}
-      {# hx-confirm (không dùng onsubmit="return confirm"): body có hx-boost, htmx gửi form trước khi xét kết quả
-         confirm() -> bấm Huỷ vẫn bị xoá. hx-confirm: Huỷ = htmx không gửi gì #}
-      <form method="post" action="/accounts/{{ a.id }}/delete"
-            hx-confirm="Xoá tài khoản {{ a.name }} khỏi tool? Xoá luôn các kênh của nó cùng mọi video, lịch đăng chưa gửi và cài đặt kênh trong tool. Bài đã đăng / đã hẹn giờ trên {{ 'TikTok' if tt else 'Facebook' }} không bị ảnh hưởng.">
-        <button class="btn sm icon ghost danger" aria-label="Xoá tài khoản {{ a.name }}" title="Xoá tài khoản khỏi tool">
-          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button></form>
+      <details class="acc-more">
+        <summary class="btn sm icon ghost" aria-label="Thao tác khác cho {{ a.name }}" title="Thao tác khác">{{ dots|safe }}</summary>
+        <div class="acc-menu" role="menu">
+          {% if ok and a.id not in relogin %}
+          <form method="post" action="/accounts/{{ a.id }}/login" hx-disabled-elt="find button"><button role="menuitem">Đăng nhập lại</button></form>
+          {% endif %}
+          {% if not tt and ok %}
+          <form method="post" action="/accounts/{{ a.id }}/discover"><button role="menuitem">Quét lại Page</button></form>
+          {% endif %}
+          {% if ok %}
+          <form method="post" action="/accounts/{{ a.id }}/refresh-info" hx-disabled-elt="find button"><button role="menuitem">{{ 'Cập nhật tên & ảnh kênh' if tt else 'Cập nhật ảnh Page' }}</button></form>
+          {% endif %}
+          {% if ch.profile_id %}<a role="menuitem" href="/browsers/{{ ch.profile_id }}">Cài đặt hồ sơ trình duyệt</a>{% endif %}
+          <button type="button" role="menuitem" data-acc-cfg="cfg-{{ a.id }}">Đổi hồ sơ trình duyệt…</button>
+          {# hx-confirm (không dùng onsubmit="return confirm"): body có hx-boost #}
+          <form method="post" action="/accounts/{{ a.id }}/delete"
+                hx-confirm="Xoá tài khoản {{ a.name }} khỏi tool? Xoá luôn các kênh của nó cùng mọi video, lịch đăng chưa gửi và cài đặt kênh trong tool. Bài đã đăng / đã hẹn giờ trên {{ 'TikTok' if tt else 'Facebook' }} không bị ảnh hưởng.">
+            <button role="menuitem" class="danger">Xoá tài khoản</button></form>
+        </div>
+      </details>
     </div>
   </div>
-  <div hx-get="/partials/login/fb/{{ a.id }}" hx-trigger="load, every 1s [!document.hidden]" hx-swap="innerHTML"
-       class="lp-slot" style="margin-top:12px"></div>
-  {{ profile_line('/accounts/' ~ a.id ~ '/browser', '/accounts/' ~ a.id ~ '/browser/new', choices.get(a.id, {}),
-                  'br-' ~ a.id, 'tự tạo khi bấm Đăng nhập') }}
-  {% set mine = pages|selectattr('account_id', 'equalto', a.id)|list %}
+  <div hx-get="/partials/login/fb/{{ a.id }}" hx-trigger="load, every 1s [!document.hidden]" hx-swap="innerHTML" class="lp-slot"></div>
+  <div class="acc-cfg" id="cfg-{{ a.id }}" hidden>
+    {{ profile_pick('/accounts/' ~ a.id ~ '/browser', '/accounts/' ~ a.id ~ '/browser/new', ch, 'br-' ~ a.id) }}
+  </div>
   {% if mine %}
-  <table>
+  <ul class="acc-pages">
     {% for p in mine %}
-    <tr>
-      <td><a href="/pages/{{ p.id }}" class="acc-page">{{ chan_av(p.id, p.name, tt, size=28) }}<span class="acc-pn"><b>{{ p.name }}</b>{% if tt and p.profile_id %}<span class="small muted">@{{ p.profile_id }}</span>{% endif %}</span></a>
-        {% if tt %}{% set used = mirrors.get(p.id, []) %}
-          <div class="small muted acc-pmeta">{% if used %}Đăng kèm cho {{ used|join(', ') }}{% endif %}</div>
-        {% endif %}</td>
-      <td class="cell-end">
-        {% if p.enabled %}<span class="pill ok">Đang bật</span>
-        {% else %}<span class="pill off">Tắt</span>{% endif %}
-        <button type="button" class="btn sm" data-ch-set="{{ p.id }}" style="margin-left:6px">Cài đặt kênh</button></td>
-    </tr>
+    <li>
+      <a href="/pages/{{ p.id }}" class="acc-page">{{ chan_av(p.id, p.name, tt, size=28) }}<span class="acc-pn"><b>{{ p.name }}</b>{% if tt and p.profile_id %}<span class="small muted">@{{ p.profile_id }}</span>{% endif %}{% if tt %}{% set used = mirrors.get(p.id, []) %}{% if used %}<span class="small muted">Đăng kèm cho {{ used|join(', ') }}</span>{% endif %}{% endif %}</span></a>
+      {% if p.enabled %}<span class="pill ok">Đang bật</span>{% else %}<span class="pill off">Tắt</span>{% endif %}
+      <button type="button" class="btn sm icon ghost" data-ch-set="{{ p.id }}" aria-label="Cài đặt kênh {{ p.name }}" title="Cài đặt kênh">{{ gear|safe }}</button>
+    </li>
     {% endfor %}
-  </table>
-  {% elif a.status == 'da_dang_nhap' and not tt %}
-    {% call empty("search", "Không thấy Page nào", sm=true) %}{% endcall %}
+  </ul>
+  {% elif ok and not tt %}
+  <p class="acc-note">Không thấy Page nào.</p>
   {% endif %}
-</div>
+</section>
 {% endmacro %}
 
-{% set plus = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>' %}
-{% include "_douyin_acc.html" %}
-<div class="platforms">
-  <section class="platform" aria-labelledby="h-fb">
-    <div class="platform-head">
-      <h2 id="h-fb" class="row" style="gap:8px">{{ plat_icon(false, 18) }}Facebook</h2>
+<div class="fit-fill acc-list" data-keep-scroll>
+  <h2 class="acc-grp">Nguồn video</h2>
+  {% include "_douyin_acc.html" %}
+  {% for key, label in (('facebook', 'Facebook'), ('tiktok', 'TikTok')) %}
+  {% set tt = key == 'tiktok' %}
+  {% set mine = accounts|selectattr('platform', 'equalto', 'tiktok')|list if tt else accounts|rejectattr('platform', 'equalto', 'tiktok')|list %}
+  <h2 class="acc-grp" id="{{ key }}">{{ label }}{% if mine %}<span class="acc-n">{{ mine|length }}</span>{% endif %}</h2>
+  {% for a in mine %}{{ account_row(a) }}
+  {% else %}
+  <div class="acc-row acc-empty">
+    <div class="acc-main">
+      <span class="acc-ico {{ 'tt' if tt else 'fb' }}" aria-hidden="true">{{ plat_icon(tt, 18) }}</span>
+      <div class="acc-info"><div class="acc-line"><h3>Chưa có tài khoản {{ label }}</h3></div></div>
+      <div class="acc-act"><form method="post" action="/accounts"><input type="hidden" name="platform" value="{{ key }}">
+        <button class="btn sm">Thêm tài khoản {{ label }}</button></form></div>
     </div>
-    {# không còn ô tên gợi nhớ: đăng nhập xong tài khoản tự mang tên tài khoản Facebook #}
-    <form method="post" action="/accounts" class="add-bar">
-      <input type="hidden" name="platform" value="facebook">
-      <button class="btn primary">{{ plus|safe }}Thêm tài khoản Facebook</button>
-    </form>
-    {% for a in accounts if a.platform != 'tiktok' %}{{ account_card(a, 'facebook') }}
-    {% else %}{% call empty('user', 'Chưa có tài khoản Facebook', sm=true) %}{% endcall %}{% endfor %}
-  </section>
-
-  <section class="platform" id="tiktok" aria-labelledby="h-tt">
-    <div class="platform-head">
-      <h2 id="h-tt" class="row" style="gap:8px">{{ plat_icon(true, 18) }}TikTok</h2>
-    </div>
-    <form method="post" action="/accounts" class="add-bar">
-      <input type="hidden" name="platform" value="tiktok">
-      <button class="btn primary">{{ plus|safe }}Thêm tài khoản TikTok</button>
-    </form>
-    {% for a in accounts if a.platform == 'tiktok' %}{{ account_card(a, 'tiktok') }}
-    {% else %}{% call empty('user', 'Chưa có tài khoản TikTok', sm=true) %}{% endcall %}{% endfor %}
-  </section>
+  </div>
+  {% endfor %}
+  {% endfor %}
+  <h2 class="acc-grp" id="ai">AI</h2>
+  <div hx-get="/partials/ai" hx-trigger="load" hx-swap="outerHTML"><p class="acc-note">Đang kiểm tra…</p></div>
+  <h2 class="acc-grp" id="giong-noi">Giọng nói</h2>
+  {% include "_voice_accs.html" %}
 </div>
+<script>
+  // menu ⋯ của tài khoản: đặt cố định theo nút (cột tự cuộn không cắt menu); bấm ra ngoài / Esc / cuộn = đóng
+  if (!window.__dyAccMore) {
+    window.__dyAccMore = true;
+    // đăng nhập ElevenLabs / Hugging Face xong (khung tiến trình báo) -> vẽ lại trang để hiện trạng thái mới
+    ['el-key-refresh', 'hf-done'].forEach(ev => document.body.addEventListener(ev, () => {
+      if (document.getElementById('huggingface')) location.reload();
+    }));
+    const shut = (keep) => document.querySelectorAll('details.acc-more[open]').forEach(d => { if (d !== keep) d.open = false; });
+    document.addEventListener('toggle', (e) => {
+      const d = e.target; if (!d.matches?.('details.acc-more') || !d.open) return;
+      shut(d);
+      const r = d.querySelector('summary').getBoundingClientRect(), m = d.querySelector('.acc-menu');
+      m.style.right = Math.max(8, innerWidth - r.right) + 'px';
+      const below = innerHeight - r.bottom > m.offsetHeight + 12;
+      m.style.top = below ? (r.bottom + 4) + 'px' : ''; m.style.bottom = below ? '' : (innerHeight - r.top + 4) + 'px';
+      m.querySelector('button, a')?.focus({ preventScroll: true });
+    }, true);
+    // "Hồ sơ trình duyệt…" / "Hồ sơ & proxy…" trong menu ⋯ -> mở / đóng ô chọn ngay dưới dòng
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest?.('[data-acc-cfg]'); if (!b) return;
+      const box = document.getElementById(b.dataset.accCfg); if (!box) return;
+      shut(); box.hidden = !box.hidden;
+      if (!box.hidden) { box.scrollIntoView({ block: 'nearest' }); box.querySelector('select, button')?.focus({ preventScroll: true }); }
+    });
+    document.addEventListener('pointerdown', (e) => { if (!e.target.closest?.('details.acc-more')) shut(); }, true);
+    // mục là link (Cài đặt hồ sơ trình duyệt — mở tab bên phải): đóng menu sau khi bấm
+    window.addEventListener('click', (e) => { if (e.target.closest?.('.acc-menu a')) setTimeout(() => shut(), 0); }, true);
+    document.addEventListener('scroll', () => shut(), true);
+    document.addEventListener('keydown', (e) => {
+      const d = document.querySelector('details.acc-more[open]'); if (!d) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); d.open = false; d.querySelector('summary').focus(); return; }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault();
+        const b = [...d.querySelectorAll('.acc-menu button, .acc-menu a')], k = b.indexOf(document.activeElement);
+        b[(k + (e.key === 'ArrowDown' ? 1 : -1) + b.length) % b.length]?.focus(); }
+    }, true);
+  }
+</script>
 {% endblock %}

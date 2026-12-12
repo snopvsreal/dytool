@@ -38,9 +38,13 @@ def list_proxies() -> list[dict]:
         return []
 
 
+_plock = __import__("threading").RLock()     # mọi lần đọc - sửa - ghi proxies.json (kiểm tra / xoay / sửa)
+
+
 def _save_proxies(items: list[dict]) -> None:
+    import uuid
     PROXIES.parent.mkdir(parents=True, exist_ok=True)
-    tmp = PROXIES.with_suffix(".tmp")
+    tmp = PROXIES.with_name(f"proxies.{uuid.uuid4().hex[:8]}.tmp")     # mỗi lần ghi 1 file tạm riêng
     tmp.write_text(json.dumps(items, ensure_ascii=False, indent=1), "utf-8")
     tmp.replace(PROXIES)
 
@@ -53,6 +57,12 @@ def mask(url: str) -> str:
     """socks5://user:pass@host:port -> socks5://user:•••@host:port (hiện trên giao diện)."""
     if not url:
         return "(chưa lấy proxy)"
+    if "://" not in url:        # dòng dán thô (h:port:u:p, u:p@h:port…) cũng không được lộ mật khẩu
+        if "@" in url:
+            return re.sub(r"^([^:@]*:)[^@]*@", r"\1•••@", url)
+        if url.count(":") >= 2:
+            return ":".join(url.split(":")[:2]) + ":•••"
+        return url
     return re.sub(r"(://[^:/@]*:)[^@]*@", r"\1•••@", url)
 
 
@@ -64,6 +74,11 @@ _rot_lock = __import__("threading").Lock()
 
 
 def _update(proxy_id: str, **kw) -> dict | None:
+    with _plock:
+        return _update_locked(proxy_id, **kw)
+
+
+def _update_locked(proxy_id: str, **kw) -> dict | None:
     items = list_proxies()
     for x in items:
         if x["id"] == proxy_id:
@@ -352,7 +367,7 @@ def check_proxy(proxy_id: str) -> dict:
                    ms=int((time.time() - t) * 1000))
     except Exception as e:
         res.update(ok=False, error=proxy_error_vi(e)[:200])
-    with _check_lock:       # "Kiểm tra tất cả" chạy song song: đọc - sửa - ghi proxies.json lần lượt, không mất kết quả
+    with _plock:            # "Kiểm tra tất cả" chạy song song: đọc - sửa - ghi proxies.json lần lượt, không mất kết quả
         items = list_proxies()
         for x in items:
             if x["id"] == proxy_id:

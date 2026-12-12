@@ -1,0 +1,20 @@
+{# Menu dọc dùng chung cho các trang Hệ thống (Giọng nói, Trình duyệt, Cài đặt, Hướng dẫn) — người dùng 2026-12-06:
+   "trong phần hệ thống đổi tất cả các tab giống với phần giọng nói, bỏ tính năng thu gọn menu của các tab".
+   groups = [(tiêu đề nhóm hoặc '', [ {k, t, href, ic, n?}, … ]), …]; active = khoá đang mở.
+   client=true: mục là tab trong cùng trang (data-ptab, panel [data-ptab-panel] trong [data-ptabs]) — đổi tab không tải
+   lại trang (script __dyPtabs ở base.html), URL thành ?tab=<khoá>; client=false: mỗi mục là 1 trang (link thường).
+   Kiểu: khối "MENU DỌC" (.vs-layout / .vs-nav) trong app.css. Không gập nhóm, không thu menu. #}
+{% macro vnav(groups, active, label, client=false) %}
+<nav class="vs-nav" aria-label="{{ label }}">
+  {% for title, items in groups %}
+  <div class="vs-nav-g" role="group" aria-label="{{ title or label }}">
+    {% if title %}<p class="vs-nav-h">{{ title }}</p>{% endif %}
+    {% for it in items %}
+    <a href="{{ it.href }}" class="{{ 'on' if it.k == active }}" {{ 'aria-current=page' if it.k == active }}
+       {% if client %}data-ptab="{{ it.k }}" hx-boost="false"{% endif %}>
+      <svg class="vs-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{ (it.ic or '')|safe }}</svg><span>{{ it.t }}</span>{% if it.n %}<span class="vs-n">{{ it.n }}</span>{% endif %}</a>
+    {% endfor %}
+  </div>
+  {% endfor %}
+</nav>
+{% endmacro %}

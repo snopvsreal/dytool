@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Bản mẫu — Giọng nói (thiết kế lại)</title>
+<link rel="stylesheet" href="../../dytool/web/static/ui-fonts.css">
+<style>
+/* Bản mẫu tĩnh cho kế hoạch docs/voice-ui-plan.md — không phải mã app. Mở file:///…#doc, #giong, #dub, #lichsu, #maychu, #phatam */
+:root { --canvas: #f2f3f1; --surface: #fff; --line: #e7eae7; --line2: #d9ddd9; --t1: #16201c; --t2: #46534d; --t3: #66736d;
+  --dis: #a9b3ae; --pri: #0f766e; --pri-t: #0f766e14; --ok: #15803d; --warn: #b45309; --warn-t: #b4530914; --hover: #0000000a; }
+* { box-sizing: border-box; margin: 0; }
+body { font: 14px/22px "BVP dy", system-ui, sans-serif; color: var(--t1); background: var(--canvas); }
+button, input, select, textarea { font: inherit; color: inherit; }
+.screen { display: none; height: 100vh; grid-template-columns: 240px 1fr; grid-template-rows: 44px 1fr; }
+.screen:target, body:not(:has(.screen:target)) #doc { display: grid; }
+/* khung app (rút gọn) */
+.app-side { grid-row: 1 / 3; padding: 10px 12px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+.app-side .logo { display: flex; align-items: center; gap: 10px; height: 34px; font-weight: 600; margin-bottom: 8px; }
+.app-side .logo i { width: 24px; height: 24px; background: var(--t1); }
+.app-side .sec { font-size: 11.5px; color: var(--t3); margin: 12px 10px 4px; }
+.app-side a { display: flex; align-items: center; height: 34px; padding: 0 10px; color: var(--t2); text-decoration: none; }
+.app-side a.on { background: var(--surface); color: var(--t1); font-weight: 600; box-shadow: inset 2px 0 var(--pri); }
+.topbar { display: flex; align-items: center; gap: 8px; padding: 0 20px; border-bottom: 1px solid var(--line); background: var(--surface); color: var(--t2); }
+.topbar b { color: var(--t1); font-weight: 500; }
+.page { background: var(--surface); display: grid; grid-template-columns: 216px 1fr; min-height: 0; }
+/* MENU DỌC CỦA GIỌNG NÓI: ô trạng thái máy chủ ở đầu, 3 nhóm, mục Máy chủ ở đáy */
+.vnav { border-right: 1px solid var(--line); padding: 16px 12px; display: flex; flex-direction: column; gap: 2px; }
+.srv { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); margin-bottom: 12px; font-size: 13px; }
+.srv .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dis); flex: none; }
+.srv.on .dot { background: var(--ok); } .srv.off { background: var(--warn-t); border-color: transparent; }
+.srv.off .dot { background: var(--warn); }
+.srv span { flex: 1; color: var(--t2); } .srv b { font-weight: 600; color: var(--t1); }
+.vnav .h { font-size: 11.5px; color: var(--t3); margin: 12px 10px 2px; }
+.vnav a { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; color: var(--t2); text-decoration: none; }
+.vnav a svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.vnav a.on { background: var(--pri-t); color: var(--pri); font-weight: 600; box-shadow: inset 2px 0 var(--pri); }
+.vnav a .n { margin-left: auto; font-size: 12px; color: var(--t3); }
+.vnav .foot { margin-top: auto; border-top: 1px solid var(--line); padding-top: 8px; }
+/* vùng nội dung */
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.ph { display: flex; align-items: center; gap: 16px; padding: 16px 28px; border-bottom: 1px solid var(--line); min-height: 64px; }
+.ph h1 { font-size: 18px; line-height: 26px; font-weight: 600; }
+.ph .sp { flex: 1; }
+.seg { display: inline-flex; border: 1px solid var(--line2); }
+.seg button { height: 32px; padding: 0 14px; border: 0; background: none; color: var(--t2); cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line2); }
+.seg button.on { background: var(--pri-t); color: var(--pri); font-weight: 600; }
+.btn { height: 36px; padding: 0 16px; border: 1px solid var(--line2); background: var(--surface); cursor: pointer; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.btn.pri { background: var(--pri); border-color: var(--pri); color: #fff; font-weight: 600; }
+.btn.sm { height: 30px; padding: 0 10px; font-size: 13px; }
+.btn.ghost { border-color: transparent; color: var(--t2); }
+.kbd { font-size: 12px; color: var(--t3); }
+.inp { height: 36px; padding: 0 12px; border: 1px solid var(--line2); background: var(--surface); width: 100%; }
+select.inp { appearance: none; background: linear-gradient(45deg, transparent 50%, var(--t3) 50%) right 16px center / 5px 5px no-repeat,
+  linear-gradient(-45deg, transparent 50%, var(--t3) 50%) right 11px center / 5px 5px no-repeat, var(--surface); padding-right: 28px; }
+.lbl { font-size: 12.5px; color: var(--t3); margin-bottom: 6px; display: block; }
+.play { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line2); background: var(--surface); display: grid; place-items: center; flex: none; cursor: pointer; }
+.play::before { content: ""; border-left: 8px solid var(--t1); border-top: 5px solid transparent; border-bottom: 5px solid transparent; margin-left: 2px; }
+.play.pri { background: var(--pri); border-color: var(--pri); } .play.pri::before { border-left-color: #fff; }
+.muted { color: var(--t3); } .small { font-size: 12.5px; } .num { font-variant-numeric: tabular-nums; }
+.tag { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; font-size: 11.5px; background: var(--canvas); color: var(--t2); }
+.tag.pri { background: var(--pri-t); color: var(--pri); }
+/* ĐỌC: soạn | bảng giọng; dải kết quả dính đáy */
+.studio { flex: 1; display: grid; grid-template-columns: 1fr 300px; min-height: 0; }
+.editor { display: flex; flex-direction: column; padding: 20px 28px; gap: 10px; min-width: 0; }
+.etool { display: flex; align-items: center; gap: 4px; }
+.etool .btn { height: 30px; padding: 0 10px; font-size: 13px; border-color: transparent; color: var(--t2); }
+.etool .sp { flex: 1; }
+textarea.big { flex: 1; resize: none; border: 1px solid var(--line2); padding: 14px 16px; font-size: 15px; line-height: 26px; }
+.go { display: flex; align-items: center; gap: 12px; }
+.insp { border-left: 1px solid var(--line); padding: 20px; display: flex; flex-direction: column; gap: 18px; overflow: auto; }
+.vcard { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--line2); }
+.av { width: 36px; height: 36px; border-radius: 50%; background: #e3efe9; color: var(--pri); display: grid; place-items: center; font-weight: 600; flex: none; }
+.vcard .t { flex: 1; min-width: 0; } .vcard .t b { display: block; font-weight: 600; } .vcard .t span { font-size: 12.5px; color: var(--t3); }
+.range { display: flex; align-items: center; gap: 10px; } .range i { flex: 1; height: 2px; background: var(--line2); position: relative; }
+.range i::after { content: ""; position: absolute; left: 50%; top: -6px; width: 14px; height: 14px; border-radius: 50%; background: var(--pri); }
+details.adv summary { cursor: pointer; color: var(--t2); list-style: none; } details.adv summary::before { content: "› "; }
+.dock { border-top: 1px solid var(--line); padding: 10px 28px; display: flex; flex-direction: column; gap: 2px; max-height: 168px; overflow: auto; }
+.dock .h { display: flex; align-items: center; font-size: 12.5px; color: var(--t3); margin-bottom: 4px; } .dock .h a { margin-left: auto; color: var(--pri); text-decoration: none; }
+.res { display: grid; grid-template-columns: 30px 1fr 110px 80px 96px; align-items: center; gap: 12px; min-height: 40px; }
+.res .tx { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.res .acts { display: flex; gap: 2px; } .res .st { white-space: nowrap; grid-column: span 2; }
+.wave { height: 22px; background: repeating-linear-gradient(90deg, var(--pri) 0 2px, transparent 2px 5px); opacity: .35;
+  mask: linear-gradient(#000, #000) center / 100% 40%, radial-gradient(#000 0 0); }
+.res.run .wave { opacity: .15; } .bar { height: 3px; background: var(--line); position: relative; } .bar i { position: absolute; inset: 0 55% 0 0; background: var(--pri); }
+/* KHO: thanh công cụ + bảng dòng */
+.tbar { display: flex; align-items: center; gap: 8px; padding: 12px 28px; border-bottom: 1px solid var(--line); }
+.tbar .inp { width: 260px; height: 32px; }
+.chip { height: 28px; padding: 0 10px; border: 0; background: none; color: var(--t2); cursor: pointer; font-size: 13px; }
+.chip.on { background: var(--t1); color: #fff; }
+.list { flex: 1; overflow: auto; }
+.row { display: grid; align-items: center; gap: 14px; padding: 0 28px; min-height: 56px; border-bottom: 1px solid var(--line); }
+.row:hover { background: var(--hover); }
+.row .nm b { font-weight: 600; } .row .nm div { font-size: 12.5px; color: var(--t3); }
+.row .more { width: 30px; height: 30px; border: 0; background: none; color: var(--t3); font-size: 18px; cursor: pointer; }
+.rv { grid-template-columns: 30px minmax(0, 1.4fr) minmax(0, 1fr) 120px 30px; }
+.rh { grid-template-columns: 30px minmax(0, 2fr) minmax(0, 1fr) 90px 120px auto; }
+.rp { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 140px 30px 30px; }
+.thead { display: grid; gap: 14px; padding: 0 28px; height: 34px; align-items: center; font-size: 12.5px; color: var(--t3); border-bottom: 1px solid var(--line); background: var(--surface); position: sticky; top: 0; }
+.addrow { background: #fafbfa; }
+.addrow .inp { height: 32px; }
+/* VIỆC TỪ FILE: ô thả file giữa trang + danh sách gần đây */
+.job { flex: 1; overflow: auto; padding: 28px; display: flex; flex-direction: column; align-items: center; gap: 28px; }
+.job > * { width: 100%; max-width: 760px; }
+.drop { border: 1px dashed var(--line2); padding: 28px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.drop .ic { width: 40px; height: 40px; border: 1px solid var(--line2); display: grid; place-items: center; color: var(--t3); }
+.drop .or { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 460px; color: var(--t3); font-size: 12.5px; }
+.drop .or::before, .drop .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.opts { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: end; }
+.recent .h { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.jrow { display: grid; grid-template-columns: 56px 1fr auto; gap: 14px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.thumb { width: 56px; height: 72px; background: linear-gradient(160deg, #cfd8d4, #9aa8a2); }
+.st { font-size: 12.5px; } .st.run { color: var(--pri); } .st.ok { color: var(--ok); }
+/* MÁY CHỦ */
+.kv { display: grid; grid-template-columns: 180px 1fr; border-top: 1px solid var(--line); }
+.kv > * { padding: 12px 0; border-bottom: 1px solid var(--line); } .kv dt { color: var(--t3); }
+.meter { height: 6px; background: var(--line); width: 240px; display: inline-block; vertical-align: middle; margin-right: 8px; position: relative; }
+.meter i { position: absolute; inset: 0 45% 0 0; background: var(--pri); }
+.wrap { flex: 1; overflow: auto; padding: 24px 28px; display: flex; flex-direction: column; gap: 28px; max-width: 980px; }
+h2 { font-size: 15px; line-height: 22px; font-weight: 600; margin-bottom: 10px; display: flex; align-items: center; gap: 10px; }
+h2 .sp { flex: 1; }
+.log { font: 12.5px/20px ui-monospace, Consolas, monospace; background: var(--canvas); padding: 12px 14px; color: var(--t2); height: 150px; overflow: auto; }
+</style>
+</head>
+<body>
+<template id="side"><aside class="app-side"><div class="logo"><i></i>dytool Reup ⌄</div>
+  <a>Việc mới</a><a>Tìm</a><p class="sec">Làm việc</p><a>Hôm nay</a><a>Lịch đăng</a><a>Video</a>
+  <p class="sec">Kênh 4/5 ›</p><a>Mèo Lười Vui Vẻ</a><a>Bếp Nhà Mây</a>
+  <p class="sec">Hệ thống</p><a>Tài khoản</a><a>Trình duyệt</a><a class="on">Giọng nói</a></aside></template>
+<template id="nav"><nav class="vnav">
+  <div class="srv on"><i class="dot"></i><span><b>Sẵn sàng</b> · GPU</span></div>
+  <p class="h">Tạo</p>
+  <a data-k="doc"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/></svg>Đọc</a>
+  <a data-k="convert"><svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>Đổi giọng</a>
+  <a data-k="dub"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12"/><path d="m16 10 5-3v10l-5-3"/></svg>Lồng tiếng video</a>
+  <p class="h">Chuyển</p>
+  <a data-k="stt"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14"/><path d="M7 13h4M13 13h4M7 16h10"/></svg>Giọng → chữ</a>
+  <p class="h">Kho</p>
+  <a data-k="giong"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Giọng<span class="n">4</span></a>
+  <a data-k="phatam"><svg viewBox="0 0 24 24"><path d="M4 19 9 5l5 14M6 14h6M15 13h5M17.5 10.5v5"/></svg>Phát âm<span class="n">12</span></a>
+  <a data-k="eleven"><svg viewBox="0 0 24 24"><path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H4zM17 14h3v6h-3z"/></svg>ElevenLabs</a>
+  <a data-k="lichsu"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Lịch sử</a>
+  <div class="foot"><a data-k="maychu"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="7"/><rect x="4" y="13" width="16" height="7"/><path d="M8 7.5h.01M8 16.5h.01"/></svg>Máy chủ</a></div>
+</nav></template>
+
+<!-- 1. ĐỌC -->
+<section class="screen" id="doc"><div data-side></div>
+  <header class="topbar">Giọng nói › <b>Đọc</b></header>
+  <div class="page"><div data-nav="doc"></div>
+    <div class="main">
+      <div class="ph"><h1>Đọc</h1>
+        <div class="seg"><button class="on">1 đoạn</button><button>Nhiều dòng</button><button>Sách</button><button>Truyện nhiều giọng</button></div></div>
+      <div class="studio">
+        <div class="editor">
+          <div class="etool"><button class="btn">Ngắt nghỉ</button><button class="btn">Biểu cảm</button><button class="btn">Sửa cách đọc</button><button class="btn">Mở file…</button>
+            <span class="sp"></span><span class="small muted num">186 / 20.000</span></div>
+          <textarea class="big">Hôm nay mình muốn kể một chuyện nhỏ nhưng rất hay gặp. Khi mèo cứ cào ghế sofa, đó không phải vì nó hư. Điều quan trọng là: mèo cần một chỗ để mài móng, và nếu bạn cho nó một chỗ tốt hơn, nó sẽ tự bỏ cái ghế.</textarea>
+          <div class="go"><button class="btn pri">Đọc</button><span class="kbd">Ctrl + Enter</span></div>
+        </div>
+        <aside class="insp">
+          <div><span class="lbl">Giọng</span>
+            <div class="vcard"><span class="av">T</span><div class="t"><b>Thuyết minh nam</b><span>Nam · Bắc · của tôi</span></div><button class="play"></button></div>
+            <button class="btn sm ghost" style="margin-top:6px">Đổi giọng…</button></div>
+          <div><span class="lbl">Kiểu đọc</span><select class="inp"><option>Mặc định</option></select></div>
+          <div><span class="lbl">Tốc độ <span class="num" style="float:right">1,0×</span></span><div class="range"><i></i></div></div>
+          <div><span class="lbl">Ngôn ngữ</span><select class="inp"><option>Tiếng Việt</option></select></div>
+          <details class="adv"><summary>Nâng cao</summary></details>
+        </aside>
+      </div>
+      <div class="dock">
+        <div class="h">Vừa đọc<a href="#lichsu">Lịch sử</a></div>
+        <div class="res run"><span class="play" style="opacity:.4"></span><span class="tx">Hôm nay mình muốn kể một chuyện nhỏ nhưng rất hay gặp…</span><div class="bar"><i></i></div><span class="small st run">Đang đọc 12 s</span><span></span></div>
+        <div class="res"><button class="play"></button><span class="tx">Xin chào, đây là giọng thuyết minh của kênh Mèo Lười Vui Vẻ.</span><div class="wave"></div><span class="small muted num">0:07</span><span class="acts"><button class="btn sm ghost">Tải ▾</button><button class="btn sm ghost">☆</button></span></div>
+        <div class="res"><button class="play"></button><span class="tx">Ba bước để dạy mèo đi vệ sinh đúng chỗ.</span><div class="wave"></div><span class="small muted num">0:03</span><span class="acts"><button class="btn sm ghost">Tải ▾</button><button class="btn sm ghost">☆</button></span></div>
+      </div>
+    </div></div>
+</section>
+
+<!-- 2. GIỌNG -->
+<section class="screen" id="giong"><div data-side></div>
+  <header class="topbar">Giọng nói › <b>Giọng</b></header>
+  <div class="page"><div data-nav="giong"></div>
+    <div class="main">
+      <div class="ph"><h1>Giọng</h1>
+        <div class="seg"><button class="on">Của tôi 4</button><button>Có sẵn 39</button></div><span class="sp"></span>
+        <button class="btn">Nhập file…</button><button class="btn pri">+ Giọng mới</button></div>
+      <div class="tbar"><input class="inp" placeholder="Tìm giọng"><button class="chip on">Tất cả</button><button class="chip">Nam</button><button class="chip">Nữ</button><button class="chip">Kênh đang dùng</button></div>
+      <div class="list">
+        <div class="thead rv"><span></span><span>Giọng</span><span>Kênh đang dùng</span><span>Ngày tạo</span><span></span></div>
+        <div class="row rv"><button class="play"></button><div class="nm"><b>Thuyết minh nam</b><div>Nam · Bắc · nhân bản từ file</div></div><div><span class="tag pri">Mèo Lười Vui Vẻ</span> <span class="tag pri">Bếp Nhà Mây</span></div><span class="small muted">02/12/2026</span><button class="more">⋯</button></div>
+        <div class="row rv"><button class="play"></button><div class="nm"><b>Ngọc Huyền (VieNeu)</b><div>Nữ · Bắc · tự nhiên</div></div><div><span class="tag pri">Mèo Lười Vui Vẻ</span></div><span class="small muted">29/11/2026</span><button class="more">⋯</button></div>
+        <div class="row rv"><button class="play"></button><div class="nm"><b>Kể chuyện trầm</b><div>Nam · thiết kế theo mô tả · 2 kiểu đọc</div></div><div class="small muted">—</div><span class="small muted">27/11/2026</span><button class="more">⋯</button></div>
+        <div class="row rv"><button class="play"></button><div class="nm"><b>Supertonic Nữ 2</b><div>Nữ · Supertonic 3</div></div><div class="small muted">—</div><span class="small muted">04/12/2026</span><button class="more">⋯</button></div>
+      </div>
+    </div></div>
+</section>
+
+<!-- 3. LỒNG TIẾNG VIDEO -->
+<section class="screen" id="dub"><div data-side></div>
+  <header class="topbar">Giọng nói › <b>Lồng tiếng video</b></header>
+  <div class="page"><div data-nav="dub"></div>
+    <div class="main">
+      <div class="ph"><h1>Lồng tiếng video</h1></div>
+      <div class="job">
+        <div class="drop"><span class="ic">↑</span><div><b>Kéo video vào đây</b> hoặc <button class="btn sm">Chọn file…</button></div>
+          <div class="or">hoặc</div><input class="inp" style="max-width:460px" placeholder="Dán link video"></div>
+        <div class="opts"><div><span class="lbl">Theo cài đặt của kênh</span><select class="inp"><option>Mèo Lười Vui Vẻ</option></select></div>
+          <div><span class="lbl">Xuất ra</span><select class="inp"><option>Video + file chỉ tiếng</option></select></div>
+          <button class="btn pri">Lồng tiếng</button></div>
+        <div class="recent"><p class="h">Gần đây</p>
+          <div class="jrow"><span class="thumb"></span><div><b>meo-cao-sofa.mp4</b><div class="st run">Đang đọc câu 7 / 18 · <a href="#" style="color:inherit">xem ở Hoạt động</a></div></div><button class="btn sm">Dừng</button></div>
+          <div class="jrow"><span class="thumb"></span><div><b>bep-nha-may-tap-3.mp4</b><div class="st ok">Xong · 0:42 · 10:15 hôm nay</div></div><span><button class="btn sm">Xem</button> <button class="btn sm">Lưu video…</button> <button class="btn sm ghost">⋯</button></span></div>
+        </div>
+      </div>
+    </div></div>
+</section>
+
+<!-- 4. LỊCH SỬ -->
+<section class="screen" id="lichsu"><div data-side></div>
+  <header class="topbar">Giọng nói › <b>Lịch sử</b></header>
+  <div class="page"><div data-nav="lichsu"></div>
+    <div class="main">
+      <div class="ph"><h1>Lịch sử</h1><div class="seg"><button class="on">Tất cả 128</button><button>Đã gắn sao 6</button></div></div>
+      <div class="tbar"><input class="inp" placeholder="Tìm theo nội dung"><select class="inp" style="width:200px;height:32px"><option>Mọi giọng</option></select></div>
+      <div class="list">
+        <div class="thead rh"><span></span><span>Nội dung</span><span>Giọng</span><span>Độ dài</span><span>Lúc</span><span></span></div>
+        <div class="row rh"><button class="play"></button><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Xin chào, đây là giọng thuyết minh của kênh Mèo Lười Vui Vẻ.</span><span class="small">Thuyết minh nam</span><span class="small muted num">0:07</span><span class="small muted">10:21 hôm nay</span><span><button class="btn sm ghost">Tải ▾</button><button class="btn sm ghost">☆</button></span></div>
+        <div class="row rh"><button class="play"></button><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Ba bước để dạy mèo đi vệ sinh đúng chỗ.</span><span class="small">Ngọc Huyền (VieNeu)</span><span class="small muted num">0:03</span><span class="small muted">10:18 hôm nay</span><span><button class="btn sm ghost">Tải ▾</button><button class="btn sm ghost">★</button></span></div>
+        <div class="row rh"><button class="play"></button><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Hôm nay mình muốn kể một chuyện nhỏ nhưng rất hay gặp…</span><span class="small">Kể chuyện trầm</span><span class="small muted num">0:14</span><span class="small muted">Hôm qua</span><span><button class="btn sm ghost">Tải ▾</button><button class="btn sm ghost">☆</button></span></div>
+      </div>
+    </div></div>
+</section>
+
+<!-- 5. PHÁT ÂM -->
+<section class="screen" id="phatam"><div data-side></div>
+  <header class="topbar">Giọng nói › <b>Phát âm</b></header>
+  <div class="page"><div data-nav="phatam"></div>
+    <div class="main">
+      <div class="ph"><h1>Phát âm</h1><span class="sp"></span><button class="btn">Nhập .json…</button><button class="btn">Xuất .json</button></div>
+      <div class="tbar"><input class="inp" placeholder="Tìm từ"><span class="sp" style="flex:1"></span><input class="inp" style="width:340px" placeholder="Gõ câu để nghe thử"><button class="btn sm">Nghe thử</button></div>
+      <div class="list">
+        <div class="thead rp"><span>Từ / cụm từ</span><span>Đọc thành</span><span>Áp dụng cho</span><span></span><span></span></div>
+        <div class="row rp addrow"><input class="inp" placeholder="Từ mới"><input class="inp" placeholder="Đọc thành"><select class="inp"><option>Mọi ngôn ngữ</option></select><button class="btn sm pri" style="grid-column: span 2">Thêm</button></div>
+        <div class="row rp"><b>TikTok</b><span>tích tốc</span><span class="small muted">Mọi ngôn ngữ</span><button class="play"></button><button class="more">⋯</button></div>
+        <div class="row rp"><b>AI</b><span>ây ai</span><span class="small muted">Tiếng Việt</span><button class="play"></button><button class="more">⋯</button></div>
+        <div class="row rp"><b>km/h</b><span>ki lô mét trên giờ</span><span class="small muted">Tiếng Việt</span><button class="play"></button><button class="more">⋯</button></div>
+      </div>
+    </div></div>
+</section>
+
+<!-- 6. MÁY CHỦ -->
+<section class="screen" id="maychu"><div data-side></div>
+  <header class="topbar">Giọng nói › <b>Máy chủ</b></header>
+  <div class="page"><div data-nav="maychu"></div>
+    <div class="main">
+      <div class="ph"><h1>Máy chủ giọng nói</h1><span class="sp"></span><button class="btn">Giải phóng VRAM</button><button class="btn">Khởi động lại</button><button class="btn">Tắt</button></div>
+      <div class="wrap">
+        <div><dl class="kv"><dt>Trạng thái</dt><dd>Sẵn sàng · model đã nạp · GTX 1050 Ti</dd>
+          <dt>VRAM</dt><dd><span class="meter"><i></i></span><span class="num small">2,2 / 4,0 GB</span></dd>
+          <dt>Thiết bị</dt><dd><div class="seg"><button class="on">Tự động</button><button>GPU</button><button>CPU</button></div></dd>
+          <dt>Tự tắt khi rảnh</dt><dd><select class="inp" style="width:160px"><option>Sau 20 phút</option></select></dd></dl></div>
+        <div><h2>Giọng của các kênh</h2>
+          <div class="list" style="border-top:1px solid var(--line)">
+            <div class="row" style="grid-template-columns:1fr 1fr 1fr;padding:0"><b>Mèo Lười Vui Vẻ</b><span><button class="play" style="display:inline-grid;vertical-align:middle"></button> Thuyết minh nam</span><span><button class="play" style="display:inline-grid;vertical-align:middle"></button> Ngọc Huyền (VieNeu)</span></div>
+            <div class="row" style="grid-template-columns:1fr 1fr 1fr;padding:0"><b>Bếp Nhà Mây</b><span><button class="play" style="display:inline-grid;vertical-align:middle"></button> Thuyết minh nam</span><span class="muted">Tự thiết kế · nữ</span></div></div></div>
+        <div><h2>Nhật ký<span class="sp"></span><button class="btn sm ghost">Mở file log</button></h2>
+          <pre class="log">10:21:04  Đọc 7,2 s giọng mất 6,8 s trên cuda
+10:18:40  Đọc 3,1 s giọng mất 3,4 s trên cuda
+10:15:02  Nạp model xong (12 s)
+10:14:38  Bật máy chủ giọng nói (cổng 3910)</pre></div>
+      </div>
+    </div></div>
+</section>
+
+<script>
+  const side = document.getElementById('side').innerHTML, nav = document.getElementById('nav').innerHTML;
+  document.querySelectorAll('[data-side]').forEach(d => d.outerHTML = side);
+  document.querySelectorAll('[data-nav]').forEach(d => { const k = d.dataset.nav; d.outerHTML = nav.replace(`data-k="${k}"`, `data-k="${k}" class="on"`); });
+  document.querySelectorAll('.vnav a[data-k]').forEach(a => a.href = '#' + a.dataset.k);
+</script>
+</body>
+</html>

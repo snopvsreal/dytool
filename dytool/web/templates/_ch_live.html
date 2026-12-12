@@ -31,7 +31,7 @@
 {# 1 kênh ở menu trái (người dùng 2026-11-26): bấm ẢNH ĐẠI DIỆN = bật / tắt kênh (ảnh xám = đang tắt), bấm TÊN = mở
    trang kênh (Cài đặt kênh giờ là cửa sổ riêng — nút bánh răng đầu trang kênh, 2026-11-30). Phản hồi bật / tắt: hx-swap-oob (_ch_toggle.html) #}
 <div class="nav-chan-row {{ '' if ch.enabled else 'off' }}" id="nav-ch-{{ ch.id }}" {{ 'hx-swap-oob=outerHTML' if oob }}>
-  {{ av_toggle(ch, 22) }}
+  <span class="av-tgl av-static {{ 'is-on' if ch.enabled else 'is-off' }}" aria-hidden="true">{{ chan_av(ch.id, ch.name, ch.tt, ch.color, size=22) }}</span>
   <a href="/pages/{{ ch.id }}" class="nav-item nav-chan {{ 'on' if on }} {{ '' if ch.enabled else 'off' }}" {{ 'aria-current=page' if on }}
      title="Video của kênh {{ ch.name }}">
     <span class="label">{{ ch.name }}</span><span class="sr-only">{{ ' (TikTok)' if ch.tt else ' (Facebook)' }}{{ '' if ch.enabled else ' — đang tắt' }}</span></a>

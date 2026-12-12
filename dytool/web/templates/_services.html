@@ -1,8 +1,15 @@
-{# Trạng thái dịch vụ (poll 5s), 2 chỗ:
-   - part == 'bar': thanh trạng thái dưới đáy cửa sổ — Hệ thống (ổn định / N việc cần xử lý) · đăng nhập Douyin · backend Tải Douyin · Giọng nói
-     (người dùng 2026-11-26 muốn đưa xuống 1 thanh riêng phía dưới)
-   - còn lại: chip trên thanh trên cùng — chỉ còn "N bản cập nhật" (khi có bản mới) #}
+{# Trạng thái dịch vụ. Bố cục Mới (người dùng 2026-12-07): danh sách dưới đây nằm ở mục Hệ thống của hộp Chạy tự động
+   (_progress.html include, hỏi lại cùng hộp), tóm tắt (sysst = app.sys_ctx) hiện trên thanh giữa; ô Trạng thái + chip
+   cập nhật góc phải chỉ còn ở bố cục Cũ. Ghi chú cũ: 2 chỗ trên thanh trên cùng (người dùng 2026-12-07 "làm hết" các đề xuất UI: bỏ thanh
+   trạng thái dưới đáy, dồn lên góc phải thanh trên):
+   - part == 'bar': danh sách chi tiết trong ô thả xuống "Trạng thái" (#svc-bar) — Hệ thống (ổn định / N việc cần xử lý)
+     · đăng nhập Douyin · backend Tải Douyin · Giọng nói, kèm nút Bật / Đăng nhập; + dòng tóm tắt trên nút (hx-swap-oob
+     #tb-stat-sum: thay riêng chữ trên nút, ô thả xuống đang mở không bị đóng)
+   - còn lại: chip "N bản cập nhật" (khi có bản mới) #}
 {% if part == 'bar' %}
+{% set vs = health.vs %}
+{% set soon = douyin.logged_in and douyin.days_left is not none and douyin.days_left < 7 %}
+{% if oob %}<span id="tb-stat-sum" hx-swap-oob="true" class="tb-stat-sum lvl-{{ sysst.lvl }}"><span class="dot {{ sysst.lvl }}"></span><span class="tb-stat-t">{{ sysst.sum }}</span></span>{% endif %}
 {% if todo %}
   <a class="sb-item sb-alert" href="/#can-xu-ly" title="{{ todo|map(attribute='title')|join(' · ') }}"><span class="dot warn"></span>{{ todo|length }} việc cần xử lý</a>
 {% else %}
@@ -13,7 +20,6 @@
 {% elif worker.captcha %}
   <a class="sb-item sb-alert" href="/#can-xu-ly" title="Douyin đòi xác minh — tìm video đang tạm ngừng. Bấm để xem hướng dẫn"><span class="dot err"></span>Douyin · cần xác minh</a>
 {% elif douyin.logged_in %}
-  {% set soon = douyin.days_left is not none and douyin.days_left < 7 %}
   <span class="sb-item" title="{% if douyin.expires %}Đăng nhập Douyin hết hạn {{ vnt(douyin.expires, '%d/%m/%Y') }}{% endif %}">
     <span class="dot {{ 'warn' if soon else 'ok' }}"></span>Douyin<span class="sb-s">{% if douyin.days_left is not none %} · còn {{ douyin.days_left }} ngày{% else %} · đã đăng nhập{% endif %}</span>
     {% if soon %}<form method="post" action="/services/douyin-login"><button class="chip-btn">Gia hạn</button></form>{% endif %}</span>
@@ -25,10 +31,9 @@
   <span class="dot {{ 'ok' if health.tdl else '' }}"></span>Tải Douyin<span class="sb-s">{{ ' · đang chạy' if health.tdl else ' · tắt' }}</span>
   {% if not health.tdl %}<form method="post" action="/services/tdl"><button class="chip-btn" title="Bật ngay">Bật</button></form>{% endif %}
 </span>
-{% set vs = health.vs %}
 <span class="sb-item" title="Lồng tiếng Việt (model OmniVoice chạy ngay trong dytool) — tự bật khi cần, rảnh lâu thì tắt cho nhẹ máy">
   <span class="dot {{ {'ok': 'ok', 'starting': 'warn', 'off': ''}.get(vs, 'err') }}"></span>
-  <a href="/voicestudio" class="chip-link" title="Mở trang Giọng nói: bật / tắt, nghe thử giọng, tạo giọng">Giọng nói<span class="sb-s">{{ {'ok': ' · đang chạy', 'starting': ' · đang bật…', 'off': ' · tự bật khi cần'}.get(vs, ' · chưa có model') }}</span></a>
+  <a href="/voicestudio?tab=server" class="chip-link" title="Mở trang Giọng nói: bật / tắt, nghe thử giọng, tạo giọng">Giọng nói<span class="sb-s">{{ {'ok': ' · đang chạy', 'starting': ' · đang bật…', 'off': ' · tự bật khi cần'}.get(vs, ' · chưa có model') }}</span></a>
   {% if vs == 'off' %}
     <button class="chip-btn" hx-post="/services/voicestudio" hx-swap="none" hx-disabled-elt="this" title="Bật máy chủ giọng nói ngay">Bật</button>
   {% endif %}

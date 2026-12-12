@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Video{% endblock %}
-{% block crumb %}Làm việc › <b>Video</b>{% endblock %}
+{% block crumb %}<b>Video</b>{% endblock %}
 {% block main_class %}fit{% endblock %}
 {% block body %}
 {% from "_macros.html" import vscore, empty, sort_th, ai_tag, like_th, per_day, vtitle %}
@@ -56,7 +56,7 @@
     <th class="act-c" style="width:100px"><span class="sr-only">Thao tác</span></th>
     <th class="del-c" style="width:56px"><span class="sr-only">Xoá</span></th></tr>
   {% for v in videos %}
-  {% set cls = {'uploaded':'ok','scheduled':'ok','failed':'err','review':'warn','approved':'info','publish_now':'info','schedule_pending':'info','uploading':'info'}.get(v.status, '') %}
+  {% set cls = {'uploaded':'ok','scheduled':'ok','failed':'err','review':'warn','approved':'info','publish_now':'info','schedule_pending':'info','uploading':'info'}.get(v.status, 'off') %}
   <tr>
     <td class="vsel-c">{% if v.status in DELETABLE %}<input type="checkbox" class="vsel" name="v" value="{{ v.page_id }}:{{ v.id }}" aria-label="Chọn video {{ v.id }}">{% else %}<input type="checkbox" class="vsel-off" disabled aria-label="Video đã duyệt / đã đăng — không xoá được" title="Video đã duyệt / đang đăng / đã đăng — không xoá được">{% endif %}</td>
     <td><button type="button" class="vv-open" data-vview="{{ v.page_id }}:{{ v.id }}" title="Xem lại video, caption, giờ đăng">

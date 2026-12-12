@@ -19,14 +19,14 @@ def video_codec(path: Path) -> str:
     except OSError:
         return ""
     if key not in _codec_cache:
+        if len(_codec_cache) > 500:
+            _codec_cache.clear()
         try:
             _codec_cache[key] = subprocess.run(
                 ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name",
                  "-of", "csv=p=0", str(path)], capture_output=True, text=True, timeout=10).stdout.strip()
         except (OSError, subprocess.SubprocessError):
             return ""
-        if len(_codec_cache) > 500:
-            _codec_cache.clear()
     return _codec_cache[key]
 
 
@@ -318,7 +318,8 @@ def _ai_upscale(src: Path, src_size, size, work: Path, steps, tag: str) -> Path 
     out = work / f"{Path(src).stem}_up.mp4"
     dur, fps = duration(src), frame_rate(src)
     n = upscale.count_frames(src, fps, dur)
-    steps.run("upscale", [upscale.VERSION, list(src_size), list(size), tag],
+    from .stepcache import _fsig
+    steps.run("upscale", [upscale.VERSION, list(src_size), list(size), tag, _fsig(Path(src))],
               lambda: upscale.upscale(src, out, tuple(src_size), tuple(size), fps, dur, dev) or 1,
               label=f"Phóng to bằng AI (Real-ESRGAN) {src_size[0]}×{src_size[1]} → {size[0]}×{size[1]}, {n} khung",
               files=lambda v: [out])

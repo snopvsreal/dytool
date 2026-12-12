@@ -1813,7 +1813,7 @@ def build(data: Path, pid: int, vid: str, tl: dict, work: Path, preview: bool = 
             continue
         for c in by_track.get(t["id"], []):
             path, info = media(c)
-            if not path or not info.get("audio"):
+            if not path or not info.get("audio") or c.get("mute"):     # đoạn tắt tiếng (xem trước cũng tắt)
                 continue
             D = clip_dur(c)
             i = g.input("-ss", _q(c["in"]), "-t", _q(c["len"] + 0.1), "-i", str(path.resolve()))

@@ -1,5 +1,5 @@
 {# Tiến độ / kết quả đọc sách nói — đang chạy thì tự hỏi lại 2 s / lần #}
-<div class="vs-job vs-task" id="task-{{ key }}" aria-live="polite"
+<div class="vs-job vs-task{{ " is-none" if not t }}" id="task-{{ key }}" aria-live="polite"
      {% if t and t.state == 'run' %}hx-get="/partials/vs-task?key={{ key }}" hx-trigger="every 2s [!document.hidden]" hx-swap="outerHTML"{% endif %}>
   {% if t and t.state == 'run' %}
     <div class="row" style="gap:8px; width:100%; flex-wrap:wrap">
@@ -12,7 +12,6 @@
         <button type="button" class="btn sm ghost danger" hx-post="/voicestudio/task/{{ key }}/stop" hx-target="#task-{{ key }}" hx-swap="outerHTML">Dừng</button>
       {% else %}<span class="small muted">Đang dừng…</span>{% endif %}
     </div>
-    {% if t.total %}<progress max="{{ t.total }}" value="{{ t.done }}" style="width:100%">{{ t.done }} / {{ t.total }}</progress>{% endif %}
     {% if t.detail %}<p class="small muted trunc" style="margin:0; width:100%">{{ t.detail }}</p>{% endif %}
   {% elif t and t.state == 'stopped' %}
     <p class="small muted" style="margin:0">Đã dừng ở đoạn {{ t.done }} / {{ t.total }} — phần đã đọc được giữ lại, bấm Đọc tiếp để làm nốt.</p>

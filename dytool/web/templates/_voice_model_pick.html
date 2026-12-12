@@ -1,0 +1,37 @@
+{# Giọng nói › Máy chủ › Model giọng đọc (voice_model.choice): OmniVoice (mặc định) / G-OmniVoice (tải thêm, kho khoá
+   trên Hugging Face — Đăng nhập Hugging Face tự lấy token + đồng ý điều khoản). Bấm = POST, máy chủ trả lại khối này. #}
+{% set ph = g.get('phase') %}
+<div id="voice-mpick" hx-get="/partials/voice-model" hx-swap="outerHTML"
+     hx-trigger="{{ 'every 2s [!document.hidden], ' if g_busy }}hf-done from:body">
+  <div class="theme-seg theme-seg-lg" role="group" aria-label="Model giọng đọc">
+    <button type="button" aria-pressed="{{ 'true' if choice == 'omnivoice' else 'false' }}"
+            hx-post="/settings/voice-model" hx-vals='{"model": "omnivoice"}' hx-target="#voice-mpick" hx-swap="outerHTML"
+            hx-disabled-elt="closest .theme-seg"><span>OmniVoice</span></button>
+    <button type="button" aria-pressed="{{ 'true' if choice == 'g-omnivoice' else 'false' }}"
+            {% if g_ready %}hx-post="/settings/voice-model" hx-vals='{"model": "g-omnivoice"}' hx-target="#voice-mpick"
+            hx-swap="outerHTML" hx-disabled-elt="closest .theme-seg"{% else %}disabled title="Tải G-OmniVoice trước"{% endif %}><span>G-OmniVoice</span></button>
+  </div>
+  {% if g_ready %}
+    <div class="vmp-row"><span class="small muted">G-OmniVoice đã tải</span>
+      <button type="button" class="btn sm ghost danger" hx-post="/settings/voice-model/remove" hx-target="#voice-mpick"
+              hx-swap="outerHTML" hx-confirm="Xoá G-OmniVoice khỏi máy (~2,4 GB)? Lồng tiếng sẽ dùng OmniVoice."
+              data-confirm-ok="Xoá">Xoá</button></div>
+  {% elif g_busy %}
+    {% set pct = ((g.get('done', 0) or 0) * 100 / (g.get('total') or 1))|round|int %}
+    <div class="srv-meter"><div class="srv-mh"><span>{{ 'Đang kiểm tra file' if ph == 'verifying' else 'Đang tải G-OmniVoice' }}</span>
+      <span>{{ '%.1f'|format((g.get('done', 0) or 0) / 1e9) }} / {{ '%.1f'|format((g.get('total', 0) or 0) / 1e9) }} GB</span></div>
+      <div class="srv-bar"><i style="width:{{ [pct, 100]|min }}%"></i></div></div>
+  {% else %}
+    {% set need_login = not has_token or g.get('code') in ('token', 'terms') %}
+    {% if ph == 'error' %}<p class="small" style="color:var(--err); margin:6px 0 0" role="alert">{{ g.get('error') }}</p>{% endif %}
+    <div class="vmp-row">
+      {% if need_login %}
+        <a class="btn sm" href="/accounts#huggingface">Đăng nhập Hugging Face</a>
+      {% else %}
+        <button type="button" class="btn sm" hx-post="/settings/voice-model/download" hx-target="#voice-mpick"
+                hx-swap="outerHTML" hx-disabled-elt="this">{{ 'Tải lại' if ph == 'error' else 'Tải G-OmniVoice' }} · 2,4 GB</button>
+      {% endif %}
+    </div>
+  {% endif %}
+  {% if msg %}<p class="small muted" role="status" style="margin:4px 0 0">{{ msg }}</p>{% endif %}
+</div>

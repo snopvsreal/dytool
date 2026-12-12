@@ -1,0 +1,4 @@
+KaTeX v0.19.1 — https://github.com/KaTeX/KaTeX (MIT License, Copyright (c) 2013-2020 Khan Academy and contributors)
+Taken from the official release asset katex.tar.gz
+(sha256 751e29ffb0c5bc184f08692a0aa905ff86a59ced07f635a27e72a7b7bc53036c): katex.min.js, katex.min.css, fonts/*.woff2.
+KaTeX fonts: SIL Open Font License 1.1.

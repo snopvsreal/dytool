@@ -1,174 +1,176 @@
 {% extends "base.html" %}
 {% from "_macros.html" import profile_line with context %}
 {% block title %}Cài đặt{% endblock %}
-{% block crumb %}Hệ thống › <b>Cài đặt</b>{% endblock %}
+{% block crumb %}<b>Cài đặt</b>{% endblock %}
 {% block main_class %}fit{% endblock %}
 {% block body %}
-<div class="set-wrap fit-fill-row"><div class="settings-page" data-keep-scroll="set">
+{% from "_vnav.html" import vnav %}
+{# CÀI ĐẶT GỌN 4 TAB (người dùng 2026-12-08 "giao diện cài đặt cảm giác không tối ưu"): trước 9 tab, mỗi tab 1 thẻ 1–2
+   dòng (trang trống trơn, phải bấm nhiều). Giờ 4 tab, mỗi tab vài mục (tiêu đề + danh sách dòng nhãn | ô chỉnh, không
+   khung thẻ), rộng tối đa ~880px. ?tab= cũ (giao-dien, sao-luu, go-loi…) mở đúng tab mới; link #id cũ vẫn tới đúng mục. #}
+{% set OLD_TAB = {'giao-dien': 'chung', 'thong-bao': 'chung', 'dien-thoai': 'chung', 'sao-luu': 'du-lieu',
+                  'dung-luong': 'du-lieu', 'go-loi': 'ung-dung', 'cap-nhat': 'ung-dung', 'thong-tin': 'ung-dung'} %}
+{% set qt = request.query_params.get('tab') or '' %}
+{% set qt = OLD_TAB.get(qt, qt) %}
+{% set ptab = qt if qt in ['chung', 'du-lieu', 'ung-dung'] else 'chung' %}
+{% set sgroups = [
+  ('', [
+    {'k': 'chung', 't': 'Chung', 'href': '?tab=chung', 'ic': '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'},
+    {'k': 'du-lieu', 't': 'Dữ liệu', 'href': '?tab=du-lieu', 'ic': '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5M3 12c0 1.7 4 3 9 3s9-1.3 9-3"/>'},
+    {'k': 'ung-dung', 't': 'Ứng dụng', 'href': '?tab=ung-dung', 'n': n_updates or '', 'ic': '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>'}])] %}
 <div class="head">
   <div><h1>Cài đặt</h1>
 </div>
 </div>
+<div class="vs-layout fit-fill-row set-v2" data-ptabs>
+{{ vnav(sgroups, ptab, 'Mục cài đặt', client=true) }}
+<div class="vs-pane" data-keep-scroll="set"><div class="settings-page">
 
-{# 1. Cập nhật — trang riêng /updates (2026-11-30) #}
-<a class="card updates upd-link" id="cap-nhat" href="/settings?upd=1" data-upd-open style="margin-top:0">
-  <b>Cập nhật</b>
-  <span class="muted small">Phiên bản {{ version }}{% if n_updates %} · <span class="warn-text">{{ n_updates }} bản mới</span>{% endif %}</span>
-  <span class="spacer"></span><span class="btn sm">Xem cập nhật</span></a>
-
-{# Giao diện: sáng / tối / theo Windows (script trong base.html bắt [data-theme-set], lưu localStorage dy-theme) #}
-<section class="section" id="giao-dien" aria-labelledby="h-theme">
-  <h2 id="h-theme">Giao diện</h2>
-  <div class="card">
-    <div class="set-row">
-      <div class="set-label"><b>Màu giao diện</b></div>
-      <div class="theme-seg theme-seg-lg" role="group" aria-label="Màu giao diện">
-        <button type="button" data-theme-set="light"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></svg><span>Sáng</span></button>
-        <button type="button" data-theme-set="dark"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M13.5 9.6A5.6 5.6 0 0 1 6.4 2.5a5.6 5.6 0 1 0 7.1 7.1z"/></svg><span>Tối</span></button>
-        <button type="button" data-theme-set="auto"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="2" y="3" width="12" height="8.5" rx="1.5"/><path d="M6 14h4"/></svg><span>Tự động</span></button>
+{# ---- CHUNG: giao diện, thông báo, điện thoại ---- #}
+<section class="set-panel" data-ptab-panel="chung" {{ 'hidden' if ptab != 'chung' }} aria-label="Chung">
+  <div class="set-sec" id="giao-dien">
+    <h2>Giao diện</h2>
+    <div class="set-list">
+      <div class="set-row">
+        <div class="set-label"><b>Màu giao diện</b></div>
+        <div class="theme-seg theme-seg-lg" role="group" aria-label="Màu giao diện">
+          <button type="button" data-theme-set="light"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></svg><span>Sáng</span></button>
+          <button type="button" data-theme-set="dark"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M13.5 9.6A5.6 5.6 0 0 1 6.4 2.5a5.6 5.6 0 1 0 7.1 7.1z"/></svg><span>Tối</span></button>
+          <button type="button" data-theme-set="auto"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="2" y="3" width="12" height="8.5" rx="1.5"/><path d="M6 14h4"/></svg><span>Tự động</span></button>
+        </div>
+      </div>
+      <div class="set-row">
+        <div class="set-label"><b>Bố cục</b></div>
+        <div class="theme-seg theme-seg-lg" role="group" aria-label="Bố cục">
+          <button type="button" data-layout-set="new"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11"/><path d="M5 2.5v11M10 2.5v11"/></svg><span>Mới</span></button>
+          <button type="button" data-layout-set="classic"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11"/><path d="M5 2.5v11"/><rect x="7" y="5" width="5.5" height="6"/></svg><span>Cũ</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="set-sec" id="thong-bao">
+    <h2>Thông báo</h2>
+    <div class="set-list">
+      <div class="set-row">
+        <div class="set-label"><b>Telegram</b></div>
+        {% include '_telegram.html' %}
+      </div>
+    </div>
+  </div>
+  <div class="set-sec" id="dien-thoai">
+    <h2>Điện thoại</h2>
+    <div class="set-list">
+      <div class="set-row">
+        <div class="set-label"><b>Mở trên điện thoại</b></div>
+        {% include '_remote.html' %}
       </div>
     </div>
   </div>
 </section>
 
-{# 2. AI & giọng nói #}
-<section class="section" id="ai" aria-labelledby="h-ai">
-  <h2 id="h-ai">AI & giọng nói</h2>
-  <div class="card">
-    <div class="set-row">
-      <div class="set-label"><b>AI</b></div>
-      <div hx-get="/partials/ai" hx-trigger="load" hx-swap="outerHTML"><p class="hint">Đang kiểm tra…</p></div>
-    </div>
-    <div class="set-row">
-      <div class="set-label"><b>Giọng nói</b></div>
-      <div>{% if vs_state == 'ok' %}<button class="btn" disabled title="Máy chủ giọng nói đang chạy">Đang chạy</button>
-        {% elif vs_state == 'starting' %}<button class="btn" disabled title="Đang nạp model giọng nói">Đang bật…</button>
-        {% else %}<button class="btn" hx-post="/services/voicestudio" hx-swap="none" hx-disabled-elt="this">Bật ngay</button>{% endif %}
-        <a class="btn" href="/voicestudio">Mở trang Giọng nói</a>
-</div>
-    </div>
-    <div class="set-row">
-      <div class="set-label"><b>Chạy lồng tiếng bằng</b></div>
-      {% with mode = voice_mode, devices = voice_devices, msg = '' %}{% include '_voice_device.html' %}{% endwith %}
-    </div>
-    <div class="set-row" id="elevenlabs">
-      <div class="set-label"><b>ElevenLabs</b></div>
-      {% include '_el_key.html' %}
+<script>
+  // link cũ tới mục đã chuyển đi (2026-12-12): AI / ElevenLabs -> Tài khoản; Giọng nói -> trang Giọng nói › Máy chủ
+  (() => { const go = {'#ai': '/accounts#ai', '#elevenlabs': '/accounts#elevenlabs', '#giong-noi': '/voicestudio?tab=server'}[location.hash];
+    if (go) location.replace(go); })();
+</script>
+{# Giọng nói (máy chủ, thiết bị, model): trang Giọng nói › Máy chủ; tài khoản AI / ElevenLabs / Hugging Face: trang
+   Tài khoản (người dùng 2026-12-12) #}
+
+{# ---- DỮ LIỆU: sao lưu / khôi phục (backup.py), dung lượng (diskclean.py) ---- #}
+<section class="set-panel" data-ptab-panel="du-lieu" {{ 'hidden' if ptab != 'du-lieu' }} aria-label="Dữ liệu">
+  <div class="set-sec" id="sao-luu">
+    <h2>Sao lưu</h2>
+    <div class="set-list">
+      <div class="set-row">
+        <div class="set-label"><b>Sao lưu dữ liệu</b></div>
+        <div><a class="btn primary" href="/settings/backup" hx-boost="false" download>Tải bản sao lưu</a></div>
+      </div>
+      <div class="set-row">
+        <div class="set-label"><b>Khôi phục</b></div>
+        <div id="restore-box">
+          <form hx-post="/settings/restore" hx-encoding="multipart/form-data" hx-target="#restore-msg" hx-swap="innerHTML"
+                hx-disabled-elt="find button" data-confirm-ok="Khôi phục"
+                hx-confirm="Khôi phục từ bản sao lưu? Kênh, nguồn, video, lịch hiện tại sẽ bị thay bằng dữ liệu trong file (dữ liệu hiện tại được sao lưu tự động trước).">
+            <input type="file" name="file" accept=".zip" required aria-label="File .zip sao lưu">
+            <button class="btn">Khôi phục</button>
+          </form>
+          <div id="restore-msg" style="margin-top:8px"></div>
+        </div>
+      </div>
     </div>
   </div>
-</section>
-
-{# Thông báo qua Telegram (notify.py) #}
-<section class="section" id="thong-bao" aria-labelledby="h-noti">
-  <h2 id="h-noti">Thông báo</h2>
-  <div class="card">
-    <div class="set-row">
-      <div class="set-label"><b>Telegram</b></div>
-      {% include '_telegram.html' %}
-    </div>
-  </div>
-</section>
-
-<section class="section" id="dien-thoai" aria-labelledby="h-phone">
-  <h2 id="h-phone">Điện thoại</h2>
-  <div class="card">
-    <div class="set-row">
-      <div class="set-label"><b>Mở trên điện thoại</b></div>
-      {% include '_remote.html' %}
-    </div>
-  </div>
-</section>
-
-{# Sao lưu / khôi phục (backup.py) #}
-<section class="section" id="sao-luu" aria-labelledby="h-bak">
-  <h2 id="h-bak">Sao lưu</h2>
-  <div class="card">
-    <div class="set-row">
-      <div class="set-label"><b>Sao lưu dữ liệu</b></div>
-      <div><a class="btn primary" href="/settings/backup" hx-boost="false" download>Tải bản sao lưu</a></div>
-    </div>
-    <div class="set-row">
-      <div class="set-label"><b>Khôi phục</b></div>
-      <div id="restore-box">
-        <form hx-post="/settings/restore" hx-encoding="multipart/form-data" hx-target="#restore-msg" hx-swap="innerHTML"
-              hx-disabled-elt="find button" data-confirm-ok="Khôi phục"
-              hx-confirm="Khôi phục từ bản sao lưu? Kênh, nguồn, video, lịch hiện tại sẽ bị thay bằng dữ liệu trong file (dữ liệu hiện tại được sao lưu tự động trước).">
-          <input type="file" name="file" accept=".zip" required aria-label="File .zip sao lưu">
-          <button class="btn">Khôi phục</button>
-        </form>
-        <div id="restore-msg" style="margin-top:8px"></div>
+  <div class="set-sec" id="dung-luong">
+    <h2>Dung lượng</h2>
+    <div class="set-list">
+      <div id="disk-box" hx-get="/partials/disk" hx-trigger="load" hx-swap="outerHTML">
+        <div class="set-row"><div class="set-label"><b>dytool đang dùng</b></div><div>Đang tính…</div></div>
       </div>
     </div>
   </div>
 </section>
 
-{# Dung lượng (diskclean.py) #}
-<section class="section" id="dung-luong" aria-labelledby="h-disk">
-  <h2 id="h-disk">Dung lượng</h2>
-  <div class="card">
-    <div id="disk-box" hx-get="/partials/disk" hx-trigger="load" hx-swap="outerHTML">
-      <div class="set-row"><div class="set-label"><b>dytool đang dùng</b></div><div>Đang tính…</div></div>
-    </div>
-  </div>
-</section>
-
-{# Gỡ lỗi (debugmode.py) #}
-<section class="section" id="go-loi" aria-labelledby="h-dbg">
-  <h2 id="h-dbg">Gỡ lỗi</h2>
-  <div class="card">
-    <div class="set-row">
-      <div class="set-label"><b>Xem trình duyệt khi đăng bài</b></div>
-      {% include '_debug.html' %}
-    </div>
-  </div>
-</section>
-
-{# 5. Thông tin #}
-<section class="section" id="thong-tin" aria-labelledby="h-info">
-  <h2 id="h-info">Thông tin</h2>
-  <div class="card">
-    <div class="set-row">
-      <div class="set-label"><b>Phiên bản</b></div>
-      <div>dytool {{ version or '?' }} · <a href="https://github.com/snopvsreal/dytool/releases" target="_blank" rel="noopener">Các bản phát hành</a></div>
-    </div>
-    <div class="set-row">
-      <div class="set-label"><b>Tăng tốc AI</b></div>
-      <div>
-        {% if accel.gpu %}
-          <span class="pill ok">GPU</span> <span class="small">{{ accel.card or 'card NVIDIA' }}</span>
-          <span class="small muted">· torch {{ accel.torch }}</span>
-        {% else %}
-          <span class="pill">CPU</span> <span class="small muted">torch {{ accel.torch or '?' }}</span>
-          <p class="hint">Có card NVIDIA: Start Menu › dytool - Cài đặt lại thư viện để dùng GPU.</p>
-        {% endif %}
+{# ---- ỨNG DỤNG: phiên bản + cập nhật, máy, thư mục, gỡ lỗi ---- #}
+<section class="set-panel" data-ptab-panel="ung-dung" {{ 'hidden' if ptab != 'ung-dung' }} aria-label="Ứng dụng">
+  <div class="set-sec" id="cap-nhat">
+    <h2>Phiên bản</h2>
+    <div class="set-list">
+      <div class="set-row">
+        <div class="set-label"><b>dytool {{ version or '?' }}</b></div>
+        <div class="row set-upd" style="gap:10px">
+          {% if n_updates %}<span class="warn-text">{{ n_updates }} bản cập nhật</span>{% else %}<span class="muted">Đang dùng bản mới nhất</span>{% endif %}
+          <span class="spacer"></span>
+          <a class="btn {{ 'primary' if n_updates }}" href="/settings?upd=1" data-upd-open>Xem cập nhật</a>
+          <a class="btn ghost" href="https://github.com/snopvsreal/dytool/releases" target="_blank" rel="noopener">Các bản phát hành</a>
+        </div>
       </div>
     </div>
-    <div class="set-row">
-      <div class="set-label"><b>Dữ liệu</b></div>
-      <div><code class="path">{{ data_dir }}</code>
-        <form method="post" action="/settings/open-folder" style="margin-top:8px">
-          <button class="btn sm" name="which" value="data">Mở thư mục dữ liệu</button>
-          <button class="btn sm ghost" name="which" value="root">Mở thư mục cài đặt</button></form></div>
+  </div>
+  <div class="set-sec" id="thong-tin">
+    <h2>Máy và thư mục</h2>
+    <div class="set-list">
+      <div class="set-row">
+        <div class="set-label"><b>Tăng tốc AI</b></div>
+        <div>
+          {% if accel.gpu %}
+            <span class="pill ok">GPU</span> <span class="small">{{ accel.card or 'card NVIDIA' }}</span>
+            <span class="small muted">· torch {{ accel.torch }}</span>
+          {% else %}
+            <span class="pill off">CPU</span> <span class="small muted">torch {{ accel.torch or '?' }}</span>
+            <p class="hint">Có card NVIDIA: Start Menu › dytool - Cài đặt lại thư viện để dùng GPU.</p>
+          {% endif %}
+        </div>
+      </div>
+      <div class="set-row">
+        <div class="set-label"><b>Dữ liệu</b></div>
+        <div><code class="path">{{ data_dir }}</code>
+          <form method="post" action="/settings/open-folder" class="row" style="gap:6px; margin-top:8px">
+            <button class="btn sm" name="which" value="data">Mở thư mục dữ liệu</button>
+            <button class="btn sm ghost" name="which" value="root">Mở thư mục cài đặt</button></form></div>
+      </div>
+      <div class="set-row">
+        <div class="set-label"><b>File cấu hình</b></div>
+        <div><code class="path">{{ config_file }}</code></div>
+      </div>
     </div>
-    <div class="set-row">
-      <div class="set-label"><b>File cấu hình</b></div>
-      <div><code class="path">{{ config_file }}</code></div>
+  </div>
+  <div class="set-sec" id="go-loi">
+    <h2>Gỡ lỗi</h2>
+    <div class="set-list">
+      <div class="set-row">
+        <div class="set-label"><b>Xem trình duyệt khi đăng bài</b></div>
+        {% include '_debug.html' %}
+      </div>
+      {# chỗ thử của bộ biến hình công thức (trước: mục "Thử biến hình" ở menu Create — kế hoạch UI/UX đợt A) #}
+      <div class="set-row">
+        <div class="set-label"><b>Phòng thử MathFX</b></div>
+        <div><a class="btn sm" href="/made/math/lab">Mở phòng thử</a></div>
+      </div>
     </div>
   </div>
 </section>
-</div>
+</div></div>
 {# link cũ (trước 0.7.1): /settings#douyin -> Tài khoản › Douyin, /settings#trinh-duyet -> trang Trình duyệt #}
 <script>(() => { const m = {'#douyin': '/accounts#douyin', '#trinh-duyet': '/browsers'}[location.hash]; if (m) location.replace(m); })();</script>
-<aside class="g-toc" aria-label="Mục lục cài đặt">
-  <p class="small muted">Mục lục</p>
-  <a href="#giao-dien">Giao diện</a>
-  <a href="#ai">AI &amp; giọng nói</a>
-  <a href="#thong-bao">Thông báo</a>
-  <a href="#dien-thoai">Điện thoại</a>
-  <a href="#sao-luu">Sao lưu</a>
-  <a href="#dung-luong">Dung lượng</a>
-  <a href="#go-loi">Gỡ lỗi</a>
-  <a href="#thong-tin">Thông tin</a>
-</aside>
+
 </div>
 {% endblock %}

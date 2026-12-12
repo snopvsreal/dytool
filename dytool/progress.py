@@ -12,7 +12,7 @@ import time
 import weakref
 
 _lock = threading.Lock()
-STATE: dict = {"task": None}
+STATE: dict = {"task": None, "last": None}
 _cancel = threading.Event()
 _ctl = {"owner": None, "no_return": False}
 _procs: "weakref.WeakSet[subprocess.Popen]" = weakref.WeakSet()
@@ -34,6 +34,26 @@ def begin(kind: str, title: str, page: str = "", video: str = "", caption: str =
                          "started": time.time(), "steps": [], "detail": "", "stopping": False}
 
 
+def plan(stages: list) -> None:
+    """Khai báo trước các giai đoạn của việc (người dùng 2026-12-06: hộp Chạy tự động hiện ĐỦ các bước ngay từ đầu,
+    không hiện dần). stages = [(tên, (từ khoá, …)), …] theo đúng thứ tự làm; step() có tên chứa 1 từ khoá (chữ
+    thường) = đang ở giai đoạn đó. Không khớp giai đoạn nào thì bước đó thuộc giai đoạn đang chạy. Giai đoạn bị nhảy
+    qua (không có bước nào) = "bỏ qua"."""
+    with _lock:
+        t = STATE["task"]
+        if t:
+            t["plan"] = [{"name": n, "keys": tuple(k.lower() for k in keys)} for n, keys in stages]
+            t["at"] = -1
+
+
+def _stage_of(t: dict, name: str) -> int:
+    pl, at, low = t.get("plan") or [], t.get("at", -1), name.lower()
+    for i in range(max(at, 0), len(pl)):          # ưu tiên giai đoạn hiện tại trở đi (không lùi lại)
+        if any(k in low for k in pl[i]["keys"]):
+            return i
+    return max(at, 0) if pl else -1
+
+
 def check() -> None:
     """Ném Cancelled nếu người dùng đã bấm Dừng (gọi trong vòng lặp dài). Chỉ tác dụng trên luồng đang làm việc."""
     if _cancel.is_set() and threading.get_ident() == _ctl["owner"] and not _ctl["no_return"]:
@@ -51,7 +71,10 @@ def step(name: str, detail: str = "") -> None:
         for s in t["steps"]:
             if s["end"] is None:
                 s["end"] = now
-        t["steps"].append({"name": name, "start": now, "end": None})
+        st = _stage_of(t, name)
+        if st >= 0:
+            t["at"] = max(t.get("at", -1), st)
+        t["steps"].append({"name": name, "start": now, "end": None, "stage": t.get("at", -1)})
         t["detail"] = detail
 
 
@@ -64,16 +87,35 @@ def detail(text: str) -> None:
 
 def no_return() -> None:
     """Sắp bấm nút đăng / lên lịch cuối cùng: từ đây không dừng nữa (dừng thì không biết bài đã lên chưa)."""
-    check()                    # bấm Dừng ngay trước đó thì vẫn kịp dừng
-    with _lock:
+    with _lock:                # kiểm tra + đặt cờ trong cùng khoá: cancel() không chen vào giữa được
+        check()                # bấm Dừng ngay trước đó thì vẫn kịp dừng
         _ctl["no_return"] = True
 
 
 def end() -> None:
     with _lock:
+        t = STATE["task"]
+        if t:       # việc vừa xong -> thanh Chạy tự động báo "Xong / Lỗi" (app.run_last đọc kết quả theo trạng thái video)
+            STATE["last"] = {"kind": t["kind"], "title": t["title"], "page": t["page"], "video": t["video"],
+                             "stopped": bool(t["stopping"] or _cancel.is_set()), "at": time.time(),
+                             "id": int(time.time() * 1000)}
         STATE["task"] = None
         _ctl.update(owner=None, no_return=False)
         _cancel.clear()
+
+
+def last() -> dict | None:
+    """Việc vừa kết thúc gần nhất (begin -> end), None nếu chưa có / đã bỏ qua (dismiss)."""
+    with _lock:
+        x = STATE.get("last")
+        return dict(x) if x else None
+
+
+def dismiss(lid: int) -> None:
+    """Người dùng bấm × trên dòng báo lỗi của thanh Chạy tự động."""
+    with _lock:
+        if STATE.get("last") and STATE["last"]["id"] == lid:
+            STATE["last"] = None
 
 
 def cancelled() -> bool:
@@ -109,9 +151,16 @@ def snapshot() -> dict | None:
         if not t:
             return None
         now = time.time()
-        return {**t, "elapsed": now - t["started"], "no_return": _ctl["no_return"],
-                "steps": [{**s, "secs": (s["end"] or now) - s["start"], "running": s["end"] is None}
-                          for s in t["steps"]]}
+        steps = [{**s, "secs": (s["end"] or now) - s["start"], "running": s["end"] is None} for s in t["steps"]]
+        stages = []
+        at = t.get("at", -1)
+        for i, g in enumerate(t.get("plan") or []):
+            mine = [s for s in steps if s.get("stage") == i]
+            state = "run" if i == at else ("todo" if i > at else ("done" if mine else "skip"))
+            stages.append({"name": g["name"], "state": state, "secs": sum(s["secs"] for s in mine),
+                           "cur": mine[-1]["name"] if (state == "run" and mine) else ""})
+        return {**t, "elapsed": now - t["started"], "no_return": _ctl["no_return"], "steps": steps,
+                "stages": stages, "stage_at": at}
 
 
 def _track_children() -> None:

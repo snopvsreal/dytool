@@ -15,8 +15,8 @@ LOGO = draw(1024)
 
 # nền: dải màu đậm của icon (mực) chuyển sang xanh ngọc ở đáy, giống ô logo phóng to
 THEMES = {
-    "light": ((19, 47, 76), (10, 126, 164)),
-    "dark": ((17, 24, 36), (12, 74, 104)),
+    "light": ((18, 32, 30), (15, 118, 110)),
+    "dark": ((14, 20, 19), (12, 74, 68)),
 }
 
 

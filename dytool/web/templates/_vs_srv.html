@@ -1,0 +1,18 @@
+{# Ô trạng thái máy chủ giọng nói đầu menu trang Giọng nói (V1, docs/voice-ui-plan.md) — thay băng trạng thái từng mục.
+   Bấm = mục Máy chủ. Máy chủ tắt không chặn gì: bấm nút chính ở mục nào cũng tự bật. #}
+{% set st = info.state %}{% set m = info.model or {} %}{% set dl = info.download or {} %}
+{% if st == 'ok' and m.get('loaded') %}{% set lvl, txt = 'ok', ('Sẵn sàng · CPU' if m.get('fallback') else 'Sẵn sàng') %}
+{% elif st == 'ok' and m.get('state') == 'error' %}{% set lvl, txt = 'err', 'Nạp model lỗi' %}
+{% elif st == 'ok' %}{% set lvl, txt = 'warn', 'Đang nạp model' ~ (' · ' ~ m.progress ~ '%' if m.get('progress') else '…') %}
+{% elif st == 'starting' %}{% set lvl, txt = 'warn', 'Đang bật…' %}
+{% elif st == 'missing' and dl.phase in ('downloading', 'verifying') %}{% set lvl, txt = 'warn', 'Đang tải model · ' ~ ((dl.done or 0) * 100 // (dl.total or 1)) ~ '%' %}
+{% elif st == 'missing' %}{% set lvl, txt = 'err', 'Chưa có model' %}
+{% elif st == 'checking' %}{% set lvl, txt = 'off', 'Đang kiểm tra…' %}
+{% else %}{% set lvl, txt = 'off', 'Tắt · tự bật khi cần' %}{% endif %}
+<div class="vs-srv {{ lvl }}" id="vs-srv" hx-get="/partials/vs-srv" hx-swap="outerHTML"
+     hx-trigger="every 4s [!document.hidden], vs-changed from:body">
+  <a href="/voicestudio?tab=server" class="vs-srv-l" title="Máy chủ giọng nói — bật / tắt, model, nhật ký">
+    <span class="vs-srv-dot" aria-hidden="true"></span>
+    <span class="vs-srv-t"><b>Máy chủ</b><small>{{ txt }}</small></span></a>
+  {% if st == 'off' %}<button type="button" class="btn sm" hx-post="/voicestudio/start" hx-swap="none" hx-disabled-elt="this">Bật</button>{% endif %}
+</div>

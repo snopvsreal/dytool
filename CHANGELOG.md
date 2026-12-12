@@ -8,6 +8,26 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.11.0] — 2026-12-12
+
+**dytool Create — tự dựng video toán · giao diện kiểu Claude, trình duyệt ngay trong app · trang Giọng nói làm lại · G-OmniVoice**
+
+- ✨ **dytool Create** — khu riêng để tự dựng video, tách hẳn khỏi Reup (chỉ dùng chung tài khoản). Bấm chữ **dytool** ở góc trên trái để chuyển khu. Có Tổng quan, Ý tưởng (trò chuyện với AI để nghĩ ý tưởng video), Tạo video, Thư viện, Dạng bài, Cài đặt video.
+- ✨ **Video toán tư duy**: tìm quy luật dãy số, tính nhẩm, hình khối, bài toán đố — đề và đáp án do máy tính, kiểm tra lại bằng cách khác; giọng đọc, đếm ngược "Hết giờ!", lời giải hiện theo giọng.
+- ✨ **Giải toán hoạt họa**: phương trình, bất phương trình (có trục số), hằng đẳng thức, rút gọn phân thức, tìm giá trị nhỏ nhất / lớn nhất, phương trình chứa ẩn ở mẫu, kiểu "Tìm chỗ sai" — công thức biến hình từng bước. Gõ hoặc dán ảnh đề có sẵn, sửa từng bước trước khi dựng; mã đề để tạo lại đúng đề đó.
+- ✨ **Bảng bên phải kiểu Claude**: video, Cài đặt kênh, Chạy tự động, nhật ký, cập nhật mở thành tab cạnh trang, không che trang. Kéo để đổi rộng, mở rộng / ẩn, nút **+** mở tab mới.
+- ✨ **Trình duyệt ngay trong app**: link Douyin / Facebook / TikTok mở trong tab bên phải bằng đúng hồ sơ trình duyệt của tài khoản; đăng nhập Facebook / TikTok / Douyin / ElevenLabs cũng diễn ra ở đây. Captcha Douyin hiện thanh dịch câu hỏi ngay trên tab. Đăng nhập Google bằng passkey dùng hộp Windows Hello.
+- ✨ **Trang Giọng nói làm lại**: Trang chủ, Đọc (khung soạn + thanh phát có sóng âm thật), đọc nhiều dòng, sách, truyện, đổi giọng, lồng tiếng video, giọng → chữ; Kho giọng / phát âm / lịch sử dạng danh sách + chi tiết; máy chủ tắt vẫn xem được kho và tự bật khi cần đọc.
+- ✨ **ElevenLabs kiểu Voice Library**: tìm, lọc, sắp xếp, giọng thịnh hành, cuộn tải thêm; xem giọng mặc định không cần đăng nhập.
+- ✨ **Model giọng đọc G-OmniVoice** (tinh chỉnh tiếng Việt, tuỳ chọn) ở Giọng nói › Máy chủ — mặc định vẫn OmniVoice. Nút **Đăng nhập Hugging Face** tự lấy quyền tải và đồng ý điều khoản model.
+- 🎨 **Mọi tài khoản ở trang Tài khoản**: Douyin, Facebook, TikTok, AI (Claude / Codex / Gemini CLI), ElevenLabs, Hugging Face. Cài đặt gọn còn Chung · Dữ liệu · Ứng dụng; cài đặt giọng nói nằm ở Giọng nói › Máy chủ.
+- 🎨 Cài đặt kênh thành trang riêng (Video · Cài đặt); ghim kênh lên menu trái; khung Hoạt động gộp Đang chạy · Nhật ký · Cập nhật; menu trái và thanh trên làm lại, icon app mới.
+- 🛠️ Nghe mẫu giọng dài hơn 4 giây không còn bị cắt giữa chừng; câu rất ngắn ("Chào mừng") không còn bị đọc thêm tiếng lạ.
+- 🛠️ Tự lưu tab Edit & lồng tiếng của Cài đặt kênh không còn báo lỗi; mới mở app bấm trang không còn chậm; menu chọn khu bấm nhiều lần vẫn mở.
+- ⚡ Bỏ hiệu ứng vạch chạy làm WebView tốn CPU lúc đứng yên — bấm đâu cũng phản hồi nhanh hơn.
+
+---
+
 ## [0.10.0] — 2026-12-05
 
 **Giọng nói làm được hết việc của VoiceStudio · ElevenLabs: đăng nhập lấy key, nghe & lưu preview · soát toàn app**

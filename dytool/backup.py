@@ -108,7 +108,8 @@ def restore(store, data: Path, zip_path: Path, version: str = "") -> dict:
         while kept.exists():
             n += 1
             kept = auto_dir / f"auto-before-restore-{stamp}-{n}.zip"
-        auto.replace(kept)
+        import shutil
+        shutil.move(str(auto), str(kept))     # thư mục tạm (C:) khác ổ dữ liệu (D:) -> Path.replace lỗi, move thì chép
         with store.lock:
             src.backup(store.conn)
             store.migrate()         # bản sao lưu từ bản dytool cũ: thêm cột còn thiếu

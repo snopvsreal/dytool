@@ -123,7 +123,7 @@ def review_ready(channel: str) -> None:
 
 
 def _flush_loop() -> None:
-    global _last_review
+    global _last_review, _flusher
     while True:
         wait = _last_review + REVIEW_EVERY - time.time()
         if wait > 0:
@@ -132,7 +132,10 @@ def _flush_loop() -> None:
         with _lock:
             n, names = _pending["review"], list(_pending["names"])
             _pending["review"], _pending["names"] = 0, []
-        if not n:
-            return
+            if not n:
+                # thôi chạy NGAY TRONG khoá: review_ready gọi sát lúc này sẽ thấy _flusher = None và bật luồng mới
+                # (trước: nó thấy luồng còn sống, không bật -> tin bị giữ tới lần có video chờ duyệt kế)
+                _flusher = None
+                return
         _last_review = time.time()
         _bg(f"dytool · Có {n} video mới chờ duyệt ({', '.join(names)[:200]}) — mở dytool › Hôm nay để duyệt.")

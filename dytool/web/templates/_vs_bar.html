@@ -1,0 +1,40 @@
+{# Thanh phát ở đáy khung soạn trang Đọc (key speak) — luôn có chỗ: chưa đọc / đang đọc / đã đọc / lỗi.
+   Nằm trong form Đọc nên không dùng <form> (form lồng nhau không chạy) #}
+{% set m = (t.meta if t else {}) or {} %}
+<div class="vs-job sd-bar{{ ' is-' ~ t.state if t else ' is-none' }}" id="job-{{ key }}" aria-live="polite"
+     {% if t and t.state == 'run' %}hx-get="/partials/vs-job?key={{ key }}" hx-trigger="every 2s [!document.hidden]" hx-swap="outerHTML"{% endif %}>
+  {% if t and t.state == 'ok' %}
+    <audio data-sd-audio {{ 'autoplay' if fresh }} preload="auto" src="/voicestudio/job.wav?key={{ key }}&amp;t={{ t.at|int }}"></audio>
+    <button type="button" class="sd-pb" data-sd-toggle aria-label="Phát / tạm dừng"><svg class="i-play" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z" fill="currentColor"/></svg><svg class="i-pause" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor"/></svg></button>
+    <div class="sd-pm"><b title="{{ t.label }}">{{ t.label }}</b>
+      <span>{{ t.voice or 'Bản đọc' }}{% if m.seed is not none and m.seed != '' %} · seed {{ m.seed }}{% endif %}</span></div>
+    <div class="sd-track" data-sd-seek role="slider" aria-label="Vị trí phát" tabindex="0"><i></i><span class="sd-wv" data-sd-wave aria-hidden="true"></span></div>
+    <span class="sd-pt" data-sd-time>0:00 / {{ '%d:%02d'|format(((m.duration or 0)|int) // 60, ((m.duration or 0)|int) % 60) }}</span>
+    {% if m.seed is not none and m.seed != '' %}<button type="button" class="btn sm ghost" data-keep-seed="{{ m.seed }}" title="Dùng lại seed {{ m.seed }} — đọc tiếp ra đúng giọng này" aria-label="Dùng lại seed"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg><span class="sd-long2">Dùng lại seed</span></button>{% endif %}
+    {% with src = 'job:' ~ key %}{% include "_vs_dl.html" %}{% endwith %}
+    {% if m.id %}
+    <details class="kl-more">
+      <summary class="btn sm ghost icon" aria-label="Thao tác khác" title="Lưu thành giọng">⋯</summary>
+      <div class="kl-pop">
+        <div class="row" style="gap:6px; padding:6px">
+          <label for="sv-{{ key }}" class="sr-only">Tên giọng</label>
+          <input id="sv-{{ key }}" type="text" name="save_name" maxlength="40" placeholder="Lưu thành giọng: tên" style="flex:1">
+          <button type="button" class="btn sm primary" hx-post="/voicestudio/history/{{ m.id }}/save-voice"
+                  hx-include="#sv-{{ key }}" hx-swap="none" hx-disabled-elt="this">Lưu</button></div>
+      </div>
+    </details>
+    {% endif %}
+    {% if fresh %}<i hidden hx-get="/partials/vs-sd-hist" hx-trigger="load" hx-target="#sd-hist" hx-swap="innerHTML"></i>{% endif %}
+  {% elif t and t.state == 'run' %}
+    <span class="sd-pb is-run"><span class="spin" aria-hidden="true"></span></span>
+    <div class="sd-pm"><b title="{{ t.label }}">{{ t.label }}</b><span>Đang đọc… {{ ((time.time() - t.at)|int) }} giây</span></div>
+    <div class="sd-track is-run" aria-hidden="true"><span class="sd-wv">{% for i in range(40) %}<b style="--h:{{ 18 + ((i * 37) % 11) * 6 }}%;--d:{{ (i % 8) * 0.12 }}s"></b>{% endfor %}</span></div>
+  {% elif t and t.state == 'err' %}
+    <span class="sd-pb is-err" aria-hidden="true">!</span>
+    <div class="sd-pm"><b>Không đọc được</b><span class="sd-err" title="{{ t.msg }}">{{ t.msg }}</span></div>
+  {% else %}
+    <span class="sd-pb is-off" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z" fill="currentColor"/></svg></span>
+    <div class="sd-pm"><b>Chưa có bản đọc</b></div>
+    <div class="sd-track is-flat" aria-hidden="true"></div>
+  {% endif %}
+</div>

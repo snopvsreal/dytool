@@ -480,7 +480,7 @@ _MONTHS = {1: ("jan",), 2: ("feb",), 3: ("mar",), 4: ("apr",), 5: ("may",), 6: (
            8: ("aug",), 9: ("sep",), 10: ("oct",), 11: ("nov",), 12: ("dec",)}
 
 
-def _date_ok(shown: str, when) -> bool:
+def _date_ok(shown: str, when, md: bool | None = None) -> bool:
     """Ô ngày hiện đúng ngày cần hẹn chưa — chấp nhận mọi kiểu Facebook hiện (người dùng 2026-11-30: "không điền được
     giờ lên lịch" — trước so đúng chữ "30 Tháng 11, 2026", đổi hồ sơ sang vi-VN thì Facebook hiện "30 thg 11, 2026" /
     "30/11/2026" -> báo lỗi dù đã điền đúng): có ngày + năm, và có tháng (số hoặc tên tháng tiếng Anh)."""
@@ -489,6 +489,12 @@ def _date_ok(shown: str, when) -> bool:
     nums = [int(x) for x in re.findall(r"\d+", t)]
     if when.day not in nums or when.year not in nums:
         return False
+    # chỉ toàn số ("05/11/2026"): phải đúng thứ tự placeholder đã gõ (md = mm/dd) — không thì 5/11 và 11/5 đều "đúng"
+    if md is not None and len(nums) == 3 and not re.search(r"[a-zà-ỹ]", t):
+        a, b = (nums[1], nums[0]) if md else (nums[0], nums[1])      # (ngày, tháng)
+        yi = [i for i, n in enumerate(nums) if n == when.year]
+        if yi and yi[-1] == 2:
+            return (a, b) == (when.day, when.month)
     return when.month in [n for n in nums if n != when.year] or any(m in t for m in _MONTHS[when.month])
 
 
@@ -498,10 +504,11 @@ def _time_ok(shown: str, when) -> bool:
     t = re.sub(r"\s+", "", (shown or "").lower())
     h12 = when.hour % 12 or 12
     pm = when.hour >= 12
+    ampm = re.search(r"am|pm|sa|ch", t)     # có chữ buổi = kiểu 12 giờ: "12:30 AM" KHÔNG phải 12:30 trưa
     for h, mm in re.findall(r"(\d{1,2}):?(\d{2})", t):
         if int(mm) != when.minute:
             continue
-        if int(h) == when.hour:
+        if int(h) == when.hour and not ampm:
             return True
         if int(h) == h12 and (("ch" in t or "pm" in t) if pm else ("sa" in t or "am" in t)):
             return True
@@ -575,7 +582,7 @@ def _set_schedule(page, when, log_dir: Path | None = None, stamp: str = "") -> N
         pass
     if twelve:
         row += " " + (ap.input_value() or ap.get_attribute("aria-valuetext") or "")
-    if not _date_ok(shown_date, when) or not _time_ok(row, when):
+    if not _date_ok(shown_date, when, ph.startswith("mm")) or not _time_ok(row, when):
         hint = (f"cần {when:%d/%m/%Y %H:%M}, ô ngày hiện '{shown_date}', ô giờ hiện '{re.sub(r'\s+', ' ', row).strip()[:40]}'")
         if log_dir is not None:
             raise _stuck(page, log_dir, stamp, "Điền giờ lên lịch", hint)
@@ -652,9 +659,13 @@ def publish(data_dir: Path, video: Path, caption: str, cfg: dict, dry_run: bool 
             ctx.close()
             raise FBError("Phiên Facebook hết hạn. Chạy `uv run dytool fb-login`.")
         from . import progress
-        page = ctx.new_page()
-        page.set_default_timeout(ACTION_MS)
-        page.set_default_navigation_timeout(NAV_MS)
+        try:        # lỗi ngay khi mở tab: vẫn phải đóng phiên (không thì hồ sơ ẩn chạy mãi, _inuse không giảm)
+            page = ctx.new_page()
+            page.set_default_timeout(ACTION_MS)
+            page.set_default_navigation_timeout(NAV_MS)
+        except Exception:
+            ctx.close()
+            raise
         try:
             progress.step("Mở Meta Business Suite")
             page.goto(COMPOSER.format(asset_id=asset_id), wait_until="domcontentloaded", timeout=NAV_MS)
@@ -749,8 +760,10 @@ def publish(data_dir: Path, video: Path, caption: str, cfg: dict, dry_run: bool 
             progress.step("Facebook kiểm tra bản quyền")
             # chờ Facebook kiểm tra bản quyền
             verdict = "unknown"
+            cap_low = (caption or "").lower()
             for _ in range(COPYRIGHT_TRIES):
-                body = page.inner_text("body").lower()
+                # bỏ chữ caption khỏi trang: caption có "an toàn để đăng" không được coi là Facebook đã báo an toàn
+                body = page.inner_text("body").lower().replace(cap_low, " ") if cap_low else page.inner_text("body").lower()
                 if any(t in body for t in SAFE_TEXTS):
                     verdict = "safe"
                     break
@@ -788,10 +801,14 @@ def publish(data_dir: Path, video: Path, caption: str, cfg: dict, dry_run: bool 
                 if any(w in page.url for w in ("/login", "checkpoint")):
                     raise FBError("Facebook chuyển sang trang đăng nhập / kiểm tra bảo mật sau khi bấm "
                                   f"{final} — chưa chắc đã đăng, xem ảnh trong data/fb_logs")
-            page.screenshot(path=str(log_dir / f"{stamp}_{video.stem}_done.png"))
-            if ok and _btn(page, L_DONE).count():
-                _btn(page, L_DONE).first.click()
-                page.wait_for_timeout(1500)
+            try:    # bài đã lên: lỗi chụp ảnh / bấm Xong không được làm lượt đăng bị coi là lỗi
+                page.screenshot(path=str(log_dir / f"{stamp}_{video.stem}_done.png"))
+                if ok and _btn(page, L_DONE).count():
+                    _btn(page, L_DONE).first.click()
+                    page.wait_for_timeout(1500)
+            except Exception:       # noqa: BLE001
+                if not ok:
+                    raise
             if not ok:
                 raise FBError("Không xác nhận được đã đăng — xem ảnh trong data/fb_logs")
             return {"status": "scheduled" if schedule_at else "published", "copyright": verdict, "url": page.url,
@@ -1050,7 +1067,8 @@ def match_posts(videos: list[dict], posts: list[dict]) -> dict[str, dict]:
                 continue
             np_ = _norm(p["title"])
             if nv:
-                if not (nv == np_ or (len(nv) >= 12 and (np_.startswith(nv[:40]) or nv.startswith(np_[:40])))):
+                if not (nv == np_ or (len(nv) >= 12 and len(np_) >= 12
+                                      and (np_.startswith(nv[:40]) or nv.startswith(np_[:40])))):
                     continue
             elif np_:
                 continue

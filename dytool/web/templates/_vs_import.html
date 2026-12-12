@@ -1,5 +1,6 @@
-{# Kết quả bước 1 của Nhập giọng từ link (voicelab_routes.py): đang tải -> tự hỏi lại 2 s / lần; xong -> nghe lại +
-   xác nhận quyền + lưu. Không xác nhận thì không lưu được (máy chủ cũng kiểm tra). #}
+{# Ô "Nhập mẫu" (voicelab_routes.py): đoạn mẫu tải từ link HOẶC từ nút "Dùng làm mẫu" ở tab ElevenLabs (src eleven,
+   chỉ giọng của chính tài khoản) -> nghe lại + xác nhận quyền + lưu; có câu thử thì lưu xong đọc ngay câu đó bằng giọng
+   vừa lưu (thu.wav). Đang chạy -> tự hỏi lại 2 s / lần. Không xác nhận thì không lưu được (máy chủ cũng kiểm tra). #}
 <div class="vs-job vs-task" id="task-{{ key }}" aria-live="polite"
      {% if t and t.state == 'run' %}hx-get="/partials/vs-task?key={{ key }}" hx-trigger="every 2s [!document.hidden]" hx-swap="outerHTML"{% endif %}>
   {% if t and t.state == 'run' %}
@@ -12,17 +13,45 @@
         <button type="button" class="btn sm ghost danger" hx-post="/voicestudio/task/{{ key }}/stop" hx-target="#task-{{ key }}" hx-swap="outerHTML">Dừng</button>
       {% else %}<span class="small muted">Đang dừng…</span>{% endif %}
     </div>
+  {% elif t and t.saved and t.state in ('ok', 'err', 'stopped') %}
+    {# đã lưu giọng -> câu thử đọc bằng OmniVoice #}
+    <div style="width:100%" data-vi-saved="{{ t.saved.id }}">
+      <p class="small" style="margin:0 0 6px">Đã lưu giọng <b>{{ t.saved.name }}</b></p>
+      {% if t.state == 'ok' and 'thu.wav' in t.files %}
+        <audio controls preload="metadata" src="/voicestudio/task/vimport/file/thu.wav?t={{ (t.end or t.at)|int }}" aria-label="Câu thử bằng giọng {{ t.saved.name }}" style="width:100%"></audio>
+        <p class="small muted" style="margin:2px 0 0">{{ t.test }}{% if t.secs %} · {{ '%.1f'|format(t.secs) }} giây{% endif %}{% if t.gen %} · đọc mất {{ '%.1f'|format(t.gen) }} giây{% endif %}</p>
+      {% elif t.state == 'err' %}
+        <span class="hint" style="margin:0; color:var(--err-text)">{{ t.msg }}</span>
+      {% else %}<span class="small muted">Đã dừng.</span>{% endif %}
+      <form hx-post="/voicestudio/voices/link/try" hx-target="#task-{{ key }}" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
+        <label for="vi-test">Câu thử</label>
+        <textarea id="vi-test" name="test_text" rows="2" maxlength="500" required placeholder="Gõ câu khác để nghe giọng này">{{ t.test or '' }}</textarea>
+        <div class="row" style="gap:8px; margin-top:8px; flex-wrap:wrap">
+          <button type="submit" class="btn primary">Đọc thử</button>
+          <a class="btn" href="/voicestudio?tab=speak&amp;v={{ t.saved.id }}">Đọc văn bản</a>
+          <button type="button" class="btn ghost" hx-post="/voicestudio/voices/link/clear" hx-target="#task-{{ key }}" hx-swap="outerHTML">Xong</button>
+        </div>
+      </form>
+    </div>
   {% elif t and t.state == 'ok' and 'mau.wav' in t.files %}
     {% set inf = t.info or {} %}
-    <form style="width:100%" hx-post="/voicestudio/voices/link/save" hx-disabled-elt="find button[type=submit]">
+    {% set el_src = t.src == 'eleven' %}
+    <form style="width:100%" hx-post="/voicestudio/voices/link/save" hx-target="#task-{{ key }}" hx-swap="outerHTML"
+          hx-disabled-elt="find button[type=submit]" data-vi-src="{{ t.src or 'link' }}" data-vi-title="{{ inf.title or '' }}">
       <p class="small" style="margin:0 0 6px"><b class="trunc" style="display:inline-block; max-width:100%">{{ inf.title or 'Video' }}</b><br>
-        <span class="muted">{{ inf.uploader }}{{ ' · ' if inf.uploader }}đoạn {{ '%d:%02d'|format((inf.start or 0)//60, (inf.start or 0)%60) }}, {{ inf.length }} giây{{ ' · đã bỏ nhạc nền' if inf.separated }}</span></p>
-      <audio controls preload="metadata" src="/voicestudio/task/vimport/file/mau.wav?t={{ t.at|int }}" aria-label="Đoạn mẫu" style="width:100%"></audio>
+        <span class="muted">{{ inf.uploader }}{{ ' · ' if inf.uploader }}{% if el_src %}{{ inf.length }} giây{% else %}đoạn {{ '%d:%02d'|format((inf.start or 0)//60, (inf.start or 0)%60) }}, {{ inf.length }} giây{% endif %}{{ ' · đã bỏ nhạc nền' if inf.separated }}</span></p>
+      <audio controls preload="metadata" src="/voicestudio/task/vimport/file/mau.wav?t={{ t.at|int }}" aria-label="Đoạn mẫu {{ inf.title or '' }}" style="width:100%"></audio>
       <label for="vi-name">Tên giọng</label>
-      <input id="vi-name" type="text" name="name" maxlength="40" required autocomplete="off" placeholder="vd. Giọng của tôi">
+      <input id="vi-name" type="text" name="name" maxlength="40" required autocomplete="off" value="{{ t.name or '' }}" placeholder="vd. Giọng của tôi">
       <label for="vi-text">Lời nói trong đoạn</label>
       <textarea id="vi-text" name="ref_text" rows="2" maxlength="1000" placeholder="Để trống = tự nghe ra chữ"></textarea>
-      <input type="hidden" name="language" value="{{ t.lang or 'vi' }}">
+      {% if t.langs %}
+        <label for="vi-lang">Ngôn ngữ</label>
+        <select id="vi-lang" name="language">{% for c, n in t.langs %}<option value="{{ c }}" {{ 'selected' if c == t.lang }}>{{ n }}</option>{% endfor %}</select>
+      {% else %}<input type="hidden" name="language" value="{{ t.lang or 'vi' }}">{% endif %}
+      <label for="vi-test">Câu thử</label>
+      <textarea id="vi-test" name="test_text" rows="2" maxlength="500" {{ 'autofocus' if el_src }}
+                placeholder="Lưu xong đọc ngay câu này bằng giọng mới (để trống = chỉ lưu)"></textarea>
       <fieldset class="vi-basis" style="border:0; padding:0; margin:10px 0 0">
         <legend class="small"><b>Quyền dùng giọng</b></legend>
         {% for k, l in vi_basis %}
@@ -36,6 +65,8 @@
         <span class="hint htmx-indicator">Đang nhân bản (10–60 giây)…</span>
       </div>
     </form>
+    {% if el_src %}<script>(() => { const el = document.getElementById('vi-test'); if (el && window.__dyViFocus !== '{{ t.at }}') { window.__dyViFocus = '{{ t.at }}';
+      requestAnimationFrame(() => { el.scrollIntoView({block: 'center'}); el.focus({preventScroll: true}); }); } })();</script>{% endif %}
   {% elif t and t.state == 'stopped' %}
     <span class="small muted">Đã dừng.</span>
   {% elif t and t.state == 'err' %}

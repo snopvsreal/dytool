@@ -1,0 +1,49 @@
+{# Tin nhắn của 1 cuộc trò chuyện ý tưởng — đang chờ AI thì tự hỏi lại 2 s / lần #}
+{% set pending = chat.messages and chat.messages[-1].state == 'pending' %}
+<div id="mk-msgs" class="mk-msgs"
+     {% if pending %}hx-get="/made/ideas/chat/{{ chat.id }}" hx-trigger="every 2s[!document.hidden]" hx-swap="outerHTML"{% endif %}>
+  {% for m in chat.messages %}
+  {% if m.role == 'user' %}
+  <div class="mk-msg me"><div class="mk-bubble">{{ m.text }}</div></div>
+  {% else %}
+  <div class="mk-msg ai">
+    <span class="mk-ava" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg></span>
+    <div class="mk-ai-body">
+      {% if m.state == 'pending' %}
+        <p class="mk-think"><span class="spin" aria-hidden="true"></span> Đang nghĩ…</p>
+      {% elif m.state == 'error' %}
+        <p class="mk-err">{{ m.text }}</p>
+        {% if loop.last %}<button type="button" class="btn sm" hx-post="/made/ideas/chat/{{ chat.id }}/retry"
+                hx-target="#mk-msgs" hx-swap="outerHTML">Gửi lại</button>{% endif %}
+      {% else %}
+        {% if m.text %}<div class="mk-text">{{ m.text }}</div>{% endif %}
+        {% for x in m.ideas or [] %}
+        {% set f = formats.get(x.format) %}
+        <article class="mk-icard">
+          <div class="mi-tags">
+            <span class="pill {{ 'off' if f else 'warn' }}">{{ f.name if f else 'Dạng mới' }}{% if f and x.kind %} · {{ f.kinds.get(x.kind, '') }}{% endif %}</span>
+            {% if x.level %}<span class="pill off">{{ levels.get(x.level, '') }}</span>{% endif %}
+            {% if x.score %}<span class="mi-score">{{ x.score }}/10</span>{% endif %}
+          </div>
+          <h3>{{ x.title }}</h3>
+          {% if x.hook %}<p class="mi-hook">“{{ x.hook }}”</p>{% endif %}
+          {% if x.angle %}<p class="mi-angle">{{ x.angle }}</p>{% endif %}
+          {% if x.desc %}<p class="mi-angle">{{ x.desc }}</p>{% endif %}
+          <div class="mk-icard-acts">
+            <button type="button" class="btn sm primary" hx-post="/made/ideas/chat/{{ chat.id }}/idea/{{ x.iid }}/make"
+                    hx-target="#mk-msgs" hx-swap="outerHTML"
+                    {% if not f %}disabled title="Dạng này dytool chưa dựng được — bấm Lưu để giữ lại"
+                    {% elif x.made %}disabled title="Đã thêm vào hàng chờ tạo"{% endif %}>{{ 'Đã tạo video' if x.made else 'Tạo video' }}</button>
+            <button type="button" class="btn sm" hx-post="/made/ideas/chat/{{ chat.id }}/idea/{{ x.iid }}/save"
+                    hx-target="#mk-msgs" hx-swap="outerHTML" {% if x.saved_id %}disabled{% endif %}>{{ 'Đã lưu' if x.saved_id else 'Lưu' }}</button>
+          </div>
+        </article>
+        {% endfor %}
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+  {% endfor %}
+</div>
+{# vòng quay ở danh sách trò chuyện bên trái theo trạng thái tin cuối #}
+<i id="mk-cs-{{ chat.id }}" class="mk-cs" hx-swap-oob="true">{% if pending %}<span class="spin" aria-hidden="true"></span>{% endif %}</i>

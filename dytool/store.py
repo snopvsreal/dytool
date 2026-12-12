@@ -354,7 +354,11 @@ class Store:
         return d
 
     def page_settings(self, page) -> dict:
-        s = {**DEFAULT_PAGE_SETTINGS, **json.loads(page["settings"] or "{}")}
+        try:
+            own = json.loads(page["settings"] or "{}")
+        except ValueError:          # JSON hỏng: dùng mặc định, không làm sập trang / worker
+            own = {}
+        s = {**DEFAULT_PAGE_SETTINGS, **(own if isinstance(own, dict) else {})}
         for k, default in DEFAULT_PAGE_SETTINGS.items():
             # ô số lỡ lưu rỗng / sai (bản cũ) -> dùng mặc định, không làm sập trang Duyệt / worker
             if isinstance(default, (int, float)) and not isinstance(default, bool):
@@ -531,10 +535,11 @@ class Store:
                 continue
             if 0 <= h <= 23 and 0 <= m <= 59:       # 25:00 / 07:60 (lưu từ bản cũ) -> bỏ, không ValueError ở dt.time
                 hm.append((h, m))
+        hm.sort()                   # sắp theo (giờ, phút): "7:00" trước "11:30" (sắp chuỗi thì ngược)
         if not hm:
             return None
         taken = [r["scheduled_at"] for r in self.q(
-            "SELECT scheduled_at FROM videos WHERE page_id=? AND status IN ('schedule_pending','scheduled') "
+            "SELECT scheduled_at FROM videos WHERE page_id=? AND status IN ('schedule_pending','scheduled','uploading') "
             "AND scheduled_at IS NOT NULL", (page_id,))]
         # bài đã đăng ngay trong ngày cũng chiếm hạn mức ngày đó (trước chỉ đếm bài hẹn giờ -> vượt max_posts_per_day)
         taken += [r["uploaded_at"] for r in self.q(

@@ -4,7 +4,7 @@
 Việt, không bịa nội dung không có trong mô tả, + 3–5 hashtag tiếng Việt / không dấu hợp chủ đề. Dùng:
 - lúc edit, khi Cài đặt kênh › Caption bật "AI viết caption" (`caption_ai`): thay chỗ {desc_vi} của mẫu caption;
 - nút "AI viết lại" ở khối duyệt (hộp xem) — chỉ điền vào ô Caption, người dùng sửa / duyệt như thường.
-Chưa có AI (Cài đặt › AI) / AI lỗi -> trả None, nơi gọi dùng bản dịch như cũ."""
+Chưa có AI (Tài khoản › AI) / AI lỗi -> trả None, nơi gọi dùng bản dịch như cũ."""
 from __future__ import annotations
 
 import json

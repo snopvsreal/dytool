@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Tiện ích · Hồ sơ trình duyệt{% endblock %}
-{% block crumb %}Hệ thống › <a href="/browsers">Trình duyệt</a> › <b>Tiện ích</b>{% endblock %}
+{% block crumb %}<a href="/browsers">Trình duyệt</a> › <b>Tiện ích</b>{% endblock %}
 {% block main_class %}fit{% endblock %}
 {% block body %}
 {% set active = 'extensions' %}{% include "_btabs.html" %}
+<div class="vs-pane">
 
 <form method="post" action="/browsers/extensions/add" class="card" style="margin-bottom:16px" hx-disabled-elt="find button">
   <label for="ext-src"><b>Thêm tiện ích từ Chrome Web Store</b></label>
@@ -37,4 +38,5 @@
 {% else %}
   {% from "_macros.html" import empty %}{% call empty("box", "Chưa có tiện ích nào") %}{% endcall %}
 {% endif %}
+</div></div>
 {% endblock %}

@@ -1,41 +1,59 @@
-{# Truyện nhiều giọng bước 2: gán giọng cho từng nhân vật (voicelab_routes.register_story) #}
-<form id="story-cast" class="vs-speak" hx-post="/voicestudio/story/render" hx-target="#task-story" hx-swap="outerHTML"
+{# Truyện nhiều giọng bước 2: gán giọng cho từng nhân vật (voicelab_routes.register_story).
+   Khung .sd như Đọc (2026-12-12): danh sách nhân vật + giọng | cột Cài đặt #}
+<form id="story-cast" class="sd sd-one" hx-post="/voicestudio/story/render" hx-target="#task-story" hx-swap="outerHTML"
       hx-disabled-elt="find button[type=submit]">
   <input type="hidden" name="script" value="{{ script }}">
-  <div class="vs-speak-main">
-    <div class="card">
-      <div class="row" style="gap:8px"><h3 style="margin:0">Giọng của từng nhân vật</h3>
-        <span class="small muted">{{ nlines }} câu · {{ cast|length }} nhân vật</span></div>
-      {% if not profiles %}<p class="hint">Chưa có giọng nào — tạo ở <a href="/voicestudio?tab=voices">Giọng đã lưu</a>.</p>{% endif %}
-      <div style="margin-top:8px">
-        {% for c in cast %}
-          <div class="row" style="gap:10px; padding:6px 0; border-top:1px solid var(--line)">
-            <label for="sv{{ loop.index0 }}" style="margin:0; flex:1; min-width:0" class="trunc"><b>{{ c }}</b>
-              <span class="small muted">· {{ counts[c] }} câu</span></label>
-            <select id="sv{{ loop.index0 }}" name="v{{ loop.index0 }}" style="width:min(320px, 50%)">
-              {% for pr in profiles %}<option value="{{ pr.id }}" {{ 'selected' if default[c] == pr.id }}>{{ pr.name }}</option>{% endfor %}
-            </select>
-          </div>
-        {% endfor %}
-      </div>
-      <div class="row" style="gap:10px; margin-top:12px">
-        <button type="submit" class="btn primary" {{ 'disabled' if not profiles or (tasks.story or {}).state == 'run' }}>Đọc truyện</button>
-        <a class="btn ghost" href="/voicestudio?tab=story">Sửa kịch bản</a>
-      </div>
-      {% with key = 'story', t = tasks.get('story') %}{% include "_vs_task.html" %}{% endwith %}
+  <div class="sd-tabs"><span class="sd-tt">Cài đặt</span></div>
+  <section class="sd-ed sd-main" aria-label="Giọng của từng nhân vật">
+    <div class="sd-hd">
+      <b>Giọng của từng nhân vật</b>
+      <span>{{ nlines }} câu · {{ cast|length }} nhân vật</span>
     </div>
-  </div>
-  <div class="card vs-speak-opts">
-    <div class="grid g2" style="gap:0 10px">
-      <div><label for="st-lang2">Ngôn ngữ</label>
-        <select id="st-lang2" name="language">{% for k, l in va.LANGS %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div>
-      <div><label for="st-fx">Xử lý âm thanh</label>
-        <select id="st-fx" name="effect">{% for k, l in va.EFFECTS %}<option value="{{ k }}">{{ l.split(' — ')[0] }}</option>{% endfor %}</select></div>
-      <div><label for="st-speed">Tốc độ</label>
+    {% if not profiles %}<p class="sd-empty">Chưa có giọng nào. <a href="/voicestudio?tab=voices">Thêm giọng</a></p>{% endif %}
+    <ul class="sd-list sd-cast" data-keep-scroll="story-cast">
+      {% for c in cast %}
+        <li><i class="sd-av a{{ loop.index0 % 5 }}"></i>
+          <label for="sv{{ loop.index0 }}" class="trunc"><b>{{ c }}</b></label>
+          <span class="sd-list-m">{{ counts[c] }} câu</span>
+          <select id="sv{{ loop.index0 }}" name="v{{ loop.index0 }}">
+            {% for pr in profiles %}<option value="{{ pr.id }}" {{ 'selected' if default[c] == pr.id }}>{{ pr.name }}</option>{% endfor %}
+          </select>
+          <button type="button" class="sd-vplay" data-sd-cast-play aria-label="Nghe giọng của {{ c }}" title="Nghe giọng mẫu">▶</button></li>
+      {% endfor %}
+    </ul>
+    <div class="sd-foot">
+      <a class="btn sm ghost" href="/voicestudio?tab=story">Sửa kịch bản</a>
+      <div class="spacer"></div>
+      <button type="submit" class="btn primary sd-go" {{ 'disabled' if not profiles or (tasks.story or {}).state == 'run' }}>Đọc truyện</button>
+    </div>
+    <div class="sd-res">{% with key = 'story', t = tasks.get('story') %}{% include "_vs_task.html" %}{% endwith %}</div>
+  </section>
+
+  <div class="sd-pane sd-set">
+    <label class="sd-lab" for="st-lang2">Ngôn ngữ</label>
+    <select id="st-lang2" name="language">{% for k, l in va.LANGS %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select>
+    <div class="sd-2">
+      <div><label class="sd-lab" for="st-speed">Tốc độ</label>
         <input id="st-speed" type="number" name="speed" min="0.5" max="2" step="0.05" value="1"></div>
-      <div><label for="st-gap">Nghỉ giữa câu (giây)</label>
+      <div><label class="sd-lab" for="st-gap" title="Nghỉ giữa các câu (giây)">Nghỉ giữa câu (s)</label>
         <input id="st-gap" type="number" name="gap" min="0" max="3" step="0.05" value="0.35"></div>
     </div>
-    <label class="check"><input type="checkbox" name="pronounce" checked> Áp dụng <a href="/voicestudio?tab=pron">từ điển phát âm</a></label>
+    <div class="sd-grp">
+      <p class="sd-gh">Xử lý âm thanh</p>
+      <div class="sd-tg"><label for="st-fx">Hiệu ứng</label>
+        <select id="st-fx" name="effect">{% for k, l in va.EFFECTS %}<option value="{{ k }}" title="{{ l }}">{{ l.split(' — ')[0] }}</option>{% endfor %}</select></div>
+      <label class="sd-tg"><span>Áp dụng từ điển phát âm</span><input type="checkbox" class="switch" name="pronounce" checked></label>
+      <a class="sd-link" href="/voicestudio?tab=pron">Sửa từ điển phát âm</a>
+    </div>
   </div>
 </form>
+<script>
+if (!window.__dyCastPlay) { window.__dyCastPlay = 1;
+  // ▶ cạnh ô chọn giọng của nhân vật: phát mẫu của giọng đang chọn qua trình phát chung [data-vs-play]
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-sd-cast-play]'); if (!b) return;
+    const sel = b.closest('li')?.querySelector('select'); if (!sel || !sel.value) return;
+    b.dataset.vsPlay = '/voicestudio/voices/' + sel.value + '/audio';
+  }, true);
+}
+</script>

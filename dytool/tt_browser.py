@@ -84,7 +84,7 @@ def refresh_info(acc_dir: Path) -> dict:
         try:
             if not logged_in(ctx):
                 raise TTError("Phiên đăng nhập TikTok đã hết — bấm Đăng nhập lại")
-            return _whoami(ctx.pages[0] if ctx.pages else ctx.new_page(), acc_dir / AVATAR_FILE)
+            return _whoami(browsers.work_page(ctx), acc_dir / AVATAR_FILE)
         finally:
             ctx.close()
 
@@ -530,6 +530,9 @@ def _check_description(page, caption: str) -> None:
         raise TTError(f"Không đọc được ô mô tả TikTok: {e}") from e
     # so phần chữ trước hashtag đầu tiên (hashtag TikTok có thể tự đổi thành thẻ)
     head = want.split("#", 1)[0].strip()[:30]
+    if not head:        # caption chỉ toàn hashtag: so chữ của các hashtag (bỏ dấu #)
+        head = " ".join(w.lstrip("#") for w in want.split())[:30].strip()
+        got = got.replace("#", "")
     if head and head not in got:
         raise TTError(f"Điền mô tả TikTok không được (ô mô tả đang là “{got[:80]}”) — dừng, chưa đăng gì")
 
@@ -613,7 +616,11 @@ def _publish(acc_dir: Path, video: Path, caption: str, schedule_at: dt.datetime 
     progress.step("Mở TikTok Studio")
     with sync_playwright() as pw:
         ctx = _context(pw, acc_dir, headless=headless)
-        page = ctx.pages[0] if ctx.pages else ctx.new_page()
+        try:        # lỗi ngay khi mở tab: vẫn phải đóng phiên (không thì hồ sơ ẩn chạy mãi, _inuse không giảm)
+            page = browsers.work_page(ctx)
+        except Exception:
+            ctx.close()
+            raise
         real_post = tu._post_video
         real_cover = tu._set_cover
         info: dict = {}

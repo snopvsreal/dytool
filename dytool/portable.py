@@ -65,6 +65,7 @@ def _copy_dir(src: Path, dest: Path) -> bool:
     if dest.exists():
         return False
     tmp = dest.with_name(dest.name + ".copying")
+    dest.parent.mkdir(parents=True, exist_ok=True)     # bản cài mới có thể chưa có .python / .cache\huggingface\hub
     shutil.rmtree(tmp, ignore_errors=True)
     shutil.copytree(src, tmp, symlinks=False)
     tmp.rename(dest)

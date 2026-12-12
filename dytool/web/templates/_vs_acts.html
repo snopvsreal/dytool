@@ -1,0 +1,23 @@
+{# Thao tác ở hàng đầu trang từng mục Giọng nói (include trong voicestudio.html — dùng biến của trang) #}
+{% if tab == 'voices' and kho == 'presets' %}
+  {% for k, lb in (('picks', 'Thêm 10 giọng gợi ý'), ('all', 'Thêm tất cả')) %}
+    <form method="post" action="/voicestudio/presets/import" hx-disabled-elt="find button">
+      <input type="hidden" name="key" value="{{ k }}"><button class="btn {{ 'primary' if k == 'picks' }}">{{ lb }}</button></form>
+  {% endfor %}
+{% elif tab == 'voices' %}
+  <button type="button" class="btn" data-dlg-open="vs-importvoice">Nhập file giọng…</button>
+  <button type="button" class="btn primary" data-dlg-open="vs-newvoice">+ Giọng mới</button>
+{% elif tab == 'pron' %}
+  <form method="post" action="/voicestudio/pron/import" enctype="multipart/form-data">
+    <button type="button" class="btn" onclick="this.form.file.click()">Nhập .json…</button>
+    <input type="file" name="file" accept=".json,application/json" hidden required onchange="this.form.requestSubmit()">
+  </form>
+  <button type="button" class="btn" data-save-post="/voicestudio/pron/export" data-save-get="/voicestudio/pron/export"
+          {{ 'disabled title="Từ điển đang trống"'|safe if not pron }}>Xuất .json</button>
+{% elif tab == 'history' and history %}
+  <form method="post" action="/voicestudio/history/clear" data-confirm-ok="Xoá hết"
+        hx-confirm="Xoá toàn bộ lịch sử (cả file âm thanh)? Bản đã gắn sao cũng bị xoá. Không khôi phục được.">
+    <button class="btn ghost danger">Xoá hết</button></form>
+{% elif tab == 'eleven' and el_key %}
+  <a class="btn" href="/accounts#elevenlabs">Tài khoản ElevenLabs</a>
+{% endif %}

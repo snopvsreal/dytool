@@ -1,17 +1,21 @@
 {% extends "base.html" %}
 {% block title %}Hướng dẫn{% endblock %}
-{% block crumb %}Hệ thống › <b>Hướng dẫn</b>{% endblock %}
+{% block crumb %}<b>Hướng dẫn</b>{% endblock %}
 {% block main_class %}fit{% endblock %}
 {% block body %}
 {# Trang Hướng dẫn (người dùng 2026-11-26: "thêm 1 mục tutorial vào trong app"):
    Bắt đầu = các bước thiết lập lần đầu, tự đánh dấu theo trạng thái thật (app.guide) + hướng dẫn theo chủ đề.
    Sửa tính năng thì sửa luôn chữ ở đây cho khớp. #}
-{% macro topic(id, title, sub) %}
-<details class="g-topic card" id="{{ id }}">
-  <summary><span class="g-t-title">{{ title }}</span><span class="small muted">{{ sub }}</span>
-    <svg class="g-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary>
+{% from "_vnav.html" import vnav %}
+{% set GKEYS = ['bat-dau', 'quy-trinh', 'nguon', 'xem-lai', 'duyet', 'lich', 'edit', 'tiktok', 'captcha', 'trinh-duyet', 'chay-tu-dong', 'cap-nhat', 'tu-tao'] %}
+{% set ptab = request.query_params.get('tab') if request.query_params.get('tab') in GKEYS else 'bat-dau' %}
+{% set ggroups = [('', [{'k': 'bat-dau', 't': 'Bắt đầu', 'href': '?tab=bat-dau', 'ic': '<path d="M5 3v18M5 4h12l-3 4 3 4H5"/>'}, {'k': 'quy-trinh', 't': 'Quy trình 1 video', 'href': '?tab=quy-trinh', 'ic': '<circle cx="6" cy="6" r="2"/><circle cx="18" cy="18" r="2"/><path d="M8 6h6a4 4 0 0 1 0 8h-4a4 4 0 0 0 0 8"/>'}]), ('Theo chủ đề', [{'k': 'nguon', 't': 'Nguồn và lọc video', 'href': '?tab=nguon', 'ic': '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>'}, {'k': 'xem-lai', 't': 'Trình edit', 'href': '?tab=xem-lai', 'ic': '<path d="M4 20h4L19 9l-4-4L4 16z"/>'}, {'k': 'duyet', 't': 'Duyệt video', 'href': '?tab=duyet', 'ic': '<path d="m4 12 5 5L20 6"/>'}, {'k': 'lich', 't': 'Lịch đăng', 'href': '?tab=lich', 'ic': '<rect x="3" y="5" width="18" height="16"/><path d="M3 10h18M8 3v4M16 3v4"/>'}, {'k': 'edit', 't': 'Edit và lồng tiếng', 'href': '?tab=edit', 'ic': '<rect x="3" y="5" width="18" height="14"/><path d="m10 9 5 3-5 3z"/>'}, {'k': 'tiktok', 't': 'Đăng lên TikTok', 'href': '?tab=tiktok', 'ic': '<path d="M14 3v11a3 3 0 1 1-3-3M14 3c0 3 2 5 5 5"/>'}, {'k': 'captcha', 't': 'Captcha Douyin', 'href': '?tab=captcha', 'ic': '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>'}, {'k': 'trinh-duyet', 't': 'Trình duyệt và proxy', 'href': '?tab=trinh-duyet', 'ic': '<rect x="3" y="4" width="18" height="16"/><path d="M3 9h18"/>'}, {'k': 'chay-tu-dong', 't': 'Chạy tự động', 'href': '?tab=chay-tu-dong', 'ic': '<path d="M7 4v16l13-8z"/>'}, {'k': 'cap-nhat', 't': 'Cập nhật và sao lưu', 'href': '?tab=cap-nhat', 'ic': '<path d="M21 12a9 9 0 0 1-15.5 6.2L3 16M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M3 21v-5h5"/>'}]), ('dytool Create', [{'k': 'tu-tao', 't': 'Video tự tạo', 'href': '?tab=tu-tao', 'ic': '<path d="M5 19V5h14v14z"/><path d="M8.5 9.5h3M10 8v3M13 10h3"/>'}])] %}
+{% macro topic(id, title, sub, ptab) %}
+<section class="g-topic" id="{{ id }}" data-ptab-panel="{{ id }}" {{ 'hidden' if ptab != id }} aria-labelledby="h-{{ id }}">
+  <h2 class="vs-h" id="h-{{ id }}">{{ title }}</h2>
+  <p class="small muted g-sub">{{ sub }}</p>
   <div class="g-body">{{ caller() }}</div>
-</details>
+</section>
 {% endmacro %}
 
 <div class="head">
@@ -19,15 +23,20 @@
 </div>
 </div>
 
-<div class="guide fit-fill-row">
-<div class="g-main" data-keep-scroll="guide">
-  <section class="card g-start" id="bat-dau" aria-labelledby="h-start">
+<div class="vs-layout fit-fill-row" data-ptabs>
+{{ vnav(ggroups, ptab, 'Mục hướng dẫn', client=true) }}
+<div class="vs-pane g-main" data-keep-scroll="guide">
+  <section class="g-start" id="bat-dau" data-ptab-panel="bat-dau" {{ 'hidden' if ptab != 'bat-dau' }} aria-labelledby="h-start">
     <div class="g-start-h">
-      <h2 id="h-start">Bắt đầu</h2>
+      <h2 class="vs-h" id="h-start">Bắt đầu</h2>
       <span class="small muted">{% if done_n == total %}Đã thiết lập xong — dytool sẵn sàng chạy{% else %}Đã xong {{ done_n }} / {{ total }} bước{% endif %}</span>
     </div>
+    {# xong hết (đề xuất UI 2026-12-07): bỏ thanh tiến độ, các bước thu vào 1 dòng bấm mở #}
+    {% set all_done = done_n == total %}
+    {% if not all_done %}
     <div class="g-bar" role="progressbar" aria-valuemin="0" aria-valuemax="{{ total }}" aria-valuenow="{{ done_n }}"
          aria-label="Tiến độ thiết lập"><span style="width:{{ (100 * done_n / total)|round|int }}%"></span></div>
+    {% else %}<details class="g-done"><summary>Xem lại các bước</summary>{% endif %}
     <ol class="g-steps">
       {% set first_open = steps|rejectattr('done')|rejectattr('optional')|first %}
       {% for s in steps %}
@@ -43,11 +52,11 @@
       </li>
       {% endfor %}
     </ol>
+    {% if all_done %}</details>{% endif %}
   </section>
 
-  <h2 class="g-sec">Hướng dẫn theo chủ đề</h2>
 
-  {% call topic('quy-trinh', 'Một video đi qua những bước nào', 'từ lúc tìm thấy tới lúc lên Facebook / TikTok') %}
+  {% call topic('quy-trinh', 'Một video đi qua những bước nào', 'từ lúc tìm thấy tới lúc lên Facebook / TikTok', ptab) %}
   <ol class="g-flow">
     <li><b>Tìm thấy</b> — Chạy tự động quét nguồn của kênh, lọc theo like / độ dài.</li>
     <li><b>Đã tải</b> — tải bản nét nhất từ Douyin.</li>
@@ -72,12 +81,12 @@
     lại). Cùng 1 video vẫn có thể nằm ở 2 kênh khác nhau.</p>
   {% endcall %}
 
-  {% call topic('nguon', 'Thêm nguồn và lọc video', 'từ khoá tiếng Việt, kênh Douyin, video hot') %}
+  {% call topic('nguon', 'Thêm nguồn và lọc video', 'từ khoá tiếng Việt, kênh Douyin, video hot', ptab) %}
   <ul>
-    <li>Mở kênh → bấm nút <b>bánh răng</b> ở đầu trang: <b>Cài đặt kênh</b> hiện ngay trên trang (nền mờ phía sau), tab <b>Nguồn</b>. Đóng bằng ✕, phím Esc hoặc bấm ra ngoài.
+    <li>Mở kênh (mục <b>Kênh</b> ở menu trái) → bấm <b>Cài đặt</b> ở đầu trang kênh (cạnh <b>Video</b>): trang Cài đặt của kênh, menu bên trái có <b>Nguồn &amp; lọc</b>, Edit &amp; lồng tiếng, Caption, Cover, Đăng &amp; lịch, Đăng kèm. Sửa xong tự lưu.
       Ô thêm nguồn nhận <b>nhiều dòng</b>, mỗi dòng 1 nguồn.</li>
     <li><b>Bật / tắt kênh</b>: bấm nhãn <b>Đang tắt</b> cạnh tên kênh để bật, bấm lại (<b>Đang chạy</b>) để tắt — hoặc
-      bấm ảnh đại diện kênh ở menu trái.</li>
+      bấm nhãn trạng thái ở trang <b>Kênh</b>. Ở trang Kênh, nút ghim đưa kênh hay dùng lên menu trái.</li>
     <li><b>Từ khoá được tối ưu để ra nhiều video hot</b>: gõ tiếng Việt hay tiếng Trung đều được — AI viết lại thành cụm
       ngắn 2–4 từ, dùng từ phổ biến trên Douyin, vẫn đúng ý bạn (Douyin xếp theo nhiều like nên cụm phổ biến ra nhiều video
       hot hơn câu dài). Xem trước lúc gõ, có 2 cụm khác: 1 cụm rộng hơn (nhiều video hơn), 1 cụm sát ý hơn — bấm để đổi.
@@ -102,7 +111,7 @@
       (video thứ 51–100, 101–150…) để vẫn có video mới.</li>
     <li><b>Điểm video</b> (0–100, dòng nhỏ dưới số like): gộp số like, like mỗi ngày và tỉ lệ <b>chia sẻ / lưu</b> — video
       được lưu và chia sẻ nhiều mới thật sự hay. dytool tải và edit video điểm cao trước. Bấm chữ <b>điểm</b> ở tiêu đề cột
-      Like để xếp theo điểm; tab Thông tin của hộp xem giải thích điểm.</li>
+      Like để xếp theo điểm; rê chuột vào điểm ở đầu hộp xem để thấy cách tính.</li>
     <li><b>Gợi ý nguồn</b> (cuối tab Nguồn &amp; lọc): <b>Gợi ý từ khoá bằng AI</b> — gõ chủ đề kênh, AI đưa 15 cụm từ khoá
       Douyin kèm nghĩa, tick cụm muốn dùng rồi bấm Thêm. <b>Tác giả hay có video bạn duyệt</b> — bấm Theo dõi để thêm cả
       kênh Douyin của họ làm nguồn. <b>Gợi ý chặn</b> — tác giả / hashtag có nhiều video bạn đã Bỏ mà chưa video nào được
@@ -113,7 +122,7 @@
   </ul>
   {% endcall %}
 
-  {% call topic('xem-lai', 'Trình edit (kiểu CapCut) và sửa từng câu', 'cắt ghép, chữ, nhạc, hiệu ứng, đọc lại đúng câu chưa hay') %}
+  {% call topic('xem-lai', 'Trình edit (kiểu CapCut) và sửa từng câu', 'cắt ghép, chữ, nhạc, hiệu ứng, đọc lại đúng câu chưa hay', ptab) %}
   <ul>
     <li>Mở 1 video đã edit → nút <b>Trình edit</b> dưới video: cửa sổ riêng bố cục như CapCut — thư viện bên trái (Tư liệu ·
       Âm thanh · Chữ · Sticker · Hiệu ứng · Chuyển cảnh · Bộ lọc · Chỉnh màu · Lồng tiếng · Phụ đề), khung xem giữa, thuộc tính bên phải,
@@ -144,13 +153,15 @@
   </ul>
   {% endcall %}
 
-  {% call topic('duyet', 'Duyệt video', 'hộp duyệt, chọn giờ đăng, phím tắt') %}
+  {% call topic('duyet', 'Duyệt video', 'hộp duyệt, chọn giờ đăng, phím tắt', ptab) %}
   <ul>
     <li>Trang <a href="/">Hôm nay</a> → bấm 1 video trong <b>Chờ duyệt</b>. Duyệt / bỏ xong hộp tự mở video kế.</li>
-    <li>Hộp video có 5 tab cố định: <b>Duyệt</b> (hoặc Caption), <b>Cover</b>, <b>Intro · outro</b>, <b>Cài đặt riêng</b>,
-      <b>Thông tin</b>; dưới video luôn có 4 nút Edit / Lưu về máy / Chặn tác giả / Xoá. Tab hay nút nào chưa dùng được
-      thì mờ đi — rê chuột vào để xem lý do. Chuyển sang video khác vẫn giữ tab đang mở.</li>
-    <li><b>Tự kiểm tra</b> (đầu tab Duyệt): edit xong dytool tự xem bản cuối — chữ Trung còn sót, khung đen, hình đứng
+    <li>Đầu hộp video: kênh, trạng thái, tên video và số liệu (like, độ dài, điểm, tác giả Douyin). Bên phải có 4 tab
+      cố định: <b>Duyệt</b> (Caption khi chưa edit, Bài đăng khi đã gửi lên nền tảng), <b>Cover</b>, <b>Intro · outro</b>,
+      <b>Cài đặt riêng</b>; dưới video luôn có Trình edit (Edit ngay khi chưa edit) và 4 nút Edit lại / Lưu về máy /
+      Chặn tác giả / Xoá. Tab hay nút nào chưa dùng được thì mờ đi — rê chuột vào để xem lý do. Chuyển sang video khác
+      vẫn giữ tab đang mở.</li>
+    <li><b>Tự kiểm tra</b> (dòng số liệu đầu hộp): edit xong dytool tự xem bản cuối — chữ Trung còn sót, khung đen, hình đứng
       yên lâu, đoạn câm, tiếng quá nhỏ / quá to / chạm đỉnh, hình và tiếng lệch, câu lồng tiếng máy nghe lại không khớp.
       Bấm mốc giờ để tua tới chỗ đó. "Ổn" thì duyệt nhanh; có cờ thì xem kỹ chỗ đó trước. Sửa / xuất lại video thì tự
       kiểm tra lại; bấm <b>Kiểm tra lại</b> để chạy tay.</li>
@@ -160,7 +171,7 @@
       mở sẵn thư mục lần trước.</li>
     <li><b>AI viết lại</b> (cạnh ô Caption): AI viết caption hấp dẫn + hashtag từ mô tả video. Muốn mọi video tự có caption
       AI: Cài đặt kênh › Caption › bật <b>AI viết caption</b>.</li>
-    <li><b>Duyệt trên điện thoại</b>: <a href="/settings#dien-thoai">Cài đặt › Điện thoại</a> — đặt mật
+    <li><b>Duyệt trên điện thoại</b>: <a href="/settings#dien-thoai">Cài đặt › Chung › Điện thoại</a> — đặt mật
       khẩu, bật, rồi mở link hiện ra trên điện thoại cùng wifi. Muốn được báo khi có video chờ duyệt: cùng mục đó, phần
       <b>Telegram</b>.</li>
     <li><b>Số liệu bài đã đăng</b>: dytool tự đọc lượt xem / like của bài đã đăng (6 giờ / lần) — hiện dưới giờ đăng ở
@@ -176,19 +187,19 @@
   </table>
   {% endcall %}
 
-  {% call topic('lich', 'Lịch đăng', 'khung giờ, kéo thả, giới hạn mỗi ngày') %}
+  {% call topic('lich', 'Lịch đăng', 'khung giờ, kéo thả, giới hạn mỗi ngày', ptab) %}
   <ul>
     <li>Mỗi kênh có <b>khung giờ đăng</b> và <b>giới hạn bài / ngày</b> ở <b>Cài đặt kênh › Đăng &amp; lịch</b>.
       Mọi giờ tính theo <b>giờ Việt Nam</b>.</li>
     <li><a href="/calendar">Lịch đăng</a> hiện 7 ngày × khung giờ của mọi kênh. <b>Kéo</b> bài sang ô khác để đổi giờ;
-      <b>Tự xếp</b> đưa video đã duyệt vào các ô trống.</li>
+      bấm <b>+ Xếp video</b> ở ô trống để chọn 1 video đã duyệt đặt vào giờ đó; <b>Tự xếp</b> đưa mọi video đã duyệt vào các ô trống.</li>
     <li>Bật <i>tự xếp lịch</i>: video vừa duyệt tự vào khung trống kế tiếp và được hẹn giờ sẵn trên Facebook / TikTok.</li>
     <li>TikTok chỉ hẹn giờ được từ 20 phút tới 10 ngày tới — bài xa hơn nằm chờ trong dytool tới lúc vào khoảng đó.</li>
     <li>Lịch đã quá giờ (máy tắt lúc đó) thì <b>không tự đăng</b> — video về Chờ duyệt để bạn chọn lại.</li>
   </ul>
   {% endcall %}
 
-  {% call topic('edit', 'Edit, phụ đề và lồng tiếng', 'mẫu edit, giọng đọc, trang Giọng nói') %}
+  {% call topic('edit', 'Edit, phụ đề và lồng tiếng', 'mẫu edit, giọng đọc, trang Giọng nói', ptab) %}
   <ul>
     <li><b>Cài đặt kênh › Edit &amp; lồng tiếng</b>: phụ đề Việt; bật / tắt lồng tiếng; che phụ đề Trung tự động.</li>
     <li><b>Mở trình Mẫu edit</b> (cùng tab, thử nghiệm): cửa sổ riêng kiểu CapCut — khung hình, bộ lọc màu, điều chỉnh,
@@ -241,9 +252,27 @@
       nói nhiều nhất mỗi giới đọc bằng giọng chính của kênh, nhân vật thứ 2, 3 đọc bằng giọng phụ — chọn ở mục Nhân vật
       nam / nữ thứ 2, 3, để trống thì dytool tự thiết kế giọng khác. Nhận nhầm 1 câu: mở Xem lại bản edit, bấm câu đó,
       chọn Nam 2, Nữ 3… ở Giọng đọc.</li>
-    <li>Trang <a href="/voicestudio">Giọng nói</a>: đọc thử, tạo giọng mới (nhân bản từ file mẫu hoặc mô tả giọng), từ
-      điển phát âm, đọc hàng loạt, lồng tiếng 1 video bất kỳ trên máy, chuyển giọng → chữ (.srt).</li>
-    <li><b>Giọng tiếng Việt có sẵn</b> (Giọng nói › Giọng đã lưu): 39 giọng (17 nữ): 28 giọng VieNeu-TTS (Bắc /
+    <li>Trang <a href="/voicestudio">Giọng nói</a>: ô <b>Máy chủ</b> đầu menu cho biết máy chủ giọng nói đang bật hay tắt;
+      mở trang là <b>Trang chủ</b> — gõ câu vào ô lớn rồi Enter để sang Đọc, bấm ô công cụ, nghe lại bản đọc gần đây hoặc giọng
+      của bạn. Menu: Trang chủ, Giọng, ElevenLabs, Lịch sử; nhóm <b>Công cụ</b> (Đọc, Đổi giọng, Lồng tiếng video, Giọng → chữ,
+      Phát âm) và <b>Máy chủ</b> ở đáy (bật / tắt, model, giọng của các kênh, nhật ký). <b>Đọc</b> có 5 cách ở đầu trang:
+      1 đoạn, Nhiều dòng, Sách, Truyện nhiều giọng, Theo mô tả. Máy chủ tắt vẫn xem / sửa được mọi thứ; bấm nút đọc / lưu
+      thì dytool tự bật máy chủ (mất khoảng nửa phút lần đầu).</li>
+    <li><b>Đọc › 1 đoạn</b>: gõ văn bản ở khung bên trái rồi bấm <b>Đọc</b> (Ctrl + Enter). Cột phải có 2 tab:
+      <b>Cài đặt</b> — bấm dòng <b>Giọng</b> để mở danh sách chọn giọng (tìm theo tên, nút ▶ nghe mẫu; dùng 1 lần giọng
+      trong file ghi âm hoặc thiết kế theo mô tả), ngôn ngữ, tốc độ, độ dài, seed, xử lý âm thanh, phát âm, tinh chỉnh
+      nâng cao; <b>Lịch sử</b> — bản đọc gần đây, rê chuột vào 1 bản để dùng lại, tải về hoặc gắn sao. Đọc xong, thanh phát
+      ở đáy khung soạn: nghe, tua, <b>Dùng lại seed</b> (đọc tiếp ra đúng giọng đó), tải về, lưu thành giọng.</li>
+    <li><b>Giọng</b>, <b>Lịch sử</b>, <b>ElevenLabs</b>: danh sách bên trái (tìm, lọc), bấm 1 dòng → cột phải hiện chi tiết và mọi thao tác (nghe, đọc với giọng này, đổi tên, sửa / thay đoạn mẫu, xuất, xoá; bản đọc: dùng lại, gắn sao, tải về, lưu thành giọng). Phím ↑ ↓ để chuyển dòng. <b>Phát âm</b>: từ điển bên trái, thêm từ và thử câu ở cột phải. <b>Máy chủ</b>: trạng thái, giọng của các kênh (▶ đọc thử), nhật ký; cột phải chọn thiết bị (Tự động / GPU / CPU), tự tắt khi rảnh, bộ nhớ.</li>
+    <li><b>Đổi giọng</b>: đưa file âm thanh / video (hoặc link) → dytool nghe ra lời rồi đọc lại bằng giọng đã chọn,
+      giữ nhịp từng câu, có thể giữ nhạc nền. <b>Lồng tiếng video</b> nhận cả link, ra thêm file chỉ có tiếng.
+      <b>Giọng → chữ</b> ra .txt, .srt và .vtt.</li>
+    <li><b>Kho › Giọng</b> (tab Của tôi / Có sẵn): nút <b>+ Giọng mới</b> tạo giọng từ file ghi âm, từ link video hoặc thiết kế theo mô tả (nút <b>Thử 4 giọng</b>
+      đọc 4 bản khác nhau, lưu bản ưng ý); nút ⋯ của mỗi giọng: đổi tên, sửa lời mẫu, thay file mẫu, xuất ra file để mang sang máy khác
+      và nhập lại (<b>Nhập file giọng…</b>). Từ điển phát âm nhập / xuất được file .json.</li>
+    <li><b>Sách nói</b>: nhận .txt, .epub, .pdf; nghe thử chương trước khi đọc cả cuốn; mục File xuất chọn độ to,
+      chất lượng và thông tin sách (tác giả, người đọc, năm…). Bản đọc ở Lịch sử tải về được dạng MP3, WAV, FLAC, M4A.</li>
+    <li><b>Giọng tiếng Việt có sẵn</b> (Giọng nói › Giọng › tab Có sẵn): 39 giọng (17 nữ): 28 giọng VieNeu-TTS (Bắc /
       Trung / Nam — người đọc đã đồng ý cho dùng làm giọng AI), 10 giọng mẫu của Supertonic 3 (video dùng giọng này nên
       bật nhãn "nội dung AI" khi đăng — điều kiện giấy phép) và 1 giọng nữ VAIS-1000; đều dùng được cho video kiếm tiền. Nghe thử, bấm <b>Thêm</b> rồi
       chọn giọng đó ở Cài đặt kênh › Edit &amp; lồng tiếng.</li>
@@ -251,25 +280,27 @@
       dytool cho biết đặc điểm nào có tham số thật, đặc điểm nào chỉ làm gần đúng, rồi đọc 3 bản nghe thử cùng 1 giọng
       (đúng mô tả · chậm hơn · nhấn ý rõ hơn). Lưu bản ưng ý → giọng vào Giọng đã lưu, cách đọc được dùng lại khi Tạo
       giọng nói và khi lồng tiếng. Vùng miền không chọn được bằng mô tả: chọn giọng nền là giọng đã lưu của người vùng đó.</li>
-    <li><b>Bản nghe thử ElevenLabs</b> (Giọng nói › Giọng đã lưu › ElevenLabs): ở Cài đặt › AI &amp; giọng nói bấm <b>Đăng nhập ElevenLabs</b>, tự đăng
+    <li><b>Bản nghe thử ElevenLabs</b> (Giọng nói › tab ElevenLabs): ở Tài khoản › Giọng nói bấm <b>Đăng nhập</b> ở dòng ElevenLabs, tự đăng
       nhập trong cửa sổ vừa mở — dytool tự tạo và lưu API key (quyền Voices: Read; hoặc dán key tay) — rồi nghe
       thử giọng trong tài khoản và thư viện cộng đồng. Ở <b>Thư viện cộng đồng</b>, nút <b>Lưu preview</b> cạnh ▶ lưu đoạn nghe thử của giọng đó thành MP3 / WAV.
-      Trong <b>Giọng trong tài khoản</b>, chỉ giọng do chính tài khoản bạn tạo mới có nút <b>Tải nghe thử</b>; giọng có sẵn và giọng thiết kế chỉ nghe được.</li>
+      Trong <b>Giọng trong tài khoản</b>, chỉ giọng do chính tài khoản bạn tạo mới có nút <b>Tải nghe thử</b>; giọng có sẵn và giọng thiết kế chỉ nghe được.
+      Giọng của chính bạn còn có nút <b>Dùng làm mẫu</b>: đưa đoạn nghe thử thẳng vào hộp Giọng mới (điền sẵn tên), chọn quyền dùng giọng,
+      gõ câu thử rồi <b>Lưu giọng</b> — dytool nhân bản bằng OmniVoice và đọc ngay câu đó.</li>
     <li>Viết <code>[pause 500ms]</code> để nghỉ, <code>[[từ|cách đọc]]</code> để sửa cách đọc 1 từ.</li>
     <li>Máy chủ giọng nói tự bật khi cần và tự tắt khi rảnh để trả bộ nhớ card đồ hoạ.</li>
-    <li>Chạy lồng tiếng bằng card đồ hoạ hay CPU: <a href="/settings#ai">Cài đặt › AI &amp; giọng nói</a>. Mặc định
+    <li>Chạy lồng tiếng bằng card đồ hoạ hay CPU: <a href="/voicestudio?tab=server">Giọng nói › Máy chủ</a>. Mặc định
       Tự động — card lỗi thì dytool tự chuyển sang CPU (chậm hơn) và đọc lại câu đó, video không hỏng.</li>
   </ul>
   {% endcall %}
 
-  {% call topic('tiktok', 'Đăng lên TikTok', 'kênh riêng hoặc đăng kèm Page Facebook') %}
+  {% call topic('tiktok', 'Đăng lên TikTok', 'kênh riêng hoặc đăng kèm Page Facebook', ptab) %}
   <ul>
     <li><b>Kênh riêng</b>: thêm tài khoản TikTok ở <a href="/accounts">Tài khoản</a> → Đăng nhập. Kênh TikTok có nguồn,
       edit, duyệt riêng như 1 Page.</li>
     <li><b>Đăng kèm</b>: Cài đặt của Page Facebook › <b>Đăng kèm · nhóm</b> → chọn kênh TikTok. Mỗi video đăng / hẹn giờ
       lên Facebook thành công sẽ được đăng lên TikTok cùng giờ.</li>
     <li><b>Cover tự động</b> (Facebook và TikTok): edit xong, dytool lấy vài khung đẹp nhất từ video gốc, xoá chữ Trung
-      có sẵn, AI (nếu đã cài ở Cài đặt › AI) chọn khung hợp caption nhất và viết 1 dòng chữ ngắn lên ảnh. Lúc đăng, ảnh
+      có sẵn, AI (nếu đã cài ở Tài khoản › AI) chọn khung hợp caption nhất và viết 1 dòng chữ ngắn lên ảnh. Lúc đăng, ảnh
       này được đặt làm ảnh bìa trên kênh TikTok và lượt đăng kèm TikTok; Page Facebook chỉ khi bật
       <b>Đặt cover cả khi đăng Facebook</b> (thử nghiệm) ở Cài đặt kênh › Cover. Trong hộp video, tab
       <b>Cover</b>: bấm khung khác, sửa chữ, đổi kiểu, <b>AI chọn lại</b> hoặc tắt <b>Dùng khi đăng</b>; phần
@@ -297,21 +328,23 @@
   </ul>
   {% endcall %}
 
-  {% call topic('captcha', 'Khi Douyin đòi xác minh (captcha)', 'tìm dồn dập là Douyin bắt giải') %}
+  {% call topic('captcha', 'Khi Douyin đòi xác minh (captcha)', 'tìm dồn dập là Douyin bắt giải', ptab) %}
   <ul>
-    <li>dytool tự nhận ra, <b>tạm ngừng tìm kiếm</b> (tải / edit vẫn chạy) và mở cửa sổ douyin.com cùng một cửa sổ nhỏ
-      hướng dẫn — câu hỏi captcha đã dịch sang tiếng Việt và cách làm cho đúng dạng đó.</li>
+    <li>dytool tự nhận ra, <b>tạm ngừng tìm kiếm</b> (tải / edit vẫn chạy) và mở Douyin ở tab trình duyệt bên phải.
+      Trên đầu tab có thanh màu cam: câu hỏi captcha đã dịch sang tiếng Việt và cách làm cho đúng dạng đó — giải ngay
+      trong tab. Bấm × để ẩn thanh (hiện lại khi Douyin đổi câu hỏi). Cửa sổ dytool đang thu xuống khay hoặc dùng bố cục
+      Cũ thì vẫn là cửa sổ douyin.com riêng cùng một cửa sổ nhỏ hướng dẫn như trước.</li>
     <li>Giải xong bấm <b>Đã giải xong</b>; hoặc cứ để đó, Chạy tự động thử lại mỗi 5 phút.</li>
     <li><b>Chặn ngầm</b>: đôi khi Douyin không hiện captcha mà chỉ trả về rỗng khi tìm. Nguồn trả rỗng thì dytool tự mở
       trang tìm kiếm Douyin trong cửa sổ Douyin của nó khoảng 10 giây (cửa sổ hiện lên rồi tự đóng). Thường như vậy là
       hết chặn và dytool quét tiếp; trang hiện captcha thì cửa sổ được giữ lại để bạn giải. Thấy báo "Có thể Douyin
       đang chặn ngầm" thì tự mở cửa sổ Douyin (Tài khoản › Douyin), tìm thử 1 từ khoá rồi bấm Quét nguồn.</li>
     <li>dytool không tự giải captcha. Đỡ bị hỏi: đừng thêm quá nhiều nguồn quét cùng lúc.</li>
-    <li>Xem trước cửa sổ hướng dẫn: <a href="/accounts#douyin">Tài khoản › Douyin</a> › nút <b>Hướng dẫn captcha</b>.</li>
+    <li>Xem trước bản dịch (câu hỏi mẫu): <a href="/accounts#douyin">Tài khoản › Douyin</a> › nút <b>Hướng dẫn captcha</b>.</li>
   </ul>
   {% endcall %}
 
-  {% call topic('trinh-duyet', 'Tài khoản, trình duyệt và proxy', 'mỗi tài khoản 1 hồ sơ riêng') %}
+  {% call topic('trinh-duyet', 'Tài khoản, trình duyệt và proxy', 'mỗi tài khoản 1 hồ sơ riêng', ptab) %}
   <ul>
     <li>Mỗi tài khoản Facebook / TikTok có <b>1 hồ sơ trình duyệt riêng</b> (dấu vân tay riêng). Bạn tự đăng nhập trong
       cửa sổ mở ra — dytool không giữ mật khẩu.</li>
@@ -321,14 +354,15 @@
   </ul>
   {% endcall %}
 
-  {% call topic('chay-tu-dong', 'Chạy tự động và nút Dừng', 'dytool làm gì khi bạn không ngồi máy') %}
+  {% call topic('chay-tu-dong', 'Chạy tự động và nút Dừng', 'dytool làm gì khi bạn không ngồi máy', ptab) %}
   <ul>
-    <li>Công tắc <b>Chạy tự động</b> ở cuối menu trái. Mở app không tự bật — bạn bật khi sẵn sàng.</li>
+    <li>Thu gọn menu trái: nút cạnh tên dytool ở đầu menu — menu chỉ còn logo + icon (rê chuột để thấy tên), bấm nút dưới logo để mở lại.</li>
+    <li>Biểu tượng <b>Chạy tự động</b> ở menu trái, ngay trên Cài đặt: bấm vào mở khung <b>Hoạt động</b> bên phải, tab <b>Đang chạy</b>: công tắc <b>Tự động</b> + việc đang làm. Tab <b>Nhật ký</b> (lọc theo kênh) và <b>Cập nhật</b> cũng ở khung này. Tắt công tắc thì việc đang làm vẫn chạy cho xong, chỉ là tool không tự nhận việc mới; muốn dừng ngay việc đang làm thì bấm nút <b>Dừng</b> trong khung đó (chỉ hiện khi có việc). Mọi việc đang chạy (edit, đăng, tải model, đọc giọng, cập nhật) đều hiện ở đây; vòng quanh biểu tượng là tiến độ. Khung liệt kê đủ các bước của việc đang làm (bước nào xong, đang làm, sắp tới) và việc tiếp theo. Mở app không tự bật — bạn bật khi sẵn sàng.</li>
     <li>Bấm thẻ đó để xem <b>việc đang làm</b> (từng bước) và <b>việc tiếp theo</b>. Nút <b>Dừng</b> dừng việc đang
       làm và tạm dừng chạy tự động; video về bước trước, không thành lỗi.</li>
     <li>Đóng cửa sổ = thu xuống khay cạnh đồng hồ, dytool vẫn chạy. Thoát hẳn: chuột phải icon ở khay → Thoát dytool.</li>
     <li>Bài đã hẹn giờ trên Facebook / TikTok vẫn tự lên dù tắt máy.</li>
-    <li>Đăng / hẹn giờ chạy ẩn. Đăng bị lỗi thì bật <a href="/settings#go-loi">Cài đặt › Gỡ lỗi › Xem trình duyệt khi
+    <li>Đăng / hẹn giờ chạy ẩn. Đăng bị lỗi thì bật <a href="/settings#go-loi">Cài đặt › Ứng dụng › Gỡ lỗi › Xem trình duyệt khi
       đăng bài</a>: lần sau cửa sổ trình duyệt hiện lên để bạn thấy dytool kẹt ở bước nào (đừng đóng cửa sổ đó, nó tự
       đóng khi xong). Gỡ xong thì tắt.</li>
     <li>Duyệt <b>Đăng ngay</b> hoặc <b>đặt giờ</b> (cả kéo vào Lịch đăng) thì dytool đăng / gửi lịch sau khoảng 8 giây
@@ -337,52 +371,51 @@
   </ul>
   {% endcall %}
 
-  {% call topic('cap-nhat', 'Cập nhật, sao lưu và sửa lỗi', 'giữ dữ liệu an toàn') %}
+  {% call topic('tu-tao', 'Video tự tạo (toán tư duy)', 'dựng video từ đầu — tách riêng khỏi video reup Douyin', ptab) %}
   <ul>
-    <li>Có bản mới, thanh trên cùng hiện chip cập nhật — hoặc vào <a href="/settings?upd=1">Cài đặt › Cập nhật</a>: dytool,
+    <li>dytool có 2 khu riêng: <b>dytool Reup</b> (video Douyin, kênh) và <b>dytool Create</b> (video tự dựng). Đổi khu: bấm biểu tượng / chữ <b>dytool</b> góc trên trái. Nhóm <b>Kênh</b> ở menu có ở cả 2 khu. Hai khu chỉ dùng chung tài khoản, trình duyệt, giọng nói và cài đặt.</li>
+    <li>Menu dytool Create: <a href="/made">Tổng quan</a> (số video, đang tạo, video mới, ý tưởng hay) ·
+      <a href="/made/ideas">Ý tưởng</a> · <a href="/made/new">Tạo video</a> · <a href="/made/library">Thư viện</a>
+      (lọc theo dạng / trạng thái, tìm, xem từng video) · <a href="/made/formats">Dạng bài</a> (ảnh mẫu từng kiểu, tạo
+      nhanh 1 video) · <a href="/made/settings">Cài đặt video</a>.</li>
+    <li><b>Tạo video</b>: chọn dạng bài — Quy luật dãy số, Mẹo tính nhẩm, Phương trình hình khối, Toán đố có lời —
+      rồi kiểu, độ khó, số video. dytool tự sinh đề, tính đáp án và kiểm tra lại bằng cách khác, đọc lời giải bằng giọng
+      nói của bạn, rồi dựng video dọc 1080×1920: câu mở gây tò mò → đề → đếm ngược cho người xem đoán → từng bước giải →
+      đáp án → lời mời bình luận. Bài toán đố: đề hiện ngay từ đầu (số gạch chân vàng), đọc câu mở rồi đọc đề,
+      đề và lời giải căn theo cùng một lề trái.</li>
+    <li><b>Ý tưởng</b> là khung chat với Claude / Codex / Gemini CLI (cài ở Tài khoản › AI): gõ bạn muốn làm video gì,
+      hỏi tiếp, bảo AI đổi hướng — AI nhớ cả cuộc trò chuyện. Ý tưởng hiện thành thẻ: <b>Tạo video</b> (dạng dytool
+      dựng được — đề, số liệu, lời giải vẫn do dytool sinh và kiểm tra) hoặc <b>Lưu</b>. AI được nghĩ cả ý tưởng ngoài
+      các dạng có sẵn (nghịch lý, xác suất, que diêm…): thẻ "Dạng mới" kèm mô tả video, lưu lại để làm thêm dạng sau.
+      Các cuộc trò chuyện ở cột trái; ý tưởng đã lưu ở mục <b>Ý tưởng đã lưu</b>.</li>
+    <li>Video tự tạo <b>không</b> vào danh sách Video / Chờ duyệt của các kênh reup, không tự đăng. Xem, sửa caption,
+      <b>Lưu video về máy</b> / <b>Lưu cover</b> rồi đăng nơi bạn muốn.</li>
+    <li>Cài đặt video (tự lưu): giọng đọc (Giọng đã lưu ở trang Giọng nói), tên kênh in mờ, hashtag, chữ cuối video,
+      số giây đếm ngược, tiếng hiệu ứng.</li>
+    <li>Việc tạo dùng chung máy chủ giọng nói + card đồ hoạ, nên xếp hàng sau việc edit đang chạy; tiến độ hiện ở
+      Chạy tự động, bấm Dừng được. <b>Tạo lại</b> = cùng đề, đọc và dựng lại (sau khi đổi giọng / cài đặt).</li>
+  </ul>
+  {% endcall %}
+
+  {% call topic('cap-nhat', 'Cập nhật, sao lưu và sửa lỗi', 'giữ dữ liệu an toàn', ptab) %}
+  <ul>
+    <li>Có bản mới, thanh trên cùng hiện chip cập nhật — hoặc vào <a href="/settings?upd=1">Cài đặt › Ứng dụng › Xem cập nhật</a>: dytool,
       backend tải Douyin, nhân trình duyệt, FFmpeg, AI CLI cập nhật ngay trong app, không cần chạy lại trình cài
       (dytool đóng rồi tự mở lại trong khoảng 1 phút; lỗi thì tự quay về bản cũ).</li>
-    <li>Sao lưu: <a href="/settings#sao-luu">Cài đặt › Sao lưu</a> › <b>Tải bản sao lưu</b> (1 file .zip: kênh, nguồn,
+    <li>Sao lưu: <a href="/settings#sao-luu">Cài đặt › Dữ liệu › Sao lưu</a> › <b>Tải bản sao lưu</b> (1 file .zip: kênh, nguồn,
       video, lịch, giọng đã lưu, mẫu edit — không gồm phiên đăng nhập). Khôi phục ở cùng chỗ. Cài đè / gỡ cài đều giữ
       thư mục <code>C:\dytool\data</code> và <code>config.yaml</code>.</li>
-    <li>Ổ đầy: <a href="/settings#dung-luong">Cài đặt › Dung lượng</a> xem dytool đang chiếm bao nhiêu và dọn những thứ
+    <li>Ổ đầy: <a href="/settings#dung-luong">Cài đặt › Dữ liệu › Dung lượng</a> xem dytool đang chiếm bao nhiêu và dọn những thứ
       xoá được — model Whisper không dùng khi lồng tiếng, bộ nhớ đệm trình duyệt (vẫn giữ đăng nhập), thùng rác hồ sơ,
       file FFmpeg thừa, bộ nhớ tạm npm. Torch GPU (~4 GB) và model giọng nói (~3 GB) là bắt buộc.</li>
     <li>Thư viện hỏng: Start Menu → <b>dytool - Cài đặt lại thư viện</b>.</li>
-    <li>Thanh dưới đáy cửa sổ cho biết Douyin, bộ tải và giọng nói có đang chạy; mục <b>Cần bạn xử lý</b> ở trang Hôm
-      nay gom mọi việc cần bạn làm.</li>
+    <li>Góc phải thanh trên cùng: nút <b>Trạng thái</b> (chấm xanh = ổn định) — bấm để xem Douyin, bộ tải và giọng nói có
+      đang chạy, kèm nút Bật / Đăng nhập; kính lúp = tìm trang, kênh, video hoặc ra lệnh nhanh. Mục <b>Cần bạn xử lý</b>
+      ở trang Hôm nay gom mọi việc cần bạn làm.</li>
   </ul>
   {% endcall %}
 </div>
 
-<aside class="g-toc" aria-label="Mục lục hướng dẫn">
-  <p class="small muted">Mục lục</p>
-  <a href="#bat-dau">Bắt đầu</a>
-  <a href="#quy-trinh">Quy trình 1 video</a>
-  <a href="#nguon">Nguồn và lọc video</a>
-  <a href="#duyet">Duyệt video</a>
-  <a href="#lich">Lịch đăng</a>
-  <a href="#edit">Edit và lồng tiếng</a>
-  <a href="#tiktok">Đăng lên TikTok</a>
-  <a href="#captcha">Captcha Douyin</a>
-  <a href="#trinh-duyet">Trình duyệt và proxy</a>
-  <a href="#chay-tu-dong">Chạy tự động</a>
-  <a href="#cap-nhat">Cập nhật và sao lưu</a>
-</aside>
 </div>
 
-<script>
-/* mở đúng chủ đề khi vào bằng #id hoặc bấm mục lục (chạy lại mỗi lần vẽ trang — chịu được chạy lặp) */
-(function () {
-  const open = (h) => { const d = h && document.querySelector('details.g-topic' + h); if (d) { d.open = true; d.scrollIntoView({ block: 'start' }); } };
-  open(location.hash);
-  if (!window.__dyGuide) {
-    window.__dyGuide = true;
-    document.addEventListener('click', (e) => {
-      const a = e.target.closest && e.target.closest('.g-toc a');
-      if (a) { const d = document.querySelector('details.g-topic' + a.getAttribute('href')); if (d) d.open = true; }
-    });
-  }
-})();
-</script>
 {% endblock %}

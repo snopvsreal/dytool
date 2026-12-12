@@ -786,6 +786,23 @@ _plocks: dict = {}
 _plocks_guard = threading.Lock()
 
 
+_inuse: dict[str, int] = {}      # hồ sơ đang được phiên tự động (attach) dùng: khung trình duyệt không tắt nó
+
+
+def _idle_hook(pid: str) -> None:
+    """Phiên tự động thôi dùng hồ sơ mà nó KHÔNG mở -> browser_view thay hàm này để tắt hồ sơ khung trình duyệt mở
+    ẩn khi khung cũng đã đóng (không thì hồ sơ ẩn chạy mãi)."""
+
+
+def _viewing(pid: str) -> bool:
+    """Khung trình duyệt trong app đang xem hồ sơ này (browser_view thay hàm)."""
+    return False
+
+
+def in_use(pid: str) -> bool:
+    return _inuse.get(pid, 0) > 0
+
+
 def _profile_lock(pid: str) -> threading.Lock:
     with _plocks_guard:
         return _plocks.setdefault(pid, threading.Lock())
@@ -837,9 +854,31 @@ def attach(pw, acc_dir: Path, headless: bool):
     sess = None
     with _profile_lock(pid):    # 2 luồng cùng mở 1 hồ sơ (đăng + lấy link + đăng nhập…) -> chỉ 1 luồng launch
         ws, sess = _attach_ws(s, pid, choice, headless)
-    browser = pw.chromium.connect_over_cdp(ws)       # chỉ dùng giao thức CDP của Playwright, không chạy Chromium riêng
+        _inuse[pid] = _inuse.get(pid, 0) + 1     # giữ chỗ TRƯỚC khi nối: khung trình duyệt đóng lúc này không tắt hồ sơ
+    try:
+        browser = pw.chromium.connect_over_cdp(ws)   # chỉ dùng giao thức CDP của Playwright, không chạy Chromium riêng
+    except Exception:
+        with _profile_lock(pid):
+            _inuse[pid] = max(0, _inuse.get(pid, 1) - 1)
+            if sess is not None and not in_use(pid):    # lần này mở nhân mà nối không được: tắt, không để chạy ngầm
+                try:
+                    sess.stop()
+                except Exception:
+                    pass
+        raise
     ctx = browser.contexts[0] if browser.contexts else browser.new_context()
+    # hồ sơ đang mở sẵn (cửa sổ người dùng / khung trình duyệt trong app): trang đầu tiên là của người dùng ->
+    # việc tự động mở tab riêng (shared_page)
+    ctx._dy_shared = sess is None
+    made: list = []              # tab phiên này mở trong hồ sơ dùng chung -> đóng khi xong (không để lại tab rác)
     if not sess:
+        _new_page = ctx.new_page
+
+        def new_page():
+            pg = _new_page()
+            made.append(pg)
+            return pg
+        ctx.new_page = new_page
         # hồ sơ người dùng đang mở sẵn (không có --mute-audio): tắt tiếng video trong các trang dytool mở ra
         try:
             ctx.add_init_script(_MUTE_JS)
@@ -848,17 +887,45 @@ def attach(pw, acc_dir: Path, headless: bool):
 
     def close(keep_open: bool = False):
         """keep_open: chỉ ngắt Playwright, để cửa sổ lại cho người dùng (vd. Douyin hiện captcha cần giải tay)."""
+        for pg in ([] if keep_open else made):   # keep_open: tab để người dùng giải captcha
+            try:
+                if not pg.is_closed():
+                    pg.close()
+            except Exception:
+                pass
+        _inuse[pid] = max(0, _inuse.get(pid, 1) - 1)
         try:
             browser.close()          # chỉ ngắt kết nối Playwright
         except Exception:
             pass
         if sess is not None and not keep_open:
+            with _profile_lock(pid):
+                if _viewing(pid) or in_use(pid):
+                    # còn phiên tự động khác đang nối vào (vd. đang đăng bài) -> không tắt giữa chừng;
+                    # người dùng đang xem hồ sơ này trong khung trình duyệt -> không tắt; giao cho khung (đóng khung
+                    # cuối cùng thì browser_view._release tắt — cùng khoá nên không lọt giữa 2 bên)
+                    sess._dy_embed = True
+                    _opened[pid] = sess
+                    return
             try:
                 sess.stop()          # đóng nhân như ShardBrowser đóng hồ sơ (CDP Browser.close -> lưu cookie)
             except Exception:
                 pass
+        elif sess is None and not keep_open:
+            try:
+                _idle_hook(pid)
+            except Exception:
+                pass
     ctx.close = close                # nơi gọi vẫn dùng ctx.close() như trước
     return ctx
+
+
+def work_page(ctx):
+    """Trang để việc tự động làm: tab đầu tiên khi chính phiên này mở hồ sơ; hồ sơ đang mở sẵn (người dùng đang xem
+    trong khung / cửa sổ) -> tab mới, không giành trang người dùng đang dùng."""
+    if getattr(ctx, "_dy_shared", False) or not ctx.pages:
+        return ctx.new_page()
+    return ctx.pages[0]
 
 
 # ---------- đưa file vào ô chọn file (input[type=file]) ----------

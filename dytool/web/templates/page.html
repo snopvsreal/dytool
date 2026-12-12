@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ page.name }}{% endblock %}
-{% block crumb %}Kênh › <b>{{ page.name }}</b>{% endblock %}
+{% block crumb %}<b>{{ page.name }}</b>{% endblock %}
 {% block body %}
 {% from "_ch_live.html" import pill %}
 {% from "_macros.html" import vscore, empty, chan_av, kw2, sort_th, ai_tag, like_th, per_day, vtitle %}
@@ -40,14 +40,13 @@
   </div>
   <div class="ch-head-acts">
   {# Nhật ký kênh = hộp nổi (người dùng 2026-12-02: "làm 1 nút, bấm hiện popup"; trước là thẻ thu gọn cuối cột phải) #}
-  <button type="button" class="btn ch-log-btn" aria-haspopup="dialog" aria-controls="chlogpop" title="Nhật ký kênh"
-          onclick="const d=document.getElementById('chlogpop'); d.showModal(); htmx.trigger(d.querySelector('.log'), 'logpop-open')">
+  <button type="button" class="btn ch-log-btn" aria-haspopup="dialog" aria-controls="runpop" title="Nhật ký kênh"
+          data-act="log" data-act-page="{{ page.id }}">
     <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>
     <span class="ch-log-t">Nhật ký</span></button>
   <form method="post" action="/pages/{{ page.id }}/scan" hx-post="/pages/{{ page.id }}/scan" hx-swap="none"><button class="btn" title="Quét các nguồn của kênh ngay bây giờ">Quét nguồn</button></form>
-  {# Cài đặt kênh = hộp nổi trên nền mờ (<dialog id="chset"> ở base.html — người dùng 2026-11-30), chỉ icon bánh răng #}
-  <button type="button" class="btn icon" data-ch-set="{{ page.id }}" title="Cài đặt kênh" aria-label="Cài đặt kênh {{ page.name }}">
-    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
+  {# Video · Cài đặt = 2 trang của kênh (kế hoạch UI/UX đợt D; trước: bánh răng mở hộp nổi Cài đặt kênh) #}
+  {% include "_ch_ptabs.html" %}
   </div>
 </div>
   {% set keep = ('&q=' ~ vids.q|urlencode if vids.q else '') ~ ('&sort=' ~ vids.sort if vids.sort else '') %}
@@ -74,7 +73,7 @@
     // cửa sổ hẹp: hàng tab cuộn ngang (không thanh cuộn) -> tab đang chọn luôn thấy, lăn chuột dọc = lướt ngang
     (() => {
       const f = document.currentScript.previousElementSibling, on = f && f.querySelector('.pill.on');
-      if (on && f.scrollWidth > f.clientWidth) f.scrollLeft = on.offsetLeft - (f.clientWidth - on.offsetWidth) / 2;
+      if (on && f.scrollWidth > f.clientWidth) f.scrollLeft = on.getBoundingClientRect().left - f.getBoundingClientRect().left + f.scrollLeft - (f.clientWidth - on.offsetWidth) / 2;
       if (window.__dyChTabWheel) return;
       window.__dyChTabWheel = true;
       document.addEventListener('wheel', (e) => {
@@ -95,11 +94,11 @@
     <tr><th class="vsel-c"><input type="checkbox" class="vsel-all" {{ "disabled" if not nd }} aria-label="Chọn mọi video xoá được ở trang này" title="Chọn mọi video xoá được ở trang này"></th><th>Video</th>
       {{ like_th(vids.sort, sbase.rstrip('&'), '76px') }}
       <th class="st-c" style="width:118px">Trạng thái</th>
-      {{ sort_th('Thời điểm', 'time', 'time_old', vids.sort, sbase.rstrip('&'), '104px', 'tm-c') }}
+      {{ sort_th('Thời điểm', 'time', 'time_old', vids.sort, sbase.rstrip('&'), '124px', 'tm-c') }}
       <th class="act-c" style="width:96px"><span class="sr-only">Thao tác</span></th>
       <th class="del-c" style="width:52px"><span class="sr-only">Xoá</span></th></tr>
     {% for v in vids.videos %}
-    {% set cls = {'uploaded':'ok','scheduled':'ok','failed':'err','review':'warn','approved':'info','publish_now':'info','schedule_pending':'info','uploading':'info'}.get(v.status, '') %}
+    {% set cls = {'uploaded':'ok','scheduled':'ok','failed':'err','review':'warn','approved':'info','publish_now':'info','schedule_pending':'info','uploading':'info'}.get(v.status, 'off') %}
     <tr>
       <td class="vsel-c">{% if v.status in DELETABLE %}<input type="checkbox" class="vsel" name="v" value="{{ page.id }}:{{ v.id }}" aria-label="Chọn video {{ v.id }}">{% else %}<input type="checkbox" class="vsel-off" disabled aria-label="Video đã duyệt / đã đăng — không xoá được" title="Video đã duyệt / đang đăng / đã đăng — không xoá được">{% endif %}</td>
       <td><button type="button" class="vv-open" data-vview="{{ page.id }}:{{ v.id }}" title="Xem lại video, caption, giờ đăng">
@@ -204,15 +203,5 @@
 </div>
 </div>
 
-{# Nhật ký kênh: chỉ tải khi mở, làm mới 5 s / lần khi đang mở (giống hộp Nhật ký trang Hôm nay). Nằm trong <main> ->
-   trang tự làm mới hoãn lại khi hộp mở #}
-<dialog class="runpop logpop" id="chlogpop" aria-labelledby="chlp-title" onclick="if (event.target === this) this.close()">
-  <header class="rp-head">
-    <div class="rp-title"><h2 id="chlp-title">Nhật ký · {{ page.name }}</h2></div>
-    <button type="button" class="rp-x" aria-label="Đóng" title="Đóng (Esc)" onclick="this.closest('dialog').close()">
-      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m3.5 3.5 9 9m0-9-9 9"/></svg></button>
-  </header>
-  <div class="log" hx-get="/partials/log?page={{ page.id }}" hx-swap="innerHTML"
-       hx-trigger="logpop-open, every 5s [this.closest('dialog').open && !document.hidden]"></div>
-</dialog>
+
 {% endblock %}

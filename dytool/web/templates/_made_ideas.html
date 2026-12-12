@@ -1,0 +1,44 @@
+{# Ý tưởng ĐÃ LƯU (từ khung chat) — Tạo video = backend sinh đề + dựng video; dạng mới chỉ lưu để làm dạng sau #}
+{% set running = False %}
+<div id="made-ideas" class="made-ideas">
+  <div class="mk-chips">
+    {% for k, n in [('new', 'Chưa dùng'), ('used', 'Đã tạo video'), ('all', 'Tất cả')] %}
+    <button type="button" class="mk-chip-a {{ 'on' if ist == k }}" hx-get="/made/ideas/list?f={{ ifmt }}&st={{ k }}"
+            hx-target="#made-ideas" hx-swap="outerHTML">{{ n }}</button>{% endfor %}
+    <span class="mk-chips-sep" aria-hidden="true"></span>
+    <button type="button" class="mk-chip-a {{ 'on' if not ifmt }}" hx-get="/made/ideas/list?st={{ ist }}"
+            hx-target="#made-ideas" hx-swap="outerHTML">Mọi dạng</button>
+    {% for fk, f in formats.items() %}
+    <button type="button" class="mk-chip-a {{ 'on' if ifmt == fk }}" hx-get="/made/ideas/list?f={{ fk }}&st={{ ist }}"
+            hx-target="#made-ideas" hx-swap="outerHTML">{{ f.name }}</button>{% endfor %}
+    <button type="button" class="mk-chip-a {{ 'on' if ifmt == 'new' }}" hx-get="/made/ideas/list?f=new&st={{ ist }}"
+            hx-target="#made-ideas" hx-swap="outerHTML">Dạng mới</button>
+  </div>
+  <div class="made-ilist">
+  {% for x in ideas %}
+    {% set f = formats.get(x.format) %}
+    <article class="made-idea {{ 'used' if x.status == 'used' }}">
+      <div class="mi-main">
+        <div class="mi-tags">
+          <span class="pill {{ 'off' if f else 'warn' }}">{{ f.name if f else 'Dạng mới — chưa dựng được' }}{% if f and x.kind %} · {{ f.kinds.get(x.kind, '') }}{% endif %}</span>
+          {% if x.level %}<span class="pill off">{{ levels.get(x.level, '') }}</span>{% endif %}
+          {% if x.score %}<span class="mi-score" title="AI tự chấm: độc lạ · câu mở · hợp người xem Việt">{{ x.score }}/10</span>{% endif %}
+          {% if x.status == 'used' %}<span class="pill ok">Đã tạo {{ x.videos|length }} video</span>{% endif %}
+        </div>
+        <h3>{{ x.title }}</h3>
+        {% if x.hook %}<p class="mi-hook">“{{ x.hook }}”</p>{% endif %}
+        {% if x.angle %}<p class="mi-angle">{{ x.angle }}</p>{% endif %}
+        {% if x.desc %}<p class="mi-angle">{{ x.desc }}</p>{% endif %}
+      </div>
+      <div class="mi-acts">
+        <button type="button" class="btn sm primary" hx-post="/made/ideas/{{ x.id }}/make" hx-target="#made-ideas" hx-vals='{"f": "{{ ifmt }}", "st": "{{ ist }}"}'
+                hx-swap="outerHTML" {% if not f %}disabled title="Dạng này chưa có trong dytool"{% endif %}>Tạo video</button>
+        <button type="button" class="btn sm" hx-post="/made/ideas/{{ x.id }}/delete" hx-target="#made-ideas" hx-vals='{"f": "{{ ifmt }}", "st": "{{ ist }}"}'
+                hx-swap="outerHTML" aria-label="Xoá ý tưởng" title="Xoá ý tưởng">Xoá</button>
+      </div>
+    </article>
+  {% else %}
+    {% if not running %}<p class="made-empty">Không có ý tưởng nào</p>{% endif %}
+  {% endfor %}
+  </div>
+</div>

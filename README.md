@@ -1,14 +1,14 @@
 <div align="center">
 
-<img src="docs/images/banner.png" alt="dytool — Douyin › edit › lồng tiếng Việt › Facebook / TikTok" width="100%">
+<img src="docs/images/banner.png" alt="dytool — reup Douyin tiếng Việt, tự dựng video toán, giọng nói AI" width="100%">
 
 <br>
 
-**Biến video Douyin hot thành Reels tiếng Việt — tự tìm, tự edit, tự lồng tiếng, bạn chỉ việc duyệt.**
+**Một app Windows cho người làm video ngắn: reup Douyin sang tiếng Việt, tự dựng video toán hoạt họa, giọng đọc AI ngay trên máy.**
 
 [![Phiên bản](https://img.shields.io/github/v/release/snopvsreal/dytool?label=phi%C3%AAn%20b%E1%BA%A3n&color=0f766e&style=flat-square)](https://github.com/snopvsreal/dytool/releases/latest) [![Lượt tải](https://img.shields.io/github/downloads/snopvsreal/dytool/total?label=l%C6%B0%E1%BB%A3t%20t%E1%BA%A3i&color=0f766e&style=flat-square)](https://github.com/snopvsreal/dytool/releases) [![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square&logo=windows&logoColor=white)](#-cài-đặt) [![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml) [![Cập nhật](https://img.shields.io/github/last-commit/snopvsreal/dytool?label=c%E1%BA%ADp%20nh%E1%BA%ADt&color=555&style=flat-square)](https://github.com/snopvsreal/dytool/commits/main)
 
-[**Tải bản mới nhất**](https://github.com/snopvsreal/dytool/releases/latest) · [Giao diện](#-giao-diện) · [Tính năng](#-tính-năng) · [Cài đặt](#-cài-đặt) · [Hướng dẫn nhanh](#-bắt-đầu-trong-5-phút) · [Có gì mới](CHANGELOG.md) · [Lập trình viên](docs/DEVELOPMENT.md)
+[**Tải bản mới nhất**](https://github.com/snopvsreal/dytool/releases/latest) · [Giao diện](#-giao-diện) · [Tính năng](#-tính-năng) · [Cài đặt](#-cài-đặt) · [Bắt đầu](#-bắt-đầu-trong-5-phút) · [Có gì mới](CHANGELOG.md) · [Lập trình viên](docs/DEVELOPMENT.md)
 
 </div>
 
@@ -16,44 +16,52 @@
 
 ## ✨ dytool là gì?
 
-**dytool** là app Windows giúp bạn vận hành nhiều Page Facebook và kênh TikTok bằng video ngắn từ Douyin (TikTok
-Trung Quốc). Bạn gõ chủ đề bằng **tiếng Việt** — dytool tự dịch sang tiếng Trung, tìm video đang hot, tải bản nét
-nhất, edit cho khác bản gốc, dịch và **đọc lồng tiếng Việt bằng AI ngay trên máy bạn**, rồi xếp lịch đăng. Việc của
-bạn chỉ còn là lướt qua và bấm **Duyệt**.
+**dytool** là app desktop cho Windows gồm 2 khu làm việc, chuyển qua lại bằng 1 cú bấm ở góc trên trái:
+
+| | **dytool Reup** | **dytool Create** |
+|---|---|---|
+| Làm gì | Biến video Douyin (TikTok Trung Quốc) đang hot thành video tiếng Việt cho Page Facebook và kênh TikTok | Tự dựng video toán từ đầu: đề bài, lời giải hoạt họa, giọng đọc, đếm ngược |
+| Bạn làm | Gõ chủ đề tiếng Việt, lướt qua và bấm **Duyệt** | Chọn dạng bài hoặc trò chuyện với AI để lấy ý tưởng, bấm **Tạo video** |
+| dytool làm | Tìm video, tải bản nét nhất, xoá chữ Trung, dịch, phụ đề, **lồng tiếng Việt**, cover, intro / outro, xếp lịch, đăng | Sinh đề, tính đáp án và kiểm tra lại, viết lời, đọc giọng, dựng video 1080×1920 |
+
+Cả hai dùng chung **Giọng nói** (đọc văn bản, nhân bản giọng, sách nói, lồng tiếng file bất kỳ), **Tài khoản** và
+**Trình duyệt** nhiều hồ sơ.
 
 <p align="center">
   <img src="docs/images/pipeline.png" alt="Quét › Tải › Edit › Lồng tiếng › Duyệt › Đăng" width="100%">
 </p>
 
-- 🖥️ **App thật, không phải web** — cửa sổ riêng, thu xuống khay, chạy nền cả ngày.
-- 🔒 **Dữ liệu ở trên máy bạn** — model giọng nói, nhận dạng giọng, OCR đều chạy cục bộ; không cần API key.
-- 🇻🇳 **Làm cho người Việt** — giao diện, phụ đề, giọng đọc, hướng dẫn đều tiếng Việt; giờ đăng theo giờ Việt Nam.
+- 🖥️ **App thật, không phải web** — cửa sổ riêng kiểu app hiện đại, bảng bên phải có tab, thu xuống khay, chạy nền cả ngày.
+- 🔒 **AI chạy trên máy bạn** — giọng nói, nhận dạng lời, đọc chữ trên video, tách giọng, xoá chữ đều chạy cục bộ; không cần API key.
+- 🇻🇳 **Làm cho người Việt** — giao diện, phụ đề, giọng đọc, đọc số kiểu Việt, giờ đăng theo giờ Việt Nam.
 
 ## 📸 Giao diện
 
 <p align="center">
-  <img src="docs/images/app-today.png" alt="Trang Hôm nay: video chờ duyệt, chờ edit, lịch hôm nay, kênh đang bật" width="100%">
-  <br><sub><b>Hôm nay</b> — video chờ duyệt, video chờ edit, lịch đăng hôm nay và các kênh, gọn trong 1 màn hình</sub>
+  <img src="docs/images/app-today.png" alt="Trang Hôm nay" width="100%">
+  <br><sub><b>Hôm nay</b> — video chờ duyệt, chờ edit, lịch đăng hôm nay và các kênh, gọn trong 1 màn hình</sub>
 </p>
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/app-review.png" alt="Hộp duyệt video"></td>
-<td width="50%"><img src="docs/images/app-calendar.png" alt="Lịch đăng 7 ngày"></td>
+<td width="50%"><img src="docs/images/app-review.png" alt="Duyệt video ở bảng bên phải"></td>
+<td width="50%"><img src="docs/images/app-create.png" alt="dytool Create — video toán tự dựng"></td>
 </tr>
 <tr>
-<td align="center"><sub><b>Duyệt</b> — xem video, sửa caption, chọn giờ đăng</sub></td>
-<td align="center"><sub><b>Lịch đăng</b> — 7 ngày × khung giờ mọi kênh, kéo thả để đổi giờ</sub></td>
+<td align="center"><sub><b>Duyệt</b> — video mở ở bảng bên phải: xem, sửa caption, cover, intro / outro, chọn giờ đăng</sub></td>
+<td align="center"><sub><b>dytool Create</b> — video toán hoạt họa tự dựng, ý tưởng, dạng bài</sub></td>
 </tr>
 <tr>
+<td><img src="docs/images/app-calendar.png" alt="Lịch đăng 7 ngày"></td>
 <td><img src="docs/images/app-channel.png" alt="Trang kênh"></td>
-<td><img src="docs/images/app-today-dark.png" alt="Chế độ tối"></td>
 </tr>
 <tr>
+<td align="center"><sub><b>Lịch đăng</b> — 7 ngày × khung giờ mọi kênh, kéo thả để đổi giờ</sub></td>
 <td align="center"><sub><b>Trang kênh</b> — video theo trạng thái, nhịp đăng, nguồn video</sub></td>
-<td align="center"><sub><b>Chế độ tối</b> — Sáng / Tối / Tự động theo Windows</sub></td>
 </tr>
 </table>
+
+<p align="center"><img src="docs/images/app-today-dark.png" alt="Chế độ tối" width="70%"><br><sub><b>Chế độ tối</b> — Sáng / Tối / Tự động theo Windows</sub></p>
 
 <p align="center"><sub>Ảnh chụp với dữ liệu mẫu.</sub></p>
 
@@ -63,70 +71,66 @@ bạn chỉ còn là lướt qua và bấm **Duyệt**.
 <tr>
 <td width="50%" valign="top">
 
-### 🔎 Tìm video hot trên Douyin
-- Gõ **từ khoá tiếng Việt**, AI viết cụm tìm kiếm người Trung hay gõ (xem trước, đổi cụm khác)
-- Theo dõi **kênh Douyin** — lấy mọi video của kênh
-- Thêm hàng loạt nguồn: mỗi dòng 1 từ khoá / 1 link
-- Lọc theo lượt like, độ dài; video bị lọc **ghi rõ lý do**
-- **Xem video gốc trước khi tải** — ưng thì bấm *Edit ngay*
-- Douyin đòi captcha → cửa sổ nổi **dịch câu hỏi sang tiếng Việt** + hướng dẫn từng bước
+### 🔎 Reup — tìm video hot trên Douyin
+- Gõ **từ khoá tiếng Việt**, AI viết cụm tìm kiếm người Trung hay gõ (xem nghĩa, đổi cụm khác)
+- Theo dõi **kênh Douyin**, thêm hàng loạt nguồn, gợi ý từ khoá / kênh từ video bạn đã duyệt
+- Lọc like, độ dài, **bỏ qua video AI**, video reup trùng, tác giả / từ bị chặn
+- Chấm **điểm video** theo like, chia sẻ, lưu — làm video đáng làm trước
+- **Xem video gốc trước khi tải**; Douyin đòi captcha → dịch câu hỏi sang tiếng Việt ngay trên tab trình duyệt
 
 </td>
 <td width="50%" valign="top">
 
-### 🎬 Edit tự động bằng FFmpeg
-- **Che phụ đề tiếng Trung** — tự dò dải chữ bằng OCR, làm mờ dần mép
-- Lật ngang, nghiêng nhẹ, phủ màu, thu về ≤ 1080p
-- **Phụ đề Việt kiểu video ngắn**: chữ đậm viền đen, tự ngắt dòng không cắt đôi từ ghép
-- Chữ Be Vietnam Pro — font do người Việt thiết kế
-- Mỗi kênh 1 mẫu edit riêng
-- Edit thử 1 file bất kỳ trên máy
+### 🎬 Reup — edit tự động
+- **Xoá sạch chữ Trung bằng AI** (STTN), chữ có nghĩa dịch và in lại tiếng Việt đúng chỗ
+- **Phóng to bằng AI** (Real-ESRGAN) video mờ lên 1080p; lật, nghiêng, phủ màu
+- Phụ đề Việt kiểu video ngắn, né mặt người, karaoke tô từng từ
+- **Cover tự động**: AI chọn khung đẹp + tiêu đề; **intro mở bằng cao trào**, outro mời theo dõi
+- **Trình edit kiểu CapCut** để sửa tay khi cần; tự kiểm tra bản cuối trước khi duyệt
 
 </td>
 </tr>
 <tr>
 <td valign="top">
 
-### 🎙️ Lồng tiếng Việt bằng AI
-- **Demucs** tách giọng khỏi nhạc nền, **Whisper** nghe lời
-- AI (Claude / Codex / Gemini) dịch **vừa khít thời lượng** câu gốc
-- **OmniVoice** đọc giọng tiếng Việt — nhận ra **nam / nữ** từng lượt nói
-- Nhân bản giọng từ file mẫu hoặc thiết kế giọng bằng mô tả
-- Từ điển phát âm, ngắt nghỉ đo từ video đọc thật
-- Thêm: đọc hàng loạt, lồng tiếng video bất kỳ, giọng → chữ (.srt), ~600 ngôn ngữ
+### 🎙️ Lồng tiếng & Giọng nói
+- Demucs tách giọng, Whisper nghe lời, AI dịch **vừa khít thời lượng**, soát lại cả bài
+- **Mỗi nhân vật 1 giọng**, nhận nam / nữ, giữ tiếng cười / tiếng mèo của bản gốc
+- Model **OmniVoice** chạy trên máy; tuỳ chọn **G-OmniVoice** tinh chỉnh tiếng Việt
+- Trang **Giọng nói**: đọc văn bản, nhiều dòng, sách nói, truyện nhiều giọng, đổi giọng, giọng → chữ
+- Kho giọng: nhân bản từ file của bạn, thiết kế bằng mô tả, 39 giọng tiếng Việt có giấy phép
 
 </td>
+<td valign="top">
+
+### 🧮 Create — video toán tự dựng
+- **Toán tư duy**: quy luật dãy số, mẹo tính nhẩm, phương trình hình khối, toán đố có lời
+- **Giải toán hoạt họa**: phương trình, bất phương trình (trục số), hằng đẳng thức, phân thức, GTNN / GTLN, "Tìm chỗ sai"
+- Công thức **biến hình từng bước** (KaTeX); dán ảnh đề có sẵn, sửa từng bước trước khi dựng
+- Đề và đáp án do máy tính, **kiểm tra lại bằng cách khác**; mã đề để tạo lại đúng đề
+- **Trò chuyện với AI** để nghĩ ý tưởng video, lưu lại, bấm Tạo video
+
+</td>
+</tr>
+<tr>
 <td valign="top">
 
 ### 📅 Duyệt & đăng theo lịch
-- **Hộp duyệt**: xem video, sửa caption, đổi giờ, *Giữ lại* / *Bỏ* — có **Hoàn tác**
-- **Lịch đăng 7 ngày** kéo thả, nút *Tự xếp* theo khung giờ từng kênh
-- Đăng **Reels Facebook** qua Meta Business Suite, **TikTok** qua TikTok Studio
-- Hẹn giờ, giới hạn bài / ngày, **đăng kèm** Page FB → kênh TikTok cùng giờ
-- Tự lấy **link bài đã đăng**, báo đúng lý do nếu bài không lên
-- Không bao giờ đăng trùng 1 video
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-### 👥 Nhiều tài khoản, an toàn
-- Mỗi tài khoản 1 **hồ sơ trình duyệt riêng** (nhân ShardX, dấu vân tay riêng)
-- Quản lý hồ sơ: proxy, WebRTC, cookie, tiện ích, bookmark, thùng rác 30 ngày
-- **Tự gắn proxy tĩnh** khác nhau cho mỗi tài khoản mới
-- **Proxy xoay**: Proxy.vn, TMProxy, KiotProxy, link API bất kỳ — nút *Đổi IP*
-- Bạn tự đăng nhập trong cửa sổ mở ra — dytool không giữ mật khẩu
+- Duyệt ở **bảng bên phải** — sửa caption (AI viết lại), cover, giờ đăng; có **Hoàn tác**
+- **Lịch đăng 7 ngày** kéo thả, *Tự xếp* theo khung giờ từng kênh
+- Đăng **Reels Facebook** (Business Suite) và **TikTok** (TikTok Studio), hẹn giờ, **đăng kèm** FB → TikTok
+- Tự lấy **link bài**, số liệu bài đã đăng, báo lý do nếu bài không lên
+- Không bao giờ đăng trùng 1 video; thông báo qua **Telegram**
 
 </td>
 <td valign="top">
 
-### 🧘 Giao diện "bàn làm việc yên tĩnh"
-- Trang **Hôm nay** vừa 1 màn hình: video chờ duyệt, chờ edit, lịch hôm nay, kênh
-- Bấm ảnh kênh để bật / tắt, thanh trạng thái dịch vụ dưới đáy
-- **Chạy tự động** 1 công tắc — xem việc đang làm & tiếp theo, nút *Dừng*
-- Sáng / Tối / Tự động, cập nhật trực tiếp không cần tải lại trang
-- **Tự cập nhật trong app** (kiểm tra mã SHA256)
+### 👥 Tài khoản & trình duyệt
+- Mọi tài khoản ở 1 trang: Douyin, Facebook, TikTok, AI (Claude / Codex / Gemini CLI), ElevenLabs, Hugging Face
+- Mỗi tài khoản 1 **hồ sơ trình duyệt** riêng (nhân ShardX, dấu vân tay, proxy tĩnh / xoay)
+- **Trình duyệt ngay trong app**: link mở ở tab bên phải bằng đúng hồ sơ của tài khoản
+- Đăng nhập do bạn tự làm — dytool không đọc mật khẩu; passkey qua Windows Hello
+- **Tự cập nhật trong app**, sao lưu / khôi phục, dọn dung lượng, điều khiển từ điện thoại trong mạng nhà
 
 </td>
 </tr>
@@ -161,21 +165,23 @@ bạn chỉ còn là lướt qua và bấm **Duyệt**.
 | Card đồ hoạ | Không bắt buộc (chạy CPU) | NVIDIA GTX 10xx trở lên, 4 GB VRAM — tách giọng nhanh ~3× |
 | Ổ đĩa trống | ~12 GB | SSD |
 
-**Cập nhật:** app tự báo khi có bản mới — bấm **Cập nhật** (Cài đặt › Cập nhật). Cài đè hay gỡ cài đều **giữ nguyên**
+**Cập nhật:** app tự báo khi có bản mới — bấm **Cập nhật** (Cài đặt › Ứng dụng). Cài đè hay gỡ cài đều **giữ nguyên**
 dữ liệu (`data\`, `config.yaml`). Lỗi thư viện: Start Menu › **dytool - Cài đặt lại thư viện**.
 
 ## ⚡ Bắt đầu trong 5 phút
 
-1. **Cài đặt › AI** — bấm *Cài* rồi *Đăng nhập* 1 trong Claude / Codex / Gemini CLI (đăng nhập bằng tài khoản, không
-   cần API key). AI dùng để dịch phụ đề, lồng tiếng và từ khoá.
-2. **Cài đặt › Douyin** — *Đăng nhập Douyin* trong cửa sổ mở ra.
-3. **Tài khoản** — thêm tài khoản Facebook hoặc TikTok → *Đăng nhập*. dytool tự tạo hồ sơ trình duyệt riêng và tự tìm
+1. **Tài khoản › AI** — bấm *Cài* rồi *Đăng nhập* 1 trong Claude / Codex / Gemini CLI (đăng nhập bằng tài khoản, không
+   cần API key). AI dùng để dịch, viết caption, chọn cover và nghĩ ý tưởng.
+2. **Tài khoản › Douyin** — *Đăng nhập* trong tab trình duyệt mở ra bên phải.
+3. **Tài khoản** — *Thêm tài khoản* Facebook hoặc TikTok → *Đăng nhập*. dytool tự tạo hồ sơ trình duyệt riêng và tự tìm
    các Page của bạn.
-4. Bấm vào tên **kênh** ở menu trái → **Cài đặt kênh**: thêm nguồn (từ khoá tiếng Việt hoặc link kênh Douyin), chọn
-   mẫu edit, giọng đọc, khung giờ đăng, rồi bật kênh.
+4. Mở **kênh** ở menu trái → tab **Cài đặt**: thêm nguồn (từ khoá tiếng Việt hoặc link kênh Douyin), chọn kiểu edit,
+   giọng đọc, khung giờ đăng, rồi bật kênh.
 5. Bật **Chạy tự động** ở cuối menu. Video edit xong hiện ở trang **Hôm nay** — duyệt là xong.
 
-Trong app có trang **Hướng dẫn** (menu Hệ thống): các bước trên tự đánh dấu khi bạn làm xong, kèm hướng dẫn chi tiết từng tính năng.
+Muốn dựng video toán: bấm chữ **dytool** ở góc trên trái → **Create** → **Tạo video**.
+
+Trong app có trang **Hướng dẫn**: các bước trên tự đánh dấu khi bạn làm xong, kèm hướng dẫn chi tiết từng tính năng.
 
 > [!TIP]
 > Đóng cửa sổ = thu xuống khay (cạnh đồng hồ), dytool vẫn edit và đăng theo lịch. Thoát hẳn: chuột phải icon ở khay →
@@ -193,8 +199,8 @@ dạng giọng (Whisper), đọc chữ trên video (RapidOCR) và tách giọng 
 <details>
 <summary><b>Douyin báo captcha thì làm sao?</b></summary>
 
-dytool tự nhận ra, tạm ngừng tìm kiếm (tải / edit vẫn chạy) và mở cửa sổ douyin.com cùng một cửa sổ nhỏ dịch câu hỏi
-captcha sang tiếng Việt kèm cách làm. Bạn tự giải rồi bấm **Đã giải xong**. dytool không tự giải captcha.
+dytool tự nhận ra, tạm ngừng tìm kiếm (tải / edit vẫn chạy) và mở douyin.com ở tab trình duyệt bên phải, kèm thanh dịch câu hỏi
+captcha sang tiếng Việt và cách làm. Bạn tự giải rồi bấm **Đã giải xong**. dytool không tự giải captcha.
 </details>
 
 <details>
@@ -224,13 +230,16 @@ xem [hướng dẫn cho lập trình viên](docs/DEVELOPMENT.md).
 | Thành phần | Dự án |
 |---|---|
 | Tải Douyin | [JoeanAmier/TikTokDownloader](https://github.com/JoeanAmier/TikTokDownloader) (GPL-3.0) |
-| Giọng nói | [k2-fsa/OmniVoice](https://github.com/k2-fsa/OmniVoice) (Apache-2.0) |
+| Giọng nói | [k2-fsa/OmniVoice](https://github.com/k2-fsa/OmniVoice), [G-OmniVoice](https://huggingface.co/g-group-ai-lab/g-omnivoice) (Apache-2.0) |
 | Nghe lời | [SYSTRAN/faster-whisper](https://github.com/SYSTRAN/faster-whisper) (MIT) |
 | Tách giọng | [facebookresearch/demucs](https://github.com/facebookresearch/demucs) (MIT) |
 | Đọc phụ đề trên video | [RapidAI/RapidOCR](https://github.com/RapidAI/RapidOCR) (Apache-2.0) |
 | Nhận giọng nam / nữ | [JaesungHuh/voice-gender-classifier](https://github.com/JaesungHuh/voice-gender-classifier) (MIT) |
 | Trình duyệt | [ProxyShard/ShardBrowser](https://github.com/ProxyShard/ShardBrowser) — SDK ShardX (MIT) |
 | Đăng TikTok | [wkaisertexas/tiktok-uploader](https://github.com/wkaisertexas/tiktok-uploader) (MIT) |
+| Xoá chữ trên video | [researchmm/STTN](https://github.com/researchmm/STTN) (MIT) |
+| Phóng to video | [xinntao/Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) (BSD-3) |
+| Công thức toán | [KaTeX](https://github.com/KaTeX/KaTeX) (MIT), [SymPy](https://github.com/sympy/sympy) (BSD) |
 | Edit video | [FFmpeg](https://ffmpeg.org) |
 | Giao diện | [FastAPI](https://github.com/fastapi/fastapi), [htmx](https://github.com/bigskysoftware/htmx), [pywebview](https://github.com/r0x0r/pywebview) |
 | Font chữ | [Be Vietnam Pro](https://github.com/bettergui/BeVietnamPro) (OFL) |

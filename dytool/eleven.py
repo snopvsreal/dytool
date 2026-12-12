@@ -124,7 +124,17 @@ def _norm(v: dict, shared: bool) -> dict:
             "shared": shared, "own": own, "downloadable": own,
             "preview_url": str(v.get("preview_url") or ""), "samples": samples[:10],
             "labels": ", ".join(str(x) for x in labels.values() if x)[:120],
-            "desc": str(v.get("description") or "")[:200]}
+            "tags": [(str(x).upper() if k == "language" else str(x).replace("_", " "))[:30] for k, x in labels.items() if x and k != "descriptive"][:5],
+            "gender": str(labels.get("gender") or "").lower(),
+            # cột kiểu Voice Library: ngôn ngữ + giọng vùng (+ số ngôn ngữ đã xác minh), số người dùng, mục đích
+            "lang": str(v.get("language") or labels.get("language") or "").lower()[:10],
+            "accent": str(v.get("accent") or labels.get("accent") or "").lower()[:40],
+            "uc": str(v.get("use_case") or labels.get("use_case") or "").lower()[:40],
+            "age": str(v.get("age") or labels.get("age") or "").lower()[:20],
+            "users": int(v.get("cloned_by_count") or 0) if str(v.get("cloned_by_count") or "0").isdigit() else 0,
+            "more_langs": max(0, len(v.get("verified_languages") or []) - 1),
+            "created": int(v.get("created_at_unix") or v.get("date_unix") or 0) if str(v.get("created_at_unix") or v.get("date_unix") or "0").isdigit() else 0,
+            "desc": str(v.get("description") or labels.get("descriptive") or "")[:200]}
 
 
 def _remember(rows: list[dict]) -> list[dict]:
@@ -145,13 +155,64 @@ def my_voices(q: str = "") -> list[dict]:
     return _remember(rows)
 
 
-def shared_voices(q: str = "", page: int = 0, size: int = 30) -> tuple[list[dict], bool]:
-    """Thư viện cộng đồng (GET /v1/shared-voices) — chỉ nghe thử."""
-    params = {"page_size": size, "page": max(0, page)}
+_public: dict = {}
+
+
+def default_voices(q: str = "") -> list[dict]:
+    """Giọng mặc định của ElevenLabs khi CHƯA đăng nhập: GET /v1/voices không kèm key trả ~21 giọng có sẵn (premade,
+    có preview). Chỉ nghe — không tải, không Dùng làm mẫu (own False). Nhớ 1 giờ."""
+    with _lock:
+        hit = _public.get("v")
+    if not hit or time.time() - hit[0] > 3600:
+        try:
+            r = httpx.get(API + "/v1/voices", timeout=20)
+        except httpx.HTTPError as e:
+            raise ELError(f"Không kết nối được ElevenLabs ({type(e).__name__}) — kiểm tra mạng rồi thử lại")
+        if r.status_code >= 400:
+            raise ELError(f"ElevenLabs trả lỗi {r.status_code}")
+        rows = []
+        for v in r.json().get("voices") or []:
+            x = _norm(v, False)
+            x.update(own=False, downloadable=False, samples=[])
+            rows.append(x)
+        hit = (time.time(), rows)
+        with _lock:
+            _public["v"] = hit
+    rows = list(hit[1])
+    q = q.strip().lower()
+    if q:
+        rows = [v for v in rows if q in v["name"].lower() or q in v["labels"].lower() or q in v["desc"].lower()]
+    rows.sort(key=lambda v: v["name"].lower())
+    return _remember(rows)
+
+
+SORTS = ("trending", "usage_character_count_1y", "cloned_by_count", "created_date")
+USE_CASES = ("conversational", "narrative_story", "characters_animation", "social_media", "informative_educational",
+             "advertisement", "entertainment_tv")
+LANGS = ("vi", "en", "zh", "ja", "ko", "th", "id", "es", "fr", "de", "pt", "ru", "hi", "ar", "it")
+
+
+def shared_voices(q: str = "", page: int = 0, size: int = 30, sort: str = "", lang: str = "", gender: str = "",
+                  age: str = "", uc: str = "") -> tuple[list[dict], bool, int]:
+    """Thư viện cộng đồng (GET /v1/shared-voices) — chỉ nghe thử. Lọc / sắp xếp như trang Voice Library.
+    Trả (giọng, còn trang sau, tổng số)."""
+    params: dict = {"page_size": size, "page": max(0, page)}
     if q.strip():
         params["search"] = q.strip()[:100]
+    if sort in SORTS:
+        params["sort"] = sort
+    if lang in LANGS:
+        params["language"] = lang
+    if gender in ("male", "female", "neutral"):
+        params["gender"] = gender
+    if age in ("young", "middle_aged", "old"):
+        params["age"] = age
+    if uc in USE_CASES:
+        params["use_cases"] = uc
     d = _get("/v1/shared-voices", params).json()
-    return _remember([_norm(v, True) for v in (d.get("voices") or [])]), bool(d.get("has_more"))
+    total = d.get("total_count")
+    return (_remember([_norm(v, True) for v in (d.get("voices") or [])]), bool(d.get("has_more")),
+            int(total) if isinstance(total, int) else -1)
 
 
 def voice(vid: str) -> dict | None:
@@ -201,6 +262,18 @@ def shared_preview(vid: str) -> tuple[bytes, dict]:
     return preview(vid)[0], v
 
 
+def own_reference(vid: str) -> tuple[bytes, dict]:
+    """Nút "Dùng làm mẫu" (người dùng 2026-12-06): âm thanh của ĐÚNG giọng vid làm giọng mẫu OmniVoice — CHỈ giọng do
+    chính tài khoản tạo (confirm_own hỏi lại ElevenLabs). Dùng lại bản nghe thử đã nhớ (preview); giọng chưa có bản nghe
+    thử thì lấy bản ghi mẫu đầu tiên người dùng tự tải lên. Không bao giờ dùng giọng thư viện / có sẵn."""
+    v = confirm_own(vid)
+    if v["preview_url"]:
+        return preview(vid)[0], v
+    if v["samples"]:
+        return sample(vid, v["samples"][0]), v
+    raise ELError("Giọng này chưa có bản nghe thử hay bản ghi mẫu nào")
+
+
 def _fetch_url(url: str) -> tuple[bytes, str]:
     u = urlsplit(url)
     if u.scheme != "https" or not any(u.hostname == h or (u.hostname or "").endswith("." + h) for h in PREVIEW_HOSTS):
@@ -219,10 +292,13 @@ def _fetch_url(url: str) -> tuple[bytes, str]:
         raise ELError(f"Không tải được bản nghe thử ({type(e).__name__}) — kiểm tra mạng rồi thử lại")
 
 
-def preview(vid: str) -> tuple[bytes, str]:
+def preview(vid: str, url: str = "") -> tuple[bytes, str]:
     """Bản nghe thử của 1 giọng — đúng preview_url mà trình phát dùng. Nhớ 24 bản gần nhất (bấm nghe rồi tải không
-    lấy lại)."""
+    lấy lại). url = preview_url trang gửi kèm, CHỈ để NGHE khi máy chủ không còn nhớ giọng (dytool vừa khởi động lại,
+    trang vẫn hiện danh sách cũ — người dùng 2026-12-12 "không phát được nghe thử"); _fetch_url chỉ nhận máy ElevenLabs."""
     v = voice(vid)
+    if not v and url:
+        v = {"preview_url": url}
     if not v:
         raise ELError("Không thấy giọng này — tải lại danh sách")
     if not v["preview_url"]:

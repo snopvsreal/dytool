@@ -1,0 +1,7 @@
+{# Hàng tab của 1 kênh (kế hoạch UI/UX đợt D): Video (/pages/<id>) · Cài đặt (/pages/<id>/settings) — 2 trang thật,
+   có địa chỉ, nút Quay lại dùng được. Dùng ở page.html và ch_settings.html #}
+{% set on_set = request.url.path.endswith('/settings') %}
+<nav class="ch-ptabs" aria-label="Kênh {{ page.name }}">
+  <a href="/pages/{{ page.id }}" class="{{ '' if on_set else 'on' }}" {{ '' if on_set else 'aria-current=page' }}>Video</a>
+  <a href="/pages/{{ page.id }}/settings" class="{{ 'on' if on_set }}" {{ 'aria-current=page' if on_set }}>Cài đặt</a>
+</nav>

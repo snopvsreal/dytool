@@ -28,7 +28,7 @@
               <span>{{ it.label }}</span><b class="disk-sz">{{ dkfmt(it.size) }}</b></label>
           {% endfor %}
           </div>
-          <button class="btn primary" style="margin-top:10px" {{ 'disabled' if busy or not dk.freeable }}>Dọn (<span data-disk-sum>{{ dkfmt(dk.freeable) }}</span>)</button>
+          <button class="btn primary" style="margin-top:10px" {{ 'disabled' if busy or not dk.freeable }}><span>Dọn (<span data-disk-sum>{{ dkfmt(dk.freeable) }}</span>)</span></button>
         </form>
       {% endif %}
       {% if dk.msg %}<p class="small" role="status" style="margin:8px 0 0{% if dk.err %}; color:var(--err-text){% else %}; color:var(--ok-text){% endif %}">{{ dk.msg }}</p>{% endif %}

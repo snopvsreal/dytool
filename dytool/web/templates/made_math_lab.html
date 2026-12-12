@@ -1,0 +1,446 @@
+{% extends "base.html" %}
+{% block title %}Thử biến hình công thức · dytool Create{% endblock %}
+{% block crumb %}<b>Thử biến hình công thức</b>{% endblock %}
+{% block main_class %}fit{% endblock %}
+{% block body %}
+{# P1.1 (người dùng 2026-12-11): chạy riêng bộ biến hình KaTeX (static/mathfx) với cảnh viết tay, soi độ mượt trước khi
+   nối vào dựng video. Sân khấu 1080×1920 thật, thu phóng vừa vùng trang. #}
+<div class="head"><div><h1>Thử biến hình công thức</h1></div></div>
+<div class="fit-fill-row mfl">
+  <div class="mfl-side">
+    <div class="mfl-list" id="mfl-list" role="radiogroup" aria-label="Cảnh mẫu"></div>
+    <div class="mfl-own mfl-gen">
+      <label for="mfl-g-level">Sinh đề phương trình bậc nhất</label>
+      <div class="mfl-g-grid">
+        <select id="mfl-g-level" aria-label="Mức">{% for k, v in gen_levels.items() %}<option value="{{ k }}"{% if k == 'co_ban' %} selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+        <select id="mfl-g-kind" aria-label="Dạng"><option value="">Dạng: tự chọn</option>{% for k, v in gen_kinds.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+        <select id="mfl-g-trap" aria-label="Bẫy"><option value="">Bẫy: tự chọn</option><option value="none">Không có bước sai</option>{% for k, v in gen_traps.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+        <label class="check"><input type="checkbox" id="mfl-g-ai"> AI viết lời đọc</label>
+        <input type="text" id="mfl-g-code" aria-label="Mã đề" placeholder="Mã đề, vd B4N-494096" spellcheck="false" autocomplete="off">
+        <button class="btn" type="button" id="mfl-g-copy" disabled title="Chép mã đề">Chép mã</button>
+      </div>
+      <div class="row">
+        <button class="btn" type="button" id="mfl-gen">Sinh đề</button>
+        <button class="btn" type="button" id="mfl-again" disabled>Đổi đề khác cùng dạng</button>
+      </div>
+      <ul class="mfl-iss" id="mfl-g-iss" hidden></ul>
+      <details class="mfl-say" id="mfl-say" hidden><summary>Lời đọc</summary><ol id="mfl-say-list"></ol></details>
+    </div>
+    <div class="mfl-own">
+      <label for="mfl-text">Tự gõ lời giải</label>
+      <textarea id="mfl-text" rows="6" spellcheck="false" placeholder="Mỗi dòng 1 bước · ! = bước sai · | nhãn">2(x - 3) + 4 = 5x - 11
+2x - 6 + 4 = 5x - 11
+! 2x - 6 - 4 = 5x - 11
+2x - 2 = 5x - 11
+2x - 5x = -11 + 2
+-3x = -9
+x = 3</textarea>
+      <div class="row"><button class="btn" type="button" id="mfl-compile">Dựng cảnh</button></div>
+      <ul class="mfl-iss" id="mfl-iss" hidden></ul>
+    </div>
+    <div class="mfl-ctl">
+      <div class="row">
+        <button class="btn primary" type="button" id="mfl-play">Phát</button>
+        <button class="btn" type="button" id="mfl-prev" title="Lùi 1 khung (←, Shift = 1 s)">‹ Khung</button>
+        <button class="btn" type="button" id="mfl-next" title="Tới 1 khung (→, Shift = 1 s)">Khung ›</button>
+      </div>
+      <input type="range" id="mfl-seek" min="0" max="10" step="0.0333" value="0" aria-label="Tua">
+      <div class="row mfl-meta"><span class="num" id="mfl-time">0,00 / 0,00 s</span>
+        <span class="num" id="mfl-frame">khung 0</span></div>
+      <div class="row" role="radiogroup" aria-label="Tốc độ" id="mfl-speed">
+        <button class="chip" type="button" data-sp="0.25">0,25×</button>
+        <button class="chip" type="button" data-sp="0.5">0,5×</button>
+        <button class="chip on" type="button" data-sp="1">1×</button>
+      </div>
+      <label class="check"><input type="checkbox" id="mfl-guides"> Hiện khung bố cục</label>
+      <label class="check"><input type="checkbox" id="mfl-loop" checked> Phát lặp</label>
+    </div>
+    <div class="mfl-exp">
+      <div class="row">
+        <select id="mfl-fps" aria-label="Số khung / giây"><option value="30">30 khung/s</option><option value="60">60 khung/s</option></select>
+        <select id="mfl-voice" aria-label="Giọng đọc"><option value="none">Không giọng</option><option value="default">Giọng mặc định</option>{% for n in profiles %}<option value="{{ n }}">{{ n }}</option>{% endfor %}</select>
+        <button class="btn" type="button" id="mfl-export">Xuất video</button>
+      </div>
+      <div class="mfl-exst" id="mfl-exst" hidden></div>
+      <div class="row" id="mfl-exout" hidden>
+        <button class="btn sm" type="button" id="mfl-watch">Xem video đã xuất</button>
+        <button class="btn sm" type="button" id="mfl-save">Lưu về máy…</button>
+      </div>
+    </div>
+    <div class="mfl-states" id="mfl-states"></div>
+  </div>
+  <div class="mfl-view" id="mfl-view">
+    <div class="mfl-scale" id="mfl-scale"><div id="mfl-host"></div><div class="mfl-guides" id="mfl-gd" hidden></div></div>
+    <video class="mfl-vid" id="mfl-vid" controls playsinline hidden></video>
+  </div>
+</div>
+<style>
+  .mfl { display: grid; grid-template-columns: 340px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 24px; }
+  @media (max-width: 1100px), (max-height: 560px) { .mfl-view { height: 78vh; } }
+  .mfl-side { display: flex; flex-direction: column; gap: 16px; overflow: auto; min-height: 0; }
+  .mfl-list { display: flex; flex-direction: column; gap: 2px; }
+  .mfl-list button { text-align: left; padding: 8px 12px; border: 1px solid transparent; background: none; color: var(--t1);
+    font: inherit; font-size: 13.5px; cursor: pointer; }
+  .mfl-list button:hover { background: var(--tile); }
+  .mfl-list button[aria-checked=true] { border-color: var(--primary); background: var(--tile); font-weight: 600; }
+  .mfl-ctl { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .mfl-ctl .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .mfl-ctl input[type=range] { width: 100%; }
+  #mfl-speed .chip { cursor: pointer; }
+  #mfl-speed .chip.on { background: var(--t1); color: var(--surface); border-color: var(--t1); }
+  .mfl-meta { justify-content: space-between; color: var(--t2); font-size: 12.5px; }
+  .mfl-states { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; padding-top: 12px;
+    border-top: 1px solid var(--line); }
+  .mfl-states button { display: flex; justify-content: space-between; gap: 8px; text-align: left; padding: 5px 8px;
+    border: 0; background: none; color: var(--t2); font: inherit; cursor: pointer; }
+  .mfl-states button:hover { background: var(--tile); color: var(--t1); }
+  .mfl-states button.on { color: var(--t1); font-weight: 600; }
+  .mfl-own { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .mfl-own label { font-weight: 600; font-size: 13px; }
+  .mfl-own textarea { font: 13px/1.5 ui-monospace, Consolas, monospace; resize: vertical; min-height: 120px; }
+  .mfl-iss[hidden], .mfl-say[hidden] { display: none; }
+  .mfl-g-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: center; }
+  .mfl-g-grid .check { margin: 0; font-weight: 400; }
+  .mfl-gen .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .mfl-say { font-size: 12.5px; color: var(--t2); }
+  .mfl-say summary { cursor: pointer; color: var(--t1); }
+  .mfl-say ol { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+  .mfl-say b { color: var(--t1); font-weight: 600; }
+  .mfl-iss { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+  .mfl-iss li { color: var(--warn-text, var(--warn)); }
+  .mfl-iss li.err { color: var(--err-text, var(--err)); }
+  .mfl-iss li.ok { color: var(--ok-text, var(--ok)); }
+  .mfl-exp { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .mfl-exp .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .mfl-exp [hidden], .mfl-vid[hidden] { display: none; }
+  .mfl-exst { font-size: 12.5px; color: var(--t2); }
+  .mfl-exst.err { color: var(--err-text, var(--err)); }
+  .mfl-vid { position: absolute; inset: 0; width: 100%; height: 100%; background: var(--canvas); object-fit: contain; }
+  .mfl-view { position: relative; min-height: 0; overflow: hidden; display: flex; justify-content: center;
+    align-items: flex-start; background: var(--canvas); }
+  .mfl-scale { position: relative; transform-origin: 0 0; flex: none; }
+  .mfl-guides { position: absolute; inset: 0; pointer-events: none; }
+  .mfl-guides div { position: absolute; left: 0; right: 0; border-top: 2px dashed rgba(91, 215, 255, .55); }
+  .mfl-guides span { position: absolute; left: 12px; top: 4px; font: 600 26px/1 "Be Vietnam Pro", sans-serif;
+    color: rgba(91, 215, 255, .85); }
+  .mfl-guides .safe { border-top-color: rgba(255, 107, 107, .6); }
+  .mfl-guides .safe span { color: rgba(255, 107, 107, .9); }
+</style>
+<script>
+(function () {
+  var host = document.getElementById("mfl-host");
+  if (!host) return;
+  var V = "{{ ver }}";
+  function css(href) {
+    return new Promise(function (ok) {
+      if (document.querySelector('link[data-mfx="' + href + '"]')) return ok();
+      var l = document.createElement("link");
+      l.rel = "stylesheet"; l.href = href + "?v=" + V; l.dataset.mfx = href;
+      l.onload = l.onerror = function () { ok(); };
+      document.head.appendChild(l);
+    });
+  }
+  function js(src, glob) {
+    return new Promise(function (ok, bad) {
+      if (window[glob]) return ok();
+      var s = document.createElement("script");
+      s.src = src + "?v=" + V;
+      s.onload = function () { ok(); };
+      s.onerror = function () { bad(new Error("Không nạp được " + src)); };
+      document.head.appendChild(s);
+    });
+  }
+  if (window.__dyMfxLab) window.__dyMfxLab.stop();
+  var lab = window.__dyMfxLab = {alive: true, stop: function () { this.alive = false; if (this.st) this.st.destroy(); }};
+  var FPS = 30, st = null, t = 0, playing = false, speed = 1, last = 0, key = null;
+  var $ = function (id) { return document.getElementById(id); };
+  var B = "/static/mathfx/";
+
+  Promise.all([css(B + "katex/katex.min.css"), css(B + "mathfx.css")])
+    .then(function () { return js(B + "katex/katex.min.js", "katex"); })
+    .then(function () { return js(B + "mathfx.js", "MathFX"); })
+    .then(function () { return js(B + "samples.js", "MathFXSamples"); })
+    .then(function () { if (lab.alive) init(); })
+    .catch(function (e) { host.textContent = String(e); });
+
+  function fmt(x) { return x.toFixed(2).replace(".", ","); }
+  function fit() {
+    var v = $("mfl-view"), sc = $("mfl-scale");
+    if (!v || !sc) return;
+    var k = Math.min(v.clientHeight / 1920, v.clientWidth / 1080);
+    sc.style.width = "1080px"; sc.style.height = "1920px";
+    sc.style.transform = "scale(" + k + ")";
+    sc.style.marginRight = (1080 * k - 1080) + "px";
+    sc.style.marginBottom = (1920 * k - 1920) + "px";
+  }
+  function show() {
+    if (!st) return;
+    st.seek(t);
+    $("mfl-seek").value = t;
+    $("mfl-time").textContent = fmt(t) + " / " + fmt(st.duration) + " s";
+    $("mfl-frame").textContent = "khung " + Math.round(t * FPS) + (st.moving(t) ? " · đang chuyển" : "");
+    var on = 0;
+    st.timing.forEach(function (x, i) { if (t >= x.at) on = i; });
+    [].forEach.call($("mfl-states").children, function (b, i) { b.classList.toggle("on", i === on); });
+  }
+  function load(k) {
+    var S = window.MathFXSamples;
+    key = k;
+    [].forEach.call($("mfl-list").children, function (b) { b.setAttribute("aria-checked", b.dataset.k === k ? "true" : "false"); });
+    if (st) st.destroy();
+    st = null;
+    var sc = JSON.parse(JSON.stringify(S[k].scene));
+    var vs = $("mfl-voice");                      // cảnh mẫu viết tay không có lời đọc
+    vs.disabled = !S[k].script;
+    vs.title = S[k].script ? "" : "Cảnh mẫu không có lời đọc — sinh đề hoặc tự gõ lời giải để có giọng";
+    if (!S[k].script) vs.value = "none";
+    else if (vs.value === "none" && !vs.dataset.touched) vs.value = "default";
+    MathFX.create(host, sc).then(function (s) {
+      if (!lab.alive || key !== k) { s.destroy(); return; }
+      st = lab.st = s;
+      t = 0;
+      $("mfl-seek").max = s.duration;
+      var box = $("mfl-states");
+      box.innerHTML = "";
+      s.timing.forEach(function (x, i) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.innerHTML = "<span></span><span class=num></span>";
+        b.firstChild.textContent = (sc.states[i].label || x.id);
+        b.lastChild.textContent = fmt(x.at) + " s";
+        b.onclick = function () { playing = false; t = Math.max(0, x.at - 0.2); upd(); show(); };
+        box.appendChild(b);
+      });
+      guides(sc);
+      watch(false); exPoll();
+      playing = true; upd(); show();
+    });
+  }
+  function guides(sc) {
+    var g = $("mfl-gd"), L = Object.assign({pinTop: 0.105, pinBottom: 0.2, label: 0.27, main: 0.46}, sc.layout || {});
+    var rows = [["Ghim đề", L.pinTop], ["Hết vùng ghim (20 %)", L.pinBottom], ["Nhãn thao tác", L.label],
+      ["Tâm công thức", L.main], ["Đáy an toàn TikTok", 1560 / 1920, "safe"]];
+    g.innerHTML = rows.map(function (r) {
+      return '<div class="' + (r[2] || "") + '" style="top:' + (r[1] * 1920) + 'px"><span>' + r[0] + "</span></div>";
+    }).join("");
+  }
+  function upd() { $("mfl-play").textContent = playing ? "Dừng" : "Phát"; }
+
+  // ---- tự gõ lời giải (P1.3): máy chủ kiểm chứng (sympy) + tự tách mảnh, ghép bước -> cảnh
+  function compileOwn() {
+    var box = $("mfl-iss"), txt = $("mfl-text").value;
+    box.hidden = false;
+    box.innerHTML = "<li>Đang kiểm chứng…</li>";
+    fetch("/made/math/lab/compile", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({text: txt})})
+      .then(function (r) { return r.ok ? r.json() : r.text().then(function (m) { throw new Error(m); }); })
+      .then(function (j) {
+        box.innerHTML = "";
+        var errs = j.issues.filter(function (i) { return i.level === "error"; }).length;
+        if (!j.issues.length) j.issues = [{level: "ok", where: "", msg: "Mọi bước đúng, tương đương đề"}];
+        j.issues.forEach(function (i) {
+          var li = document.createElement("li");
+          li.className = i.level === "error" ? "err" : i.level === "ok" ? "ok" : "";
+          li.textContent = (i.where ? i.where + ": " : "") + i.msg;
+          box.appendChild(li);
+        });
+        if (!j.scene) return;
+        var first = txt.split(/\r?\n/).filter(function (x) { return x.trim(); })[0] || "";
+        window.MathFXSamples.own = {name: "Tự gõ: " + first.trim() + (errs ? " (có lỗi)" : ""), scene: j.scene,
+                                    script: j.script || null};
+        var list = $("mfl-list"), b = list.querySelector('[data-k="own"]');
+        if (!b) {
+          b = document.createElement("button");
+          b.type = "button"; b.dataset.k = "own"; b.setAttribute("role", "radio");
+          b.onclick = function () { load("own"); };
+          list.appendChild(b);
+        }
+        b.textContent = window.MathFXSamples.own.name;
+        load("own");
+      })
+      .catch(function (e) { box.innerHTML = ""; var li = document.createElement("li"); li.className = "err";
+        li.textContent = String(e.message || e); box.appendChild(li); });
+  }
+
+  // ---- sinh đề (P1.4): Python chốt nghiệm, dựng đề ngược, kiểm chứng; AI (tuỳ chọn) chỉ viết lời đọc
+  var genSeed = null;
+  function genRun(again) {
+    var box = $("mfl-g-iss"), btn = $("mfl-gen"), ag = $("mfl-again");
+    var body = {level: $("mfl-g-level").value, kind: $("mfl-g-kind").value, trap: $("mfl-g-trap").value,
+                ai: $("mfl-g-ai").checked, code: again ? "" : $("mfl-g-code").value.trim()};
+    btn.disabled = ag.disabled = true;
+    box.hidden = false; box.innerHTML = "<li class=\"ok\">" + (body.ai ? "Đang sinh đề, AI đang viết lời…" : "Đang sinh đề…") + "</li>";
+    fetch("/made/math/lab/gen", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})
+      .then(function (r) { return r.ok ? r.json() : r.text().then(function (t) { throw new Error(t); }); })
+      .then(function (j) {
+        var sc = j.script, m = sc.source_meta;
+        genSeed = m.seed;
+        $("mfl-g-code").value = m.code || "";
+        $("mfl-g-copy").disabled = !m.code;
+        $("mfl-g-level").value = m.level; $("mfl-g-kind").value = m.kind;
+        $("mfl-g-trap").value = m.focus_mistake || "none";
+        box.innerHTML = "";
+        var rows = [{level: "ok", msg: "Đề: " + sc.problem.math + " · đáp án " + sc.answer_first.answer + " · mã " + m.code}];
+        j.issues.forEach(function (i) { if (i.level !== "info") rows.push(i); });
+        j.notes.forEach(function (n) { rows.push({level: "warn", msg: n}); });
+        rows.forEach(function (i) {
+          var li = document.createElement("li");
+          li.className = i.level === "error" ? "err" : i.level === "ok" ? "ok" : "";
+          li.textContent = (i.where ? i.where + ": " : "") + i.msg;
+          box.appendChild(li);
+        });
+        var ol = $("mfl-say-list"); ol.innerHTML = "";
+        var says = [["Mở", sc.hook]];
+        sc.scenes[0].steps.forEach(function (s) { says.push([s.label || s.id, s.say]); });
+        says.push(["Thử lại", (sc.scenes[0].check || {}).say], ["Kết", (sc.outro || {}).say], ["Caption", sc.caption]);
+        says.forEach(function (x) {
+          if (!x[1]) return;
+          var li = document.createElement("li"), b = document.createElement("b");
+          b.textContent = x[0] + ": "; li.appendChild(b); li.appendChild(document.createTextNode(x[1]));
+          ol.appendChild(li);
+        });
+        $("mfl-say").hidden = false;
+        window.MathFXSamples.gen = {name: "Sinh đề: " + sc.problem.math, scene: j.scene, script: sc};
+        var list = $("mfl-list"), b = list.querySelector('[data-k="gen"]');
+        if (!b) {
+          b = document.createElement("button");
+          b.type = "button"; b.dataset.k = "gen"; b.setAttribute("role", "radio");
+          b.onclick = function () { load("gen"); };
+          list.appendChild(b);
+        }
+        b.textContent = window.MathFXSamples.gen.name;
+        load("gen");
+      })
+      .catch(function (e) { box.innerHTML = ""; var li = document.createElement("li"); li.className = "err";
+        li.textContent = String(e.message || e); box.appendChild(li); })
+      .finally(function () { btn.disabled = false; ag.disabled = !genSeed; });
+  }
+
+  // ---- xuất video (P1.2): máy chủ dựng bằng Chromium ẩn + FFmpeg, tiến độ ở thanh Chạy tự động
+  var exTimer = null, exUrl = null;
+  function exShow(j) {
+    var stEl = $("mfl-exst"), out = $("mfl-exout"), busy = j.state === "waiting" || j.state === "running";
+    stEl.hidden = j.state === "none";
+    stEl.classList.toggle("err", j.state === "error");
+    stEl.textContent = j.state === "running" ? "Đang xuất… " + (j.pct || 0) + " %" : (j.msg || "");
+    $("mfl-export").disabled = busy;
+    exUrl = j.state === "done" ? j.url : null;
+    out.hidden = !exUrl;
+    var cur = window.MathFXSamples[key];
+    if (j.state === "done" && j.scene && cur && cur.timedUrl !== j.url) {   // khung thử chạy đúng nhịp giọng
+      cur.base = cur.base || cur.scene;
+      cur.scene = j.scene; cur.timedUrl = j.url;
+      load(key);
+    }
+    if (!exUrl) watch(false);
+    clearTimeout(exTimer);
+    if (busy) exTimer = setTimeout(exPoll, 1000);
+  }
+  function exPoll() {
+    var k = key;
+    if (!lab.alive || !document.body.contains(host)) return;
+    if (document.hidden) { exTimer = setTimeout(exPoll, 2000); return; }
+    fetch("/made/math/lab/export/state?k=" + encodeURIComponent(k)).then(function (r) { return r.json(); })
+      .then(function (j) { if (k === key) exShow(j); }).catch(function () {});
+  }
+  function watch(on) {
+    var v = $("mfl-vid");
+    if (on && exUrl) {
+      if (v.getAttribute("src") !== exUrl) v.src = exUrl;
+      v.hidden = false; playing = false; upd(); v.play().catch(function () {});
+      $("mfl-watch").textContent = "Về khung thử";
+    } else {
+      v.pause(); v.hidden = true;
+      $("mfl-watch").textContent = "Xem video đã xuất";
+    }
+  }
+  function exStart() {
+    var S = window.MathFXSamples;
+    if (!key) return;
+    var v = $("mfl-vid");                        // nhả file cũ (Windows: file đang phát thì không thay được)
+    watch(false); v.removeAttribute("src"); v.load();
+    exShow({state: "waiting", msg: "Đang gửi…"});
+    fetch("/made/math/lab/export", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({key: key, name: S[key].name, fps: +$("mfl-fps").value, scene: S[key].base || S[key].scene,
+                            script: S[key].script || null, voice: S[key].script ? $("mfl-voice").value : "none"})})
+      .then(function (r) {
+        if (r.ok) return exPoll();
+        return r.text().then(function (m) { exShow({state: "error", msg: m || "Không xuất được"}); });
+      })
+      .catch(function () { exShow({state: "error", msg: "Không kết nối được máy chủ dytool"}); });
+  }
+  function exSave() {
+    var k = key;
+    fetch("/made/math/lab/save/" + k, {method: "POST"}).then(function (r) {
+      if (r.status === 404 && exUrl) {         // trình duyệt thường: tải xuống
+        var a = document.createElement("a");
+        a.href = exUrl; a.download = "bien-hinh-" + k + ".mp4"; document.body.appendChild(a); a.click(); a.remove();
+      } else if (!r.ok && r.status !== 204) {
+        r.text().then(function (m) { exShow({state: "error", msg: m}); });
+      }
+    });
+  }
+  function loop(now) {
+    if (!lab.alive || !document.body.contains(host)) { lab.alive = false; return; }
+    if (playing && st) {
+      t += Math.min(0.1, (now - last) / 1000) * speed;
+      if (t >= st.duration) {
+        if ($("mfl-loop").checked) t = 0; else { t = st.duration; playing = false; upd(); }
+      }
+      show();
+    }
+    last = now;
+    requestAnimationFrame(loop);
+  }
+  function init() {
+    var S = window.MathFXSamples, list = $("mfl-list");
+    Object.keys(S).forEach(function (k) {
+      var b = document.createElement("button");
+      b.type = "button"; b.dataset.k = k; b.setAttribute("role", "radio"); b.textContent = S[k].name;
+      b.onclick = function () { load(k); };
+      list.appendChild(b);
+    });
+    fit();
+    if (window.ResizeObserver) new ResizeObserver(fit).observe($("mfl-view")); else window.addEventListener("resize", fit);
+    $("mfl-play").onclick = function () { if (st && t >= st.duration) t = 0; playing = !playing; upd(); };
+    function step(d) { playing = false; upd(); t = Math.min(Math.max(0, t + d), st ? st.duration : 0); show(); }
+    $("mfl-prev").onclick = function () { step(-1 / FPS); };
+    $("mfl-next").onclick = function () { step(1 / FPS); };
+    $("mfl-seek").oninput = function () { playing = false; upd(); t = +this.value; show(); };
+    [].forEach.call($("mfl-speed").children, function (b) {
+      b.onclick = function () {
+        speed = +b.dataset.sp;
+        [].forEach.call($("mfl-speed").children, function (x) { x.classList.toggle("on", x === b); });
+      };
+    });
+    $("mfl-guides").onchange = function () { $("mfl-gd").hidden = !this.checked; };
+    $("mfl-export").onclick = exStart;
+    $("mfl-voice").addEventListener("change", function () { this.dataset.touched = "1"; });
+    $("mfl-compile").onclick = compileOwn;
+    $("mfl-gen").onclick = function () { genRun(false); };
+    $("mfl-again").onclick = function () { genRun(true); };
+    $("mfl-g-code").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); genRun(false); } });
+    ["mfl-g-level", "mfl-g-kind", "mfl-g-trap"].forEach(function (id) {
+      $(id).addEventListener("change", function () { $("mfl-g-code").value = ""; });   // đổi lựa chọn = đề mới
+    });
+    $("mfl-g-copy").onclick = function () {
+      var v = $("mfl-g-code").value, b = this;
+      (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(function () {
+        b.textContent = "Đã chép"; setTimeout(function () { b.textContent = "Chép mã"; }, 1200);
+      }).catch(function () { $("mfl-g-code").select(); });
+    };
+    $("mfl-watch").onclick = function () { watch($("mfl-vid").hidden); };
+    $("mfl-save").onclick = exSave;
+    document.addEventListener("keydown", function (e) {
+      if (!lab.alive || !document.body.contains(host) || !$("mfl-vid").hidden ||
+          /INPUT|TEXTAREA|SELECT|VIDEO/.test(e.target.tagName) && e.target.type !== "range") return;
+      if (e.key === " ") { e.preventDefault(); $("mfl-play").click(); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); step(e.shiftKey ? -1 : -1 / FPS); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); step(e.shiftKey ? 1 : 1 / FPS); }
+    });
+    load(Object.keys(S)[0]);
+    requestAnimationFrame(function (n) { last = n; loop(n); });
+  }
+})();
+</script>
+{% endblock %}

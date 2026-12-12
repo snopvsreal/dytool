@@ -251,7 +251,8 @@ def write_ass(overlay: list[dict], path: Path, width: int, height: int, hflip: b
     font = subtitles.DEFAULT_FONT
     events, placed = [], []          # placed: (t0, t1, x0, y0, x1, y1) chữ đã đặt — tránh đè nhau
     for it in _paragraphs([o for o in overlay if o.get("vi") and not o.get("off")]):
-        text = it["vi"]
+        # chữ AI dịch / người dùng sửa có thể chứa { } \ -> libass hiểu là thẻ định dạng / xuống dòng (như subtitles)
+        text = it["vi"].replace("\\", "/").replace("{", "(").replace("}", ")")
         x0, y0, x1, y1 = it["box"]
         spans = it.get("spans") or [[it["t0"], it["t1"]]]
         if it.get("n", 1) > 1:

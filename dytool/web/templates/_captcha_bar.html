@@ -1,0 +1,28 @@
+{# Thanh bản dịch captcha trên đầu tab trình duyệt Douyin ở khung bên phải (người dùng 2026-12-08: "hiển thị thẳng bản
+   dịch trong trình duyệt thay vì pop-up nổi"). Vẽ bằng giao diện dytool, KHÔNG chèn gì vào trang douyin.com. Chỉ dịch chữ —
+   người dùng tự giải, dytool không chọn / gợi ý ảnh đúng. base.html hỏi lại 3 s / lần khi tab này đang xem. #}
+{% set t = snap.tabs[0] if snap.tabs else none %}
+<div class="cb" data-cap-q="{{ t.q if t else '' }}">
+  <div class="cb-main">
+    <div class="cb-tag">Captcha Douyin{{ ' · ' ~ t.kind if t and t.kind }}{% if demo %} · xem thử{% endif %}</div>
+    {% if t %}
+      <div class="cb-vi">{{ t.q_vi or 'Chưa dịch được — kiểm tra mạng' }}</div>
+      <div class="cb-zh"><span lang="zh">{{ t.q }}</span>{% if t.by != 'ai' and t.q_vi %} · dịch máy, AI đang dịch lại…{% endif %}{% if t.ask_vi %} · <b>Yêu cầu:</b> {{ t.ask_vi }}{% endif %}</div>
+      {% if t.steps %}<ol class="cb-steps">{% for s in t.steps %}<li>{{ s }}</li>{% endfor %}</ol>{% endif %}
+      {% if snap.tabs|length > 1 %}<div class="cb-zh">Có {{ snap.tabs|length }} tab đang hỏi captcha — chỉ cần giải ở 1 tab.</div>{% endif %}
+    {% else %}
+      <div class="cb-vi">Douyin đang đòi xác minh</div>
+      <div class="cb-zh">{{ snap.err or 'Đang đọc captcha… Chưa thấy thì gõ tìm 1 từ bất kỳ trên trang này.' }}</div>
+    {% endif %}
+  </div>
+  <div class="cb-act">
+    {% if demo %}
+      {% if n_demo > 1 %}<button type="button" class="btn sm" data-cap-demo="{{ demo % n_demo + 1 }}">Dạng khác</button>{% endif %}
+    {% else %}
+      <button type="button" class="btn sm primary" hx-post="/douyin/captcha/check" hx-target="next .cb-msg" hx-disabled-elt="this">Đã giải xong</button>
+    {% endif %}
+    <button type="button" class="cb-x" data-cap-x aria-label="Ẩn bản dịch" title="Ẩn bản dịch (hiện lại khi Douyin đổi câu hỏi)">
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+  </div>
+  <div class="cb-msg" role="status"></div>
+</div>

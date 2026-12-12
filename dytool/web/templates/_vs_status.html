@@ -14,15 +14,14 @@
       {% elif st == 'checking' %}<span class="pill">Đang kiểm tra…</span>
       {% else %}<span class="pill">Đang tắt</span>{% endif %}
       <p class="hint" style="margin-top:8px">
-        {% if st == 'ok' and m.get('loaded') %}
-        {% elif st == 'ok' and m.get('state') == 'error' %}{% set e = m.get('error') or m.get('detail') or '' %}{{ mem_hint(e) or 'Không nạp được model — bấm Khởi động lại.' }}
+        {%- if st == 'ok' and m.get('loaded') %}
+        {%- elif st == 'ok' and m.get('state') == 'error' %}{% set e = m.get('error') or m.get('detail') or '' %}{{ mem_hint(e) or 'Không nạp được model — bấm Khởi động lại.' }}
           {% if e %}<details style="margin-top:4px"><summary class="hint">Chi tiết kỹ thuật</summary><code style="font-size:12px; word-break:break-all">{{ e }}</code></details>{% endif %}
         {% elif st == 'ok' %}{{ m.get('detail') or 'Đang nạp model vào card đồ hoạ…' }}
         {% elif st == 'starting' %}{{ (info.boot or {}).get('label') or 'Đang khởi động backend (15 giây – 1 phút)…' }}
         {% elif st == 'missing' %}{% set dl = info.download or {} %}{% if dl.phase in ('downloading', 'verifying') %}{{ '%.1f'|format((dl.done or 0) / 1e9) }} / {{ '%.1f'|format((dl.total or 0) / 1e9) }} GB
-          <progress max="{{ dl.total or 1 }}" value="{{ dl.done or 0 }}" style="display:block; width:100%; margin-top:6px"></progress>
           {% elif dl.phase == 'error' %}{{ dl.error }}{% else %}Chưa tải model giọng nói (3,3 GB).{% endif %}
-        {% endif %}</p>
+        {%- endif %}</p>
       {% if st == 'ok' and m.get('fallback') %}
       <p class="hint" style="margin-top:6px; color:var(--warn)">GPU lỗi, đang đọc bằng CPU.</p>
       <details style="margin-top:4px"><summary class="hint">Chi tiết kỹ thuật</summary><code style="font-size:12px; word-break:break-all">{{ m.fallback }}</code></details>

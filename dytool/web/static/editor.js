@@ -64,19 +64,29 @@
     if (o.lib) renderLib();
     syncLayerEls(); renderTimeline(); draw();
   }
+  let saveOk = true;
   async function save() {
     pushHist();
     if (saving) { again = true; return; }
+    saveOk = false;
     saving = true; saveEl.textContent = 'Đang lưu…';
     const { base, ...tpl } = S;
     try {
       const r = await fetch(`/pages/${ED.pid}/tpl`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tpl, base }) });
       if (!r.ok) throw new Error(await r.text());
-      saveEl.textContent = 'Đã lưu vào kênh'; saveEl.className = 'ed-save';
+      saveEl.textContent = 'Đã lưu vào kênh'; saveEl.className = 'ed-save'; saveOk = !again;
     } catch (e) { saveEl.textContent = 'Lỗi lưu'; saveEl.className = 'ed-save err'; toast('Không lưu được: ' + e.message, true); }
     saving = false;
-    if (again) { again = false; save(); }
+    if (again) { again = false; await save(); }
+  }
+  async function flushSave() {     // -> true khi mẫu đang thấy đã lưu xong vào kênh
+    clearTimeout(saveT);
+    for (let i = 0; saving && i < 300; i++) await new Promise((r) => setTimeout(r, 100));
+    if (saving) return false;
+    await save();
+    for (let i = 0; saving && i < 300; i++) await new Promise((r) => setTimeout(r, 100));
+    return saveOk && !saving;
   }
   function replaceState(snap) {
     S = JSON.parse(snap); lastSnap = snap;
@@ -308,6 +318,7 @@
     return new Promise((res) => {
       fileIn.accept = accept || ''; fileIn.multiple = !!multi; fileIn.value = '';
       fileIn.onchange = async () => res(fileIn.files.length ? await upload([...fileIn.files]) : []);
+      fileIn.oncancel = () => res([]);       // bấm Huỷ ở hộp chọn file: không treo (ô video mẫu kẹt ở "Tải lên…")
       fileIn.click();
     });
   }
@@ -981,7 +992,7 @@
   });
   $('#ed-copy-f')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    clearTimeout(saveT); await save();
+    if (!(await flushSave())) { toast('Chưa lưu được mẫu — chưa sao chép (thử lại)', true); return; }
     const r = await fetch(`/pages/${ED.pid}/tpl/copy`, { method: 'POST', body: new FormData(e.target) });
     toast(await r.text(), !r.ok); e.target.closest('details').open = false;
   });
@@ -992,7 +1003,7 @@
   $('#ed-render').addEventListener('click', () => renderTest(false));
   async function renderTest(full) {
     const sample = sampleSel.value;
-    play(false); dlg.showModal();
+    play(false); if (!dlg.open) dlg.showModal();
     rbody.innerHTML = '<p class="rd-wait"><i class="ed-spin"></i><span>Đang render bằng FFmpeg… (video ngắn khoảng 10–60 giây)</span></p>';
     const { base, ...tpl } = S;
     try {

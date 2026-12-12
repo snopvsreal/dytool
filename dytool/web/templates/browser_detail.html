@@ -1,11 +1,15 @@
 {% extends "base.html" %}
 {% block title %}{{ prof.name }} · Hồ sơ trình duyệt{% endblock %}
-{% block crumb %}Hệ thống › <a href="/browsers">Trình duyệt</a> › <b>{{ prof.name }}</b>{% endblock %}
+{% block crumb %}<a href="/browsers">Trình duyệt</a> › <b>{{ prof.name }}</b>{% endblock %}
 {% block main_class %}fit{% endblock %}
 {% block body %}
 {% set active = 'profiles' %}{% include "_btabs.html" %}
+<div class="vs-pane">
 {% set saved = request.query_params.get('saved') %}
 
+{# #bset-root: trang này mở thành TAB ở khung bên phải (người dùng 2026-12-07 "setting hồ sơ trình duyệt vẫn không mở
+   tab") — base.html __dyOpenBset nạp /browsers/<id> chọn đúng khối này; mở thẳng địa chỉ thì vẫn là trang như cũ #}
+<div id="bset-root" data-tab-name="{{ prof.name }}">
 <div class="settings fit-fill-row">
 <nav class="toc" aria-label="Mục cài đặt hồ sơ">
   <a href="#chung">Chung</a><a href="#mang">Proxy · mạng</a><a href="#van-tay">Dấu vân tay</a><a href="#cookie">Cookie</a>
@@ -15,17 +19,19 @@
 
 <div class="card" style="margin-bottom:16px">
   <div class="row" style="gap:8px; flex-wrap:wrap">
-    <h2 style="margin:0" class="trunc">{{ prof.name }}</h2>
+    <h2 style="margin:0" class="trunc" id="bset-title">{{ prof.name }}</h2>
     {% if prof.running %}<span class="pill ok">Đang mở</span>{% endif %}
     {% for u in used %}<span class="tag{{ ' tt' if u.startswith('TikTok') }}">{{ u }}</span>{% endfor %}
     <div class="spacer"></div>
+    <button type="button" class="btn primary" data-bview="{{ prof.id }}" data-bview-name="{{ prof.name }}"
+            {{ 'disabled' if not engine_ready }}>Mở trong app</button>
     {% if prof.running %}
       <form method="post" action="/browsers/{{ prof.id }}/close" hx-disabled-elt="find button"
             {% if not prof.opened_here %}hx-confirm="Hồ sơ này đang được dytool dùng (đăng nhập hoặc đăng bài). Đóng lúc này có thể làm việc đó dừng giữa chừng. Vẫn đóng?"{% endif %}>
         <input type="hidden" name="back" value="detail"><button class="btn">Đóng</button></form>
     {% else %}
       <form method="post" action="/browsers/{{ prof.id }}/open" hx-disabled-elt="find button">
-        <input type="hidden" name="back" value="detail"><button class="btn primary" {{ 'disabled' if not engine_ready }}>Mở trình duyệt</button></form>
+        <input type="hidden" name="back" value="detail"><button class="btn" {{ 'disabled' if not engine_ready }}>Cửa sổ riêng</button></form>
     {% endif %}
     <form method="post" action="/browsers/{{ prof.id }}/clone" hx-disabled-elt="find button"
           hx-confirm="Tạo hồ sơ mới cùng cài đặt (proxy, ngôn ngữ, nhiễu, tiện ích, bookmark) nhưng dấu vân tay MỚI và chưa đăng nhập?">
@@ -224,4 +230,6 @@
 
 </div>
 </div>
+</div>
+</div></div>
 {% endblock %}

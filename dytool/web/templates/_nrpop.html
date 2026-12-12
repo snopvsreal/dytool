@@ -1,0 +1,111 @@
+{# Ô nổi Chạy tự động (#nr-pop, bấm icon ngay trên Cài đặt ở menu trái) — thiết kế riêng 2026-12-07 (người dùng "thiết kế
+   lại giao diện pop-up nổi"); hộp lớn #runpop vẫn dùng _progress.html. Thứ tự: đầu ô (tên + công tắc) · việc đang làm
+   (1 vạch tiến độ, bước hiện tại, Dừng) · việc nền khác · cần chú ý (chỉ khi có) · tiếp theo (4 việc, quét nguồn gộp 1
+   dòng) · chân ô (dịch vụ + Xem chi tiết). Nút gửi ?where=nr -> máy chủ trả lại đúng mẫu này vào closest [data-rp-body]. #}
+{% macro dur(s) %}{% if s >= 3600 %}{{ (s // 3600)|int }}:{{ '%02d'|format(((s % 3600) // 60)|int) }}:{{ '%02d'|format((s % 60)|int) }}{% else %}{{ (s // 60)|int }}:{{ '%02d'|format((s % 60)|int) }}{% endif %}{% endmacro %}
+{% set on = worker.running %}
+{% set vs = health.vs %}
+{% set soon = douyin.logged_in and douyin.days_left is not none and douyin.days_left < 7 %}
+<header class="np-head">
+  <div class="np-tt">
+    <h2 id="rp-title">Chạy tự động</h2>
+    <p class="np-state {{ 'on' if on }}"><span class="np-dot" aria-hidden="true"></span>
+      {%- if task %}Đang làm việc{% elif on %}Đang bật · chờ việc mới{% else %}Đang tắt{% endif %}</p>
+  </div>
+  <button type="button" class="np-tgl" role="switch" aria-checked="{{ 'true' if on else 'false' }}" aria-label="Chạy tự động"
+          title="{{ 'Tắt chạy tự động' if on else 'Bật chạy tự động' }}"
+          hx-post="/worker/toggle?where=nr" hx-target="closest [data-rp-body]" hx-swap="innerHTML" hx-disabled-elt="this"
+          {% if on %}hx-confirm="Tắt chạy tự động? Việc đang làm vẫn chạy cho xong; sau đó tool không tự quét, edit, đăng thêm." data-confirm-ok="Tắt tự động"{% endif %}>
+    <span class="np-sw" aria-hidden="true"></span></button>
+  <button type="button" class="np-x" aria-label="Đóng" title="Đóng (Esc)" onclick="window.__dyNrPop?.(false)">
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m3.5 3.5 9 9m0-9-9 9"/></svg></button>
+</header>
+
+{% if task %}
+{% set n = task.stages|length if task.stages else 0 %}
+{% set at = task.stage_at if (task.stages and task.stage_at >= 0) else -1 %}
+{% set cur = (task.stages|selectattr('state', 'equalto', 'run')|first) if n else none %}
+<section class="np-now" aria-label="Đang làm">
+  <div class="np-row">
+    <b class="np-what">{{ task.title }}</b>
+    <span class="np-time num" data-tick="{{ task.elapsed|int }}">{{ dur(task.elapsed) }}</span>
+    {% if task.stopping %}<span class="np-tag">Đang dừng…</span>
+    {% elif task.no_return %}<span class="np-tag" title="Đã bấm đăng trên nền tảng — chờ biết bài đã lên chưa rồi mới dừng được">Đang bấm đăng</span>
+    {% else %}<button type="button" class="np-stop" hx-post="/worker/cancel?where=nr" hx-target="closest [data-rp-body]" hx-swap="innerHTML"
+        hx-disabled-elt="this" data-confirm-ok="Dừng" title="Dừng việc đang làm và tạm dừng chạy tự động"
+        hx-confirm="Dừng {{ task.title|lower }}{% if task.page %} ({{ task.page }}){% endif %}? Chạy tự động sẽ tạm dừng; bật lại thì việc này làm lại từ đầu.">
+        <svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><rect x="3" y="3" width="10" height="10"/></svg>Dừng</button>{% endif %}
+  </div>
+  {% if task.page or task.video %}
+  <p class="np-sub">{% if task.page %}<span class="chan-dot" style="background:{{ colors.get(task.page, 'var(--t3)') }}" aria-hidden="true"></span>{{ task.page }}{% endif %}
+    {%- if task.video %}{% if task.page %} · {% endif %}{{ task.caption[:90] if task.caption else 'Video ' ~ task.video }}{% endif %}</p>
+  {% endif %}
+  <div class="np-bar {{ 'det' if n else '' }}" aria-hidden="true"><span style="width:{{ (((at + 0.5) / n * 100)|round|int) if n and at >= 0 else 0 }}%"></span></div>
+  <p class="np-step">
+    {% if n %}<span class="num">Bước {{ at + 1 if at >= 0 else 0 }}/{{ n }}</span>{% if cur %} · <b>{{ cur.name }}</b>{% endif %}
+    {%- else %}{% set s = task.steps|selectattr('running')|first %}{% if s %}<b>{{ s.name }}</b>{% endif %}{% endif %}
+    {%- if task.detail %}<span class="np-det"> — {{ task.detail }}</span>{% endif %}</p>
+</section>
+{% endif %}
+
+{% if bg %}
+<section class="np-sec" aria-label="Việc nền khác">
+  {% for j in bg %}
+  <div class="np-bgrow">
+    <span class="np-bgname">{{ j.label }}{% if j.detail %}<span class="np-det"> · {{ j.detail }}</span>{% endif %}</span>
+    <span class="num np-muted">{% if j.total %}{{ ((j.done / j.total * 100)|round|int) }}%{% endif %}</span>
+    <div class="np-bar thin {{ 'det' if j.total }}" aria-hidden="true"><span style="width:{{ ((j.done / j.total * 100)|round|int) if j.total else 0 }}%"></span></div>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+{# chỉ những thứ cần người dùng làm — ổn thì không có mục này #}
+{% set issues = [] %}
+{% if todo %}{% set _ = issues.append(('warn', (todo|length) ~ ' việc cần xử lý', '/#can-xu-ly', 'Xem', '')) %}{% endif %}
+{% if worker.captcha %}{% set _ = issues.append(('err', 'Douyin cần xác minh', '/#can-xu-ly', 'Hướng dẫn', '')) %}
+{% elif dy_logging_in %}{% set _ = issues.append(('warn', 'Douyin đang đăng nhập…', '', '', '')) %}
+{% elif not douyin.logged_in %}{% set _ = issues.append(('err', 'Douyin ' ~ ('hết hạn' if douyin.expired else 'chưa đăng nhập'), '', 'Đăng nhập', '/services/douyin-login')) %}
+{% elif soon %}{% set _ = issues.append(('warn', 'Douyin còn ' ~ douyin.days_left ~ ' ngày', '', 'Gia hạn', '/services/douyin-login')) %}{% endif %}
+{% if vs not in ('ok', 'starting', 'off') %}{% set _ = issues.append(('warn', 'Chưa có model giọng nói', '/voicestudio?tab=server', 'Mở', '')) %}{% endif %}
+{% if n_updates %}{% set _ = issues.append(('warn', n_updates ~ ' bản cập nhật', '/settings?upd=1', 'Xem', 'upd')) %}{% endif %}
+{% if issues %}
+<section class="np-sec" aria-labelledby="np-iss-h">
+  <h3 class="np-h" id="np-iss-h">Cần chú ý</h3>
+  <ul class="np-iss">
+    {% for lvl, text, href, act, post in issues %}
+    <li class="lvl-{{ lvl }}"><span class="np-dot" aria-hidden="true"></span><span class="np-it">{{ text }}</span>
+      {% if post and post != 'upd' %}<form method="post" action="{{ post }}"><button class="np-act">{{ act }}</button></form>
+      {% elif act %}<a class="np-act" href="{{ href }}" {{ 'data-upd-open' if post == 'upd' }}>{{ act }}</a>{% endif %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% set jobs = upcoming|rejectattr('act', 'equalto', 'Quét nguồn')|list %}
+{% set scans = upcoming|selectattr('act', 'equalto', 'Quét nguồn')|list %}
+<section class="np-sec" aria-labelledby="np-next-h">
+  <div class="np-hrow"><h3 class="np-h" id="np-next-h">{{ 'Tiếp theo' if on else 'Khi bật sẽ làm' }}</h3>
+    <span class="np-muted num">{{ backlog.downloaded }} chờ edit · {{ backlog.new }} chờ tải</span></div>
+  {% if jobs or scans %}
+  <ol class="np-next">
+    {% for u in jobs[:4] %}
+    <li><span class="np-n num">{{ loop.index }}</span>
+      <span class="np-nm"><span class="np-l1"><b>{{ u.act }}</b>{% if u.when %}<span class="np-muted num">{{ vnt(u.when, '%H:%M %d/%m') }}</span>{% endif %}</span>
+        <span class="np-l2"><span class="chan-dot" style="background:{{ colors.get(u.page, 'var(--t3)') }}" aria-hidden="true"></span>{{ u.page }}{% if u.desc %} · {{ u.desc }}{% endif %}</span></span></li>
+    {% endfor %}
+    {% if scans %}{% set due = scans|selectattr('when', 'le', now)|list %}{% set first = scans|map(attribute='when')|min %}
+    <li><span class="np-n num">{{ (jobs[:4]|length) + 1 }}</span>
+      <span class="np-nm"><span class="np-l1"><b>Quét nguồn</b><span class="np-muted">{% if due %}đến hạn{% else %}sau {{ ((first - now) // 60)|int }} phút{% endif %}</span></span>
+        <span class="np-l2">{% for u in scans[:3] %}<span class="chan-dot" style="background:{{ colors.get(u.page, 'var(--t3)') }}" aria-hidden="true"></span>{{ u.page }}{{ ', ' if not loop.last }}{% endfor %}{% if scans|length > 3 %} +{{ scans|length - 3 }}{% endif %}</span></span></li>
+    {% endif %}
+  </ol>
+  {% if jobs|length > 4 %}<button type="button" class="np-more" data-runpop>+{{ jobs|length - 4 }} việc khác</button>{% endif %}
+  {% else %}<p class="np-empty">Không có việc nào đang chờ</p>{% endif %}
+</section>
+
+<footer class="np-foot">
+  <span class="np-svc" title="Backend tải video Douyin — tool tự bật khi cần"><span class="np-dot {{ 'ok' if health.tdl }}" aria-hidden="true"></span>Tải Douyin</span>
+  <span class="np-svc" title="Máy chủ giọng nói — tự bật khi cần, rảnh lâu thì tắt"><span class="np-dot {{ {'ok': 'ok', 'starting': 'warn'}.get(vs, '') }}" aria-hidden="true"></span>Giọng nói</span>
+  <button type="button" class="np-link" data-runpop>Xem chi tiết</button>
+</footer>

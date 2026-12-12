@@ -177,25 +177,40 @@ def _shardx_installed() -> str | None:
 
 
 _ff_cache: dict = {"at": 0.0, "v": None}
+_bg_lock = threading.Lock()
 
 
 def _ffmpeg_installed() -> dict:
-    """{version, managed (tools/ffmpeg), date (bản BtbN đã tải)}. Gọi `ffmpeg -version` tốn ~0,1 s -> nhớ 5 phút."""
-    if time.time() - _ff_cache["at"] < 300 and _ff_cache["v"] is not None:
-        return _ff_cache["v"]
-    exe = shutil.which("ffmpeg")
-    out = {"version": None, "managed": FFMPEG_DIR.exists(), "date": _read_json(FFMPEG_REV).get("date", ""),
-           "path": exe}
-    if exe:
-        try:
-            line = subprocess.run([exe, "-hide_banner", "-version"], capture_output=True, text=True,
-                                  timeout=10).stdout.splitlines()[0]
-            m = re.search(r"version\s+(\S+)", line)
-            out["version"] = m.group(1) if m else line[:40]
-        except Exception:
-            pass
-    _ff_cache.update(at=time.time(), v=out)
-    return out
+    """{version, managed (tools/ffmpeg), date (bản BtbN đã tải)}. `ffmpeg -version` chạy ở LUỒNG NỀN, nhớ 5 phút: ffmpeg
+    chạy ưu tiên thấp (dytool/__init__) -> lúc máy bận (mới mở app: bật backend, nạp model) lệnh này mất tới 10 s, mà
+    pending() nằm trên đường vẽ MỌI trang -> bấm tab nào cũng chờ (đo 2026-12-07: 0,08 s lúc rảnh, 10 s khi CPU bận).
+    Chưa có kết quả -> {"checking": True}."""
+    v = _ff_cache["v"]
+    with _bg_lock:              # kiểm tra + đánh dấu cùng lúc: 2 luồng hỏi cùng lúc không bật 2 lần kiểm tra
+        start = (v is None or time.time() - _ff_cache["at"] >= 300) and not _ff_cache.get("busy")
+        if start:
+            _ff_cache["busy"] = True
+    if start:
+        threading.Thread(target=_ffmpeg_check, daemon=True, name="dytool-ffver").start()
+    return v if v is not None else {"version": None, "managed": FFMPEG_DIR.exists(), "date": "", "path": None, "checking": True}
+
+
+def _ffmpeg_check() -> None:
+    try:
+        exe = shutil.which("ffmpeg")
+        out = {"version": None, "managed": FFMPEG_DIR.exists(), "date": _read_json(FFMPEG_REV).get("date", ""),
+               "path": exe}
+        if exe:
+            try:
+                line = subprocess.run([exe, "-hide_banner", "-version"], capture_output=True, text=True,
+                                      timeout=30).stdout.splitlines()[0]
+                m = re.search(r"version\s+(\S+)", line)
+                out["version"] = m.group(1) if m else line[:40]
+            except Exception:
+                pass
+        _ff_cache.update(at=time.time(), v=out)
+    finally:
+        _ff_cache["busy"] = False
 
 
 def _ai_pkg_version(provider: str) -> str | None:
@@ -544,7 +559,7 @@ def status() -> list[dict]:
                                        - time.mktime(time.strptime(ff["date"], "%Y-%m-%d"))) > FFMPEG_STALE_DAYS * 86400
         except ValueError:
             stale = False
-    row("ffmpeg", cur=(ff["version"] or "chưa có") + (f" · {_short_date(ff['date'])}" if ff["date"] else ""),
+    row("ffmpeg", cur=("đang kiểm tra…" if ff.get("checking") else ff["version"] or "chưa có") + (f" · {_short_date(ff['date'])}" if ff["date"] else ""),
         new=new_f and f"bản {_short_date(new_f['date'])}", has_update=stale and bool(ff["date"]),
         can=bool(new_f and new_f.get("sha256")) and sys.platform == "win32", page=new_f and new_f.get("page"),
         action="Cập nhật" if stale else "Tải lại bản mới nhất",
@@ -587,8 +602,26 @@ def status() -> list[dict]:
     return rows
 
 
+_pend: dict = {"at": 0.0, "n": 0, "busy": False}
+
+
 def pending() -> int:
-    return sum(1 for r in status() if r["has_update"])
+    """Số thành phần có bản mới — trả số đã nhớ NGAY, tính lại ở luồng nền ≤ 1 lần / 20 s (nằm trên đường vẽ mọi trang +
+    thanh Chạy tự động 3 s / lần; status() đọc nhiều file + manifest, không được chờ lúc máy bận)."""
+    with _bg_lock:
+        start = time.time() - _pend["at"] >= 20 and not _pend["busy"]
+        if start:
+            _pend["busy"] = True
+    if start:
+        def bg():
+            try:
+                _pend["n"] = sum(1 for r in status() if r["has_update"])
+            except Exception:
+                pass
+            finally:
+                _pend.update(at=time.time(), busy=False)
+        threading.Thread(target=bg, daemon=True, name="dytool-upd-pending").start()
+    return _pend["n"]
 
 
 def busy() -> bool:
@@ -701,6 +734,8 @@ def _apply_dytool_fast(info: dict, worker=None) -> None:
     a = info["app"]
     if not re.fullmatch(r"[0-9a-f]{64}", a["sha256"] or ""):
         raise RuntimeError("bản phát hành không công bố mã SHA256 cho gói cập nhật — không cài")
+    if not re.match(APP_ASSET, a.get("file") or ""):      # tên lấy từ Worker dự phòng: chặn đường dẫn lạ
+        raise RuntimeError(f"tên gói cập nhật lạ: {a.get('file')!r} — không cài")
     z = _download("dytool", a["url"], a["sha256"], UPD_DIR / a["file"], "gói cập nhật", a["size"])
     _set("dytool", "installing", "Đang kiểm tra gói cập nhật…")
     shutil.rmtree(STAGE, ignore_errors=True)
@@ -763,6 +798,8 @@ def _apply_dytool_installer(info: dict, worker=None) -> None:
     a = info.get("setup")
     if not a or not re.fullmatch(r"[0-9a-f]{64}", a["sha256"] or ""):
         raise RuntimeError("bản phát hành không có file cài kèm mã SHA256 — không cài")
+    if not re.match(SETUP_ASSET, a.get("file") or ""):
+        raise RuntimeError(f"tên file cài lạ: {a.get('file')!r} — không cài")
     exe = _download("dytool", a["url"], a["sha256"], UPD_DIR / a["file"], "trình cài", a["size"])
     release = _hold_for_quit(worker)    # app sắp bị trình cài đóng: giữ khoá tới lúc thoát
     _set("dytool", "installing", "Đang mở trình cài — dytool sẽ tự đóng rồi mở lại khi cài xong")
@@ -852,14 +889,21 @@ def _do_tdl(worker) -> None:
             (VENDOR / ".venv").replace(new / ".venv")
             venv_moved = True
         VENDOR.replace(old)
-        new.replace(VENDOR)
+        try:
+            new.replace(VENDOR)
+        except OSError:             # đổi tên bản mới lỗi (file bị khoá): trả bản cũ + .venv về chỗ
+            old.replace(VENDOR)
+            if venv_moved and (new / ".venv").exists() and not (VENDOR / ".venv").exists():
+                (new / ".venv").replace(VENDOR / ".venv")
+            raise
         _set("tdl", "installing", "Đang cài thư viện của backend tải…")
         try:
             p = subprocess.run([_uv(), "sync", "--python", "3.12", "--default-index", "https://pypi.org/simple"],
                                cwd=str(VENDOR), env=_uv_env(), capture_output=True, text=True, encoding="utf-8",
                                errors="replace", timeout=1800)
-            err = "" if p.returncode == 0 else " | ".join((p.stderr or p.stdout or "").strip().splitlines()[-2:])
-        except (OSError, subprocess.SubprocessError) as e:     # hết giờ / không chạy được uv: vẫn phải trả bản cũ
+            err = "" if p.returncode == 0 else (" | ".join((p.stderr or p.stdout or "").strip().splitlines()[-2:])
+                                                or f"uv sync thoát mã {p.returncode}")
+        except Exception as e:      # hết giờ / không chạy được / không tìm thấy uv: vẫn phải trả bản cũ
             err = f"{type(e).__name__}: {e}"
         if err:
             # trả bản cũ (kèm .venv cũ) về chỗ
@@ -986,6 +1030,8 @@ def start(key: str, worker=None) -> str | None:
         j = _job.get(key)
         if j and j["state"] in ("downloading", "installing"):
             return "đang cập nhật rồi"
+        if _all["running"]:     # "Cập nhật tất cả" đang chạy: không chạy chồng cùng thành phần / cùng thư mục
+            return "đang cập nhật tất cả — chờ xong rồi thử lại"
         _set(key, "downloading", "Đang chuẩn bị…", None)
 
     def run():

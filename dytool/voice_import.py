@@ -67,6 +67,33 @@ def _short(e: Exception) -> str:
     return msg.splitlines()[0][:240] if msg else type(e).__name__
 
 
+MAX_MEDIA_MIN = 60             # tải cả video (Lồng tiếng video / Đổi giọng từ link): tối đa 60 phút
+
+
+def download_media(url: str, work: Path, video: bool = True, note=lambda s: None) -> tuple[Path, dict]:
+    """Tải cả 1 video (≤ 1080p, mp4) hoặc chỉ tiếng từ link -> work/src.<đuôi>. Trả (file, thông tin)."""
+    import yt_dlp
+    work.mkdir(parents=True, exist_ok=True)
+    for p in work.glob("src.*"):
+        p.unlink(missing_ok=True)
+    note("Đang đọc thông tin video…")
+    info = probe(url)
+    if info["duration"] > MAX_MEDIA_MIN * 60:
+        raise ImportError_(f"Video dài hơn {MAX_MEDIA_MIN} phút — dùng video ngắn hơn")
+    note("Đang tải video…" if video else "Đang tải âm thanh…")
+    extra = {"format": "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080][ext=mp4]/bv*[height<=1080]+ba/b",
+             "merge_output_format": "mp4"} if video else {}
+    try:
+        with yt_dlp.YoutubeDL(_ydl_opts(work, **extra)) as y:
+            y.download([info["url"]])
+    except Exception as e:
+        raise ImportError_(f"Không tải được: {_short(e)}")
+    got = next((p for p in sorted(work.glob("src.*")) if p.suffix not in (".part", ".ytdl")), None)
+    if not got or got.stat().st_size < 2000:
+        raise ImportError_("Không tải được từ link này")
+    return got, info
+
+
 def fetch(url: str, start: float, length: float, work: Path, separate: bool = False, stop=lambda: False,
           note=lambda s: None) -> tuple[Path, dict]:
     """Tải đoạn [start, start + length] của 1 video -> work/mau.wav (mono 24 kHz). Trả (file, thông tin video)."""

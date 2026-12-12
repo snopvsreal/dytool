@@ -4,7 +4,7 @@ dùng lại bản dịch này cho caption đăng (`{desc_vi}` trong mẫu captio
 trong hộp xem video thì edit dùng đúng bản đã sửa.
 
 Luồng nền riêng (KHÔNG giữ khoá `_busy` của worker — dịch không dùng GPU): mỗi lượt lấy ≤ BATCH video chưa dịch
-(`desc_vi IS NULL`, trạng thái chưa edit), dịch 1 lần cả lô bằng `subtitles.translate` (AI theo Cài đặt › AI nếu
+(`desc_vi IS NULL`, trạng thái chưa edit), dịch 1 lần cả lô bằng `subtitles.translate` (AI theo Tài khoản › AI nếu
 translator = claude, không thì Google), lỗi -> dịch máy Google cổng gtx từng câu. Mô tả trống / chỉ có hashtag kéo lượt xem ->
 desc_vi = "" (đánh dấu đã xử lý). Lỗi cả 2 cách -> để NULL, thử lại sau RETRY_S."""
 from __future__ import annotations

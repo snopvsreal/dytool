@@ -27,6 +27,7 @@
 
   {% if lg.state == 'running' %}
     <p class="lp-hint"><b>Đang: {{ lg.step }}.</b> {{ lg.hint }}</p>
+    {% if view %}<button type="button" class="btn sm primary lp-open" data-bview="{{ view.pid }}" data-bview-name="{{ view.name }}" data-bview-hold>Mở cửa sổ đăng nhập</button>{% endif %}
     {% if lg.remaining is not none %}
       <div class="lp-wait">
         <div class="lp-wait-bar"><div style="width: {{ [100 - lg.wait_percent, 0]|max }}%"></div></div>

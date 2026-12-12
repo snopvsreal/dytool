@@ -1,12 +1,15 @@
-{# Đầu trang + thanh tab chung của các trang Hồ sơ trình duyệt. Biến: active (profiles|proxies|extensions|trash) #}
+{# Đầu trang + menu dọc chung của các trang Hồ sơ trình duyệt (như trang Giọng nói, người dùng 2026-12-06).
+   Biến: active (profiles|proxies|extensions|trash). Trang gọi: include file này rồi bọc nội dung trong
+   <div class="vs-pane">…</div></div> (thẻ mở .vs-layout nằm ở đây). #}
+{% from "_vnav.html" import vnav %}
 <div class="head">
   <div><h1>Hồ sơ trình duyệt</h1>
 </div>
+  {% if not engine_ready %}<span class="pill warn">Đang tải nhân trình duyệt…</span>{% endif %}
 </div>
-<nav class="filters" aria-label="Mục quản lý trình duyệt">
-  <a href="/browsers" class="pill {{ 'on' if active == 'profiles' }}" {{ 'aria-current=page' if active == 'profiles' }}>Hồ sơ</a>
-  <a href="/browsers/proxies" class="pill {{ 'on' if active == 'proxies' }}" {{ 'aria-current=page' if active == 'proxies' }}>Proxy<span class="count">{{ proxies|length }}</span></a>
-  <a href="/browsers/extensions" class="pill {{ 'on' if active == 'extensions' }}" {{ 'aria-current=page' if active == 'extensions' }}>Tiện ích<span class="count">{{ n_ext }}</span></a>
-  <a href="/browsers/trash" class="pill {{ 'on' if active == 'trash' }}" {{ 'aria-current=page' if active == 'trash' }}>Thùng rác<span class="count">{{ n_trash }}</span></a>
-  {% if not engine_ready %}<span class="pill warn" style="margin-left:auto">Đang tải nhân trình duyệt…</span>{% endif %}
-</nav>
+<div class="vs-layout fit-fill-row">
+{{ vnav([('', [
+  {'k': 'profiles', 't': 'Hồ sơ', 'href': '/browsers', 'ic': '<rect x="3" y="4" width="18" height="16"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/>'},
+  {'k': 'proxies', 't': 'Proxy', 'href': '/browsers/proxies', 'n': proxies|length, 'ic': '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'},
+  {'k': 'extensions', 't': 'Tiện ích', 'href': '/browsers/extensions', 'n': n_ext, 'ic': '<path d="M9 3h6v4a2 2 0 1 0 0 4v0h4v6h-4a2 2 0 1 0-4 0H5v-6h4a2 2 0 1 0 0-4V3z"/>'},
+  {'k': 'trash', 't': 'Thùng rác', 'href': '/browsers/trash', 'n': n_trash, 'ic': '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'}])], active, 'Mục quản lý trình duyệt') }}

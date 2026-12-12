@@ -123,12 +123,12 @@ def epub_chapters(raw: bytes) -> tuple[str, list[dict]]:
     return book, chapters
 
 
-_TS = re.compile(r"(\d+):(\d{2}):(\d{2})[,.](\d{1,3})")
+_TS = re.compile(r"(?:(\d+):)?(\d{2}):(\d{2})[,.](\d{1,3})")     # VTT cho bỏ phần giờ (mm:ss.ttt)
 
 
 def _ts(s: str) -> float:
     h, m, sec, ms = _TS.match(s.strip()).groups()
-    return int(h) * 3600 + int(m) * 60 + int(sec) + int(ms.ljust(3, "0")) / 1000
+    return int(h or 0) * 3600 + int(m) * 60 + int(sec) + int(ms.ljust(3, "0")) / 1000
 
 
 def parse_srt(text: str) -> list[dict]:
@@ -260,14 +260,72 @@ def encode(src: Path, dst: Path, kbps: int = 128) -> None:
                    check=True)
 
 
-def make_m4b(parts: list[tuple[str, Path]], dst: Path, title: str = "", cover: Path | None = None) -> None:
+BOOK_META = (("author", "Tác giả", "artist"), ("narrator", "Người đọc", "composer"), ("year", "Năm", "date"),
+             ("genre", "Thể loại", "genre"), ("description", "Giới thiệu", "comment"))
+# độ to chuẩn (như VoiceStudio): ACX (Audible) -19 LUFS / đỉnh -3, podcast -16 LUFS / đỉnh -1,5
+LOUDNESS = (("", "Giữ nguyên"), ("podcast", "Podcast (-16 LUFS)"), ("acx", "Sách nói ACX / Audible (-19 LUFS)"))
+_LOUD_AF = {"podcast": "loudnorm=I=-16:TP=-1.5:LRA=11", "acx": "loudnorm=I=-19:TP=-3:LRA=11"}
+BITRATES = (64, 96, 128, 192)
+
+
+def normalize(src: Path, dst: Path, preset: str) -> Path:
+    """Chuẩn độ to cả file (loudnorm 1 lượt). preset rỗng / lạ -> trả lại src."""
+    af = _LOUD_AF.get(preset)
+    if not af:
+        return src
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-af", f"{af},aresample={SR}",
+                    "-c:a", "pcm_s16le", str(dst)], check=True)
+    return dst
+
+
+AUDIO_FMT = {"wav": ("audio/wav", ["-c:a", "pcm_s16le"]), "mp3": ("audio/mpeg", ["-c:a", "libmp3lame", "-b:a", "192k"]),
+             "flac": ("audio/flac", ["-c:a", "flac"]), "m4a": ("audio/mp4", ["-c:a", "aac", "-b:a", "192k"])}
+
+
+def convert(data: bytes, fmt: str, work: Path) -> bytes:
+    """Âm thanh bất kỳ -> wav / mp3 / flac / m4a (FFmpeg). Tải về từ Tạo giọng nói / Lịch sử."""
+    import tempfile
+    if fmt not in AUDIO_FMT:
+        raise ValueError("Định dạng không hợp lệ")
+    work.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=work) as d:
+        src, dst = Path(d) / "in.bin", Path(d) / f"out.{fmt}"
+        src.write_bytes(data)
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-vn", *AUDIO_FMT[fmt][1], str(dst)],
+                       check=True)
+        return dst.read_bytes()
+
+
+def pdf_chapters(raw: bytes) -> tuple[str, list[dict]]:
+    """PDF có chữ (không phải ảnh chụp) -> (tên sách, chương). Chia chương theo tiêu đề như file .txt."""
+    try:
+        from pypdf import PdfReader
+        r = PdfReader(io.BytesIO(raw))
+        pages = [(p.extract_text() or "") for p in r.pages]
+        title = str((r.metadata or {}).get("/Title") or "").strip()
+    except Exception as e:
+        raise ValueError(f"Không đọc được PDF: {str(e)[:120]}")
+    text = "\n".join(re.sub(r"(?<![.!?…:;])\n(?=[a-zà-ỹ])", " ", t) for t in pages)   # nối dòng bị ngắt giữa câu
+    if len(text.strip()) < 40:
+        raise ValueError("PDF không có chữ (có thể là ảnh chụp) — cần PDF có chữ chọn được")
+    return title, split_chapters(text)
+
+
+def make_m4b(parts: list[tuple[str, Path]], dst: Path, title: str = "", cover: Path | None = None,
+             meta_info: dict | None = None, kbps: int = 96) -> None:
     """Ghép các chương (wav) thành 1 file sách nói .m4b có mốc chương (trình nghe sách nói nhảy chương được)."""
     import soundfile as sf
     work = dst.parent
     lst = work / "_concat.txt"
     meta = work / "_chapters.txt"
-    lst.write_text("".join(f"file '{p.as_posix()}'\n" for _t, p in parts), "utf-8")
-    pos, rows = 0, [";FFMETADATA1", f"title={_meta_esc(title)}" if title else ""]
+    lst.write_text("".join("file '" + p.as_posix().replace("'", "'\\''") + "'\n" for _t, p in parts), "utf-8")
+    pos, rows = 0, [";FFMETADATA1", f"title={_meta_esc(title)}" if title else "", f"album={_meta_esc(title)}" if title else ""]
+    for k, _l, tag in BOOK_META:
+        v = (meta_info or {}).get(k)
+        if v:
+            rows.append(f"{tag}={_meta_esc(str(v))}")
+    if (meta_info or {}).get("narrator"):
+        rows.append("album_artist=" + _meta_esc(str(meta_info["narrator"])))
     for t, p in parts:
         ms = int(sf.info(p).duration * 1000)
         rows += ["[CHAPTER]", "TIMEBASE=1/1000", f"START={pos}", f"END={pos + ms}", f"title={_meta_esc(t)}"]
@@ -278,7 +336,7 @@ def make_m4b(parts: list[tuple[str, Path]], dst: Path, title: str = "", cover: P
         cmd += ["-i", str(cover), "-map", "0:a", "-map", "2:v", "-c:v", "mjpeg", "-disposition:v", "attached_pic"]
     else:
         cmd += ["-map", "0:a"]
-    cmd += ["-map_metadata", "1", "-map_chapters", "1", "-c:a", "aac", "-b:a", "96k", "-f", "mp4", str(dst)]
+    cmd += ["-map_metadata", "1", "-map_chapters", "1", "-c:a", "aac", "-b:a", f"{int(kbps)}k", "-f", "mp4", str(dst)]
     try:
         subprocess.run(cmd, check=True)
     finally:
@@ -304,6 +362,59 @@ def place(cues: list[tuple[float, object]], total: float | None = None):
     for s, a in placed:
         out[s:s + len(a)] += a
     return out
+
+
+def srt_ts(x: float, sep: str = ",") -> str:
+    ms = int(round(max(0.0, x) * 1000))
+    h, ms = divmod(ms, 3600000)
+    m, ms = divmod(ms, 60000)
+    s, ms = divmod(ms, 1000)
+    return f"{h:02d}:{m:02d}:{s:02d}{sep}{ms:03d}"
+
+
+def write_subs(base: Path, segs: list[tuple[float, float, str]]) -> dict[str, str]:
+    """Ghi <base>.srt + <base>.vtt. Trả {tên file: nhãn}."""
+    srt = base.with_suffix(".srt")
+    vtt = base.with_suffix(".vtt")
+    srt.write_text("\n".join(f"{i}\n{srt_ts(a)} --> {srt_ts(b)}\n{x}\n" for i, (a, b, x) in enumerate(segs, 1)), "utf-8")
+    vtt.write_text("WEBVTT\n\n" + "\n".join(f"{srt_ts(a, '.')} --> {srt_ts(b, '.')}\n{x}\n" for a, b, x in segs), "utf-8")
+    return {srt.name: "Phụ đề (.srt)", vtt.name: "Phụ đề web (.vtt)"}
+
+
+# ---------------------------------------------------------------- file giọng (.dyvoice) — xuất / nhập giọng đã lưu
+VOICE_EXT = ".dyvoice"
+VOICE_FMT = "dytool-voice"
+
+
+def pack_voice(prof: dict, wav: bytes, consent: dict | None) -> bytes:
+    """1 giọng đã lưu -> file .dyvoice (zip: voice.json + ref.wav). Kèm ghi nhận quyền dùng giọng nếu có."""
+    meta = {"format": VOICE_FMT, "v": 1, "name": prof.get("name") or "", "ref_text": prof.get("ref_text") or "",
+            "language": prof.get("language") or "vi", "instruct": prof.get("instruct") or "",
+            "seed": prof.get("seed"), "kind": prof.get("kind") or "clone", "exported_at": int(__import__("time").time())}
+    if consent:
+        meta["consent"] = {k: consent.get(k) for k in ("basis", "at", "url", "title")}
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("voice.json", json.dumps(meta, ensure_ascii=False, indent=1))
+        z.writestr("ref.wav", wav)
+    return buf.getvalue()
+
+
+def unpack_voice(raw: bytes) -> tuple[dict, bytes]:
+    """Đọc file .dyvoice — chỉ 2 mục đã biết, không giải nén ra đĩa."""
+    try:
+        z = zipfile.ZipFile(io.BytesIO(raw))
+        meta = json.loads(z.read("voice.json").decode("utf-8-sig"))
+        info = z.getinfo("ref.wav")
+        if info.file_size > 30 * 1024 * 1024:
+            raise ValueError("Đoạn mẫu trong file quá lớn")
+        wav = z.read("ref.wav")
+    except (zipfile.BadZipFile, KeyError, ValueError, UnicodeDecodeError) as e:
+        raise ValueError(str(e) if isinstance(e, ValueError) and "quá lớn" in str(e)
+                         else "Không phải file giọng của dytool (.dyvoice)")
+    if not isinstance(meta, dict) or meta.get("format") != VOICE_FMT or not wav:
+        raise ValueError("Không phải file giọng của dytool (.dyvoice)")
+    return meta, wav
 
 
 def save_json(path: Path, obj) -> None:

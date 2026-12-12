@@ -85,6 +85,16 @@ def _captcha_shown(pg) -> bool:
 _WEB_RESULTS_JS = """() => new Set([...document.querySelectorAll('a[href*="/video/"], a[href*="modal_id="]')]
   .map(a => (a.getAttribute('href').match(/(?:video\\/|modal_id=)(\\d{8,})/) || [])[1]).filter(Boolean)).size"""
 
+
+# giai đoạn đăng bài (progress.plan): hộp Chạy tự động hiện đủ ngay từ đầu; từ khoá khớp tên bước trong tt_browser /
+# fb_browser
+TT_PLAN = [("Mở TikTok Studio", ("mở tiktok studio",)), ("Kiểm tra đúng kênh", ("kiểm tra đúng kênh",)),
+           ("Tải video lên, điền mô tả", ("tải video lên",)), ("Đặt ảnh cover", ("cover",)),
+           ("Bấm đăng / hẹn giờ", ("bấm schedule", "bấm post"))]
+FB_PLAN = [("Mở Meta Business Suite", ("meta business suite",)), ("Tải video lên Facebook", ("tải video lên",)),
+           ("Điền mô tả", ("điền mô tả",)), ("Đặt ảnh cover", ("cover",)),
+           ("Facebook kiểm tra bản quyền", ("bản quyền",)), ("Xác nhận đăng / lên lịch", ("xác nhận",))]
+
 class Worker:
     def __init__(self, cfg: dict, store: Store):
         self.cfg = cfg
@@ -98,6 +108,8 @@ class Worker:
         # Douyin đòi xác minh (captcha): {"since", "checked"} — tìm kiếm tạm ngừng tới khi người dùng giải xong
         self.captcha: dict | None = None
         self.on_captcha = None      # app (web/app.py) gán: mở cửa sổ nổi hướng dẫn captcha khi Douyin đòi xác minh
+        self.captcha_embed = None   # app gán: True = app desktop đang mở (bố cục Mới) -> mở douyin.com trong KHUNG TRÌNH
+                                    # DUYỆT bên phải (trang tự mở), không bật cửa sổ trình duyệt riêng
         self._canary_ok_at = 0.0                    # lần tìm thử từ chắc có video ra video gần nhất (tin 90 s)
         self._browser_check_at = 0.0                # lần mở trang tìm Douyin trong cửa sổ dytool gần nhất (gỡ chặn ngầm)
         # nguồn id -> (lúc, kết luận "empty" / "unsure") trang web Douyin đã kiểm tra: 6 giờ không mở trang lại cho nguồn đó
@@ -348,6 +360,10 @@ class Worker:
                     job = None if up else self._take_manual()
                     scan = None if up or job else self._take_scan()
                     if not up and not job and not scan:
+                        with self._manual_lock:     # kiểm lại trong khoá: việc vừa thêm không bị bỏ rơi
+                            if self._manual or self._scans:
+                                continue
+                            self._manual_thread = None     # request_edit / scan_now từ giờ mở luồng mới
                         break
                     try:
                         if up and up[0] == "up":
@@ -363,7 +379,8 @@ class Worker:
                                 self.captcha["pages"] = sorted({*self.captcha.get("pages", []), scan["id"]})
                                 self.store.log(f"[{scan['name']}] Douyin vẫn đòi xác minh — chưa quét. Giải captcha trong "
                                                "cửa sổ douyin.com, xong dytool tự quét kênh này", "warn", scan["id"])
-                                self.open_captcha_window()
+                                if not (self.captcha_embed and self.captcha_embed()):
+                                    self.open_captcha_window()
                                 if self.on_captcha:
                                     self.on_captcha()
                             else:
@@ -384,7 +401,7 @@ class Worker:
                         break
         finally:
             self._keep_awake(False)
-            if not self._loop_alive():
+            if not self._loop_alive() and self._manual_thread in (None, threading.current_thread()):
                 self.current = "Đang dừng"
                 release_models()          # hết việc bấm tay, chạy tự động đang tắt -> trả RAM model AI ngay
 
@@ -583,19 +600,20 @@ class Worker:
     def _run_loop(self):
         while self.running:
             from . import progress
-            try:
-                with self._busy:                    # chờ việc edit thủ công đang chạy (nếu có) xong
-                    if not self.running:
-                        break
+            with self._busy:                        # chờ việc edit thủ công đang chạy (nếu có) xong
+                if not self.running:
+                    break
+                try:
                     did = self._step()
-            except progress.Cancelled:              # Dừng lúc đang quét nguồn
-                self.store.log("Đã dừng việc đang chạy (quét nguồn)")
-                did = False
-            except Exception as e:
-                self.store.log(f"Lỗi vòng lặp: {e}", "error")
-                traceback.print_exc()
-                did = False
-            progress.end()
+                except progress.Cancelled:          # Dừng lúc đang quét nguồn
+                    self.store.log("Đã dừng việc đang chạy (quét nguồn)")
+                    did = False
+                except Exception as e:
+                    self.store.log(f"Lỗi vòng lặp: {e}", "error")
+                    traceback.print_exc()
+                    did = False
+                finally:
+                    progress.end()                  # trước khi nhả _busy: không xoá tiến trình của việc kế
             if did:
                 self._last_work = time.time()
             elif time.time() - self._last_work > MODEL_IDLE_SECONDS:
@@ -822,7 +840,8 @@ class Worker:
     # ---------- các bước ----------
     def _auto_schedule(self, pages: dict) -> None:
         import datetime as dt
-        for row in self.store.q("SELECT * FROM videos WHERE status='approved' ORDER BY likes DESC"):
+        for row in self.store.q("SELECT * FROM videos WHERE status='approved' AND updated_at<=? ORDER BY likes DESC",
+                                (int(time.time()) - UNDO_GRACE,)):     # vừa duyệt: chừa thời gian bấm Hoàn tác
             page = pages.get(row["page_id"])
             if not page:
                 continue
@@ -1212,7 +1231,8 @@ class Worker:
         from . import notify
         notify.event("captcha", "Douyin đang đòi xác minh — mở máy tính, giải trong cửa sổ douyin.com rồi bấm Đã giải "
                                 "xong. Tới lúc đó dytool không quét được video mới.")
-        self.open_captcha_window()
+        if not (self.captcha_embed and self.captcha_embed()):
+            self.open_captcha_window()
         if self.on_captcha:         # app desktop: cửa sổ nổi hướng dẫn + câu hỏi đã dịch cạnh cửa sổ douyin.com
             try:
                 self.on_captcha()
@@ -1396,6 +1416,7 @@ class Worker:
             # caption + cover làm TRƯỚC edit (chỉ cần video gốc): intro tự động dùng khung + tiêu đề của cover
             # mô tả đã dịch sẵn sau khi quét (desc_vi.py) / người dùng sửa trong hộp xem -> dùng luôn, không dịch lại
             fresh = self.store.one("SELECT desc_vi FROM videos WHERE id=? AND page_id=?", (row["id"], page["id"]))
+            progress.plan(self.edit_plan(page, s, ecfg, need_caption=not (fresh and fresh["desc_vi"] is not None)))
             if fresh and fresh["desc_vi"] is not None:
                 desc_vi = fresh["desc_vi"]
             else:
@@ -1477,6 +1498,40 @@ class Worker:
                 return
             self.store.log(f"[{page['name']}] Lỗi edit {row['id']}: {e}", "error", page["id"])
             traceback.print_exc()
+
+    def edit_plan(self, page, s: dict, ecfg: dict, need_caption: bool = True) -> list:
+        """Các giai đoạn edit theo đúng thứ tự làm (progress.plan) — hộp Chạy tự động hiện đủ ngay từ đầu.
+        Từ khoá khớp tên bước progress.step / nhãn stepcache trong editor / dub / cover / autoio / qc."""
+        dub = bool((ecfg.get("dub") or {}).get("enabled"))
+        subs = bool((ecfg.get("subtitles") or {}).get("enabled"))
+        st = []
+        if need_caption or (s.get("caption_ai") and "{desc_vi}" in (s.get("caption_template") or "")):
+            st.append(("Viết caption", ("dịch caption", "ai viết caption")))
+        if self.wants_cover(page, s) or s.get("auto_intro"):
+            st.append(("Làm cover", ("cover:",)))
+        if subs or dub:
+            st.append(("Đọc chữ & nghe lời nói", ("dò vị trí phụ đề trung", "tìm chữ trung khác", "nghe giọng nói",
+                                                 "đọc phụ đề trên video")))
+        if dub:
+            st.append(("Tách giọng gốc, nhận nhân vật", ("tách giọng", "nhận giọng nam", "nhận ra từng nhân vật")))
+        if subs or dub:
+            st.append(("Dịch sang tiếng Việt", ("ai đọc cả video", "dịch sang tiếng việt", "dịch phụ đề", "ai soát",
+                                               "cách đọc từ")))
+        if dub:
+            st.append(("Lồng tiếng", ("lồng tiếng (omnivoice)", "bật giọng nói")))
+            st.append(("Trộn giọng Việt với nhạc nền", ("trộn giọng",)))
+        if subs:
+            st.append(("Phụ đề", ("chọn từ khoá tô màu", "phụ đề tránh")))
+        if ecfg.get("hide_style") == "ai":
+            st.append(("Xoá chữ Trung bằng AI", ("tìm mọi chữ trung", "ai dịch chữ trên hình", "xoá chữ trung")))
+        if ecfg.get("upscale_ai"):
+            st.append(("Phóng to bằng AI", ("phóng to",)))
+        st.append(("Xuất video", ("xuất video", "chuẩn bị intro", "đoạn cao trào", "áp mẫu edit")))
+        if s.get("auto_intro") or s.get("auto_outro"):
+            st.append(("Intro / outro", ("dựng đoạn", "nối intro", "đọc lời mời", "máy chủ giọng nói",
+                                         "phụ đề trung cho intro")))
+        st.append(("Tự kiểm tra bản cuối", ("tự kiểm tra",)))
+        return st
 
     def run_qc(self, page, vid: str, s: dict | None = None) -> dict | None:
         """Tự kiểm tra bản edit cuối (qc.py) rồi lưu cột videos.qc. Lỗi chỉ ghi nhật ký — không chặn edit / duyệt."""
@@ -1576,9 +1631,16 @@ class Worker:
 
     def _upload(self, page, row):
         import datetime as dt
+        if row["status"] == "schedule_pending" and not row["scheduled_at"]:
+            # chờ gửi lịch mà mất giờ (dữ liệu cũ / lỗi): KHÔNG đăng ngay thay cho lịch — trả về chờ duyệt
+            self.store.set_video_if(row["id"], page["id"], ("schedule_pending",), status="review",
+                                    error="Video chờ lên lịch nhưng không có giờ đăng — hãy chọn giờ lại")
+            return
         when = (vn_time(row["scheduled_at"])
                 if row["status"] == "schedule_pending" and row["scheduled_at"] else None)
-        if when and row["scheduled_at"] < time.time() + 15 * 60:
+        # TikTok chỉ nhận lịch >= 20 phút (sau khi làm tròn 5 phút) -> ngưỡng riêng, không thì lỗi giữa form
+        lead = TT_MIN_AHEAD if page["platform"] == "tiktok" else 15 * 60
+        if when and row["scheduled_at"] < time.time() + lead:
             # lịch đã quá giờ (vd tool bị tắt lúc đó) -> không tự đăng, trả về chờ duyệt để chọn giờ mới
             if self.store.set_video_if(row["id"], page["id"], (row["status"],), status="review", scheduled_at=None,
                                        error=f"Lịch {when:%H:%M %d/%m} đã quá giờ khi tool chạy lại — hãy chọn giờ mới"):
@@ -1615,6 +1677,7 @@ class Worker:
                         else f"Đăng {row['id']} lên TikTok {page['name']}")
         progress.begin("upload", f"Hẹn giờ TikTok lúc {when:%H:%M %d/%m}" if when else "Đăng lên TikTok",
                        page["name"], row["id"], row["caption"] or "")
+        progress.plan(TT_PLAN)
         video = self.data / "edited" / f"p{page['id']}_{row['id']}.mp4"
         acc_dir = self.store.account_dir(self.data, page["account_id"])
         posted = False
@@ -1684,6 +1747,7 @@ class Worker:
         self.current = f"Đăng kèm {cp['video_id']} lên TikTok {dst['name']}"
         progress.begin("upload", f"Đăng kèm TikTok — hẹn {when:%H:%M %d/%m}" if when else "Đăng kèm lên TikTok",
                        f"{src['name']} → {dst['name']}", cp["video_id"], caption)
+        progress.plan(TT_PLAN)
         video = self.data / "edited" / f"p{src['id']}_{cp['video_id']}.mp4"
         acc_dir = self.store.account_dir(self.data, dst["account_id"])
         # nhận việc nguyên tử (chỉ khi còn 'pending' với đúng giờ lúc đọc); bị tắt giữa chừng -> _recover_uploading
@@ -1721,6 +1785,7 @@ class Worker:
         from . import progress
         progress.begin("upload", f"Lên lịch lúc {when:%H:%M %d/%m}" if when else "Đăng lên Facebook",
                        page["name"], row["id"], row["caption"] or "")
+        progress.plan(FB_PLAN)
         video = self.data / "edited" / f"p{page['id']}_{row['id']}.mp4"
         acc_dir = self.store.account_dir(self.data, page["account_id"])
         posted = False
@@ -1954,6 +2019,12 @@ class Worker:
         có video cần link thì mở trình duyệt ẩn lấy link — chỉ khi không có việc nặng nào đang chạy (khoá _busy)."""
         if self._sync_thread and self._sync_thread.is_alive():
             return
+        # app bị tắt ngang lúc đăng mà Chạy tự động đang tắt: video không được kẹt "Đang đăng" mãi (không có lời
+        # nhắc kiểm tra) — khôi phục ngay lúc mở app, trước khi có luồng đăng nào
+        try:
+            self._recover_once()
+        except Exception as e:      # noqa: BLE001
+            self.store.log(f"Khôi phục video đang đăng lỗi: {e}", "error")
 
         def loop():
             time.sleep(20)

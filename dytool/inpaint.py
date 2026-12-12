@@ -348,131 +348,135 @@ def clean(src: Path, regions: list[dict], out: Path, work: Path, fps: str, total
     tmp = work / "inpaint_tmp"
     tmp.mkdir(parents=True, exist_ok=True)
     jobs = []
-    for i, r in enumerate(regs):
-        f0 = max(0, int(np.floor((r["t0"] - EDGE_EXT) * rate)))
-        f1 = min(nframes - 1, int(np.ceil((r["t1"] + EDGE_EXT) * rate)))
-        if f1 < f0:
-            continue
-        crop, _ = _crop_rect(r, W, H)
-        cx, cy, cw, ch = crop
-        sx, sy = MW / cw, MH / ch
-        parts = []
-        for p in r["parts"]:
-            x0, y0 = p["x"] * W - cx, p["y"] * H - cy
-            x1, y1 = (p["x"] + p["w"]) * W - cx, (p["y"] + p["h"]) * H - cy
-            mbox = (max(0, int(x0 * sx) - 2), max(0, int(y0 * sy) - 2),
-                    min(MW, int(np.ceil(x1 * sx)) + 2), min(MH, int(np.ceil(y1 * sy)) + 2))
-            parts.append((mbox, [(float(a), float(b)) for a, b in p["spans"]]))
-        mm = np.lib.format.open_memmap(tmp / f"r{i}.npy", mode="w+", dtype=np.uint8, shape=(f1 - f0 + 1, MH, MW, 3))
-        mk = np.lib.format.open_memmap(tmp / f"m{i}.npy", mode="w+", dtype=np.uint8, shape=(f1 - f0 + 1, MH, MW))
-        jobs.append({"f0": f0, "f1": f1, "crop": crop, "parts": parts, "mm": mm, "mk": mk, "n": 0})
-    if not jobs and not blur:
-        return 0
-
-    # lượt 1: cắt các khung cần lấp + mặt nạ nét chữ từng khung
-    progress.detail("xoá chữ bằng AI: đọc khung hình")
-    for fi, img in enumerate(_decode(src, W, H, fps)):
-        if fi % 150 == 0:
-            progress.check()
-        t = fi / rate
-        for j in jobs:
-            if j["f0"] <= fi <= j["f1"]:
-                cx, cy, cw, ch = j["crop"]
-                piece = cv2.resize(img[cy:cy + ch, cx:cx + cw], (MW, MH), interpolation=cv2.INTER_AREA)
-                k = fi - j["f0"]
-                j["mm"][k] = piece[:, :, ::-1]          # RGB như lúc train
-                mk = None
-                for mbox, spans in j["parts"]:
-                    if any(a <= t <= b for a, b in spans):
-                        m = text_mask(piece, mbox)
-                        mk = m if mk is None else (mk | m)
-                if mk is not None:
-                    j["mk"][k] = mk
-                j["n"] = k + 1
-
-    for j in jobs:
-        if j["n"]:
-            _extend_masks(j, rate)
-
-    # lượt 2: lấp bằng STTN (khung không có chữ chỉ làm ngữ cảnh, không dán)
-    state = {"device": _device()}
-    all_frames = sum(int(np.count_nonzero(j["mk"][:j["n"]].reshape(j["n"], -1).max(1))) for j in jobs if j["n"])
-    done = 0
-    for j in jobs:
-        n = j["n"]
-        if not n:
-            continue
-        res = np.lib.format.open_memmap(tmp / f"o{id(j)}.npy", mode="w+", dtype=np.uint8, shape=(n, MH, MW, 3))
-        start = counted = 0
-        prev_tail = None
-        while start < n:
-            end = min(n, start + CHUNK)
-            progress.check()
-            masks = np.ascontiguousarray(j["mk"][start:end])
-            frames = np.ascontiguousarray(j["mm"][start:end])
-            if masks.any():
-                progress.detail(f"xoá chữ bằng AI ({state['device'].upper()}): khung {done} / {all_frames}")
-                got = _sttn_safe(frames, masks, state)
-                new = masks[max(0, counted - start):]       # khung gối với đoạn trước đã đếm rồi
-                done += int(np.count_nonzero(new.reshape(len(new), -1).max(1))) if len(new) else 0
-            else:
-                got = frames.copy()
-            if prev_tail is not None:
-                k = min(OVERLAP, len(prev_tail), end - start)
-                a = np.linspace(0, 1, k + 2)[1:-1][:, None, None, None]
-                got[:k] = (prev_tail[:k] * (1 - a) + got[:k] * a).astype(np.uint8)
-            res[start:end] = got
-            counted = end
-            if end >= n:
-                break
-            prev_tail = got[-OVERLAP:].copy()
-            start = end - OVERLAP
-        j["res"] = res
-
-    # lượt 3: dán phần đã lấp vào đúng ô chữ, mã hoá video sạch
-    progress.detail("xoá chữ bằng AI: ghi video đã xoá chữ")
-    enc = subprocess.Popen(
-        ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}",
-         "-framerate", str(fps), "-i", "-", "-i", str(src), "-map", "0:v", "-map", "1:a?", "-c:a", "copy",
-         "-c:v", "libx264", "-crf", "12", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-shortest", str(out)],
-        stdin=subprocess.PIPE)
     try:
+        for i, r in enumerate(regs):
+            f0 = max(0, int(np.floor((r["t0"] - EDGE_EXT) * rate)))
+            f1 = min(nframes - 1, int(np.ceil((r["t1"] + EDGE_EXT) * rate)))
+            if f1 < f0:
+                continue
+            crop, _ = _crop_rect(r, W, H)
+            cx, cy, cw, ch = crop
+            sx, sy = MW / cw, MH / ch
+            parts = []
+            for p in r["parts"]:
+                x0, y0 = p["x"] * W - cx, p["y"] * H - cy
+                x1, y1 = (p["x"] + p["w"]) * W - cx, (p["y"] + p["h"]) * H - cy
+                mbox = (max(0, int(x0 * sx) - 2), max(0, int(y0 * sy) - 2),
+                        min(MW, int(np.ceil(x1 * sx)) + 2), min(MH, int(np.ceil(y1 * sy)) + 2))
+                parts.append((mbox, [(float(a), float(b)) for a, b in p["spans"]]))
+            mm = np.lib.format.open_memmap(tmp / f"r{i}.npy", mode="w+", dtype=np.uint8, shape=(f1 - f0 + 1, MH, MW, 3))
+            mk = np.lib.format.open_memmap(tmp / f"m{i}.npy", mode="w+", dtype=np.uint8, shape=(f1 - f0 + 1, MH, MW))
+            jobs.append({"f0": f0, "f1": f1, "crop": crop, "parts": parts, "mm": mm, "mk": mk, "n": 0})
+        if not jobs and not blur:
+            return 0
+
+        # lượt 1: cắt các khung cần lấp + mặt nạ nét chữ từng khung
+        progress.detail("xoá chữ bằng AI: đọc khung hình")
         for fi, img in enumerate(_decode(src, W, H, fps)):
             if fi % 150 == 0:
                 progress.check()
-            frame = None
             t = fi / rate
-            for b in blur:
-                if b["t0"] <= t <= b["t1"]:
+            for j in jobs:
+                if j["f0"] <= fi <= j["f1"]:
+                    cx, cy, cw, ch = j["crop"]
+                    piece = cv2.resize(img[cy:cy + ch, cx:cx + cw], (MW, MH), interpolation=cv2.INTER_AREA)
+                    k = fi - j["f0"]
+                    j["mm"][k] = piece[:, :, ::-1]          # RGB như lúc train
+                    mk = None
+                    for mbox, spans in j["parts"]:
+                        if any(a <= t <= b for a, b in spans):
+                            m = text_mask(piece, mbox)
+                            mk = m if mk is None else (mk | m)
+                    if mk is not None:
+                        j["mk"][k] = mk
+                    j["n"] = k + 1
+
+        for j in jobs:
+            if j["n"]:
+                _extend_masks(j, rate)
+
+        # lượt 2: lấp bằng STTN (khung không có chữ chỉ làm ngữ cảnh, không dán)
+        state = {"device": _device()}
+        all_frames = sum(int(np.count_nonzero(j["mk"][:j["n"]].reshape(j["n"], -1).max(1))) for j in jobs if j["n"])
+        done = 0
+        for j in jobs:
+            n = j["n"]
+            if not n:
+                continue
+            res = np.lib.format.open_memmap(tmp / f"o{id(j)}.npy", mode="w+", dtype=np.uint8, shape=(n, MH, MW, 3))
+            start = counted = 0
+            prev_tail = None
+            while start < n:
+                end = min(n, start + CHUNK)
+                progress.check()
+                masks = np.ascontiguousarray(j["mk"][start:end])
+                frames = np.ascontiguousarray(j["mm"][start:end])
+                if masks.any():
+                    progress.detail(f"xoá chữ bằng AI ({state['device'].upper()}): khung {done} / {all_frames}")
+                    got = _sttn_safe(frames, masks, state)
+                    new = masks[max(0, counted - start):]       # khung gối với đoạn trước đã đếm rồi
+                    done += int(np.count_nonzero(new.reshape(len(new), -1).max(1))) if len(new) else 0
+                else:
+                    got = frames.copy()
+                if prev_tail is not None:
+                    k = min(OVERLAP, len(prev_tail), end - start)
+                    a = np.linspace(0, 1, k + 2)[1:-1][:, None, None, None]
+                    got[:k] = (prev_tail[:k] * (1 - a) + got[:k] * a).astype(np.uint8)
+                res[start:end] = got
+                counted = end
+                if end >= n:
+                    break
+                prev_tail = got[-OVERLAP:].copy()
+                start = end - OVERLAP
+            j["res"] = res
+
+        # lượt 3: dán phần đã lấp vào đúng ô chữ, mã hoá video sạch
+        progress.detail("xoá chữ bằng AI: ghi video đã xoá chữ")
+        enc = subprocess.Popen(
+            ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}",
+             "-framerate", str(fps), "-i", "-", "-i", str(src), "-map", "0:v", "-map", "1:a?", "-c:a", "copy",
+             "-c:v", "libx264", "-crf", "12", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-shortest", str(out)],
+            stdin=subprocess.PIPE)
+        try:
+            for fi, img in enumerate(_decode(src, W, H, fps)):
+                if fi % 150 == 0:
+                    progress.check()
+                frame = None
+                t = fi / rate
+                for b in blur:
+                    if b["t0"] <= t <= b["t1"]:
+                        if frame is None:
+                            frame = img.copy()
+                        _blur_box(frame, b, W, H)
+                for j in jobs:
+                    k = fi - j["f0"]
+                    if "res" not in j or not (0 <= k < j["n"]):
+                        continue
+                    m = j["mk"][k]
+                    if not m.any():
+                        continue
+                    cx, cy, cw, ch = j["crop"]
+                    # mặt nạ mép mềm ở cỡ khung cắt (chỉ nét chữ đã nới — phần hình còn lại giữ nguyên)
+                    a = cv2.resize(m.astype(np.float32), (cw, ch), interpolation=cv2.INTER_LINEAR)
+                    a = np.clip(cv2.GaussianBlur(a, (0, 0), 2) * 1.5, 0, 1)[:, :, None]
                     if frame is None:
                         frame = img.copy()
-                    _blur_box(frame, b, W, H)
-            for j in jobs:
-                k = fi - j["f0"]
-                if "res" not in j or not (0 <= k < j["n"]):
-                    continue
-                m = j["mk"][k]
-                if not m.any():
-                    continue
-                cx, cy, cw, ch = j["crop"]
-                # mặt nạ mép mềm ở cỡ khung cắt (chỉ nét chữ đã nới — phần hình còn lại giữ nguyên)
-                a = cv2.resize(m.astype(np.float32), (cw, ch), interpolation=cv2.INTER_LINEAR)
-                a = np.clip(cv2.GaussianBlur(a, (0, 0), 2) * 1.5, 0, 1)[:, :, None]
-                if frame is None:
-                    frame = img.copy()
-                patch = cv2.resize(np.ascontiguousarray(j["res"][k][:, :, ::-1]), (cw, ch),
-                                   interpolation=cv2.INTER_CUBIC).astype(np.float32)
-                part = frame[cy:cy + ch, cx:cx + cw].astype(np.float32)
-                frame[cy:cy + ch, cx:cx + cw] = (patch * a + part * (1 - a)).astype(np.uint8)
-            enc.stdin.write((frame if frame is not None else img).tobytes())
-        enc.stdin.close()
-        if enc.wait() != 0:
-            raise InpaintError("FFmpeg không ghi được video đã xoá chữ")
-    except BaseException:
-        enc.kill()
-        out.unlink(missing_ok=True)
-        raise
+                    patch = cv2.resize(np.ascontiguousarray(j["res"][k][:, :, ::-1]), (cw, ch),
+                                       interpolation=cv2.INTER_CUBIC).astype(np.float32)
+                    part = frame[cy:cy + ch, cx:cx + cw].astype(np.float32)
+                    frame[cy:cy + ch, cx:cx + cw] = (patch * a + part * (1 - a)).astype(np.uint8)
+                enc.stdin.write((frame if frame is not None else img).tobytes())
+            enc.stdin.close()
+            if enc.wait() != 0:
+                raise InpaintError("FFmpeg không ghi được video đã xoá chữ")
+        except BaseException:
+            enc.kill()
+            enc.wait()              # chờ FFmpeg thoát hẳn rồi mới xoá file (Windows: file đang mở không xoá được)
+            out.unlink(missing_ok=True)
+            raise
+        return len(jobs) + len(blur)
     finally:
+        # dọn cả khi Dừng / lỗi ở lượt 1–2 (trước chỉ dọn ở lượt ghi video): memmap, model STTN, VRAM, file tạm
         for j in jobs:
             j.pop("res", None)
             j.pop("mm", None)
@@ -488,4 +492,3 @@ def clean(src: Path, regions: list[dict], out: Path, work: Path, fps: str, total
         except Exception:       # noqa: BLE001
             pass
         shutil.rmtree(tmp, ignore_errors=True)
-    return len(jobs) + len(blur)

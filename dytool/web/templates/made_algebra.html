@@ -1,0 +1,495 @@
+{% extends "base.html" %}
+{% block title %}Giải toán hoạt họa · dytool Create{% endblock %}
+{% block crumb %}<b>Giải toán hoạt họa</b>{% endblock %}
+{% block main_class %}fit{% endblock %}
+{% block body %}
+{# P1.6 (docs/math-video-plan.md): màn duyệt trước khi dựng — sinh đề (mức / dạng / bẫy / mã đề), sửa biểu thức + lời
+   từng bước (kiểm chứng lại ngay bằng sympy), xem trước bằng chính MathFX với nhịp ƯỚC LƯỢNG (chưa đọc giọng), rồi
+   Dựng video -> hàng chờ Studio -> Thư viện. #}
+<div class="head mk-head"><div><h1>Giải toán hoạt họa</h1></div>
+  <div class="row"><a class="btn" href="/made/new?f=algebra">Dạng bài khác</a></div></div>
+<div class="fit-fill-row alg">
+  <div class="alg-col alg-edit" data-keep-scroll="alg-edit">
+    <section class="alg-gen">
+      <div class="alg-tabs" role="tablist">
+        <button type="button" role="tab" class="alg-tab" data-mode="topic" aria-selected="{{ 'false' if sel_text else 'true' }}">Theo chủ đề</button>
+        <button type="button" role="tab" class="alg-tab" data-mode="problem" aria-selected="{{ 'true' if sel_text else 'false' }}">Có đề</button>
+      </div>
+      <div class="alg-mode" data-mode="topic" {{ 'hidden' if sel_text }}>
+        <div class="alg-grid">
+          <label>Mức<select id="alg-level">{% for k, v in a_levels.items() %}<option value="{{ k }}" {{ 'selected' if k == sel_level }}>{{ v }}</option>{% endfor %}</select></label>
+          <label>Dạng<select id="alg-kind">
+            {% for gname, gkey, gk in groups %}<optgroup label="{{ gname }}"><option value="{{ gkey }}" {{ 'selected' if sel_kind == gkey and (gkey or not sel_kind) }}>{{ group_all[gkey] }}</option>{% for k, v in gk.items() %}<option value="{{ k }}" {{ 'selected' if k == sel_kind }}>{{ v }}</option>{% endfor %}</optgroup>{% endfor %}
+          </select></label>
+          <label>Bẫy<select id="alg-trap"><option value="">Tự chọn</option><option value="none">Không có bước sai</option>{% for gname, gkey, gk in trap_groups %}<optgroup label="{{ gname }}">{% for k, v in gk.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
+          <label>Mã đề<input id="alg-code" type="text" value="{{ sel_code }}" placeholder="vd B4N-494096, HB1N-12" spellcheck="false" autocomplete="off"></label>
+        </div>
+        <div class="row alg-genrow">
+          <button class="btn primary" type="button" id="alg-gen">Sinh đề</button>
+          <button class="btn" type="button" id="alg-again" disabled>Đổi đề khác cùng dạng</button>
+        </div>
+      </div>
+      <div class="alg-mode" data-mode="problem" {{ '' if sel_text else 'hidden' }}>
+        <div class="alg-pgrid">
+          <label class="alg-f">Phương trình<textarea id="alg-text" rows="2" maxlength="300" spellcheck="false"
+            placeholder="vd 3(x − 2) = x + 4 · (2x + 3)² · 99·101 · x² − 9 · (x² − 9)/(x² + 3x)">{{ sel_text }}</textarea></label>
+          <label>Bẫy<select id="alg-trap2"><option value="">Tự chọn</option><option value="none">Không có bước sai</option>{% for gname, gkey, gk in trap_groups %}<optgroup label="{{ gname }}">{% for k, v in gk.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
+        </div>
+        <div class="alg-img" id="alg-img" hidden>
+          <div class="alg-crop" id="alg-crop"><img id="alg-img-src" alt="Ảnh đề"><div class="alg-sel" id="alg-sel" hidden></div></div>
+          <div class="row alg-genrow">
+            <button class="btn" type="button" id="alg-ocr">Đọc vùng đã chọn</button>
+            <button class="btn" type="button" id="alg-img-x">Bỏ ảnh</button>
+            <span class="alg-ocr-st" id="alg-ocr-st"></span>
+          </div>
+        </div>
+        <div class="row alg-genrow">
+          <button class="btn primary" type="button" id="alg-solve">Giải</button>
+          <button class="btn" type="button" id="alg-pick">Ảnh đề…</button>
+          <input type="file" id="alg-file" accept="image/png,image/jpeg,image/webp" hidden>
+        </div>
+      </div>
+      <div class="row alg-opts"><label class="check alg-ai"><input type="checkbox" id="alg-ai"> AI viết lời đọc</label>
+        <label class="check alg-ai"><input type="checkbox" id="alg-spot"> Kiểu “Tìm chỗ sai”</label></div>
+    </section>
+
+    <section class="alg-review" id="alg-review" hidden>
+      <div class="alg-prob">
+        <div class="alg-prob-tex" id="alg-prob"></div>
+        <div class="alg-prob-meta">
+          <span class="pill" id="alg-badge"></span>
+          <span id="alg-answer"></span>
+          <span class="alg-code"><code id="alg-code-out"></code><button class="btn sm" type="button" id="alg-copy">Chép mã</button></span>
+        </div>
+      </div>
+      <ul class="alg-iss" id="alg-iss" hidden></ul>
+      <label class="alg-f">Câu mở<input type="text" id="alg-hook" data-f="hook" maxlength="200"></label>
+      <ol class="alg-steps" id="alg-steps"></ol>
+      <label class="alg-f">Thử lại<textarea id="alg-check" rows="2" data-f="check" maxlength="400"></textarea></label>
+      <label class="alg-f">Câu kết<textarea id="alg-outro" rows="2" data-f="outro" maxlength="400"></textarea></label>
+      <label class="alg-f">Caption<textarea id="alg-cap" rows="2" data-f="caption" maxlength="2200"></textarea></label>
+    </section>
+
+    <div class="alg-foot" id="alg-foot" hidden>
+      <button class="btn primary lg" type="button" id="alg-build">Dựng video</button>
+      <span class="alg-est" id="alg-est"></span>
+      <span class="alg-batch">
+        <select id="alg-n" aria-label="Số video"><option value="3">3 video</option><option value="5">5 video</option></select>
+        <button class="btn" type="button" id="alg-batch">Sinh hàng loạt</button>
+      </span>
+    </div>
+  </div>
+
+  <aside class="alg-col alg-prev">
+    <div class="alg-view" id="alg-view"><div class="alg-scale" id="alg-scale"><div id="alg-host"></div></div>
+      <div class="alg-empty" id="alg-empty"><button class="btn primary" type="button" data-alg-gen>Sinh đề</button></div></div>
+    <div class="alg-ctl">
+      <button class="btn sm" type="button" id="alg-play" disabled>Phát</button>
+      <input type="range" id="alg-seek" min="0" max="1" step="0.01" value="0" aria-label="Tua" disabled>
+      <span id="alg-time">0,0 s</span>
+    </div>
+  </aside>
+</div>
+<style>
+  .alg { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 38%); gap: 24px; }
+  .alg-col { min-height: 0; }
+  .alg-edit { display: flex; flex-direction: column; gap: 16px; overflow: auto; padding-right: 8px; }
+  .alg-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .alg-grid label, .alg-f { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--t2); }
+  .alg-grid select, .alg-grid input { width: 100%; }
+  .alg-genrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  .alg-genrow .check { margin: 0 0 0 4px; }
+  .alg-tabs { display: flex; gap: 0; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+  .alg-tab { appearance: none; border: 0; background: none; padding: 8px 14px; font: inherit; font-size: 13.5px;
+    color: var(--t2); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .alg-tab[aria-selected=true] { color: var(--t1); font-weight: 600; border-bottom-color: var(--primary); }
+  .alg-mode[hidden], .alg-img[hidden], .alg-sel[hidden], .alg-batch[hidden], .alg-code[hidden] { display: none; }
+  .alg-pgrid { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 8px; align-items: start; }
+  .alg-pgrid > label:not(.alg-f) { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--t2); }
+  .alg-pgrid textarea { font: 15px ui-monospace, Consolas, monospace; resize: vertical; }
+  .alg-img { margin-top: 10px; }
+  .alg-crop { position: relative; display: inline-block; max-width: 100%; cursor: crosshair; user-select: none;
+    touch-action: none; border: 1px solid var(--line); background: var(--canvas); overflow: hidden; }
+  .alg-crop img { display: block; max-width: 100%; max-height: 300px; pointer-events: none; }
+  .alg-sel { position: absolute; border: 2px solid var(--primary); background: rgba(15, 118, 110, .12);
+    box-shadow: 0 0 0 9999px rgba(0, 0, 0, .35); pointer-events: none; }
+  .alg-ocr-st { font-size: 12.5px; color: var(--t2); }
+  .alg-ai { margin: 10px 0 0; }
+  .alg-opts { gap: 16px; flex-wrap: wrap; margin-top: 16px; }
+  .alg-opts .alg-ai { margin: 0; }
+  .alg-review[hidden], .alg-foot[hidden], .alg-iss[hidden], .alg-empty[hidden] { display: none; }
+  .alg-review { display: flex; flex-direction: column; gap: 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .alg-prob { display: flex; flex-direction: column; gap: 8px; }
+  .alg-prob-tex { font-size: 26px; color: var(--t1); min-height: 36px; }
+  .alg-prob-meta { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--t2); }
+  .alg-code { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; }
+  .alg-code code { font: 13px ui-monospace, Consolas, monospace; color: var(--t1); }
+  .alg-iss { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+  .alg-iss li { color: var(--warn-text, var(--warn)); }
+  .alg-iss li.err { color: var(--err-text, var(--err)); }
+  .alg-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+  .alg-steps li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 4px 10px; padding: 10px 0;
+    border-bottom: 1px solid var(--line); }
+  .alg-steps .n { grid-row: span 3; font-size: 12.5px; color: var(--t3); padding-top: 8px; font-variant-numeric: tabular-nums; }
+  .alg-steps .lab { font-size: 12.5px; font-weight: 600; color: var(--t1); display: flex; gap: 8px; align-items: center; }
+  .alg-steps .lab .pill { font-weight: 500; }
+  .alg-steps li.bad .lab { color: var(--err-text, var(--err)); }
+  .alg-steps li.err input { border-color: var(--err); }
+  .alg-steps input { font: 14px ui-monospace, Consolas, monospace; }
+  .alg-steps textarea, .alg-f textarea { resize: vertical; font: inherit; font-size: 13.5px; }
+  .alg-f input, .alg-f textarea { color: var(--t1); }
+  .alg-foot { position: sticky; bottom: 0; display: flex; gap: 12px; align-items: center; padding: 12px 0;
+    background: var(--surface); border-top: 1px solid var(--line); margin-top: auto; }
+  .alg-est { font-size: 12.5px; color: var(--t2); font-variant-numeric: tabular-nums; }
+  .alg-batch { margin-left: auto; display: inline-flex; gap: 8px; }
+  .alg-prev { display: flex; flex-direction: column; gap: 10px; }
+  .alg-view { position: relative; flex: 1; min-height: 0; overflow: hidden; display: flex; justify-content: center;
+    align-items: flex-start; background: var(--canvas); }
+  .alg-scale { position: relative; transform-origin: 0 0; flex: none; }
+  .alg-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  .alg-ctl { display: flex; gap: 10px; align-items: center; font-size: 12.5px; color: var(--t2);
+    font-variant-numeric: tabular-nums; }
+  .alg-ctl input[type=range] { flex: 1; }
+  @media (max-width: 1100px) { .alg { grid-template-columns: minmax(0, 1fr); } .alg-view { height: 70vh; flex: none; } }
+</style>
+<script>
+(function () {
+  var host = document.getElementById("alg-host");
+  if (!host) return;
+  if (window.__dyAlg) window.__dyAlg.stop();
+  var me = window.__dyAlg = {alive: true, stop: function () { this.alive = false; if (st) st.destroy(); }};
+  var V = "{{ ver }}", B = "/static/mathfx/";
+  var $ = function (id) { return document.getElementById(id); };
+  var cur = null, st = null, t = 0, playing = false, last = 0, gen = 0, timer = null;
+
+  function css(href) {
+    return new Promise(function (ok) {
+      if (document.querySelector('link[data-mfx="' + href + '"]')) return ok();
+      var l = document.createElement("link");
+      l.rel = "stylesheet"; l.href = href + "?v=" + V; l.dataset.mfx = href;
+      l.onload = l.onerror = function () { ok(); };
+      document.head.appendChild(l);
+    });
+  }
+  function js(src, glob) {
+    return new Promise(function (ok, bad) {
+      if (window[glob]) return ok();
+      var s = document.createElement("script");
+      s.src = src + "?v=" + V;
+      s.onload = function () { ok(); };
+      s.onerror = function () { bad(new Error("Không nạp được " + src)); };
+      document.head.appendChild(s);
+    });
+  }
+  var ready = Promise.all([css(B + "katex/katex.min.css"), css(B + "mathfx.css")])
+    .then(function () { return js(B + "katex/katex.min.js", "katex"); })
+    .then(function () { return js(B + "mathfx.js", "MathFX"); });
+
+  function fmt(x) { return x.toFixed(1).replace(".", ","); }
+  function fit() {
+    var v = $("alg-view"), sc = $("alg-scale");
+    if (!v || !sc) return;
+    var k = Math.min(v.clientHeight / 1920, v.clientWidth / 1080);
+    sc.style.width = "1080px"; sc.style.height = "1920px";
+    sc.style.transform = "scale(" + k + ")";
+    sc.style.marginRight = (1080 * k - 1080) + "px";
+    sc.style.marginBottom = (1920 * k - 1920) + "px";
+  }
+  function show() {
+    if (!st) return;
+    st.seek(t);
+    $("alg-seek").value = t;
+    $("alg-time").textContent = fmt(t) + " / " + fmt(st.duration) + " s";
+  }
+  function loop(now) {
+    if (!me.alive || !document.body.contains(host)) return;
+    if (playing && st && !document.hidden) {
+      t += (now - last) / 1000;
+      if (t >= st.duration) { t = st.duration; playing = false; $("alg-play").textContent = "Phát"; }
+      show();
+    }
+    last = now;
+    requestAnimationFrame(loop);
+  }
+  function preview(scene) {
+    var g = ++gen;
+    $("alg-empty").hidden = !!scene;
+    if (!scene) { if (st) { st.destroy(); st = null; } return; }
+    ready.then(function () {
+      return MathFX.create(host, JSON.parse(JSON.stringify(scene)));
+    }).then(function (s) {
+      if (!me.alive || g !== gen) { s.destroy(); return; }
+      if (st) st.destroy();
+      st = s;
+      fit();
+      $("alg-seek").max = s.duration;
+      $("alg-play").disabled = $("alg-seek").disabled = false;
+      t = Math.min(t, s.duration);
+      show();
+    }).catch(function (e) { host.textContent = String(e.message || e); });
+  }
+
+  function issues(list) {
+    var ul = $("alg-iss");
+    ul.innerHTML = "";
+    var rows = list.filter(function (i) { return i.level === "error" || i.level === "warn"; });
+    rows.forEach(function (i) {
+      var li = document.createElement("li");
+      li.className = i.level === "error" ? "err" : "";
+      li.textContent = (i.where ? i.where + ": " : "") + i.msg;
+      ul.appendChild(li);
+    });
+    ul.hidden = !rows.length;
+    [].forEach.call(document.querySelectorAll("#alg-steps li"), function (li) {
+      li.classList.toggle("err", list.some(function (i) { return i.level === "error" && i.where === li.dataset.id; }));
+    });
+  }
+  function header(j) {
+    var sc = j.script, nErr = j.issues.filter(function (i) { return i.level === "error"; }).length;
+    var b = $("alg-badge");
+    b.className = "pill " + (nErr ? "err" : "ok");
+    b.textContent = nErr ? nErr + " lỗi" : "Đã kiểm chứng";
+    var tex = (j.scene && j.scene.pin && j.scene.pin.tex) || sc.problem.math;
+    ready.then(function () {
+      try { katex.render(tex, $("alg-prob"), {throwOnError: false}); } catch (e) { $("alg-prob").textContent = sc.problem.math; }
+    });
+    $("alg-answer").textContent = "Đáp án " + String((sc.answer_first || {}).text || (sc.answer_first || {}).answer || "").replace(/\*\*/g, "^").replace(/\*/g, "").replace("<=", "≤").replace(">=", "≥").replace(/\^2/g, "²").replace(/\^3/g, "³");
+    var code = (sc.source_meta || {}).code || "";
+    $("alg-code-out").textContent = code;
+    document.querySelector(".alg-code").hidden = !code;
+    $("alg-est").textContent = j.est ? "khoảng " + fmt(j.est) + " s" : "";
+    $("alg-build").disabled = !j.ok;
+    $("alg-build").title = j.ok ? "" : "Còn lỗi — sửa xong mới dựng được";
+  }
+  function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+  function form(j) {                         // vẽ lại cả phần sửa (chỉ khi sinh đề mới)
+    var sc = j.script, steps = sc.scenes[0].steps, ol = $("alg-steps");
+    ol.innerHTML = "";
+    var labels = {};
+    (j.scene && j.scene.states || []).forEach(function (s) { labels[s.id] = s.label; });
+    steps.forEach(function (s, i) {
+      var li = el("li", s.kind === "mistake" ? "bad" : "");
+      li.dataset.id = s.id;
+      li.appendChild(el("span", "n", String(i + 1)));
+      var lab = el("div", "lab", s.label || labels[s.id] || (i ? "Bước " + i : "Đề bài"));
+      if (s.kind === "mistake") lab.appendChild(el("span", "pill err", "Bước sai"));
+      li.appendChild(lab);
+      var m = el("input"); m.type = "text"; m.value = s.math; m.spellcheck = false;
+      m.setAttribute("aria-label", "Biểu thức bước " + (i + 1)); m.dataset.step = i; m.dataset.k = "math";
+      if (i === 0) { m.readOnly = true; m.title = "Đề bài: đổi đề bằng Sinh đề / Mã đề"; }
+      li.appendChild(m);
+      var t2 = el("textarea"); t2.rows = 2; t2.value = s.say || ""; t2.maxLength = 400;
+      t2.setAttribute("aria-label", "Lời đọc bước " + (i + 1)); t2.dataset.step = i; t2.dataset.k = "say";
+      t2.placeholder = "Lời đọc";
+      li.appendChild(t2);
+      ol.appendChild(li);
+    });
+    $("alg-hook").value = sc.hook || "";
+    $("alg-check").value = (sc.scenes[0].check || {}).say || "";
+    $("alg-outro").value = (sc.outro || {}).say || "";
+    $("alg-cap").value = sc.caption || "";
+    $("alg-review").hidden = $("alg-foot").hidden = false;
+  }
+  function apply(j, full) {
+    cur = j.script;
+    if (full) form(j);
+    header(j);
+    issues(j.issues);
+    preview(j.scene);
+  }
+  function post(url, body) {
+    return fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})
+      .then(function (r) { return r.ok ? r.json() : r.text().then(function (x) { throw new Error(x || "Lỗi máy chủ"); }); });
+  }
+  function err(e) {
+    var ul = $("alg-iss");
+    ul.innerHTML = ""; var li = el("li", "err", String(e.message || e)); ul.appendChild(li); ul.hidden = false;
+    if ($("alg-review").hidden) { $("alg-review").hidden = false; $("alg-prob").textContent = ""; }
+  }
+  function genRun(again) {
+    var body = {level: $("alg-level").value, kind: $("alg-kind").value, trap: $("alg-trap").value,
+                ai: $("alg-ai").checked, spot: $("alg-spot").checked, code: again ? "" : $("alg-code").value.trim()};
+    $("alg-gen").disabled = $("alg-again").disabled = true;
+    $("alg-gen").textContent = body.ai ? "AI đang viết lời…" : "Đang sinh…";
+    post("/made/algebra/script", body).then(function (j) {
+      var m = j.script.source_meta || {};
+      $("alg-code").value = m.code || "";
+      if (m.level) $("alg-level").value = m.level;
+      if (m.kind) $("alg-kind").value = m.kind;
+      $("alg-trap").value = m.focus_mistake || "none";
+      t = 0;
+      apply(j, true);
+    }).catch(err).finally(function () {
+      $("alg-gen").disabled = false; $("alg-gen").textContent = "Sinh đề";
+      $("alg-again").disabled = !cur;
+    });
+  }
+  function recheck() {                       // sửa bước / lời -> kiểm chứng lại (sympy) + cảnh xem trước mới
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      if (!cur) return;
+      post("/made/algebra/script", {script: cur}).then(function (j) { apply(j, false); }).catch(err);
+    }, 500);
+  }
+  function edit(e) {
+    var x = e.target;
+    if (!cur || !x.dataset) return;
+    var sc0 = cur.scenes[0];
+    if (x.dataset.step != null) {
+      var s = sc0.steps[+x.dataset.step];
+      if (!s) return;
+      s[x.dataset.k] = x.value;
+    } else if (x.dataset.f === "hook") cur.hook = x.value;
+    else if (x.dataset.f === "check") { sc0.check = sc0.check || {}; sc0.check.say = x.value; }
+    else if (x.dataset.f === "outro") cur.outro = {say: x.value};
+    else if (x.dataset.f === "caption") cur.caption = x.value;
+    else return;
+    (cur.source_meta = cur.source_meta || {}).edited = true;
+    recheck();
+  }
+
+  // ---------------- Có đề (P1.7): gõ chữ / LaTeX, hoặc ảnh -> cắt vùng -> AI chép đề -> giải
+  var mode = document.querySelector('.alg-tab[aria-selected="true"]').dataset.mode;
+  function setMode(m) {
+    mode = m;
+    [].forEach.call(document.querySelectorAll(".alg-tab"), function (b) { b.setAttribute("aria-selected", String(b.dataset.mode === m)); });
+    [].forEach.call(document.querySelectorAll(".alg-mode"), function (d) { d.hidden = d.dataset.mode !== m; });
+    document.querySelector(".alg-batch").hidden = m === "problem";
+  }
+  [].forEach.call(document.querySelectorAll(".alg-tab"), function (b) { b.onclick = function () { setMode(b.dataset.mode); }; });
+  function solveRun() {
+    var txt = $("alg-text").value.trim();
+    if (!txt) { $("alg-text").focus(); return; }
+    var body = {text: txt, trap: $("alg-trap2").value, ai: $("alg-ai").checked, spot: $("alg-spot").checked};
+    $("alg-solve").disabled = true;
+    $("alg-solve").textContent = body.ai ? "AI đang viết lời…" : "Đang giải…";
+    post("/made/algebra/script", body).then(function (j) {
+      var m = j.script.source_meta || {}, ok = m.traps_ok || [];
+      [].forEach.call($("alg-trap2").options, function (o) { o.disabled = !!o.value && o.value !== "none" && ok.indexOf(o.value) < 0; });
+      $("alg-trap2").value = m.focus_mistake || (body.trap === "none" ? "none" : "");
+      t = 0;
+      apply(j, true);
+    }).catch(err).finally(function () {
+      $("alg-solve").disabled = false; $("alg-solve").textContent = "Giải";
+    });
+  }
+  $("alg-solve").onclick = solveRun;
+  $("alg-text").addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); solveRun(); }
+  });
+  $("alg-text").addEventListener("input", function () {
+    [].forEach.call($("alg-trap2").options, function (o) { o.disabled = false; });
+  });
+
+  var img = $("alg-img-src"), sel = null, drag = null;
+  function loadImg(file) {
+    if (!file || !/^image\//.test(file.type)) return;
+    if (img.src) URL.revokeObjectURL(img.src);
+    img.src = URL.createObjectURL(file);
+    sel = null; $("alg-sel").hidden = true;
+    $("alg-ocr-st").textContent = "";
+    $("alg-img").hidden = false;
+    setMode("problem");
+  }
+  $("alg-pick").onclick = function () { $("alg-file").click(); };
+  $("alg-file").onchange = function () { loadImg(this.files[0]); this.value = ""; };
+  $("alg-img-x").onclick = function () { $("alg-img").hidden = true; if (img.src) URL.revokeObjectURL(img.src); img.removeAttribute("src"); sel = null; };
+  if (!window.__dyAlgPaste) {
+    window.__dyAlgPaste = true;
+    document.addEventListener("paste", function (e) {
+      if (!window.__dyAlg || !window.__dyAlg.alive || !document.getElementById("alg-host")) return;
+      var it = [].find.call((e.clipboardData || {}).items || [], function (i) { return i.type.indexOf("image/") === 0; });
+      if (it) { e.preventDefault(); window.__dyAlg.paste(it.getAsFile()); }
+    });
+  }
+  me.paste = loadImg;
+  function rel(e) {
+    var r = img.getBoundingClientRect();
+    return {x: Math.max(0, Math.min(r.width, e.clientX - r.left)), y: Math.max(0, Math.min(r.height, e.clientY - r.top))};
+  }
+  function drawSel() {
+    var s = $("alg-sel");
+    s.hidden = !sel;
+    if (!sel) return;
+    s.style.left = sel.x + "px"; s.style.top = sel.y + "px"; s.style.width = sel.w + "px"; s.style.height = sel.h + "px";
+  }
+  $("alg-crop").addEventListener("pointerdown", function (e) {
+    if (!img.src) return;
+    drag = rel(e); this.setPointerCapture(e.pointerId);
+    sel = {x: drag.x, y: drag.y, w: 0, h: 0}; drawSel();
+  });
+  $("alg-crop").addEventListener("pointermove", function (e) {
+    if (!drag) return;
+    var p = rel(e);
+    sel = {x: Math.min(p.x, drag.x), y: Math.min(p.y, drag.y), w: Math.abs(p.x - drag.x), h: Math.abs(p.y - drag.y)};
+    drawSel();
+  });
+  $("alg-crop").addEventListener("pointerup", function () {
+    drag = null;
+    if (sel && (sel.w < 8 || sel.h < 8)) { sel = null; drawSel(); }
+  });
+  $("alg-ocr").onclick = function () {
+    if (!img.src || !img.naturalWidth) return;
+    var k = img.naturalWidth / img.getBoundingClientRect().width;
+    var r = sel ? {x: sel.x * k, y: sel.y * k, w: sel.w * k, h: sel.h * k}
+                : {x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight};
+    var z = Math.min(1, 1600 / Math.max(r.w, r.h)), c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(r.w * z)); c.height = Math.max(1, Math.round(r.h * z));
+    var g = c.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, r.x, r.y, r.w, r.h, 0, 0, c.width, c.height);
+    var b = this; b.disabled = true;
+    $("alg-ocr-st").textContent = "AI đang đọc ảnh…";
+    post("/made/algebra/read-image", {image: c.toDataURL("image/png")}).then(function (j) {
+      $("alg-text").value = j.raw;
+      $("alg-ocr-st").textContent = j.note ? "AI ghi chú: " + j.note : "Đã chép đề — kiểm tra lại rồi Giải";
+      solveRun();
+    }).catch(function (e) { $("alg-ocr-st").textContent = String(e.message || e); })
+      .finally(function () { b.disabled = false; });
+  };
+
+  $("alg-gen").onclick = function () { genRun(false); };
+  document.querySelector("[data-alg-gen]").onclick = function () { if (mode === "problem") solveRun(); else genRun(false); };
+  $("alg-again").onclick = function () { genRun(true); };
+  $("alg-code").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); genRun(false); } });
+  ["alg-level", "alg-kind", "alg-trap"].forEach(function (id) {
+    $(id).addEventListener("change", function () { $("alg-code").value = ""; });
+  });
+  $("alg-review").addEventListener("input", edit);
+  $("alg-copy").onclick = function () {
+    var v = $("alg-code-out").textContent, b = this;
+    (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(function () {
+      b.textContent = "Đã chép"; setTimeout(function () { b.textContent = "Chép mã"; }, 1200);
+    }).catch(function () {});
+  };
+  $("alg-play").onclick = function () {
+    if (!st) return;
+    if (!playing && t >= st.duration) t = 0;
+    playing = !playing;
+    this.textContent = playing ? "Dừng" : "Phát";
+  };
+  $("alg-seek").addEventListener("input", function () { t = +this.value; playing = false; $("alg-play").textContent = "Phát"; show(); });
+  $("alg-build").onclick = function () {
+    if (!cur) return;
+    var b = this; b.disabled = true;
+    clearTimeout(timer);
+    post("/made/algebra/build", {script: cur}).then(function (j) {
+      location.href = j.redirect;
+    }).catch(function (e) { err(e); b.disabled = false; });
+  };
+  $("alg-batch").onclick = function () {
+    var b = this; b.disabled = true;
+    post("/made/algebra/batch", {level: $("alg-level").value, kind: $("alg-kind").value, trap: $("alg-trap").value,
+                                 count: +$("alg-n").value, spot: $("alg-spot").checked})
+      .then(function (j) { location.href = j.redirect; })
+      .catch(function (e) { err(e); b.disabled = false; });
+  };
+  window.addEventListener("resize", fit);
+  requestAnimationFrame(function (n) { last = n; loop(n); });
+  fit();
+  setMode(mode);
+  if (mode === "problem" && $("alg-text").value.trim()) solveRun();
+  else if ($("alg-code").value.trim()) genRun(false);
+})();
+</script>
+{% endblock %}

@@ -101,6 +101,8 @@ class Engine:
         self.on_cpu = False            # đã chuyển sang RAM (offload) — lần đọc sau đưa lại lên GPU
         self.force_cpu = False         # card đồ hoạ lỗi -> chạy CPU tới hết phiên này
         self.fallback = ""             # lý do đang chạy CPU thay cho GPU ("" = không)
+        self.checkpoint = ""           # bản model đã nạp (repo@commit)
+        self.model_name = "OmniVoice"
         self._prompts: dict[str, object] = {}
 
     def _pick_device(self) -> str:
@@ -180,7 +182,11 @@ class Engine:
         self.state = "loading"
         self.device = self._pick_device()
         self.detail = "Đang kiểm tra file model…"
-        path = voice_model.ensure()
+        voice_model.ensure()                      # bản gốc luôn cần (G-OmniVoice dùng chung bộ mã âm thanh)
+        spec = voice_model.active()               # bản người dùng chọn ở Giọng nói › Máy chủ, chưa tải thì bản gốc
+        path = spec.ensure()
+        self.checkpoint = f"{spec.repo}@{spec.revision[:7]}"
+        self.model_name = spec.name
         from omnivoice.models.omnivoice import OmniVoice
         t = time.time()
         while True:
@@ -197,7 +203,7 @@ class Engine:
                 self.fall_back_to_cpu(e)          # nạp lên card lỗi -> nạp lại trên CPU
         self.on_cpu = False
         self.state, self.detail = "loaded", ""
-        print(f"Đã nạp OmniVoice trên {self.device} ({time.time() - t:.0f} s)"
+        print(f"Đã nạp {self.model_name} trên {self.device} ({time.time() - t:.0f} s)"
               + (f" — chạy CPU vì card đồ hoạ lỗi: {self.fallback}" if self.fallback else ""), flush=True)
 
     def ensure(self):
@@ -323,7 +329,8 @@ def apply_pronunciation(text: str, language: str) -> str:
             continue
         if e.get("language", "*") not in ("*", language):
             continue
-        text = re.sub(rf"(?<!\w){re.escape(e['term'])}(?!\w)", e.get("replacement", ""), text, flags=re.I)
+        rep = e.get("replacement", "")
+        text = re.sub(rf"(?<!\w){re.escape(e['term'])}(?!\w)", lambda _m, r=rep: r, text, flags=re.I)
     return text
 
 
@@ -356,6 +363,24 @@ def _find_profile(voice: str) -> dict | None:
         if p.get("id", "").lower() == v or p.get("name", "").lower() == v:
             return p
     return None
+
+
+# Câu ngắn (người dùng 2026-12-12: "Chào mừng" đọc ra "Nhi? Chào mừng…"): OmniVoice cố ý cộng thêm thời gian cho câu
+# ngắn (duration.py, boost_strength 3) -> 2 tiếng được 1,48 s, model lấp chỗ thừa bằng tiếng lạ / kéo dài tuỳ seed.
+# Tiếng Việt ≤ SHORT_MAX tiếng, không có chữ số (số đọc ra nhiều tiếng) -> tự đặt thời lượng = tiếng × SYL_S + SHORT_PAD.
+SHORT_MAX = 12
+SYL_S = 0.24
+SHORT_PAD = 0.25
+
+
+def short_duration(chunk: str, language: str | None, speed: float | None = None) -> float | None:
+    """Thời lượng tự tính cho đoạn tiếng Việt ngắn, None = để OmniVoice tự ước lượng."""
+    if (language or "vi").lower() not in ("vi", "vie", "vietnamese") or re.search(r"\d", chunk):
+        return None
+    n = len(re.findall(r"[^\W\d_]+", chunk))
+    if not n or n > SHORT_MAX:
+        return None
+    return round(max(0.6, n * SYL_S + SHORT_PAD) / max(0.5, min(2.0, float(speed or 1.0))), 2)
 
 
 def synthesize(text: str, *, language: str | None = "vi", profile: dict | None = None, ref_audio: Path | None = None,
@@ -394,6 +419,8 @@ def synthesize(text: str, *, language: str | None = "vi", profile: dict | None =
                 d = None
                 if duration:
                     d = max(0.3, (float(duration) - pause_s) * len(chunk.strip()) / speech_chars)
+                else:
+                    d = short_duration(chunk, language, speed)
                 audio = model.generate(text=chunk.strip(), duration=d, speed=None if d else speed,
                                        **kw, **gen)[0]
                 out.append(np.asarray(audio, dtype=np.float32))
@@ -656,7 +683,8 @@ def build_app():
             detail = f"Đang tải model giọng nói ({s.get('done', 0) / 1e9:.1f} / {s.get('total', 0) / 1e9:.1f} GB)…"
         return {"loaded": ENGINE.state == "loaded", "state": ENGINE.state, "progress": prog,
                 "detail": ENGINE.error or detail, "error": ENGINE.error, "on_cpu": ENGINE.on_cpu,
-                "checkpoint": f"{voice_model.REPO}@{voice_model.REVISION[:7]}", "device": ENGINE.device,
+                "checkpoint": getattr(ENGINE, "checkpoint", "") or f"{voice_model.REPO}@{voice_model.REVISION[:7]}",
+                "model": getattr(ENGINE, "model_name", ""), "device": ENGINE.device,
                 "fallback": ENGINE.fallback}
 
     @app.get("/startup/progress")
@@ -758,6 +786,32 @@ def build_app():
                 p["ref_text"] = str(body["ref_text"])[:2000]
                 (DATA / "profiles" / f"{pid}.pt").unlink(missing_ok=True)
                 ENGINE.forget(pid)
+            if "language" in body:
+                lang = str(body["language"] or "").strip()[:12]
+                if not re.fullmatch(r"[A-Za-z-]{2,12}", lang):
+                    raise ApiError(400, "Ngôn ngữ không hợp lệ")
+                p["language"] = lang
+            _save("profiles.json", items)
+        return p
+
+    @app.put("/profiles/{pid}/audio")
+    async def replace_profile_audio(pid: str, ref_text: str = Form(""), ref_audio: UploadFile = File(...)):
+        """Thay đoạn mẫu của 1 giọng đã lưu (giữ tên / mã -> Cài đặt kênh đang chọn giọng vẫn đúng). Lời mẫu mới đi
+        kèm (trống = giữ trống, model tự nghe)."""
+        check_id(pid)
+        data = await ref_audio.read()
+        if not data:
+            raise ApiError(400, "File giọng mẫu trống")
+        with _db_lock:
+            items = _load("profiles.json", [])
+            p = next((x for x in items if x.get("id") == pid), None)
+            if p is None:
+                raise ApiError(404, "Không còn giọng này")
+            to_wav_file(data, ref_audio.filename or "ref.wav", DATA / "profiles" / f"{pid}.wav", clean=True)
+            (DATA / "profiles" / f"{pid}.pt").unlink(missing_ok=True)
+            ENGINE.forget(pid)
+            p["ref_text"] = ref_text.strip()[:2000]
+            p["kind"] = "clone"
             _save("profiles.json", items)
         return p
 
@@ -1095,7 +1149,7 @@ def main() -> None:
     fb = cpu_fallback_active() if mode == "auto" else None
     if mode == "cpu":
         os.environ["CUDA_VISIBLE_DEVICES"] = "-1"          # người dùng chọn CPU: không khởi tạo CUDA
-        print("Chạy CPU (chọn ở Cài đặt › AI & giọng nói)", flush=True)
+        print("Chạy CPU (chọn ở Giọng nói › Máy chủ)", flush=True)
     elif fb:
         # card lỗi lần trước: ẩn GPU TRƯỚC khi nạp torch -> CUDA không khởi tạo, chạy CPU sạch (xem fall_back_to_cpu)
         os.environ["CUDA_VISIBLE_DEVICES"] = "-1"

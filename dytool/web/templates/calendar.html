@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Lịch đăng{% endblock %}
-{% block crumb %}Làm việc › <b>Lịch đăng</b>{% endblock %}
+{% block crumb %}<b>Lịch đăng</b>{% endblock %}
 {% block main_class %}fit{% endblock %}
 {% block body %}
 {% from "_macros.html" import empty, plat_icon, chan_av %}
@@ -92,7 +92,7 @@
             <b class="trunc">{{ p.title }}</b><span>{{ p.page }}{% if p.status == 'scheduled' %} · đã hẹn trên {{ 'TikTok' if p.tt else 'FB' }}{% elif p.status == 'uploaded' %} · đã đăng{% endif %}</span>
           </div>
           {% endfor %}
-          {% if not c.posts and not c.past %}<span class="cal-empty">Trống</span>{% endif %}
+          {% if not c.posts and not c.past %}<button type="button" class="cal-empty" data-cal-pick aria-label="Xếp video vào {{ c.date }} {{ c.time }}">+ Xếp video</button>{% endif %}
         </div>
         {% endfor %}
       {% endfor %}
@@ -117,6 +117,15 @@
   </aside>
 </div>
 
+<div id="cal-pick" class="cal-pick" role="menu" hidden>
+  <div class="cp-h"></div>
+  {% for v in pending %}
+  <button type="button" role="menuitem" class="cp-it" data-pid="{{ v.page_id }}" data-vid="{{ v.id }}" style="--c:{{ v.color }}">
+    <b class="trunc">{{ v.title }}</b><span class="trunc">{{ v.page }}</span></button>
+  {% else %}
+  <p class="cp-none">Chưa có video đã duyệt chờ xếp lịch.</p><a class="btn sm" href="/#cho-duyet">Duyệt video</a>
+  {% endfor %}
+</div>
 <form id="cal-move" method="post" action="/calendar/move" hidden>
   <input type="hidden" name="pid"><input type="hidden" name="vid"><input type="hidden" name="date"><input type="hidden" name="hm">
   <input type="hidden" name="week" value="{{ start }}"><input type="hidden" name="page" value="{{ cur_page or '' }}">
@@ -127,7 +136,7 @@
     let drag = null;
     document.querySelectorAll('.cal-post[draggable=true]').forEach(el => {
       el.addEventListener('dragstart', (e) => { drag = el; el.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; });
-      el.addEventListener('dragend', () => { el.classList.remove('dragging'); document.querySelectorAll('.drop-on').forEach(x => x.classList.remove('drop-on')); });
+      el.addEventListener('dragend', () => { drag = null; el.classList.remove('dragging'); document.querySelectorAll('.drop-on').forEach(x => x.classList.remove('drop-on')); });
     });
     document.querySelectorAll('[data-drop]').forEach(cell => {
       cell.addEventListener('dragover', (e) => { if (drag) { e.preventDefault(); cell.classList.add('drop-on'); } });
@@ -139,6 +148,38 @@
         f.requestSubmit(); drag = null;
       });
     });
+    // bấm ô trống: chọn 1 video đã duyệt (cột "Chưa xếp lịch") đặt vào giờ đó — không phải kéo thả
+    const pk = document.getElementById('cal-pick'); let cell = null;
+    const shut = () => { if (!pk || pk.hidden) return; pk.hidden = true; cell?.classList.remove('drop-on'); cell = null; };
+    document.querySelectorAll('[data-cal-pick]').forEach(b => b.addEventListener('click', (e) => {
+      e.stopPropagation(); if (!pk) return;
+      const c = b.closest('[data-drop]'); if (pk.hidden) cell = null; if (cell === c) { shut(); return; }
+      shut(); cell = c; c.classList.add('drop-on');
+      const [y, m, d] = c.dataset.date.split('-');
+      pk.querySelector('.cp-h').textContent = 'Xếp vào ' + c.dataset.hm + ' · ' + d + '/' + m;
+      pk.hidden = false;
+      const r = b.getBoundingClientRect(), w = pk.offsetWidth, h = pk.offsetHeight;
+      pk.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+      pk.style.top = (r.bottom + 4 + h > innerHeight - 8 ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
+      (pk.querySelector('.cp-it, a'))?.focus();
+    }));
+    pk?.addEventListener('click', (e) => {
+      const it = e.target.closest('.cp-it'); if (!it || !cell) return;
+      const f = document.getElementById('cal-move');
+      f.pid.value = it.dataset.pid; f.vid.value = it.dataset.vid; f.date.value = cell.dataset.date; f.hm.value = cell.dataset.hm;
+      shut(); f.requestSubmit();
+    });
+    pk?.addEventListener('keydown', (e) => {
+      const its = [...pk.querySelectorAll('.cp-it, a')], i = its.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown') { e.preventDefault(); its[(i + 1) % its.length]?.focus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); its[(i - 1 + its.length) % its.length]?.focus(); }
+    });
+    if (!window.__dyCalPick) {   // đóng khi bấm ra ngoài / Esc / cuộn (gắn 1 lần — trang Lịch vẽ lại nhiều lần)
+      window.__dyCalPick = true;
+      document.addEventListener('pointerdown', (e) => { const p = document.getElementById('cal-pick'); if (p && !p.hidden && !e.target.closest('#cal-pick, [data-cal-pick]')) { p.hidden = true; document.querySelectorAll('.cal-cell.drop-on').forEach(x => x.classList.remove('drop-on')); } });
+      document.addEventListener('keydown', (e) => { const p = document.getElementById('cal-pick'); if (e.key === 'Escape' && p && !p.hidden) { e.stopPropagation(); p.hidden = true; document.querySelectorAll('.cal-cell.drop-on').forEach(x => x.classList.remove('drop-on')); } }, true);
+      document.addEventListener('scroll', () => { const p = document.getElementById('cal-pick'); if (p && !p.hidden) { p.hidden = true; document.querySelectorAll('.cal-cell.drop-on').forEach(x => x.classList.remove('drop-on')); } }, true);
+    }
   })();
 </script>
 {% endif %}

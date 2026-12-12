@@ -36,7 +36,7 @@ def register(app, store, render) -> None:
             return PlainTextResponse("Không thấy kênh", 404)
         from .. import ai
         if not ai.ready():
-            return PlainTextResponse("Chưa có AI — cài và đăng nhập ở Cài đặt › AI & giọng nói", 400)
+            return PlainTextResponse("Chưa có AI — cài và đăng nhập ở Tài khoản › AI", 400)
         existing = [r["value"] for r in store.q("SELECT value FROM sources WHERE page_id=? AND kind='keyword'", (pid,))]
         try:
             ideas = srcsuggest.keyword_ideas(topic or page["name"], existing, {})

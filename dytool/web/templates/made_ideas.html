@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}Ý tưởng · dytool Create{% endblock %}
+{% block crumb %}<b>Ý tưởng</b>{% endblock %}
+{% block main_class %}fit{% endblock %}
+{% block body %}
+{# dytool Create › Ý tưởng = khung chat với AI CLI (người dùng 2026-12-10 "giao diện giống khung chat như các app AI").
+   Trái: trò chuyện mới, Đã lưu, các cuộc trò chuyện · phải: hội thoại + ô soạn (made/chat.py) #}
+<div class="mk-chat-wrap">
+  <aside class="mk-chats" data-keep-scroll="mk-chats">
+    <a class="btn mk-newchat" href="/made/ideas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Trò chuyện mới</a>
+    <a class="mk-citem {{ 'on' if view == 'saved' }}" href="/made/ideas?c=saved">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg>
+      <span>Ý tưởng đã lưu</span><b class="num">{{ ideas_total }}</b></a>
+    {% if chats %}<p class="mk-chats-h">Trò chuyện</p>{% endif %}
+    {% for c in chats %}
+    <a class="mk-citem {{ 'on' if chat and chat.id == c.id }}" href="/made/ideas?c={{ c.id }}" title="{{ c.title }}">
+      <i id="mk-cs-{{ c.id }}" class="mk-cs">{% if c.pending %}<span class="spin" aria-hidden="true"></span>{% endif %}</i>
+      <span>{{ c.title }}</span>{% if c.n_ideas %}<b class="num">{{ c.n_ideas }}</b>{% endif %}</a>
+    {% endfor %}
+  </aside>
+
+  {% if view == 'saved' %}
+  <section class="mk-saved" data-keep-scroll="made-ideas">
+    <h1 class="mk-chat-title">Ý tưởng đã lưu</h1>
+    {% include "_made_ideas.html" %}
+  </section>
+  {% else %}
+  <section class="mk-chat">
+    {% if chat %}
+    <div class="mk-chat-top">
+      <h1 class="mk-chat-title">{{ chat.title }}</h1>
+      <button type="button" class="btn sm" hx-post="/made/ideas/chat/{{ chat.id }}/delete"
+              hx-confirm="Xoá cuộc trò chuyện này? Ý tưởng đã lưu vẫn giữ." data-confirm-ok="Xoá">Xoá</button>
+    </div>
+    <div class="mk-scroll" id="mk-scroll" data-keep-scroll="mk-chat">{% include "_made_chat.html" %}</div>
+    {% else %}
+    <div class="mk-scroll mk-hello" id="mk-scroll">
+      <h1>Hôm nay làm video gì?</h1>
+      <div class="mk-sugg">
+        {% for t in ['Ý tưởng toán đố bối cảnh Tết, có cái bẫy bất ngờ',
+                     'Mẹo tính nhẩm khiến người lớn cũng bất ngờ',
+                     'Ý tưởng hoàn toàn mới ngoài các dạng có sẵn: nghịch lý, xác suất, que diêm…',
+                     'Chuỗi 5 video đố hình khối tăng dần độ khó',
+                     'Video toán vui cho học sinh lớp 3 đi chợ cùng mẹ',
+                     'Phân tích vì sao video toán tư duy hay viral'] %}
+        <button type="button" class="mk-sugg-b" data-sugg="{{ t }}">{{ t }}</button>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+    <form class="mk-compose" id="mk-compose" hx-post="/made/ideas/send"
+          {% if chat %}hx-target="#mk-msgs" hx-swap="outerHTML"{% else %}hx-swap="none"{% endif %}
+          hx-on::after-request="if (event.detail.successful) { this.querySelector('textarea').value = ''; this.querySelector('textarea').style.height = ''; }">
+      <input type="hidden" name="cid" value="{{ chat.id if chat else '' }}">
+      <textarea name="text" rows="1" maxlength="2000" required aria-label="Tin nhắn"
+                placeholder="{{ 'Hỏi tiếp, bảo AI đổi hướng, xin thêm ý tưởng…' if chat else 'Mô tả video bạn muốn làm…' }}"
+                {% if not provs %}disabled{% endif %}></textarea>
+      <div class="mk-compose-bar">
+        <select name="provider" aria-label="AI" {% if not provs %}disabled{% endif %}>
+          {% for p in all_provs %}
+          {% set ok = p.installed and p.logged_in %}
+          <option value="{{ p.key }}" {{ 'disabled' if not ok }}
+                  {{ 'selected' if ok and p.key == ((chat.provider if chat) or active) }}>{{ p.name }}{% if not p.installed %} · chưa cài{% elif not p.logged_in %} · chưa đăng nhập{% endif %}</option>
+          {% endfor %}
+        </select>
+        {% if provs|length < all_provs|length %}<a class="btn sm mk-addai" href="/accounts#ai">Cài thêm AI</a>{% endif %}
+        {% if provs %}
+        <button class="btn primary mk-send" type="submit" aria-label="Gửi" title="Gửi (Enter)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+        {% else %}
+        <a class="btn primary" href="/accounts#ai">Cài AI</a>
+        {% endif %}
+      </div>
+    </form>
+  </section>
+  {% endif %}
+</div>
+<script>
+  (() => {
+    const f = document.getElementById('mk-compose');
+    if (!f) return;
+    const ta = f.querySelector('textarea');
+    const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 220) + 'px'; };
+    ta.addEventListener('input', grow);
+    ta.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (ta.value.trim()) f.requestSubmit(); }
+    });
+    document.querySelectorAll('[data-sugg]').forEach(b => b.addEventListener('click', () => {
+      ta.value = b.dataset.sugg; grow(); f.requestSubmit();
+    }));
+    const sc = document.getElementById('mk-scroll');
+    if (sc && sc.querySelector('#mk-msgs')) sc.scrollTop = sc.scrollHeight;
+    if (!window.__dyMkChat) {
+      window.__dyMkChat = true;
+      document.body.addEventListener('htmx:afterSwap', (e) => {
+        const s = document.getElementById('mk-scroll');
+        if (s && e.target.closest && (e.target.id === 'mk-msgs' || e.target.closest('#mk-scroll'))) {
+          if (s.dataset.stick !== '0') s.scrollTop = s.scrollHeight;
+        }
+      });
+      document.body.addEventListener('scroll', (e) => {
+        if (e.target.id === 'mk-scroll') {
+          const s = e.target;
+          s.dataset.stick = (s.scrollHeight - s.scrollTop - s.clientHeight < 80) ? '1' : '0';
+        }
+      }, true);
+    }
+    if (!document.querySelector('#mk-msgs')) ta.focus();
+  })();
+</script>
+{% endblock %}

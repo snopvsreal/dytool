@@ -1,0 +1,75 @@
+{# Tài khoản › Giọng nói: ElevenLabs (API key — nghe / lưu bản nghe thử) + Hugging Face (token tải G-OmniVoice).
+   Mỗi tài khoản 1 dòng như Facebook / TikTok (người dùng 2026-12-12). Đăng nhập = tiến trình riêng, khung tiến trình
+   ngay dưới dòng. #}
+{% set dots = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg>' %}
+
+<section class="acc-row" id="elevenlabs" aria-labelledby="h-el">
+  <div class="acc-main">
+    <span class="acc-ico el" aria-hidden="true">11</span>
+    <div class="acc-info">
+      <div class="acc-line"><h3 id="h-el">ElevenLabs</h3>
+        {% if el_key %}<span class="pill ok">Đã có key</span>{% else %}<span class="pill err">Chưa đăng nhập</span>{% endif %}</div>
+      <div class="acc-meta">
+        {%- if el_account %}<span>{{ el_account }}</span>{% endif %}
+        {%- if el_key %}<span>{{ el_key }}{% if el_key_env %} · biến ELEVENLABS_API_KEY{% endif %}</span>{% endif %}
+      </div>
+    </div>
+    <div class="acc-act">
+      {% if not el_key %}
+        <button type="button" class="btn sm primary" hx-post="/voicestudio/el/login" hx-swap="none" hx-disabled-elt="this">Đăng nhập</button>
+      {% endif %}
+      <details class="acc-more">
+        <summary class="btn sm icon ghost" aria-label="Thao tác khác cho ElevenLabs" title="Thao tác khác">{{ dots|safe }}</summary>
+        <div class="acc-menu" role="menu">
+          {% if el_key %}
+          <button role="menuitem" hx-post="/voicestudio/el/login" hx-swap="none">Lấy key mới</button>
+          <a role="menuitem" href="/voicestudio?tab=eleven">Danh sách giọng</a>
+          {% endif %}
+          <button type="button" role="menuitem" data-acc-cfg="cfg-el">Dán key thủ công…</button>
+          {% if el_key and not el_key_env %}
+          <button role="menuitem" class="danger" hx-post="/voicestudio/el/key" hx-vals='{"clear": "1"}' hx-swap="none"
+                  hx-confirm="Xoá API key ElevenLabs đã lưu trong dytool?" data-confirm-ok="Xoá">Xoá key</button>
+          {% endif %}
+        </div>
+      </details>
+    </div>
+  </div>
+  <div id="el-login" class="lp-slot" hx-get="/partials/login/elevenlabs" hx-trigger="load, every 1s [!document.hidden]" hx-swap="innerHTML"></div>
+  <div class="acc-cfg" id="cfg-el" hidden>
+    <form class="pf-pick-f" hx-post="/voicestudio/el/key" hx-swap="none" hx-disabled-elt="find button">
+      <label for="el-key-in" class="pf-pick-l">API key</label>
+      <input id="el-key-in" type="password" name="key" autocomplete="off" spellcheck="false" maxlength="128"
+             placeholder="sk_… (quyền Voices: Read)">
+      <button class="btn sm">Lưu key</button>
+    </form>
+  </div>
+</section>
+
+<section class="acc-row" id="huggingface" aria-labelledby="h-hf">
+  <div class="acc-main">
+    <span class="acc-ico hf" aria-hidden="true">HF</span>
+    <div class="acc-info">
+      <div class="acc-line"><h3 id="h-hf">Hugging Face</h3>
+        {% if hf_login_alive %}<span class="pill warn">Đang đăng nhập…</span>
+        {% elif hf_has_token %}<span class="pill ok">Đã đăng nhập</span>
+        {% else %}<span class="pill err">Chưa đăng nhập</span>{% endif %}</div>
+      <div class="acc-meta">
+        {%- if hf_account %}<span>{{ hf_account }}</span>{% endif %}
+        <span>G-OmniVoice: {{ 'đã tải' if hf_g_ready else 'chưa tải' }}</span>
+      </div>
+    </div>
+    <div class="acc-act">
+      {% if not hf_has_token %}
+        <button type="button" class="btn sm primary" hx-post="/voicestudio/hf/login" hx-swap="none" hx-disabled-elt="this">Đăng nhập</button>
+      {% endif %}
+      <details class="acc-more">
+        <summary class="btn sm icon ghost" aria-label="Thao tác khác cho Hugging Face" title="Thao tác khác">{{ dots|safe }}</summary>
+        <div class="acc-menu" role="menu">
+          {% if hf_has_token %}<button role="menuitem" hx-post="/voicestudio/hf/login" hx-swap="none">Đăng nhập lại</button>{% endif %}
+          <a role="menuitem" href="/voicestudio?tab=server">Model giọng đọc</a>
+        </div>
+      </details>
+    </div>
+  </div>
+  <div id="hf-login" class="lp-slot" hx-get="/partials/login/hf" hx-trigger="load, every 1s [!document.hidden]" hx-swap="innerHTML"></div>
+</section>

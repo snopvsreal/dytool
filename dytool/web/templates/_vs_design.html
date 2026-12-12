@@ -5,7 +5,7 @@
 <div class="vs-design" id="{{ prefix }}-design">
   <label for="{{ prefix }}-describe">Mô tả giọng</label>
   <div class="row" style="gap:6px">
-    <input id="{{ prefix }}-describe" type="text" name="describe" value="{{ describe or '' }}" placeholder="Tiếng Anh, vd. warm elderly male storyteller" maxlength="300" autocomplete="off" style="flex:1">
+    <input id="{{ prefix }}-describe" type="text" name="describe" value="{{ describe or '' }}" placeholder="Tiếng Anh, vd. warm elderly male storyteller" maxlength="300" autocomplete="off">
     <button type="button" class="btn sm" hx-post="/voicestudio/describe" hx-include="#{{ prefix }}-describe"
             hx-vals='{"prefix": "{{ prefix }}"}' hx-target="#{{ prefix }}-design" hx-swap="outerHTML" hx-disabled-elt="this">Điền theo mô tả</button>
   </div>
@@ -16,7 +16,7 @@
               hx-target="#{{ prefix }}-design" hx-swap="outerHTML">{{ name }}</button>
     {% endfor %}
   </div>
-  <div class="grid g3 vs-vd" style="gap:0 8px">
+  <div class="grid g3 vs-vd" style="gap:0 10px">
     {% for key, label, opts in va.VD_GROUPS %}
       <div><label for="{{ prefix }}-vd-{{ key }}">{{ label }}</label>
         <select id="{{ prefix }}-vd-{{ key }}" name="vd_{{ key }}">

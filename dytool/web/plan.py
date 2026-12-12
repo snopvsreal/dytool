@@ -12,13 +12,37 @@ PALETTE = ["#0f766e", "#2563eb", "#e11d48", "#c2620a", "#7c3aed", "#0891b2", "#d
 LIVE = ("schedule_pending", "scheduled", "uploading", "approved", "publish_now")
 
 
+# kênh ghim lên menu trái (kế hoạch UI/UX đợt A, 2026-12-12: menu không tự liệt kê kênh nữa — vào qua mục Kênh; ghim
+# bao nhiêu kênh cũng được — người dùng 2026-12-12 "cho ghim kênh lên thoải mái"). app.py đặt PINS = data/nav_pins.json
+PINS = None
+
+
+def pins() -> list[int]:
+    try:
+        v = json.loads(PINS.read_text("utf-8-sig")) if PINS and PINS.is_file() else []
+        return [int(x) for x in v if isinstance(x, int) or (isinstance(x, str) and x.isdigit())]
+    except (OSError, ValueError):
+        return []
+
+
+def set_pin(pid: int, on: bool) -> list[int]:
+    """Ghim / bỏ ghim 1 kênh (không giới hạn số kênh)."""
+    cur = [x for x in pins() if x != pid]
+    if on:
+        cur.append(pid)
+    if PINS:
+        PINS.write_text(json.dumps(cur), "utf-8")
+    return cur
+
+
 def nav_pages(store) -> list[dict]:
-    """Kênh cho menu trái: Page Facebook trước, kênh TikTok sau; màu cố định theo id."""
+    """Kênh (Page Facebook trước, kênh TikTok sau); màu cố định theo id; `pinned` = ghim lên menu trái."""
     rows = store.q("SELECT p.id, p.name, p.platform, p.enabled, a.status acc_status FROM pages p "
                    "JOIN accounts a ON a.id=p.account_id ORDER BY p.platform='tiktok', p.id")
     by_id = sorted(r["id"] for r in rows)
+    pin = pins()
     return [{"id": r["id"], "name": r["name"], "tt": r["platform"] == "tiktok", "enabled": bool(r["enabled"]),
-             "color": PALETTE[by_id.index(r["id"]) % len(PALETTE)]} for r in rows]
+             "pinned": r["id"] in pin, "color": PALETTE[by_id.index(r["id"]) % len(PALETTE)]} for r in rows]
 
 
 def colors(store) -> dict[int, str]:

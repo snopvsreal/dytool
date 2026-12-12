@@ -124,6 +124,9 @@ def spoken(text: str) -> str:
     # khoảng 3-5 -> "ba đến năm"
     t = re.sub(rf"(?<![\w.,])({NUM})\s*[-–]\s*({NUM})(?![\w.,])", lambda m: f"{_num(m.group(1))} đến {_num(m.group(2))}", t)
     # phần trăm
+    # số âm: dấu trừ đứng đầu / sau khoảng trắng / dấu ngoặc (khoảng "3-5" đã đọc ở trên) — "-5 độ" -> "âm năm độ"
+    t = re.sub(rf"(?:(?<=^)|(?<=[\s(]))[-−–]({NUM})(\s*%)?(?![\w])",
+               lambda m: f"âm {_num(m.group(1))}" + (" phần trăm" if m.group(2) else ""), t)
     t = re.sub(rf"({NUM})\s*%", lambda m: f"{_num(m.group(1))} phần trăm", t)
     # "thứ 1 / thứ 4" -> "thứ nhất / thứ tư"
     t = re.sub(r"\b(thứ|hạng)\s+(\d+)\b", lambda m: f"{m.group(1)} " + (

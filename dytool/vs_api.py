@@ -6,6 +6,7 @@ data/vs_profiles.json để Cài đặt kênh vẫn hiện được giọng khi 
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 from pathlib import Path
@@ -108,23 +109,141 @@ def api(cfg: dict) -> str:
     return vs_api(cfg)
 
 
+# Máy chủ giọng nói TẮT (thiết kế lại trang Giọng nói V1, 2026-12-12 — trước: máy chủ tắt thì cả trang bị khoá, mờ xám):
+# - GET chỉ đọc (danh sách giọng, lịch sử, từ điển, file mẫu) -> đọc thẳng file dữ liệu như voice_server làm
+#   (data/voice/, cùng đường dẫn với voice_server.DATA) — chỉ khi máy chủ là của dytool trên máy này;
+# - việc khác (đọc, lưu, sửa) -> tự bật máy chủ, chờ cổng mở (không chờ nạp model: máy chủ tự chờ khi cần đọc) rồi gửi lại.
+LOCAL_DATA = ROOT / "data" / "voice"
+LOCAL_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+BOOT_WAIT = 150                          # giây chờ máy chủ mở cổng (import torch ~25 s, máy chậm / đang bận hơn)
+
+
+def _is_local(cfg: dict) -> bool:
+    return api(cfg).startswith(("http://127.0.0.1:", "http://localhost:"))
+
+
+def _local_json(name: str, default):
+    try:
+        v = json.loads((LOCAL_DATA / name).read_text("utf-8-sig"))
+        return v if isinstance(v, type(default)) else default
+    except (OSError, ValueError):
+        return default
+
+
+def _local_get(method: str, path: str) -> httpx.Response | None:
+    """Trả lời giống voice_server cho vài GET chỉ đọc khi máy chủ tắt; None = không đọc thay được."""
+    if method != "GET":
+        return None
+    path = path.split("?", 1)[0]
+    req = httpx.Request(method, "http://local" + path)
+    if path == "/profiles":
+        items = [{**p, "has_audio": (LOCAL_DATA / "profiles" / f"{p.get('id')}.wav").exists()}
+                 for p in _local_json("profiles.json", []) if isinstance(p, dict)]
+        return httpx.Response(200, json=items, request=req)
+    if path == "/history":
+        return httpx.Response(200, json=_local_json("history.json", []), request=req)
+    if path == "/pronunciation":
+        return httpx.Response(200, json={"entries": _local_json("pronunciation.json", [])}, request=req)
+    m = re.fullmatch(r"/profiles/([^/]+)/audio|/audio/([^/]+)\.wav", path)
+    if m:
+        pid = m.group(1) or m.group(2)
+        f = LOCAL_DATA / ("profiles" if m.group(1) else "history") / f"{pid}.wav"
+        if LOCAL_ID.match(pid) and f.is_file():
+            return httpx.Response(200, content=f.read_bytes(), headers={"content-type": "audio/wav"}, request=req)
+        return httpx.Response(404, json={"detail": "Không có file"}, request=req)
+    return None
+
+
+def _local_edit(method: str, path: str, kw: dict) -> httpx.Response | None:
+    """Máy chủ tắt: gắn sao / xoá 1 bản đọc sửa thẳng history.json (như voice_server) — khỏi bật máy chủ (~40 s,
+    2 GB RAM) chỉ để đổi 1 dấu sao. None = việc khác (phải bật máy chủ)."""
+    req = httpx.Request(method, "http://local" + path)
+    m = re.fullmatch(r"/history/([^/]+)(/starred)?", path.split("?", 1)[0])
+    if not m or not LOCAL_ID.match(m.group(1)) or (method, bool(m.group(2))) not in (("PUT", True), ("DELETE", False)):
+        return None
+    hid = m.group(1)
+    items = _local_json("history.json", [])
+    if method == "PUT":
+        on = bool((kw.get("json") or {}).get("starred"))
+        for h in items:
+            if isinstance(h, dict) and h.get("id") == hid:
+                h["starred"] = on
+    else:
+        items = [h for h in items if not (isinstance(h, dict) and h.get("id") == hid)]
+        (LOCAL_DATA / "history" / f"{hid}.wav").unlink(missing_ok=True)
+    f = LOCAL_DATA / "history.json"
+    tmp = f.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(items, ensure_ascii=False, indent=1), "utf-8")
+    os.replace(tmp, f)
+    return httpx.Response(200, json={"ok": True}, request=req)
+
+
+def _boot(cfg: dict) -> None:
+    """Bật máy chủ giọng nói của dytool rồi chờ cổng mở. Lỗi -> VSError với lời nhắc dễ hiểu."""
+    from . import progress, services
+    t = progress.STATE.get("task")
+    if t and t.get("kind") == "edit":       # edit đang dùng card đồ hoạ (xoá chữ bằng AI tắt máy chủ giọng nói)
+        raise VSError("Đang edit video — chờ edit xong rồi thử lại (máy chủ giọng nói đang tắt)")
+    r = services.start_voicestudio(cfg)
+    if r == "missing":
+        raise VSError("Chưa có model giọng nói — tải ở Giọng nói › Máy chủ")
+    if r == "crashed":
+        raise VSError("Máy chủ giọng nói bật lên rồi tắt ngay — xem Giọng nói › Máy chủ › Nhật ký")
+    if r == "remote":
+        raise VSError("Máy chủ giọng nói đặt ở máy khác đang tắt")
+    end = time.time() + BOOT_WAIT
+    while time.time() < end:
+        if services.vs_state(cfg) == "ok":
+            return
+        time.sleep(1)
+    raise VSError("Máy chủ giọng nói bật quá lâu — thử lại sau ít phút")
+
+
+def _known_off(cfg: dict) -> bool:
+    """Lần hỏi trạng thái gần nhất (≤ 10 s, services.vs_info) thấy máy chủ tắt -> GET chỉ đọc khỏi chờ cổng đóng (~1 s)."""
+    try:
+        from . import services
+        v = services._vs_info.get("v") or {}
+        return _is_local(cfg) and v.get("state") in ("off", "missing") and time.time() - services._vs_info.get("at", 0) < 10
+    except Exception:
+        return False
+
+
 def _call(cfg: dict, method: str, path: str, timeout: float = 8.0, **kw) -> httpx.Response:
+    if _known_off(cfg):
+        local = _local_get(method, path) or _local_edit(method, path, kw)
+        if local is not None:
+            return local if local.status_code < 400 else _call_err(local)
     try:
         r = httpx.request(method, api(cfg) + path, timeout=httpx.Timeout(timeout, connect=1.0), **kw)
-    except httpx.ConnectError as e:
-        raise VSError("Máy chủ giọng nói đang tắt — bấm Bật ở trang Giọng nói rồi thử lại") from e
+    except (httpx.ConnectError, httpx.ConnectTimeout) as e:     # Windows: cổng đóng thường ra ConnectTimeout
+        if not _is_local(cfg):
+            raise VSError("Máy chủ giọng nói đang tắt — bấm Bật ở trang Giọng nói rồi thử lại") from e
+        local = _local_get(method, path) or _local_edit(method, path, kw)
+        if local is not None:
+            r = local
+        else:
+            _boot(cfg)
+            try:
+                r = httpx.request(method, api(cfg) + path, timeout=httpx.Timeout(timeout, connect=3.0), **kw)
+            except httpx.HTTPError as e2:
+                raise VSError(f"Không gọi được máy chủ giọng nói vừa bật: {e2}") from e2
     except httpx.TimeoutException as e:
         raise VSError("Máy chủ giọng nói trả lời quá lâu — có thể đang bận đọc / nạp model, thử lại sau ít phút") from e
     except httpx.HTTPError as e:
         raise VSError(f"Không gọi được máy chủ giọng nói: {e}") from e
     if r.status_code >= 400:
-        try:
-            d = r.json().get("detail")
-            msg = d if isinstance(d, str) else json.dumps(d, ensure_ascii=False)
-        except ValueError:
-            msg = r.text
-        raise VSError(f"Máy chủ giọng nói báo lỗi {r.status_code}: {(msg or '').strip()[:300]}")
+        _call_err(r)
     return r
+
+
+def _call_err(r: httpx.Response):
+    try:
+        d = r.json().get("detail")
+        msg = d if isinstance(d, str) else json.dumps(d, ensure_ascii=False)
+    except ValueError:
+        msg = r.text
+    raise VSError(f"Máy chủ giọng nói báo lỗi {r.status_code}: {(msg or '').strip()[:300]}")
 
 
 def check_id(x: str) -> str:
@@ -171,6 +290,41 @@ def rename_profile(cfg: dict, pid: str, name: str) -> None:
 
 def delete_profile(cfg: dict, pid: str) -> None:
     _call(cfg, "DELETE", f"/profiles/{check_id(pid)}")
+
+
+def edit_profile(cfg: dict, pid: str, ref_text: str | None = None, language: str | None = None) -> dict:
+    """Sửa lời mẫu / ngôn ngữ của 1 giọng (lời mẫu đổi -> máy chủ tính lại mã giọng)."""
+    body: dict = {}
+    if ref_text is not None:
+        body["ref_text"] = ref_text.strip()[:2000]
+    if language is not None:
+        if language not in LANG_NAMES or language in ("English", "Vietnamese"):
+            raise VSError("Ngôn ngữ không hợp lệ")
+        body["language"] = language
+    return _call(cfg, "PUT", f"/profiles/{check_id(pid)}", json=body).json()
+
+
+def replace_audio(cfg: dict, pid: str, audio: bytes, filename: str, ref_text: str, language: str = "vi") -> dict:
+    """Thay đoạn mẫu của giọng (giữ tên + mã). Lời trống -> tự nghe ra chữ như lúc nhân bản."""
+    if not audio:
+        raise VSError("Chọn file ghi âm giọng mẫu")
+    if len(audio) > 25 * 1024 * 1024:
+        raise VSError("File quá lớn (tối đa 25 MB) — cắt còn 5–30 giây")
+    ref_text = (ref_text or "").strip() or transcribe(cfg, audio, filename, language)
+    return _call(cfg, "PUT", f"/profiles/{check_id(pid)}/audio", timeout=120, data={"ref_text": ref_text},
+                 files={"ref_audio": (filename or "voice.wav", audio)}).json()
+
+
+def add_profile(cfg: dict, name: str, audio: bytes, ref_text: str, language: str = "vi", kind: str = "clone",
+                instruct: str = "", seed=None) -> dict:
+    """Thêm giọng từ file giọng đã xuất (.dyvoice): giữ lời mẫu, mô tả thiết kế, seed."""
+    name = _unique(cfg, name)
+    data = {"name": name, "ref_text": (ref_text or "")[:2000], "language": language or "vi",
+            "kind": kind if kind in ("clone", "design") else "clone", "instruct": (instruct or "")[:300]}
+    if seed is not None and str(seed).lstrip("-").isdecimal():
+        data["seed"] = str(int(seed))
+    return _call(cfg, "POST", "/profiles", timeout=120, data=data,
+                 files={"ref_audio": ("ref.wav", audio, "audio/wav")}).json()
 
 
 def clean_name(name: str) -> str:

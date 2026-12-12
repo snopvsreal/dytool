@@ -408,6 +408,8 @@ def rerender(data: Path, page, vid: str, s: dict, ecfg: dict, still_ok=None) -> 
         proj = load(data, pid, vid)
     if not proj:
         raise RuntimeError("Video này chưa có dự án edit — bấm Edit lại")
+    import copy
+    snap = copy.deepcopy(proj)      # bản dùng để dựng: chỉ xoá cờ "đã sửa" của những gì còn đúng như bản này
     src = Path(proj["src"])
     if not src.is_file():
         raise RuntimeError("Không còn video gốc trên máy (đã dọn sau khi đăng) — không xuất lại được")
@@ -489,14 +491,22 @@ def rerender(data: Path, page, vid: str, s: dict, ecfg: dict, still_ok=None) -> 
             msg += f" — {extra}" if extra else ""
         with _lock(pid, vid):
             proj = load(data, pid, vid) or proj
-            for ln in proj.get("lines", []):
-                ln["edited"] = False
-                ln["muted0"] = bool(ln.get("muted"))
-                ln["muted_changed"] = False
-            for c in proj.get("sub_only", []):
-                c["edited"] = False
-                c["vi_edit"] = c.get("vi", "")
-            proj["look_dirty"] = False
+            # sửa thêm TRONG LÚC đang xuất (không có trong video vừa dựng) -> giữ cờ để còn báo "chưa xuất"
+            same = lambda a, b: json.dumps(a, sort_keys=True, default=str) == json.dumps(b, sort_keys=True, default=str)
+            old_lines, old_subs = snap.get("lines", []), snap.get("sub_only", [])
+            for i, ln in enumerate(proj.get("lines", [])):
+                if i < len(old_lines) and same(ln, old_lines[i]):
+                    ln["edited"] = False
+                    ln["muted0"] = bool(ln.get("muted"))
+                    ln["muted_changed"] = False
+            for i, c in enumerate(proj.get("sub_only", [])):
+                if i < len(old_subs) and same(c, old_subs[i]):
+                    c["edited"] = False
+                    c["vi_edit"] = c.get("vi", "")
+            rest = lambda p: {k: v for k, v in p.items()
+                              if k not in ("lines", "sub_only", "look_dirty", "exported_at")}
+            if same(rest(proj), rest(snap)):
+                proj["look_dirty"] = False
             proj["exported_at"] = int(time.time())
             _save(d, proj)
             (d / "draft.m4a").unlink(missing_ok=True)

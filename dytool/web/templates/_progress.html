@@ -1,23 +1,43 @@
-{# Nội dung hộp "Chạy tự động" (bấm thẻ Chạy tự động cuối menu trái, <dialog id="runpop"> ở base.html; hỏi lại 2 s / lần
+{# Nội dung "Chạy tự động": ô nổi #nr-pop (icon ngay trên Cài đặt ở menu trái) + hộp <dialog id="runpop"> ở base.html — nút gửi về closest [data-rp-body]; hỏi lại 2 s / lần
    khi hộp mở): trạng thái + việc đang làm (các bước) + danh sách việc tiếp theo đúng thứ tự worker sẽ làm #}
 {% from "_macros.html" import empty %}
 {% macro dur(s) %}{% if s >= 60 %}{{ (s // 60)|int }} phút {{ (s % 60)|int }}s{% else %}{{ s|int }}s{% endif %}{% endmacro %}
 <header class="rp-head">
+  {# ô nổi menu trái (#nr-pop): vòng tiến độ giống icon menu + 1 dòng trạng thái + công tắc "Tự động"; hộp #runpop: như cũ
+     (pill + nút chữ) — CSS .nr-pop đổi cách vẽ #}
+  {% if task and task.stages and task.stage_at >= 0 %}{% set pct = ((task.stage_at + 0.5) / (task.stages|length) * 100)|round|int %}{% else %}{% set pct = none %}{% endif %}
+  <span class="rp-ring {{ 'busy' if task }} {{ 'det' if pct is not none }} {{ 'auto-on' if worker.running }}" style="--p: {{ pct or 0 }}" aria-hidden="true">
+    <svg viewBox="0 0 24 24"><circle class="nr-bg" cx="12" cy="12" r="9.5"/><circle class="nr-fg" cx="12" cy="12" r="9.5" pathLength="100"/></svg>
+    <svg viewBox="0 0 24 24" class="rr-g">{% if worker.running %}<path class="rr-play" d="M10 8.2v7.6l6-3.8z"/>{% else %}<path class="rr-pause" d="M9.6 8.5v7M14.4 8.5v7"/>{% endif %}</svg></span>
   <div class="rp-title">
     <h2 id="rp-title">Chạy tự động</h2>
-    {% if worker.running %}<span class="pill ok">Đang chạy</span>{% else %}<span class="pill">Tạm dừng</span>{% endif %}
+    {% if worker.running %}<span class="pill ok">Đang chạy</span>{% else %}<span class="pill">Đang tắt</span>{% endif %}
+    <span class="rp-state">{% if task %}{{ task.title }}{% if task.stages and task.stage_at >= 0 %} · bước {{ task.stage_at + 1 }}/{{ task.stages|length }}{% endif %}
+      {%- elif worker.running %}Đang chạy · chờ việc mới{% else %}Đang tắt{% endif %}</span>
   </div>
-  <button type="button" class="btn sm {{ '' if worker.running else 'primary' }}" hx-post="/worker/toggle?where=pop" hx-target="#runpop-body"
+  <button type="button" class="btn sm rp-tgl {{ '' if worker.running else 'primary' }}" role="switch" aria-checked="{{ 'true' if worker.running else 'false' }}"
+          title="{{ 'Tắt chạy tự động' if worker.running else 'Bật chạy tự động' }}"
+          hx-post="/worker/toggle?where=pop" hx-target="closest [data-rp-body]"
           hx-swap="innerHTML" hx-disabled-elt="this"
-          {% if worker.running %}hx-confirm="Tạm dừng chạy tự động? Tool ngừng quét, edit và đăng (việc đang làm dở sẽ làm lại sau)." data-confirm-ok="Tạm dừng"{% endif %}>
-    {{ 'Tạm dừng' if worker.running else 'Bật chạy tự động' }}</button>
-  <button type="button" class="rp-x" aria-label="Đóng" title="Đóng (Esc)" onclick="this.closest('dialog').close()">
+          {% if worker.running %}hx-confirm="Tắt chạy tự động? Việc đang làm vẫn chạy cho xong; sau đó tool không tự quét, edit, đăng thêm. Muốn dừng ngay việc đang làm thì bấm Dừng trong hộp Chạy tự động." data-confirm-ok="Tắt tự động"{% endif %}>
+    <span class="rp-sw" aria-hidden="true"></span><span class="rp-tgl-t">{{ 'Tắt tự động' if worker.running else 'Bật chạy tự động' }}</span><span class="rp-tgl-s">Tự động</span></button>
+  <button type="button" class="rp-x" aria-label="Đóng" title="Đóng (Esc)" onclick="const d = this.closest('dialog'); d ? d.close() : window.__dyNrPop?.(false)">
     <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m3.5 3.5 9 9m0-9-9 9"/></svg></button>
 </header>
 
+{# Hệ thống (người dùng 2026-12-07: ô Trạng thái góc phải đã bỏ, mọi trạng thái báo ở thanh giữa + hộp này):
+   việc cần xử lý · Douyin · Tải Douyin · Giọng nói · bản cập nhật, kèm nút Bật / Đăng nhập #}
+<section class="rp-sec rp-sys" aria-labelledby="rp-sys-h">
+  <div class="rp-sec-h"><h3 id="rp-sys-h">Hệ thống</h3></div>
+  <div class="rp-sys-list">
+    {% with part='bar', oob=false %}{% include "_services.html" %}{% endwith %}
+    {% if n_updates %}<a class="sb-item sb-alert" href="/settings?upd=1" data-upd-open><span class="dot warn"></span>{{ n_updates }} bản cập nhật</a>{% endif %}
+  </div>
+</section>
+
 <section class="rp-sec" aria-labelledby="rp-now">
   <div class="rp-sec-h"><h3 id="rp-now">Đang làm</h3>
-    {% if task %}<span class="small muted num">{{ dur(task.elapsed) }}</span>{% endif %}</div>
+    {% if task %}<span class="small muted num" data-tick="{{ task.elapsed|int }}" data-tick-fmt="long">{{ dur(task.elapsed) }}</span>{% endif %}</div>
   {% if task %}
   <div class="rp-now">
     <div class="rp-now-main">
@@ -27,12 +47,27 @@
     </div>
     {% if task.stopping %}<span class="pill warn">Đang dừng…</span>
     {% elif task.no_return %}<span class="pill" title="Đã bấm đăng trên nền tảng — chờ biết bài đã lên chưa rồi mới dừng được">Đang bấm đăng</span>
-    {% else %}<button type="button" class="btn sm run-stop" hx-post="/worker/cancel?where=pop" hx-target="#runpop-body" data-confirm-ok="Dừng"
+    {% else %}<button type="button" class="btn sm run-stop" hx-post="/worker/cancel?where=pop" hx-target="closest [data-rp-body]" data-confirm-ok="Dừng"
         hx-swap="innerHTML" hx-disabled-elt="this" title="Dừng việc đang làm và tạm dừng chạy tự động"
         hx-confirm="Dừng {{ task.title|lower }}{% if task.page %} ({{ task.page }}){% endif %}? Chạy tự động sẽ tạm dừng; bật lại thì việc này làm lại từ đầu.">
         <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9"/></svg>Dừng</button>
     {% endif %}
   </div>
+  {% if task.stages %}
+  {# đủ mọi giai đoạn ngay từ đầu (progress.plan): xong ✓ · đang làm (tên bước thật + chi tiết) · bỏ qua · chưa tới #}
+  <ol class="rp-steps rp-plan">
+    {% for g in task.stages %}
+    <li class="rp-{{ g.state }}">
+      <span class="rp-st">{% if g.state == 'run' %}<span class="spin" aria-label="Đang chạy"></span>
+        {% elif g.state == 'done' %}<svg viewBox="0 0 16 16" width="14" height="14" aria-label="Xong"><path d="m3.5 8.5 3 3 6-7"/></svg>
+        {% elif g.state == 'skip' %}<svg viewBox="0 0 16 16" width="14" height="14" aria-label="Bỏ qua"><path d="M4 8h8"/></svg>
+        {% else %}<span class="rp-todo-dot" aria-label="Chưa tới"></span>{% endif %}</span>
+      <span class="rp-step-name">{{ g.name }}{% if g.state == 'run' and (g.cur or task.detail) %}<span class="small muted">{{ g.cur }}{% if g.cur and task.detail %} · {% endif %}{{ task.detail }}</span>{% elif g.state == 'skip' %}<span class="small muted">Không cần cho video này</span>{% endif %}</span>
+      <span class="small muted num" {% if g.state == 'run' %}data-tick="{{ g.secs|int }}" data-tick-fmt="long"{% endif %}>{% if g.state in ('run', 'done') %}{{ dur(g.secs) }}{% endif %}</span>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
   <ol class="rp-steps">
     {% for s in task.steps %}
     <li class="{{ 'rp-run' if s.running else 'rp-done' }}">
@@ -42,12 +77,28 @@
     </li>
     {% endfor %}
   </ol>
+  {% endif %}
   {% elif worker.running %}
     {% call empty("clock", "Đang chờ việc mới", sm=true) %}{% endcall %}
   {% else %}
-    {% call empty("clock", "Chạy tự động đang tạm dừng", sm=true) %}{% endcall %}
+    {% call empty("clock", "Chạy tự động đang tắt", sm=true) %}{% endcall %}
   {% endif %}
 </section>
+
+{% if bg %}
+<section class="rp-sec" aria-labelledby="rp-bg">
+  <div class="rp-sec-h"><h3 id="rp-bg">Việc nền khác</h3><span class="small muted num">{{ bg|length }}</span></div>
+  <ol class="rp-steps">
+    {% for j in bg %}
+    <li class="rp-run">
+      <span class="rp-st"><span class="spin" aria-label="Đang chạy"></span></span>
+      <span class="rp-step-name">{{ j.label }}{% if j.detail %}<span class="small muted">{{ j.detail }}</span>{% endif %}</span>
+      <span class="small muted num">{% if j.total %}{{ ((j.done / j.total * 100)|round|int) }}%{% endif %}</span>
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endif %}
 
 <section class="rp-sec" aria-labelledby="rp-next">
   <div class="rp-sec-h"><h3 id="rp-next">{{ 'Tiếp theo' if worker.running else 'Khi bật sẽ làm' }}</h3>

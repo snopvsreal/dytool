@@ -1,0 +1,12 @@
+{# Truyện nhiều giọng bước 1, cột phải: nhân vật nhận ra trong kịch bản đang gõ (POST /voicestudio/story/peek) #}
+{% if cast %}
+  <p class="sd-lab">{{ cast|length }} nhân vật · {{ nlines }} câu</p>
+  <ul class="sd-list sd-cast">
+    {% for c in cast %}
+      <li><i class="sd-av a{{ loop.index0 % 5 }}"></i><span class="trunc"><b>{{ c }}</b></span>
+        <span class="sd-list-m">{{ counts[c] }} câu</span></li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p class="sd-empty">Chưa có nhân vật</p>
+{% endif %}

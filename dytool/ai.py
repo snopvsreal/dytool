@@ -1,7 +1,7 @@
 """AI cho dytool (dịch phụ đề, dịch lồng tiếng theo số âm tiết, rút gọn câu, từ khoá Douyin) qua CLI đăng nhập bằng
 tài khoản — KHÔNG dùng API key (người dùng yêu cầu): Claude CLI (Claude Code), Codex CLI (ChatGPT), Gemini CLI (Google).
 
-- Chọn CLI ở Cài đặt › AI, lưu ở data/ai.json {"provider": "codex"}.
+- Chọn CLI ở Tài khoản › AI, lưu ở data/ai.json {"provider": "codex"}.
 - Cài: npm install -g --prefix <ROOT>/tools/ai-cli <gói> (Node.js có sẵn trên máy, không có thì tải Node bản zip chính thức
   vào tools/node, kiểm SHA256 theo SHASUMS256.txt của nodejs.org). CLI người dùng tự cài sẵn (PATH) cũng dùng được.
 - Đăng nhập: mở 1 cửa sổ console riêng chạy lệnh đăng nhập của CLI (người dùng tự đăng nhập trong trình duyệt);
@@ -99,8 +99,7 @@ def _check_login(provider: str) -> bool:
         ok = False
     elif info.get("status"):
         try:
-            p = subprocess.run([e, *info["status"]], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                               timeout=30, env=_env(), cwd=str(HOME))
+            p = _run([e, *info["status"]], 30, env=_env(), cwd=str(HOME))
             out = (p.stdout or "") + (p.stderr or "")
             if provider == "claude":
                 ok = '"loggedIn": true' in out.replace("\n", "")
@@ -253,12 +252,33 @@ def login(provider: str) -> None:
 _codex_flag: dict[str, bool] = {}
 
 
+def _run(argv: list, timeout: float, input: str | None = None, **kw) -> subprocess.CompletedProcess:
+    """subprocess.run nhưng hết giờ thì tắt CẢ CÂY tiến trình: CLI npm là claude.cmd -> cmd.exe -> node.exe;
+    subprocess.run chỉ tắt cmd.exe rồi đợi ống mãi (node.exe còn giữ stdout) -> luồng gọi AI treo vĩnh viễn."""
+    p = subprocess.Popen(argv, stdin=subprocess.PIPE if input is not None else subprocess.DEVNULL,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
+                         errors="replace", **kw)
+    try:
+        out, err = p.communicate(input, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True, timeout=15)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        p.kill()
+        try:
+            p.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            pass
+        raise
+    return subprocess.CompletedProcess(argv, p.returncode, out, err)
+
+
 def _codex_ignore_cfg(e: str) -> bool:
     """Bản Codex CLI này có --ignore-user-config? (bản cũ không có -> báo lỗi tham số lạ). Nhớ theo đường dẫn."""
     if e not in _codex_flag:
         try:
-            p = subprocess.run([e, "exec", "--help"], capture_output=True, text=True, encoding="utf-8",
-                               errors="replace", timeout=30, env=_env(), cwd=str(HOME))
+            p = _run([e, "exec", "--help"], 30, env=_env(), cwd=str(HOME))
             _codex_flag[e] = "--ignore-user-config" in (p.stdout or "") + (p.stderr or "")
         except (OSError, subprocess.SubprocessError):
             return False
@@ -271,13 +291,13 @@ def ask(prompt: str, provider: str | None = None, timeout: int = 600, images: li
     cụ Read (--allowedTools Read), Codex qua -i, Gemini qua @tên file (cover.py)."""
     provider = provider or active()
     if not provider:
-        raise AIError("Chưa chọn AI — vào Cài đặt › AI, cài và đăng nhập Claude / Codex / Gemini CLI")
+        raise AIError("Chưa chọn AI — vào Tài khoản › AI, cài và đăng nhập Claude / Codex / Gemini CLI")
     info = PROVIDERS[provider]
     e = exe(provider)
     if not e:
-        raise AIError(f"Chưa cài {info['name']} — vào Cài đặt › AI bấm Cài")
+        raise AIError(f"Chưa cài {info['name']} — vào Tài khoản › AI bấm Cài")
     if not logged_in(provider):
-        raise AIError(f"{info['name']} chưa đăng nhập — vào Cài đặt › AI bấm Đăng nhập")
+        raise AIError(f"{info['name']} chưa đăng nhập — vào Tài khoản › AI bấm Đăng nhập")
     work = Path(tempfile.mkdtemp(prefix="dy-ai-"))           # thư mục trống: CLI không đọc dự án / CLAUDE.md nào
     env = _env()
     try:
@@ -303,8 +323,7 @@ def ask(prompt: str, provider: str | None = None, timeout: int = 600, images: li
             argv, out_file = [e, "-p", "Làm đúng yêu cầu trong phần dưới đây."
                               + (" Ảnh: " + " ".join("@" + n for n in names) if names else "")], None
         try:
-            p = subprocess.run(argv, input=prompt, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                               cwd=str(work), env=env, timeout=timeout)
+            p = _run(argv, timeout, input=prompt, cwd=str(work), env=env)
         except subprocess.TimeoutExpired as ex:
             raise AIError(f"{info['name']} không trả lời sau {timeout // 60} phút") from ex
         text = out_file.read_text("utf-8", "replace") if out_file and out_file.exists() else p.stdout

@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Proxy · Hồ sơ trình duyệt{% endblock %}
-{% block crumb %}Hệ thống › <a href="/browsers">Trình duyệt</a> › <b>Proxy</b>{% endblock %}
+{% block crumb %}<a href="/browsers">Trình duyệt</a> › <b>Proxy</b>{% endblock %}
 {% block main_class %}fit{% endblock %}
 {% block body %}
 {% set active = 'proxies' %}{% include "_btabs.html" %}
+<div class="vs-pane">
 {% if checking.on %}<div hx-get="/browsers/proxies" hx-trigger="every 3s [!document.hidden]" hx-select=".content > *" hx-target=".content" hx-swap="innerHTML"></div>{% endif %}
 
 {# 2 ô Thêm thu gọn cạnh nhau khi đã có proxy -> danh sách chiếm phần lớn trang (review 2026-12-02) #}
@@ -113,4 +114,5 @@
 {% else %}
   {% from "_macros.html" import empty %}{% call empty("link", "Chưa có proxy") %}{% endcall %}
 {% endif %}
+</div></div>
 {% endblock %}

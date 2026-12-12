@@ -115,7 +115,7 @@
     <section class="card tabpanel" data-panel="caption" role="tabpanel" hidden>
       <h2>Caption</h2>
       <label for="cap" style="margin-top:0">Mẫu caption — <code>{desc_vi}</code> là mô tả gốc đã dịch</label>
-      <textarea autocomplete="off" id="cap" name="caption_template">{{ s.caption_template }}</textarea>
+      <textarea autocomplete="off" id="cap" name="caption_template" rows="4">{{ s.caption_template }}</textarea>
       <label class="check" style="margin-top:12px"><input type="checkbox" name="caption_ai" {{ 'checked' if s.caption_ai }}>
         <span>AI viết caption + hashtag thay bản dịch thô</span></label>
     </section>
@@ -142,7 +142,7 @@
       <h2 style="margin-top:22px">Intro tự động</h2>
       <label class="check"><input type="checkbox" name="auto_intro" {{ 'checked' if s.auto_intro }}>
         <span>Mở đầu video bằng 1 đoạn ngắn + tiêu đề cover</span></label>
-      <div class="grid g3 dep-intro" style="gap:0 12px" title="Dùng khi bật intro tự động">
+      <div class="grid g3 dep-intro io-intro-row" style="gap:0 12px" title="Dùng khi bật intro tự động">
         <div><label for="f-auto_intro_style">Đoạn mở đầu</label>
           <select id="f-auto_intro_style" name="auto_intro_style">
             <option value="hook" {{ 'selected' if s.auto_intro_style != 'cover' }}>Cao trào (AI chọn, có lời)</option>
@@ -229,9 +229,11 @@
       <div class="grid g2" style="gap:0 12px">
         <div><label for="f-block_authors">Tác giả Douyin bị chặn</label>
           <textarea id="f-block_authors" name="block_authors" rows="3" placeholder="Mỗi dòng 1 tên tác giả (hoặc uid)">{{ s.block_authors }}</textarea>
+          <input type="hidden" name="orig_block_authors" value="{{ s.block_authors }}">
 </div>
         <div><label for="f-block_words">Từ bị chặn trong mô tả</label>
           <textarea id="f-block_words" name="block_words" rows="3" placeholder="Mỗi dòng 1 từ, vd: 广告&#10;带货&#10;链接">{{ s.block_words }}</textarea>
+          <input type="hidden" name="orig_block_words" value="{{ s.block_words }}">
 </div>
       </div>
     </section>
@@ -419,7 +421,13 @@
       tabs.forEach(t => t.setAttribute('aria-selected', t.dataset.tab === name));
       panels.forEach(p => p.hidden = p.dataset.panel !== name);
       if (root.dataset) root.dataset.tab = name;
+      // hàng tab lướt ngang (khung bên phải hẹp): tab đang chọn luôn nằm trong tầm nhìn
+      const on = tabs.find(t => t.dataset.tab === name), bar = on && on.parentElement;
+      if (on && bar && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = Math.max(0, on.offsetLeft - bar.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2);
     };
+    { const tb = root.querySelector?.('#ch-settings > nav.tabs');
+      if (tb) { const f = () => tb.classList.toggle('at-end', tb.scrollLeft + tb.clientWidth >= tb.scrollWidth - 2);
+        tb.addEventListener('scroll', f, { passive: true }); requestAnimationFrame(f); } }
     const go = (name) => {
       show(name);
       if (inDialog) return;

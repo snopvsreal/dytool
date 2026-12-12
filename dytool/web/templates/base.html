@@ -1,16 +1,23 @@
 <!doctype html>
-<html lang="vi">
+{% set classic = request.cookies.get("dy-layout") == "classic" %}
+<html lang="vi"{% if classic %} data-layout="classic"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f2f3f1" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#111513" media="(prefers-color-scheme: dark)">
   {# sáng / tối chọn ở cuối menu (localStorage); đặt trước khi vẽ để không nháy màu #}
-  <script>try { const t = localStorage.getItem('dy-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+  <script>try { const t = localStorage.getItem('dy-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+    // bố cục cũ / mới: máy chủ đọc cookie dy-layout (vẽ thẻ Chạy tự động ở menu hay thanh trên); bản trước chỉ lưu localStorage
+    // -> chép sang cookie 1 lần rồi tải lại
+    const ckL = /(?:^|; )dy-layout=classic/.test(document.cookie);
+    if (localStorage.getItem('dy-layout') === 'classic' && !ckL) { document.cookie = 'dy-layout=classic; path=/; max-age=31536000; samesite=lax'; location.reload(); }
+    else if (ckL) localStorage.setItem('dy-layout', 'classic'); } catch (e) {}
   {# trong cửa sổ app desktop (không thanh tiêu đề Windows): hiện 3 nút cửa sổ ngay, không đợi pywebview sẵn sàng #}
-  {% if not bare %}try { if (localStorage.getItem('dy-app') === '1') document.documentElement.classList.add('in-app'); } catch (e) {}{% endif %}</script>
+  {% if not bare %}try { if (localStorage.getItem('dy-app') === '1') document.documentElement.classList.add('in-app'); } catch (e) {}
+  try { if (localStorage.getItem('dy-side-min') === '1') document.documentElement.classList.add('side-min'); } catch (e) {}{% endif %}</script>
   <title>{% block title %}dytool{% endblock %} · dytool</title>
-  <link rel="icon" type="image/png" href="/static/favicon.png">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v=b">
   {# tải trước font Be Vietnam Pro (chữ Latin + tiếng Việt, độ đậm thường + đậm) -> không nháy từ font hệ thống #}
   {% for f in ('400-latin', '400-vietnamese', '600-latin', '600-vietnamese') %}
   <link rel="preload" href="/static/fonts/bevietnampro-{{ f }}.woff2" as="font" type="font/woff2" crossorigin>{% endfor %}
@@ -24,16 +31,74 @@
 <div class="app {{ 'bare' if bare }}" data-css="{{ css_v() }}" data-rev="{{ data_rev }}">
   {% if not bare %}
   <nav class="side" aria-label="Menu chính">
-    <div class="brand" translate="no"><img src="/static/icon.png" alt=""><span>dytool{% if instance_name %}<small class="brand-beta">{{ instance_name }}</small>{% endif %}{% if app_ver() %}<small class="brand-ver">{{ app_ver() }}</small>{% endif %}</span></div>
-    <button type="button" class="search-btn" data-palette-open aria-label="Tìm hoặc ra lệnh">
-      <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
-      <span>Tìm hoặc ra lệnh…</span></button>
+    {# 2 KHU VỰC TÁCH HẲN (người dùng 2026-12-10: "phân chia khu vực re-up và khu vực sản xuất riêng", "2 khu riêng biệt,
+       chỉ sử dụng chung tài khoản"): Re-up (Hôm nay / Lịch / Video / Kênh — video Douyin) | Sản xuất (video tự dựng). Chỉ
+       Hệ thống (Tài khoản, Trình duyệt, Giọng nói) + Cài đặt / Hướng dẫn dùng chung. Trang riêng của khu nào thì tự vào khu
+       đó (nhớ ở cookie dy-area), trang dùng chung giữ khu đang chọn. Trang mới của 1 khu: thêm vào điều kiện `own`. Chọn khu = bấm
+       biểu tượng app / chữ dytool (người dùng 2026-12-10: "cho chọn trong cái biểu tượng app, dytool reup và dytool create"). #}
     {% set p = request.url.path %}
+    {% set own = 'make' if p.startswith('/made')
+                 else ('reup' if p == '/' or p.startswith('/calendar') or p.startswith('/queue') else '') %}
+    {% set area = own or (request.cookies.get('dy-area') if request.cookies.get('dy-area') in ('reup', 'make') else 'reup') %}
+    {% if own %}<script>document.cookie = 'dy-area={{ own }}; path=/; max-age=31536000; samesite=lax';</script>{% endif %}
+    <div class="brand" translate="no">
+      {# HÀNG TRÊN CÙNG GÓC TRÁI kiểu Claude (người dùng 2026-12-07: "khi thu gọn các nút ở hàng trên, giữ nguyên cùng icon
+         app"): [icon app][thu / mở menu][‹][›] cố định ở góc trên trái — y hệt nhau khi menu mở lẫn thu, chỉ phần menu bên
+         dưới co lại. Phiên bản cạnh chữ dytool (menu mở; người dùng 2026-12-08) + chú thích icon. Thu gọn: hàng thành dải liền với thanh trên (kẻ ngang hết, không vạch dọc). #}
+      <div class="dy-corner">
+        {% set area_t = 'Create' if area == 'make' else 'Reup' %}
+        <button type="button" class="area-btn" id="area-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="area-menu"
+                title="dytool {{ area_t }} — bấm để đổi sang {{ 'dytool Reup' if area == 'make' else 'dytool Create' }}">
+          <i class="brand-logo" data-tip="dytool {{ area_t }}{{ ' · ' ~ instance_name if instance_name }}"><img src="/static/icon.png?v=b" alt="">{% if instance_name %}<b class="brand-dot" title="{{ instance_name }}"></b>{% endif %}</i>
+          <span class="brand-name">dytool<span class="brand-area"> {{ area_t }}</span>
+            <svg class="brand-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg></span>
+        </button>
+        <button type="button" class="side-fold" data-side-fold aria-label="Thu gọn menu" title="Thu gọn menu"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="2" y="3" width="12" height="10"/><path d="M6.5 3v10"/></svg></button>
+        <div class="tb-hist" id="tb-hist" hx-preserve="true">
+          <button type="button" class="tb-hb" data-hist="back" aria-label="Trang trước" title="Trang trước (Alt+←)">
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+          <button type="button" class="tb-hb" data-hist="forward" aria-label="Trang sau" title="Trang sau (Alt+→)">
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></button>
+        </div>
+      </div>
+      </div>
+      {# đổi khu = bấm biểu tượng / chữ dytool (người dùng 2026-12-12: "không thích cái công tắc, bấm vào biểu tượng dytool
+         để thay đổi cho gọn" — công tắc Reup | Create đợt A đã bỏ) #}
+      <div class="area-menu" id="area-menu" role="menu" aria-label="Chọn khu làm việc" hidden>
+        <a href="/" role="menuitemradio" aria-checked="{{ 'true' if area == 'reup' else 'false' }}" class="am-i reup {{ 'on' if area == 'reup' }}">
+          <span class="am-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9a5 5 0 0 1 5-5h8M14 1.5 17 4l-3 2.5M20 15a5 5 0 0 1-5 5H7M10 22.5 7 20l3-2.5"/></svg></span>
+          <span class="am-t">Reup</span>
+          {% if navc.get('review') %}<span class="am-n num" title="{{ navc.review }} video chờ duyệt">{{ navc.review }}</span>{% endif %}
+          <svg class="am-ok" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></a>
+        <a href="/made" role="menuitemradio" aria-checked="{{ 'true' if area == 'make' else 'false' }}" class="am-i make {{ 'on' if area == 'make' }}">
+          <span class="am-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 15.5 8.5M13 6l2.5 2.5M18 3v3M16.5 4.5h3M20 9v2M19 10h2M9 3v2M8 4h2"/></svg></span>
+          <span class="am-t">Create</span>
+          <svg class="am-ok" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></a>
+      </div>
     {% macro nav(href, label, on, key, icon, extra='') %}
       <a href="{{ href }}" class="nav-item {{ 'on' if on }} {{ extra }}" {{ 'aria-current=page' if on }} title="{{ label }}">
         <svg viewBox="0 0 24 24" aria-hidden="true">{{ icon|safe }}</svg>
         <span class="label">{{ label }}</span>{{ caller() if caller }}</a>
     {% endmacro %}
+    {# "+ Việc mới" đầu menu (bố cục kiểu Claude, người dùng 2026-12-07): các việc bắt đầu từ đầu, bấm = danh sách nổi #}
+    <details class="nav-new" id="nav-new">
+      <summary class="nav-item" title="Việc mới"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        <span class="label">Việc mới</span></summary>
+      <div class="nav-new-pop" role="menu" aria-label="Việc mới">
+        {# chỉ việc TẠO cái mới, theo khu (kế hoạch UI/UX đợt A); công cụ giọng có nhà ở Giọng nói #}
+        {% if area == 'make' %}<a role="menuitem" href="/made/new">Tạo video</a>
+        <a role="menuitem" href="/made/ideas">Hỏi AI ý tưởng</a>
+        {% else %}<a role="menuitem" href="/accounts">Thêm kênh</a>
+        <a role="menuitem" href="/channels">Thêm nguồn cho kênh…</a>
+        <a role="menuitem" href="/voicestudio?tab=dubfile">Lồng tiếng 1 file</a>{% endif %}
+        <a role="menuitem" href="/voicestudio?tab=speak">Đọc văn bản thành giọng</a>
+      </div>
+    </details>
+    {# Tìm ở menu trái ngay dưới Việc mới (như Claude; người dùng 2026-12-07 "đổi tìm kiếm về lại thanh bên trái") #}
+    <button type="button" class="nav-item nav-search" data-palette-open title="Tìm video, kênh, lệnh">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg>
+      <span class="label">Tìm</span></button>
+    {% if area == 'reup' %}
     <p class="nav-sec">Làm việc</p>
     {% call nav('/', 'Hôm nay', p == '/', 1,
            '<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/>') %}
@@ -46,25 +111,44 @@
       {% if navc.get('failed') %}<span class="badge err">{{ navc.failed }}<span class="sr-only"> video lỗi</span></span>{% endif %}
     {% endcall %}
 
-    {# nhóm Kênh: nút + nhỏ cạnh tiêu đề (không phải 1 mục menu — trước đây trông như nút "thêm tài khoản" giữa menu) #}
-    {# chữ "Kênh" = mở trang Tất cả kênh (bật / tắt, tìm kênh); số = đang bật / tổng #}
-    <div class="nav-sec nav-sec-row"><a href="/channels" class="nav-sec-link {{ 'on' if p.startswith('/channels') }}"
-        {{ 'aria-current=page' if p.startswith('/channels') }} title="Tất cả kênh: bật / tắt nhanh, tìm kênh">Kênh
-        {%- if nav_pages %} <span class="nav-count num">{{ nav_pages|selectattr('enabled')|list|length }}/{{ nav_pages|length }}</span>{% endif %}
-        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></a>
-      <a href="/accounts" class="nav-sec-add" title="Thêm kênh: đăng nhập tài khoản Facebook / TikTok, tool tự tìm Page"
-         aria-label="Thêm kênh"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9"/></svg></a></div>
-    {% from "_ch_live.html" import nav_chan %}
-    {# nhiều kênh: menu chỉ hiện NAV_MAX kênh đầu (+ kênh đang mở) — còn lại ở trang Tất cả kênh (bấm chữ Kênh), menu không bị dồn chật #}
-    {% set NAV_MAX = 4 %}
-    <div class="nav-chans">
-    {% for ch in nav_pages %}
-      {% if loop.index <= NAV_MAX or p == '/pages/' ~ ch.id %}{{ nav_chan(ch, on=(p == '/pages/' ~ ch.id)) }}{% endif %}
     {% else %}
-      <p class="nav-empty">Chưa có kênh — đăng nhập tài khoản ở <a href="/accounts">Tài khoản</a>, tool tự tìm Page.</p>
-    {% endfor %}
-    {% if nav_pages|length > NAV_MAX %}<a href="/channels" class="nav-more">+ {{ nav_pages|length - NAV_MAX }} kênh khác</a>{% endif %}
+    {# khu Sản xuất: video dựng từ đầu bằng code (made/), dữ liệu riêng data/made/ — mỗi dạng video 1 mục #}
+    {# dytool Create (người dùng 2026-12-10 "thiết kế cả mục Create"): mỗi trang 1 mục, xem web/made_routes.py #}
+    <p class="nav-sec">Sáng tạo</p>
+    {{ nav('/made', 'Tổng quan', p == '/made', None,
+           '<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/>') }}
+    {% call nav('/made/ideas', 'Ý tưởng', p.startswith('/made/ideas'), None,
+           '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>') %}
+      {% if made_nav and made_nav.ideas %}<span class="badge">{{ made_nav.ideas }}<span class="sr-only"> ý tưởng chưa dùng</span></span>{% endif %}
+    {% endcall %}
+    {{ nav('/made/new', 'Tạo video', (p.startswith('/made/new') or p.startswith('/made/algebra')), None,
+           '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M12 8.5v7M8.5 12h7"/>') }}
+    {% call nav('/made/library', 'Thư viện', p.startswith('/made/library'), None,
+           '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="m10 9 5 3-5 3z"/>') %}
+      {% if made_nav and made_nav.err %}<span class="badge err">{{ made_nav.err }}<span class="sr-only"> video lỗi</span></span>
+      {% elif made_nav and made_nav.work %}<span class="badge">{{ made_nav.work }}<span class="sr-only"> video đang tạo</span></span>{% endif %}
+    {% endcall %}
+    <p class="nav-sec">Nội dung</p>
+    {{ nav('/made/formats', 'Dạng bài', p.startswith('/made/formats'), None,
+           '<path d="M5 19V5h14v14z"/><path d="M8.5 9.5h3M10 8v3M13 10h3M8.5 15h3M13 14l3 3M16 14l-3 3"/>') }}
+    {{ nav('/made/settings', 'Cài đặt video', p.startswith('/made/settings'), None,
+           '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>') }}
+    {% endif %}
+
+    {# KÊNH = 1 nhóm riêng trong menu, có ở CẢ 2 khu (người dùng 2026-12-12: "menu kênh phải là 1 cái riêng trên thanh menu,
+       và có cả ở phần create"): Tất cả kênh (/channels: bật / tắt, ghim) + kênh đã ghim (không giới hạn) + kênh đang mở.
+       Trang kênh là trang dùng chung — không đổi khu. #}
+    {# chữ "Kênh" = link trang Tất cả kênh (người dùng 2026-12-12: "bấm vào chữ kênh là ra tất cả kênh, sao lại làm thêm
+       cái nút") — không có mục "Tất cả kênh" riêng. Menu thu gọn (chữ nhóm ẩn): nút "…" .nav-all-ch #}
+    <div class="nav-sec nav-sec-row"><a href="/channels" class="nav-sec-link {{ 'on' if p.startswith('/channels') }}"
+        {{ 'aria-current=page' if p.startswith('/channels') }} title="Tất cả kênh: bật / tắt, ghim kênh">Kênh
+        {%- if nav_pages %} <span class="nav-count num">{{ nav_pages|selectattr('enabled')|list|length }}/{{ nav_pages|length }}</span>{% endif %}
+        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></a></div>
+    {% from "_ch_live.html" import nav_chan %}
+    <div class="nav-chans" id="nav-pins">
+    {% for ch in nav_pages if ch.pinned or p == '/pages/' ~ ch.id or p.startswith('/pages/' ~ ch.id ~ '/') %}{{ nav_chan(ch, on=(p == '/pages/' ~ ch.id or p.startswith('/pages/' ~ ch.id ~ '/'))) }}{% endfor %}
     </div>
+    {{ nav('/channels', 'Tất cả kênh', p.startswith('/channels'), None, '<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>', 'nav-all-ch') }}
 
     <p class="nav-sec">Hệ thống</p>
     {{ nav('/accounts', 'Tài khoản', p.startswith('/accounts'), 4,
@@ -73,28 +157,87 @@
            '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M3 9h18"/><circle cx="12" cy="14.3" r="2.6"/>') }}
     {{ nav('/voicestudio', 'Giọng nói', p.startswith('/voicestudio'), None,
            '<path d="M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3z"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>') }}
+    {# Cài đặt + Hướng dẫn nằm đáy menu (như Claude) #}
+    <div class="nav-foot">
+    {% if not classic %}
+    {# Chạy tự động = 1 icon cố định ngay trên Cài đặt (người dùng 2026-12-07): vòng quanh icon = tiến độ (có tổng: dài
+       thật; không rõ: quay), chấm cam / đỏ = hệ thống có vấn đề, menu mở thì thêm dòng việc đang làm. Bấm = ô nổi #nr-pop.
+       JS __dyNavRun chép trạng thái từ #runcard (nằm trong ô nổi, vẫn hỏi 3 s / lần) #}
+    <button type="button" class="nav-item nav-run" id="nav-run" aria-haspopup="dialog" aria-controls="nr-pop" aria-expanded="false" title="Chạy tự động" hx-preserve="true">
+      {# icon = CÔNG TẮC nhỏ (người dùng 2026-12-07: ▶ / ⏸ "không biết lúc nào đang chạy"): gạt phải + xanh = tự động bật,
+         gạt trái + xám = tắt — giống công tắc trong ô nổi; dưới là vạch tiến độ mảnh chỉ hiện khi đang làm việc #}
+      <span class="nr-ico" aria-hidden="true"><span class="nr-sw"></span><span class="nr-dot"></span></span>
+      <span class="label nr-lbl"><span class="nr-t">Chạy tự động</span><span class="nr-s"></span></span>
+      {# menu thu gọn: chữ nhỏ dưới icon ("Tự động" lúc rảnh, bước n/N / % / thời gian lúc đang làm); tiến độ = vạch 3px
+         hết chiều ngang dòng (người dùng 2026-12-07: vạch 2px dưới công tắc "gần như không thấy") #}
+      <span class="nr-mini" aria-hidden="true">Tự động</span><span class="nr-row" aria-hidden="true"><span></span></span></button>
+    {% endif %}
     {{ nav('/settings', 'Cài đặt', p.startswith('/settings'), 6,
            '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>') }}
     {{ nav('/guide', 'Hướng dẫn', p.startswith('/guide'), None,
            '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.7"/><circle cx="12" cy="16.9" r=".6"/>') }}
-
-    <div class="nav-bottom-wrap">
-      {# thẻ Chạy tự động: công tắc + việc đang làm (poll 3s) #}
-      {# vẽ sẵn nội dung (run_task) — không dùng trigger "load": chuyển tab sẽ thấy khung rỗng rồi mới hiện chữ (nháy) #}
-      <div class="run-card" id="runcard" hx-get="/partials/runcard" hx-trigger="every 3s [!document.hidden]" hx-swap="innerHTML">
-        {% with task=run_task %}{% include "_runcard.html" %}{% endwith %}</div>
     </div>
+    {% if classic %}
+    <div class="nav-bottom-wrap">
+      {# bố cục cũ: thẻ Chạy tự động cuối menu trái như 0.10.0 (poll 3s, vẽ sẵn nội dung) #}
+      <div class="run-card" id="runcard" hx-get="/partials/runcard" hx-trigger="every 3s [!document.hidden]" hx-swap="innerHTML">
+        {% with task=run_task %}{% include "_runcard_old.html" %}{% endwith %}</div>
+    </div>
+    {% endif %}
+
   </nav>
+  {% if not classic %}
+  {# Ô NỔI CHẠY TỰ ĐỘNG (người dùng 2026-12-07: "đặt cố định thanh tiến trình ra menu, bấm vào hiện 1 pop-up nhỏ hiện chi
+     tiết và nút tắt bật tự động"; lần 2: "mở ra là phải thấy hết, pop-up phải hiển thị đầy đủ"): bấm icon #nav-run (ngay
+     trên Cài đặt) = ô nổi cạnh icon với ĐỦ nội dung hộp Chạy tự động (_progress.html: bật / tắt, Hệ thống, việc đang làm +
+     các bước + Dừng, việc tiếp theo), nạp ngay khi mở + hỏi lại 2 s / lần lúc mở. Ngoài nav (live refresh thay nav.side) +
+     hx-preserve: chuyển trang không mất; #runcard (ẩn) vẫn hỏi 3 s / lần cho icon #}
+  <div class="nr-pop" id="nr-pop" hidden tabindex="-1" role="dialog" aria-labelledby="rp-title" hx-preserve="true">
+    {# #runcard: chỉ để icon #nav-run đọc trạng thái + tiến độ (ẩn) #}
+    <div class="run-pop" id="runcard" hidden hx-get="/partials/runcard" hx-trigger="every 3s [!document.hidden]" hx-swap="innerHTML">
+      {% with task=run_task %}{% include "_runcard.html" %}{% endwith %}</div>
+  </div>
+  {% endif %}
   {% endif %}
 
   <div class="content" id="main" tabindex="-1">
-    {# thanh trên cùng: đường dẫn trang + chip cập nhật (khi có bản mới), poll 5s. Douyin / Tải Douyin / Giọng nói: thanh trạng thái dưới đáy #}
+    {# thanh trên cùng: đường dẫn trang | Chạy tự động | cập nhật · trạng thái · tìm #}
     {% if not bare %}
     <header class="topbar">
+      {# Quay lại / Tới (người dùng 2026-12-07 "nút back và forward để lên trên giống Claude"): đầu thanh trên, như Claude;
+         hx-boost giữ lịch sử trang -> history.back / forward. Mờ khi không lùi / tới được (Navigation API của WebView2) #}
+      <div class="tb-left">
       <div class="crumb">{% block crumb %}{{ self.title() }}{% endblock %}</div>
-      {# hx-preserve: chuyển tab (hx-boost thay body) giữ nguyên chip đang hiện, không trống rồi hiện lại (nháy) #}
-      <div class="svc-chips" id="svc-chips" hx-preserve="true" hx-get="/partials/services" hx-swap="innerHTML"
-           hx-trigger="load, every 5s [!document.hidden], visibilitychange[!document.hidden] from:document"></div>
+      </div>
+      {# Chạy tự động ở GIỮA thanh trên cùng (người dùng 2026-12-06: "đầu app luôn", "ra giữa"): công tắc + việc đang
+         làm 1 dòng, bấm = hộp việc đang làm & tiếp theo (#runpop); poll 3s; vẽ sẵn nội dung (run_task) — không dùng
+         trigger "load" (chuyển tab sẽ thấy khung rỗng rồi mới hiện chữ) #}
+      {# bố cục Mới: thanh Chạy tự động đã chuyển thành icon #nav-run ở menu trái (ô nổi #nr-pop) — người dùng 2026-12-07 #}
+      <span class="run-top-gap" aria-hidden="true"></span>
+      {# góc phải (người dùng 2026-12-07 "làm hết" đề xuất UI — bỏ thanh trạng thái dưới đáy, nút Tìm về lại menu trái 2026-12-07):
+         chip "N bản cập nhật" · nút Trạng thái (tóm tắt 1 dòng, bấm = danh sách Hệ thống / Douyin / Tải Douyin / Giọng nói
+         kèm nút Bật / Đăng nhập) hx-preserve: chuyển tab (hx-boost thay body) giữ nguyên, không trống rồi hiện
+         lại (nháy); ô thả xuống đang mở cũng không bị đóng #}
+      <div class="tb-right">
+        {# bố cục Mới (người dùng 2026-12-07): bỏ ô Trạng thái + chip cập nhật — mọi trạng thái báo ở thanh giữa (_runcard.html,
+           app.sys_ctx) và mục Hệ thống của hộp Chạy tự động. Góc phải chỉ còn nút Hiện bảng bên (khung bên phải đang ẩn,
+           như Claude; JS #tb-pane ở khối khung bên phải) #}
+        {% if not classic %}
+        <button type="button" class="tb-new" id="tb-new" aria-label="Mở tab mới" title="Mở tab mới" aria-haspopup="menu" aria-expanded="false" hx-preserve="true">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button>
+        <button type="button" class="tb-pane" id="tb-pane" hidden aria-label="Hiện bảng bên" title="Hiện bảng bên" hx-preserve="true">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11"/><path d="M10 2.5v11"/></svg></button>
+        {% else %}
+        <div class="svc-chips" id="svc-chips" hx-preserve="true" hx-get="/partials/services" hx-swap="innerHTML"
+             hx-trigger="load, every 5s [!document.hidden], visibilitychange[!document.hidden] from:document"></div>
+        <details class="tb-stat" id="tb-stat" hx-preserve="true">
+          <summary title="Trạng thái hệ thống và dịch vụ"><span id="tb-stat-sum" class="tb-stat-sum"><span class="dot"></span><span class="tb-stat-t">Trạng thái</span></span>
+            <svg class="tb-chev" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary>
+          <div class="tb-stat-pop" id="svc-bar" hx-get="/partials/services?part=bar" hx-swap="innerHTML"
+               hx-trigger="load, every 5s [!document.hidden], visibilitychange[!document.hidden] from:document"></div>
+        </details>
+        {% endif %}
+      </div>
     </header>
     {# app desktop: thanh trên là thanh tiêu đề (kéo / nhấp đúp phóng to), 3 nút cửa sổ ở góc (desktop.py WindowApi).
        ĐỪNG đặt trong .topbar: backdrop-filter của nó làm position:fixed bám theo thanh (hẹp hơn cửa sổ đúng bằng thanh
@@ -109,7 +252,8 @@
           <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="m.5.5 9 9M9.5.5l-9 9"/></svg></button>
       </div>
     {% endif %}
-    <main class="{% block main_class %}{% endblock %}">
+    {# trang Hệ thống / danh sách kênh = 1 cột giữa, hai bên để trống (bố cục kiểu Claude, 2026-12-07) #}
+    <main class="{% block main_class %}{% endblock %}{{ ' col' if request.url.path.startswith(('/accounts', '/channels', '/settings', '/guide', '/browsers')) }}">
     {% if setup_failed and request.url.path in ('/', '/settings') %}
     {# cập nhật im lặng mà bước cài thư viện lỗi: trước không ai biết, app chạy hỏng ngầm #}
     <div class="notice warn" role="alert">Lần cài thư viện gần nhất chưa xong ({{ setup_failed.splitlines()|last|truncate(140) }}).
@@ -120,14 +264,6 @@
     {% block body %}{% endblock %}</main>
   </div>
 
-  {# thanh trạng thái dưới đáy cửa sổ (người dùng 2026-11-26): Hệ thống + đăng nhập Douyin + backend Tải Douyin + Giọng nói, dồn phải (phiên bản: cạnh tên app đầu menu) (poll 5s, giữ nguyên khi
-     chuyển tab — hx-preserve) · phiên bản + phím tắt #}
-  {% if not bare %}
-  <footer class="statusbar">
-    <div class="sb-group right" id="svc-bar" hx-preserve="true" hx-get="/partials/services?part=bar" hx-swap="innerHTML"
-         hx-trigger="load, every 5s [!document.hidden], visibilitychange[!document.hidden] from:document"></div>
-  </footer>
-  {% endif %}
 </div>
 
 {# hộp Tìm (nút đầu menu): tìm trang / kênh / video, chạy lệnh nhanh #}
@@ -141,23 +277,42 @@
   <div id="pal-list" class="pal-list" role="listbox"></div>
 </dialog>
 
-{# Chạy tự động: bấm thẻ cuối menu -> việc đang làm + tiếp theo (_progress.html), hỏi lại 2 s / lần khi hộp mở #}
-<dialog class="runpop" id="runpop" aria-labelledby="rp-title">
-  <div id="runpop-body" hx-get="/partials/progress" hx-swap="innerHTML"
-       hx-trigger="runpop-open, every 2s [!document.hidden && document.getElementById('runpop').open]"></div>
+{# Chạy tự động: bấm thanh giữa thanh trên cùng -> việc đang làm + tiếp theo (_progress.html), hỏi lại 2 s / lần khi hộp mở #}
+{# hx-preserve: khung bên phải (tab) giữ nguyên khi chuyển trang bằng menu (hx-boost thay body) — như tab của Claude #}
+{# HOẠT ĐỘNG (kế hoạch UI/UX đợt B, 2026-12-12): 1 khung phải, 3 tab — Đang chạy (_progress.html: Chạy tự động, việc
+   đang làm, tiếp theo, hệ thống) · Nhật ký (lọc theo kênh; trước: hộp #logpop trang Hôm nay + #chlogpop trang kênh) ·
+   Cập nhật (_updates.html; trước: hộp #updpop). Mở: icon Chạy tự động ở menu, [data-act="log|upd"], window.__dyAct #}
+<dialog class="runpop actpop" id="runpop" aria-label="Hoạt động" hx-preserve="true">
+  <div class="act-tabs" role="tablist" aria-label="Hoạt động">
+    <button type="button" role="tab" class="act-t" data-act-tab="run" aria-selected="true">Đang chạy</button>
+    <button type="button" role="tab" class="act-t" data-act-tab="log" aria-selected="false">Nhật ký</button>
+    <button type="button" role="tab" class="act-t" data-act-tab="upd" aria-selected="false">Cập nhật</button>
+    <span class="spacer"></span>
+    <button type="button" class="rp-x" data-act-close aria-label="Đóng" title="Đóng (Esc)">
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m3.5 3.5 9 9m0-9-9 9"/></svg></button>
+  </div>
+  <div id="runpop-body" class="act-panel" data-act-panel="run" data-rp-body hx-get="/partials/progress" hx-swap="innerHTML"
+       hx-trigger="runpop-open, every 2s [!document.hidden && document.getElementById('runpop').open && !this.hidden]"></div>
+  <div class="act-panel" data-act-panel="log" hidden>
+    <div class="act-log-bar"><label for="act-log-page">Kênh</label>
+      <select id="act-log-page"><option value="0">Mọi kênh</option>
+        {% for ch in nav_pages %}<option value="{{ ch.id }}">{{ ch.name }}</option>{% endfor %}</select></div>
+    <div class="log" id="act-log"></div>
+  </div>
+  <div class="act-panel" id="updpop-body" data-act-panel="upd" hidden></div>
 </dialog>
 
 {# Xem lại 1 video ở mọi trạng thái: phần tử có data-vview="<page_id>:<video_id>" (trang Video, Lịch đăng…) #}
-<dialog class="vview" id="vview" aria-labelledby="vv-title" tabindex="-1"></dialog>
+<dialog class="bview" id="bview" aria-label="Trình duyệt" tabindex="-1" hx-preserve="true"></dialog>
+<dialog class="vview" id="vview" aria-labelledby="vv-title" tabindex="-1" hx-preserve="true"></dialog>
 
 {# Cài đặt kênh: hộp nổi trên nền app làm mờ (người dùng 2026-11-30, thay cửa sổ riêng). Nạp /pages/<id>/settings,
    lấy #ch-settings-root (ch_settings.html). Form thường trong hộp (thêm / sửa / xoá nguồn, chép cài đặt) được gắn
    hx-target về hộp nên ở lại trong hộp. Đóng = vẽ lại trang phía sau. #}
-<dialog class="chset" id="chset" aria-labelledby="chset-title"><div id="chset-body"></div></dialog>
+<dialog class="chset" id="chset" aria-labelledby="chset-title" hx-preserve="true"><div id="chset-body"></div></dialog>
+{# Cài đặt hồ sơ trình duyệt = 1 tab khung bên phải (người dùng 2026-12-07), nạp #bset-root của browser_detail.html #}
+<dialog class="chset bset" id="bset" aria-labelledby="bset-title" hx-preserve="true"><div id="bset-body"></div></dialog>
 
-{# Cập nhật: hộp nổi (người dùng 2026-11-30: "đưa vào Cài đặt, mở popup thay vì tab mới"). Mở bằng [data-upd-open]
-   (thẻ Cập nhật ở Cài đặt, chip "N bản cập nhật") hoặc link ?upd=1; nạp /partials/updates (_updates.html tự làm mới) #}
-<dialog class="chset updpop" id="updpop" aria-labelledby="upd-title"><div id="updpop-body"></div></dialog>
 
 {# Hộp hỏi lại cho mọi hx-confirm (thay confirm() gốc: trong cửa sổ app bấm Huỷ ở hộp gốc thì nút Dừng mất) #}
 <dialog class="dy-confirm" id="dy-confirm" aria-labelledby="dc-msg">
@@ -208,10 +363,9 @@
     });
     const typing = (a) => a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) &&
       !['checkbox', 'radio', 'button', 'submit', 'range', 'color', 'file', 'hidden'].includes(a.type);
-    const busy = () => typing(document.activeElement) || dirty || document.getElementById('palette')?.open ||
-      document.getElementById('dy-confirm')?.open || document.getElementById('chset')?.open ||
-      document.getElementById('updpop')?.open ||
-      !!document.querySelector('main dialog[open]') ||
+    const busy = () => typing(document.activeElement) || dirty || document.getElementById('palette')?.open || window.__dyAreaOpen?.() ||
+      document.getElementById('dy-confirm')?.open || !!document.querySelector('#chset[open]:not(.dy-pane-bg), #bset[open]:not(.dy-pane-bg), #runpop[open][data-tab=upd]:not(.dy-pane-bg)') ||
+      !!document.querySelector('main dialog[open]:not(.dy-pane-bg)') ||
       [...document.querySelectorAll('main video')].some(v => !v.paused) ||
       pressing || !!document.querySelector('.htmx-request') ||
       !!document.querySelector('.dragging, .drop-on, main [data-live-hold]');
@@ -228,10 +382,12 @@
       const keep = {}; main.querySelectorAll('[data-keep-scroll]').forEach(el => { keep[el.dataset.keepScroll] = [el.scrollTop, el.scrollLeft]; });
       const nav = document.querySelector('nav.side'), nnav = doc.querySelector('nav.side');
       if (nav && nnav) {
-        const rc = nnav.querySelector('#runcard'), cur = nav.querySelector('#runcard');
-        if (rc && cur) rc.innerHTML = cur.innerHTML;     // thẻ Chạy tự động giữ nguyên, nó tự làm mới riêng
         // chỉ thay menu khi nó thật sự đổi (số đếm, kênh…): thay vô cớ = link đang bấm biến mất
-        const sig = (el) => { const c = el.cloneNode(true); c.querySelector('#runcard')?.remove(); return c.innerHTML.replace(/\s+/g, ' '); };
+        // bỏ nút thu gọn menu khỏi phép so (syncFold đổi title / aria của nút trên máy -> menu luôn "khác" bản máy chủ)
+        const rc = nnav.querySelector('#runcard'), cur = nav.querySelector('#runcard');
+        if (rc && cur) rc.innerHTML = cur.innerHTML;     // bố cục cũ: thẻ Chạy tự động trong menu tự làm mới riêng
+        const sig = (el) => { const c = el.cloneNode(true); c.querySelectorAll('[data-side-fold], #runcard, #nav-run, #tb-hist').forEach(b => b.remove());
+          return c.innerHTML.replace(/\s+/g, ' '); };
         if (sig(nav) !== sig(nnav)) htmx.swap(nav, nnav.outerHTML, { swapStyle: 'outerHTML' });
       }
       const crumb = document.querySelector('.topbar .crumb'), ncrumb = doc.querySelector('.topbar .crumb');
@@ -279,12 +435,1099 @@
     });
   }
   // Sáng / tối / theo máy (Cài đặt › Giao diện). Lưu localStorage; "theo máy" = bỏ data-theme -> theo Windows.
+  // Menu dọc kiểu tab trong cùng trang (_vnav.html client=true; Cài đặt, Hướng dẫn): bấm mục = hiện panel
+  // [data-ptab-panel] tương ứng, ẩn panel khác, URL thành ?tab=<khoá> (cập nhật trực tiếp lấy lại đúng tab).
+  // Vào bằng #id (link cũ /settings#ai, /guide#edit…) -> mở panel chứa phần tử đó rồi cuộn tới.
+  if (!window.__dyPtabs) {
+    window.__dyPtabs = true;
+    const act = (box, k, user) => {
+      const panels = [...box.querySelectorAll('[data-ptab-panel]')];
+      if (!panels.some(p => p.dataset.ptabPanel === k)) return false;
+      panels.forEach(p => { p.hidden = p.dataset.ptabPanel !== k; });
+      box.querySelectorAll('[data-ptab]').forEach(a => {
+        const on = a.dataset.ptab === k; a.classList.toggle('on', on);
+        if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+      if (user) {
+        const u = new URL(location.href); u.searchParams.set('tab', k); u.hash = '';
+        history.replaceState(history.state, '', u);
+        const pane = box.querySelector('.vs-pane'); if (pane) pane.scrollTop = 0;
+      }
+      return true;
+    };
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest && e.target.closest('[data-ptab]');
+      if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+      const box = a.closest('[data-ptabs]'); if (!box) return;
+      if (act(box, a.dataset.ptab, true)) e.preventDefault();
+    });
+    // cuộn tới #id chỉ 1 lần cho mỗi trang + hash (poll thanh trên / chip dịch vụ cũng bắn htmx:afterSettle — cuộn lại
+    // mỗi lần thì kéo người dùng về đầu mục); các lần sau chỉ mở lại đúng tab khi <main> được vẽ lại
+    let seen = '';
+    const fromHash = (e) => {
+      if (e && e.type === 'htmx:afterSettle' && !(e.target && e.target.querySelector && e.target.querySelector('[data-ptabs]'))) return;
+      const h = location.hash; if (!h || h.length < 2) return;
+      let el = null; try { el = document.getElementById(decodeURIComponent(h.slice(1))); } catch (err) { return; }
+      const p = el && el.closest('[data-ptab-panel]'), box = p && p.closest('[data-ptabs]');
+      if (!box) return;
+      act(box, p.dataset.ptabPanel, false);
+      if (el.tagName === 'DETAILS') el.open = true;
+      const key = location.pathname + h;
+      if (seen === key && !(e && e.type === 'hashchange')) return;
+      seen = key;
+      requestAnimationFrame(() => el.scrollIntoView({ block: 'start' }));
+    };
+    document.addEventListener('htmx:afterSettle', fromHash);
+    window.addEventListener('hashchange', fromHash);
+    fromHash();
+  }
+  // Đồng hồ việc đang làm chạy từng giây (người dùng 2026-12-07: "không theo từng giây, trông như app bị lag"): máy chủ
+  // vẽ số giây đã chạy vào data-tick; trình duyệt nhớ lúc thấy phần tử rồi tự cộng — thanh / hộp chỉ hỏi lại 2–3 s / lần
+  // ô thả xuống Trạng thái (góc phải thanh trên): bấm ra ngoài / Esc / bấm 1 link trong đó = đóng
+  if (!window.__dyTbStat) {
+    window.__dyTbStat = true;
+    document.addEventListener('click', (e) => {
+      const d = document.getElementById('tb-stat'); if (!d || !d.open) return;
+      if (!d.contains(e.target) || e.target.closest('.tb-stat-pop a')) d.open = false;
+    });
+    document.addEventListener('keydown', (e) => {
+      const d = document.getElementById('tb-stat');
+      if (e.key === 'Escape' && d && d.open) { e.preventDefault(); d.open = false; d.querySelector('summary').focus(); }
+    });
+  }
+  // Danh sách kênh ở menu trái bị co (cửa sổ thấp) -> mép dưới mờ cho biết còn kênh bên dưới; cuộn tới cuối thì bỏ mờ
+  if (!window.__dyChansFade) {
+    window.__dyChansFade = true;
+    const fade = () => document.querySelectorAll('nav.side > .nav-chans').forEach(n =>
+      n.classList.toggle('ovf', n.scrollHeight - n.clientHeight - n.scrollTop > 2));
+    addEventListener('resize', fade);
+    document.addEventListener('scroll', (e) => { if (e.target.matches?.('nav.side > .nav-chans')) fade(); }, true);
+    document.addEventListener('htmx:afterSettle', fade);
+    new MutationObserver(fade).observe(document.body, { childList: true });
+    fade();
+  }
+  // Menu trái thu gọn (chỉ icon): rê chuột / Tab vào icon -> nhãn tên mục hiện NGAY bên phải (người dùng 2026-12-07 duyệt
+  // đề xuất; chú thích title của Windows chờ ~1 s, chữ nhỏ). Nhãn là phần tử fixed ngoài menu (khối kênh tự cuộn -> nhãn
+  // bên trong bị cắt); lúc hiện tạm bỏ title để không hiện 2 chú thích.
+  // menu tab của Cài đặt / Giọng nói / Trình duyệt / Hướng dẫn khi thành 1 hàng ngang (khung bên phải mở, cửa sổ hẹp):
+  // mép mờ khi còn tab khuất + đưa tab đang chọn vào giữa (người dùng 2026-12-08)
+  if (!window.__dyVnavRow) {
+    window.__dyVnavRow = true;
+    const mark = (n) => { const ov = n.scrollWidth - n.clientWidth > 2;
+      n.classList.toggle('ovf-r', ov && n.scrollLeft < n.scrollWidth - n.clientWidth - 2); n.classList.toggle('ovf-l', ov && n.scrollLeft > 2); };
+    const center = (n) => { const on = n.querySelector('a.on, a[aria-current]'); if (!on || n.scrollWidth <= n.clientWidth + 2) return;
+      n.scrollLeft = on.getBoundingClientRect().left - n.getBoundingClientRect().left + n.scrollLeft - (n.clientWidth - on.offsetWidth) / 2; };
+    const all = (c) => document.querySelectorAll('.vs-nav').forEach(n => { if (c) center(n); mark(n); });
+    let t = 0; const later = (c) => { clearTimeout(t); t = setTimeout(() => all(c), 60); };
+    document.addEventListener('scroll', (e) => { if (e.target.classList?.contains('vs-nav')) mark(e.target); }, true);
+    addEventListener('resize', () => later(true));
+    document.addEventListener('htmx:afterSettle', () => later(true));
+    document.addEventListener('click', (e) => { if (e.target.closest?.('.vs-nav a')) later(true); });
+    new MutationObserver(() => later(true)).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    later(true);
+  }
+  // menu chọn khu (biểu tượng app / chữ dytool): mở ngay dưới nút, Esc / bấm ngoài / ↑ ↓ (người dùng 2026-12-10).
+  // Sửa 2026-12-12 (người dùng: "bấm một lúc xong tự ẩn mất"): trước đóng ở MỌI htmx:beforeSwap — các ô tự hỏi 2–5 s / lần
+  // (thanh Chạy tự động, dịch vụ…) làm menu tự tắt; cập nhật trực tiếp vẽ lại menu trái thì có 2 #area-menu, getElementById
+  // lấy nhầm bản ẩn. Giờ: nhớ đúng bản đang mở (cur), chỉ đóng khi chuyển trang (boosted / thay body), cập nhật trực tiếp
+  // hoãn khi menu đang mở (busy()), mở lại luôn dùng bản mới nhất trong menu trái (số chờ duyệt đúng).
+  if (!window.__dyAreaMenu2) {
+    window.__dyAreaMenu2 = true;
+    let cur = null;
+    const btn = () => document.getElementById('area-btn');
+    const close = (focus) => { if (!cur) return; cur.hidden = true; cur = null;
+      const b = btn(); b?.setAttribute('aria-expanded', 'false'); if (focus) b?.focus(); };
+    const open = () => { const b = btn(); if (!b) return;
+      // bản mới nhất nằm trong menu trái (vừa vẽ lại) thì dùng nó, bỏ bản cũ đã chuyển ra body; không có thì mở lại bản ở body
+      const fresh = document.querySelector('nav.side #area-menu');
+      if (fresh) document.querySelectorAll('body > #area-menu').forEach(x => x.remove());
+      const m = fresh || document.querySelector('body > #area-menu'); if (!m) return;
+      if (m.parentElement !== document.body) document.body.appendChild(m);              // trong menu trái bị cắt (nav overflow)
+      const r = b.getBoundingClientRect(); m.style.left = Math.max(8, r.left) + 'px'; m.style.top = (r.bottom + 8) + 'px';
+      m.hidden = false; cur = m; b.setAttribute('aria-expanded', 'true');
+      (m.querySelector('.am-i.on') || m.querySelector('.am-i'))?.focus(); };
+    window.__dyAreaOpen = () => !!cur;
+    document.addEventListener('click', (e) => {
+      if (e.target.closest?.('#area-btn')) { e.preventDefault(); cur ? close() : open(); return; }
+      if (!cur) return;
+      if (!e.target.closest?.('#area-menu') || e.target.closest('.am-i')) close();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (!cur) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); return; }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault();
+        const it = [...cur.querySelectorAll('.am-i')], i = it.indexOf(document.activeElement);
+        it[(i + (e.key === 'ArrowDown' ? 1 : it.length - 1)) % it.length]?.focus(); }
+    }, true);
+    window.addEventListener('resize', () => close());
+    document.addEventListener('htmx:beforeSwap', (e) => {
+      const t = e.detail.target; if (e.detail.boosted || t === document.body || t?.tagName === 'MAIN') close(); });
+    document.addEventListener('htmx:afterSettle', () => {
+      // chỉ bỏ bản cũ ở body khi menu trái đã có bản mới — không thì bỏ mất menu duy nhất, bấm lại không mở được (2026-12-12)
+      if (document.querySelector('nav.side #area-menu'))
+        document.querySelectorAll('body > #area-menu').forEach(m => { if (m !== cur) m.remove(); });
+      if (cur && !document.body.contains(cur)) { cur = null; btn()?.setAttribute('aria-expanded', 'false'); } });
+  }
+  if (!window.__dySideTip) {
+    window.__dySideTip = true;
+    let tip = null, cur = null;
+    const narrow = () => (document.querySelector('nav.side')?.offsetWidth || 999) < 100;
+    const text = (el) => (el.dataset.tip || el.querySelector('.label')?.textContent || el.getAttribute('aria-label') ||
+      el.dataset.tipTitle || el.title || '').trim();
+    const hide = () => {
+      if (tip) tip.hidden = true;
+      if (cur && cur.dataset.tipTitle !== undefined) { cur.title = cur.dataset.tipTitle; delete cur.dataset.tipTitle; }
+      cur = null;
+    };
+    const show = (el) => {
+      if (!narrow()) return;
+      const t = text(el); if (!t) return;
+      if (el.hasAttribute('title')) { el.dataset.tipTitle = el.title; el.removeAttribute('title'); }
+      if (!tip || !tip.isConnected) {
+        tip = document.createElement('div'); tip.id = 'side-tip'; tip.setAttribute('role', 'tooltip'); document.body.appendChild(tip);
+      }
+      const b = el.getBoundingClientRect();
+      tip.textContent = t; tip.style.left = (b.right + 8) + 'px'; tip.style.top = (b.top + b.height / 2) + 'px';
+      tip.hidden = false; cur = el;
+    };
+    const pick = (e) => e.target.closest?.('nav.side .nav-item, nav.side .side-fold, nav.side .brand-logo');
+    document.addEventListener('mouseover', (e) => { const el = pick(e); if (el === cur) return; hide(); if (el) show(el); });
+    document.addEventListener('focusin', (e) => { const el = pick(e); if (el === cur) return; hide(); if (el) show(el); });
+    document.addEventListener('scroll', hide, true);
+    document.addEventListener('htmx:beforeSwap', hide);
+    document.addEventListener('click', (e) => { if (e.target.closest?.('[data-side-fold]')) hide(); });
+  }
+  // Hộp nổi trong VÙNG TRANG không chặn thanh trên / menu trái (người dùng 2026-12-07, đề xuất "thanh trên bấm được cả
+  // khi đang mở hộp"): showModal() làm cả trang trơ (không bấm được Chạy tự động, Trạng thái, Tìm…) -> hộp Tìm / Chạy
+  // tự động / Nhật ký / xem video / Cài đặt kênh / Cập nhật mở bằng show() + lớp mờ #dy-veil chỉ phủ vùng trang
+  // (--pg-*); Esc, bấm nền mờ, giữ con trỏ trong hộp tự làm. dy-confirm (hỏi lại) vẫn là showModal thật.
+  if (!window.__dyPageModal) {
+    window.__dyPageModal = true;
+    const PM = 'dialog.palette, dialog.runpop, dialog.vview, dialog.chset, dialog.bview';
+    const native = HTMLDialogElement.prototype.showModal;
+    let z = 1000;
+    const top = () => [...document.querySelectorAll('dialog.dy-pm[open]')]
+      .sort((a, b) => (+a.style.zIndex) - (+b.style.zIndex)).pop();
+    const veil = () => {
+      let v = document.getElementById('dy-veil');
+      if (!v) { v = document.createElement('div'); v.id = 'dy-veil'; v.hidden = true; document.body.appendChild(v); }
+      return v;
+    };
+    const sync = () => {
+      const t = top(), v = veil();
+      v.hidden = !t; document.documentElement.classList.toggle('dy-pm-on', !!t);
+      if (t) { v.style.zIndex = (+t.style.zIndex) - 1; v.classList.toggle('soft', t.classList.contains('chset')); }
+      else z = 1000;
+    };
+    // KHUNG CHI TIẾT BÊN PHẢI (người dùng 2026-12-07 "bố cục kiểu Claude"): xem video + Cài đặt kênh mở thành 1 khung
+    // dính mép phải vùng trang, trang vẫn thấy + dùng được bên trái (main thu hẹp lại, không lớp mờ, không khoá Tab).
+    // Kéo mép trái khung = đổi độ rộng (nhớ localStorage dy-pane-w). Vùng trang còn lại < PANE_MIN_PAGE -> khung đè lên
+    // trang như hộp nổi cũ (lớp mờ, khoá Tab). Chỉ 1 khung 1 lúc: mở khung khác thì khung cũ đóng.
+    const PANE = 'dialog.vview, dialog.chset, dialog.runpop, dialog.bview';     // + Chạy tự động, Nhật ký (logpop, chlogpop), Cập nhật (updpop)
+    const PANE_MIN_PAGE = 420, html = document.documentElement;
+    const pgW = () => { const c = document.querySelector('.content'); return c ? c.clientWidth : innerWidth; };
+    // MỌI tab của khung dùng CHUNG 1 độ rộng (người dùng 2026-12-07: chuyển tab giữa trình duyệt / video / Cài đặt kênh
+    // mà khung đổi rộng hẹp = "không đồng nhất"; bản trước nhớ riêng từng loại). Nhấp đúp vạch kéo = rộng ~70 % / mặc định
+    const wKey = () => 'dy-pane-w-all';
+    // tối thiểu = của tab cần rộng nhất (hộp video, Cài đặt kênh ≥ 600px) — không đủ chỗ cạnh trang -> khung đè lên trang
+    const minW = () => 600;
+    const paneW = () => {
+      let w = 0; try { w = +localStorage.getItem(wKey()) || 0; } catch (e) {}
+      const page = pgW(), mn = minW();
+      if (!w) w = Math.round(page * 0.44);
+      return Math.max(mn, Math.min(w, page - 360, 1100));
+    };
+    // HÀNG TAB đầu khung (người dùng 2026-12-07: "các tab ngang ở bên phải giao diện Claude"): mỗi hộp mở thành khung
+    // là 1 tab; mở hộp khác thì hộp cũ thành tab nền (dy-pane-bg: vẫn [open], ẩn) thay vì đóng; bấm tab = chuyển, × = đóng.
+    const pane = () => document.querySelector('dialog.dy-pane[open]:not(.dy-pane-bg)');
+    const tabsOpen = () => [...document.querySelectorAll('dialog.dy-pane[open]')].sort((a, b) => (+a.dataset.tabAt || 0) - (+b.dataset.tabAt || 0));
+    const TAB_NAME = { bview: 'Trình duyệt', vview: 'Video', chset: 'Cài đặt kênh', bset: 'Hồ sơ trình duyệt', runpop: 'Hoạt động', logpop: 'Nhật ký', chlogpop: 'Nhật ký kênh', updpop: 'Cập nhật' };
+    // icon từng loại tab (như hàng tab của Claude: icon + tên, × hiện khi rê chuột / tab đang xem)
+    const TAB_ICON = { vview: '<rect x="2.5" y="3" width="11" height="10"/><path d="m7 6 3 2-3 2z"/>',
+      chset: '<g transform="scale(.6667)" stroke-width="2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></g>',
+      runpop: '<path d="M1.5 8h3l2-4.5 3 9 2-4.5h3"/>', logpop: '<path d="M3 4h10M3 8h10M3 12h6"/>', chlogpop: '<path d="M3 4h10M3 8h10M3 12h6"/>',
+      updpop: '<path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/>',
+      bset: '<circle cx="8" cy="5.5" r="2.6"/><path d="M2.8 13.5c.6-2.6 2.7-4 5.2-4s4.6 1.4 5.2 4"/>',
+      bview: '<circle cx="8" cy="8" r="5.8"/><path d="M2.2 8h11.6M8 2.2c-1.9 2-1.9 9.6 0 11.6M8 2.2c1.9 2 1.9 9.6 0 11.6"/>', x: '<rect x="2.5" y="2.5" width="11" height="11"/>' };
+    const tabName = (d) => {
+      if (d.id === 'bview') return d.querySelector('.bv[data-tab-name]')?.dataset.tabName || TAB_NAME.bview;
+      if (d.id === 'vview') { const n = d.querySelector('.vv[data-tab-name]')?.dataset.tabName;   // tên video (nhiều tab video phân biệt được)
+        if (n) return n;
+        const t = d.querySelector('.vv[data-ch-name]')?.dataset.chName || '';
+        return t ? 'Video · ' + t : 'Video'; }
+      if (d.id === 'chset') { const h = d.querySelector('#chset-title'); return h ? h.textContent.trim() : TAB_NAME.chset; }
+      if (d.id === 'bset') { const n = d.querySelector('#bset-root')?.dataset.tabName; return n ? 'Hồ sơ · ' + n : TAB_NAME.bset; }
+      if (d.id === 'chlogpop') { const h = d.querySelector('#chlp-title'); return h ? h.textContent.trim() : TAB_NAME.chlogpop; }
+      return TAB_NAME[d.id] || (d.querySelector('h2')?.textContent.trim() || 'Khung');
+    };
+    const tabBar = () => {
+      let b = document.getElementById('dy-pane-tabs');
+      if (!b) { b = document.createElement('div'); b.id = 'dy-pane-tabs'; b.hidden = true; b.setAttribute('role', 'tablist');
+        b.setAttribute('aria-label', 'Khung đang mở'); document.body.appendChild(b); }
+      return b;
+    };
+    // ẨN / MỞ RỘNG KHUNG (người dùng 2026-12-07: "nút thu nhỏ, mở rộng và ẩn bảng điều khiển bên giống Claude"): cuối hàng
+    // tab có [Mở rộng / Thu lại] + [Ẩn bảng bên]. Ẩn = các tab vẫn giữ nguyên (hộp vẫn [open], chỉ không vẽ), trang dùng hết
+    // chỗ, nút "Hiện bảng bên" (#tb-pane) ở góc phải thanh trên; mở video / kênh / tab mới = tự hiện lại. Mở rộng = khung
+    // phủ hết vùng trang (kiểu đè trang: hàng tab dưới thanh trên -> thanh Chạy tự động giữa thanh trên vẫn thấy).
+    const isHid = () => html.classList.contains('dy-pane-hide');
+    const isMax = () => html.classList.contains('dy-pane-max');
+    const unPm = () => { const p = document.querySelector('dialog.dy-pane.dy-pm'); if (p) { p.classList.remove('dy-pm'); p.removeAttribute('aria-modal'); p.style.zIndex = ''; }
+      html.classList.remove('dy-pane-over'); };
+    const unhide = () => { if (!isHid()) return; html.classList.remove('dy-pane-hide'); setTimeout(() => window.__dyLayoutPane?.(), 0); };
+    // TAB ẢO (người dùng 2026-12-07 "sao nó không mở tab mới"): hộp video / Cài đặt kênh chỉ có 1 <dialog> mỗi loại ->
+    // mở video / kênh KHÁC thì cái đang xem được cất thành 1 tab ảo (giữ chỗ trong hàng tab); bấm tab ảo = đưa lại vào hộp
+    // (cái đang xem lại thành tab ảo). Tối đa VT_MAX tab ảo, bỏ tab cũ nhất.
+    // GIỮ NGUYÊN CHỖ ĐANG LÀM (soát UX Claude + Codex 2026-12-07: bấm lại tab bị nạp lại từ máy chủ -> mất tab con, vị trí
+    // cuộn, chữ đang gõ dở, chỗ video đang phát): cất cả cây DOM của nội dung (DocumentFragment) + vị trí cuộn, bấm lại =
+    // gắn lại nguyên như cũ, không hỏi máy chủ. Chỉ DOM_MAX tab dùng gần nhất giữ DOM (còn lại nạp lại như trước); ↻ trên
+    // thanh địa chỉ = nạp lại thật.
+    const vtabs = [], VT_MAX = 8, DOM_MAX = 4;
+    const curKey = (d) => d.id === 'vview' ? (d.querySelector('.vv[data-vkey]')?.dataset.vkey || d.dataset.key || '') : (d.dataset.key || '');
+    const hostOf = (d) => d.id === 'chset' ? d.querySelector('#chset-body') : d.id === 'bset' ? d.querySelector('#bset-body') : d;
+    const stashDom = (d) => {
+      const host = hostOf(d); if (!host || !host.firstChild) return null;
+      d.querySelectorAll('video, audio').forEach(m => { try { m.pause(); } catch (e) {} });
+      const scroll = [d, ...d.querySelectorAll('*')].filter(e => e.scrollTop || e.scrollLeft).map(e => [e, e.scrollTop, e.scrollLeft]);
+      const frag = document.createDocumentFragment(); while (host.firstChild) frag.appendChild(host.firstChild);
+      return { frag, scroll };
+    };
+    // mỗi lần nội dung hộp đổi chủ (sang video / kênh khác, gắn lại tab) = 1 "thế hệ"; phản hồi htmx gửi từ thế hệ cũ nhắm
+    // vào cả hộp (#vview, #chset-body) bị bỏ (bấm Duyệt ở video B rồi bấm tab A: phản hồi của B không được đè lên A)
+    const bumpGen = (d) => { d.dataset.gen = (+d.dataset.gen || 0) + 1; };
+    const genHost = (t) => t && (t.id === 'vview' ? t : (t.id === 'chset-body' || t.id === 'bset-body') ? t.closest('dialog') : null);
+    document.addEventListener('htmx:beforeRequest', (e) => { const d = genHost(e.detail.target); if (d && e.detail.xhr) e.detail.xhr.__dyGen = d.dataset.gen || '0'; });
+    document.addEventListener('htmx:beforeSwap', (e) => { const d = genHost(e.detail.target), x = e.detail.xhr;
+      if (d && x && x.__dyGen !== undefined && x.__dyGen !== (d.dataset.gen || '0')) e.detail.shouldSwap = false; });
+    const restoreVt = (v) => {
+      const d = document.getElementById(v.kind), dom = v.dom; if (!d || !dom) return false;
+      window.__dyVvOpen = (window.__dyVvOpen || 0) + 1;     // video / kênh đang tải dở không đè lên tab vừa gắn lại
+      window.__dyPaneTabs.swap(v.kind, v.key);               // bỏ v khỏi tab ảo, cất cái đang xem
+      const host = hostOf(d); if (!host) return false;
+      host.replaceChildren(dom.frag); delete v.dom; bumpGen(d);
+      if (v.kind === 'chset') { host.dataset.want = v.key; host.dataset.wantTab = ''; }
+      // htmx thôi hỏi lại (every …) khi phần tử rời trang -> thay phần tử hỏi lại bằng bản sao rồi cho htmx gắn lại
+      [...host.querySelectorAll('[hx-trigger*="every"]')].filter(el => !el.parentElement.closest('[hx-trigger*="every"]'))
+        .forEach(el => { const c = el.cloneNode(false); c.append(...el.childNodes); c.scrollTop = 0; el.replaceWith(c); window.htmx?.process(c);
+          dom.scroll.forEach(x => { if (x[0] === el) x[0] = c; }); });
+      d.dataset.key = v.key;
+      d.showModal();
+      dom.scroll.forEach(([e, t, l]) => { if (e.isConnected) { e.scrollTop = t; e.scrollLeft = l; } });
+      window.__dyMarkOpen?.(); window.__dyLayoutPane?.();
+      return true;
+    };
+    const openVt = (v) => restoreVt(v) || (v.kind === 'vview' ? window.__dyOpenView?.(v.key)
+      : v.kind === 'bview' ? window.__dyOpenBrowser?.(v.key) : v.kind === 'bset' ? window.__dyOpenBset?.(v.key) : window.__dyOpenChSet?.(v.key));
+    window.__dyPaneTabs = {
+      // bấm mở lại đúng video / kênh đang là tab ảo còn giữ DOM -> gắn lại (giữ chữ đang gõ, tab con…), không nạp lại
+      restore(kind, key) { const v = vtabs.find(t => t.kind === kind && t.key === String(key)); return !!(v && v.dom && restoreVt(v)); },
+      has(kind, key) { return vtabs.some(t => t.kind === kind && t.key === String(key)); },
+      // hộp `kind` sắp nạp `key` (gọi ngay trước khi thay nội dung hộp)
+      swap(kind, key) {
+        unhide();
+        key = String(key);
+        const d = document.getElementById(kind);
+        const i = vtabs.findIndex(t => t.kind === kind && t.key === key);
+        const back = i >= 0 ? vtabs.splice(i, 1)[0] : null;
+        if (d && d.open && d.classList.contains('dy-pane')) {
+          const k = curKey(d), keep = !d.dataset.noStash; delete d.dataset.noStash;   // noStash: đang đóng tab này (closeTab)
+          // Cài đặt kênh đang tải dở (chưa có tiêu đề) = chưa xem được gì -> không cất thành tab
+          if (keep && k && k !== key && (kind !== 'chset' || d.querySelector('#chset-title')) && (kind !== 'bset' || d.querySelector('#bset-root'))) {
+            vtabs.push({ kind, key: k, name: tabName(d), img: tabImg(d), at: +d.dataset.tabAt || Date.now(), used: Date.now(), dom: stashDom(d) });
+            if (vtabs.length > VT_MAX) vtabs.splice(vtabs.reduce((m, t, j) => t.at < vtabs[m].at ? j : m, 0), 1);
+            vtabs.filter(t => t.dom).sort((a, c) => c.used - a.used).slice(DOM_MAX).forEach(t => { delete t.dom; });
+          }
+          if (k !== key) { d.dataset.tabAt = back ? back.at : Date.now(); bumpGen(d); }
+        } else if (d && back) d.dataset.pendAt = back.at;      // hộp đang đóng: showModal đặt lại chỗ cũ trong hàng tab
+        if (d) d.dataset.key = key;
+        if (d && d.open) renderTabs();
+      },
+    };
+    // ảnh nhỏ của tab (soát UX 2026-12-07: 3 tab video cùng icon ▶ phải bấm thử từng tab): video = ảnh bản edit / ảnh
+    // kênh, Cài đặt kênh = ảnh kênh; không tải được ảnh thì về icon vẽ
+    const tabImg = (d) => d.id === 'vview' ? (d.querySelector('.vv[data-tab-img]')?.dataset.tabImg || '')
+      : d.id === 'chset' && d.dataset.key ? '/avatars/' + d.dataset.key : '';
+    const tabEl = (cls, name, icon, on, img) => {
+      const t = document.createElement('div'); t.className = 'dpt' + (on ? ' on' : '') + (cls ? ' ' + cls : '');
+      const go = document.createElement('button'); go.type = 'button'; go.className = 'dpt-go'; go.setAttribute('role', 'tab');
+      go.setAttribute('aria-selected', on ? 'true' : 'false'); go.title = name;
+      go.innerHTML = '<svg class="dpt-i" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">' + (TAB_ICON[icon] || TAB_ICON.x) + '</svg><span class="dpt-t"></span>';
+      go.lastChild.textContent = name;
+      if (img) { const im = document.createElement('img'); im.className = 'dpt-img'; im.alt = ''; im.src = img; im.loading = 'lazy';
+        im.addEventListener('error', () => im.remove(), { once: true }); go.firstChild.after(im); go.classList.add('has-img'); }
+      const x = document.createElement('button'); x.type = 'button'; x.className = 'dpt-x'; x.setAttribute('aria-label', 'Đóng ' + name);
+      x.innerHTML = '<svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"/></svg>';
+      t.append(go, x); return t;
+    };
+    const tabItems = () => [...tabsOpen().map(d => ({ d, at: +d.dataset.tabAt || 0 })), ...vtabs.map(v => ({ v, at: v.at }))].sort((a, c) => a.at - c.at);
+    // THANH ĐỊA CHỈ dưới hàng tab (người dùng 2026-12-07 "phần các tab bên phải làm thanh địa chỉ giống trình duyệt"):
+    // ↻ (nạp lại tab), ô "dytool / kênh / video".
+    const addrBar = () => {
+      let a = document.getElementById('dy-pane-addr');
+      if (!a) {
+        a = document.createElement('div'); a.id = 'dy-pane-addr'; a.hidden = true;
+        const ic = (d) => '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="' + d + '"/></svg>';
+        // không còn ← → ở đây (soát UX 2026-12-07: trùng nghĩa với ‹ › trang trước / sau ở thanh trên) — video trước /
+        // sau là ‹ › trong đầu hộp video, chỉ hiện khi mở từ danh sách chờ duyệt
+        // tab Trình duyệt: thêm ← → và ô địa chỉ gõ được (lớp .bv trên thanh)
+        a.innerHTML = '<button type="button" class="dpa-b dpa-bv" data-pa="back" aria-label="Quay lại" title="Quay lại">' + ic('M10 3.5 5.5 8l4.5 4.5') + '</button>'
+          + '<button type="button" class="dpa-b dpa-bv" data-pa="fwd" aria-label="Tới" title="Tới">' + ic('M6 3.5 10.5 8 6 12.5') + '</button>'
+          + '<button type="button" class="dpa-b" data-pa="reload" aria-label="Tải lại" title="Tải lại">' + ic('M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3') + '</button>'
+          + '<div class="dpa-url" role="textbox" aria-readonly="true" aria-label="Địa chỉ"></div>'
+          + '<a class="dpa-prof" href="/browsers"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="5.5" r="2.6"/><path d="M2.8 13.5c.6-2.6 2.7-4 5.2-4s4.6 1.4 5.2 4"/></svg><span></span></a>'
+          + '<form class="dpa-form"><input class="dpa-in" name="u" type="text" spellcheck="false" autocomplete="off" aria-label="Địa chỉ trang" placeholder="Tìm hoặc nhập địa chỉ"></form>'
+          + '<button type="button" class="dpa-b dpa-more" data-pa="more" aria-label="Thêm" title="Thêm" aria-haspopup="menu" aria-expanded="false">'
+          + '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="3.5" cy="8" r="1.1"/><circle cx="8" cy="8" r="1.1"/><circle cx="12.5" cy="8" r="1.1"/></svg></button>';
+        document.body.appendChild(a);
+      }
+      return a;
+    };
+    const addrSegs = (d) => {
+      const segs = [['dytool', '/']];
+      if (d.id === 'vview') {
+        const k = curKey(d), pid = k.split(':')[0];
+        const ch = d.querySelector('.vv[data-ch-name]')?.dataset.chName || '';
+        if (ch) segs.push([ch, pid ? '/pages/' + pid : '']);
+        segs.push([d.querySelector('.vv[data-tab-name]')?.dataset.tabName || (k ? 'Video ' + k.split(':')[1] : 'Video'), '']);
+      } else if (d.id === 'chset') {
+        const k = d.dataset.key, n = tabName(d).replace(/^Cài đặt kênh · /, '');
+        segs.push([n, k ? '/pages/' + k : ''], ['Cài đặt kênh', '']);
+        const t = d.querySelector('#ch-settings-root [aria-selected=true], #ch-settings-root .on[data-tab], #ch-settings-root [aria-current=page]');
+        if (t && t.textContent.trim()) segs.push([t.textContent.replace(/\s+/g, ' ').trim(), '']);
+      } else if (d.id === 'bset') {
+        segs.push(['Trình duyệt', '/browsers'], [d.querySelector('#bset-root')?.dataset.tabName || 'Hồ sơ', '']);
+      } else segs.push([tabName(d), '']);
+      return segs;
+    };
+    const renderAddr = (act) => {
+      const a = addrBar(); a.hidden = !act;
+      a.style.zIndex = act && act.style.zIndex ? act.style.zIndex : '';
+      a.classList.toggle('bv', !!act && act.id === 'bview');
+      if (!act) return;
+      if (act.id === 'bview') { delete a.dataset.sig; window.__dyBvAddr?.(); return; }
+      const segs = addrSegs(act), sig = JSON.stringify(segs);
+      if (a.dataset.sig === sig) return;
+      a.dataset.sig = sig;
+      const u = a.querySelector('.dpa-url'); u.innerHTML = '';
+      segs.forEach((sg, i) => {
+        if (i) { const sp = document.createElement('span'); sp.className = 'dpa-sep'; sp.textContent = '/'; u.appendChild(sp); }
+        const e = document.createElement(sg[1] && i < segs.length - 1 ? 'a' : 'span');
+        e.className = i === segs.length - 1 ? 'dpa-cur' : 'dpa-seg'; e.textContent = sg[0];
+        if (e.tagName === 'A') e.href = sg[1];
+        u.appendChild(e);
+      });
+      u.title = segs.map(x => x[0]).join(' / ');
+    };
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest?.('#dy-pane-addr [data-pa]'); if (!b || b.disabled) return;
+      const d = pane(); if (!d) return;
+      if (b.dataset.pa === 'more') { paneMenu(b, d); return; }
+      if (d.id === 'bview') { window.__dyBvCmd?.(b.dataset.pa); return; }
+      if (d.id === 'vview') window.__dyOpenView?.(curKey(d));
+      else if (d.id === 'chset' && d.dataset.key) window.__dyOpenChSet?.(d.dataset.key);
+      else if (d.id === 'bset' && d.dataset.key) window.__dyOpenBset?.(d.dataset.key, true);
+      else window.__dyLiveNow?.();
+    });
+    // MENU "⋯" cuối thanh địa chỉ (người dùng 2026-12-07 "thêm phần dấu ba chấm", như Claude): việc theo tab đang xem
+    // (mở trang kênh, mở trên Douyin, chép mã video) + đóng tab / các tab khác / tất cả
+    const closeOthers = (keep) => {
+      vtabs.length = 0;
+      tabsOpen().forEach(x => { if (x !== keep) x.close(); });   // tab nền đóng thẳng, không đụng tab đang xem
+      renderTabs();
+    };
+    const paneMenu = (btn, d) => {
+      let m = document.getElementById('dy-pane-menu');
+      if (m && !m.hidden && m.dataset.from !== 'more') { m.hidden = true; btn.setAttribute('aria-expanded', 'false'); return; }
+      if (!m) { m = document.createElement('div'); m.id = 'dy-pane-menu'; m.setAttribute('role', 'menu'); document.body.appendChild(m); }
+      m.dataset.from = 'dots';
+      const items = [], k = d.id === 'vview' ? curKey(d) : '', pid = k ? k.split(':')[0] : (d.id === 'chset' ? d.dataset.key : '');
+      if (pid) items.push(['Mở trang kênh', null, '/pages/' + pid]);
+      if (k) {
+        items.push(['Mở video trên Douyin ↗', null, 'https://www.douyin.com/video/' + k.split(':')[1], true]);
+        items.push(['Chép mã video', () => { navigator.clipboard?.writeText(k.split(':')[1]).then(() => window.__dyToast?.('Đã chép mã video ' + k.split(':')[1], true)); }]);
+      }
+      if (d.id === 'bview' && d.dataset.key) { items.push(['Cài đặt hồ sơ', () => window.__dyOpenBset?.(d.dataset.key.split('~')[0])]);
+        items.push(['Chép địa chỉ trang', () => window.__dyBvCmd?.('copy')]); }
+      if (items.length) items.push(null);
+      items.push([html.classList.contains('dy-pane-max') ? 'Thu lại khung' : 'Mở rộng khung', () => window.__dyPaneMax?.(!html.classList.contains('dy-pane-max'))]);
+      items.push(null);
+      const n = tabsOpen().length + vtabs.length;
+      items.push(['Đóng tab', () => d.close()]);
+      items.push(['Đóng các tab khác', () => closeOthers(d), null, false, n < 2]);
+      items.push(['Đóng tất cả tab', () => { closeOthers(d); d.close(); }]);
+      m.innerHTML = '';
+      items.forEach(it => {
+        if (!it) { const hr = document.createElement('div'); hr.className = 'dpm-sep'; hr.setAttribute('role', 'separator'); m.appendChild(hr); return; }
+        const [label, fn, href, ext, off] = it;
+        const e = document.createElement(href ? 'a' : 'button'); e.className = 'dpm-i'; e.setAttribute('role', 'menuitem'); e.textContent = label;
+        if (href) { e.href = href; if (ext) { e.target = '_blank'; e.rel = 'noopener'; } } else e.type = 'button';
+        if (off) { e.setAttribute('aria-disabled', 'true'); e.classList.add('off'); }
+        e.addEventListener('click', (ev) => { if (off) { ev.preventDefault(); return; } m.hidden = true; btn.setAttribute('aria-expanded', 'false');
+          if (fn) { if (!ext) ev.preventDefault(); fn(); } });
+        m.appendChild(e);
+      });
+      if (window.htmx) htmx.process(m);       // link trong menu đi bằng hx-boost như link thường của app
+      const r = btn.getBoundingClientRect();
+      m.hidden = false; m.style.zIndex = String(Math.max(60, +(d.style.zIndex || 0) + 1));
+      m.style.top = (r.bottom + 4) + 'px'; m.style.right = Math.max(4, innerWidth - r.right) + 'px';
+      btn.setAttribute('aria-expanded', 'true'); m.querySelector('.dpm-i:not(.off)')?.focus();
+    };
+    const shutMenu = () => { const m = document.getElementById('dy-pane-menu'); if (m && !m.hidden) { m.hidden = true;
+      document.querySelector('#dy-pane-addr [data-pa=more]')?.setAttribute('aria-expanded', 'false'); return true; } return false; };
+    document.addEventListener('pointerdown', (e) => { if (!e.target.closest?.('#dy-pane-menu, #dy-pane-addr [data-pa=more], #dy-pane-tabs .dpt-more, #dy-pane-tabs .dpt-new, #tb-new')) shutMenu(); }, true);
+    document.addEventListener('keydown', (e) => {
+      const m = document.getElementById('dy-pane-menu'); if (!m || m.hidden) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); shutMenu(); document.querySelector('#dy-pane-addr [data-pa=more]')?.focus(); return; }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault(); const it = [...m.querySelectorAll('.dpm-i:not(.off)')]; const i = it.indexOf(document.activeElement);
+        it[(i + (e.key === 'ArrowDown' ? 1 : it.length - 1)) % it.length]?.focus();
+      }
+    }, true);
+    addEventListener('resize', shutMenu);
+    document.addEventListener('click', (e) => {          // đổi tab trong Cài đặt kênh -> ô địa chỉ theo
+      if (e.target.closest?.('#chset [role=tab]')) setTimeout(() => renderAddr(pane()), 0);
+    });
+    const renderTabs = (cut) => {
+      cut = typeof cut === "number" ? cut : 0;   // số tab bớt thêm khi đo thật thấy tràn (soát 2026-12-08)
+      const b = tabBar(), list = tabsOpen(), act = pane();
+      renderAddr(act);
+      b.hidden = !act;
+      b.style.zIndex = act && act.style.zIndex ? act.style.zIndex : '';   // khung đè trang (hộp nổi): hàng tab nổi cùng lớp
+      if (!act) { b.innerHTML = ''; delete b.dataset.sig; return; }
+      const items = tabItems();
+      // TAB DƯ (soát UX 2026-12-07: tab co còn "Khử…", "Mè…" không nhận ra, hàng tab lấp kín tới nút cửa sổ = hết chỗ kéo
+      // cửa sổ): mỗi tab ≥ TAB_MIN px, luôn chừa khoảng trống kéo cửa sổ; không đủ chỗ thì tab xa tab đang xem nhất gom
+      // vào nút "+N" cuối hàng (danh sách tên đầy đủ)
+      const st = getComputedStyle(b), TAB_MIN = 128, MORE_W = 46, DRAG = 56, CTL_W = 74 + 30 + 16;   // .dpt-ctl + nút "+" mở tab mới + khoảng cách
+      const avail = b.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight) - DRAG - CTL_W;
+      let fit = Math.max(1, Math.floor(avail / (TAB_MIN + 2)));
+      if (items.length > fit) fit = Math.max(1, Math.floor((avail - MORE_W) / (TAB_MIN + 2)));
+      fit = Math.max(1, fit - cut);
+      const ai = Math.max(0, items.findIndex(it => it.d === act));
+      const shown = new Set(items.map((it, i) => [i, Math.abs(i - ai)]).sort((x, y) => x[1] - y[1] || x[0] - y[0]).slice(0, fit).map(x => x[0]));
+      const sig = fit + (isMax() ? 'M' : '') + '#' + items.map(it => it.d ? it.d.id + '|' + tabName(it.d) + '|' + tabImg(it.d) + '|' + (it.d === act) : 'v|' + it.v.kind + '|' + it.v.key + '|' + it.v.name).join('/');
+      if (b.dataset.sig === sig) return;
+      b.dataset.sig = sig; b.innerHTML = '';
+      const hidden = [];
+      items.forEach((it, i) => {
+        if (!shown.has(i)) { hidden.push(it); return; }
+        if (it.d) { const t = tabEl('', tabName(it.d), it.d.id, it.d === act, tabImg(it.d)); t.dataset.for = it.d.id; b.appendChild(t); return; }
+        const t = tabEl('dpt-v', it.v.name, it.v.kind, false, it.v.img); t.dataset.vkind = it.v.kind; t.dataset.vkey = it.v.key; b.appendChild(t);
+      });
+      if (hidden.length) {
+        const m = document.createElement('button'); m.type = 'button'; m.className = 'dpt-more'; m.textContent = '+' + hidden.length;
+        m.title = hidden.length + ' tab khác'; m.setAttribute('aria-label', hidden.length + ' tab khác'); m.setAttribute('aria-haspopup', 'menu');
+        m._items = hidden; b.appendChild(m);
+      }
+      // nút "+" ngay sau tab cuối (như trình duyệt / Claude): menu mở tab mới (người dùng 2026-12-08)
+      b.appendChild(newBtn('dpt-new'));
+      // cuối hàng: Mở rộng / Thu lại + Ẩn bảng bên (như Claude)
+      const c = document.createElement('div'); c.className = 'dpt-ctl';
+      const mx = isMax(), ic = (d) => '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">' + d + '</svg>';
+      c.innerHTML = '<button type="button" class="dpt-cb" data-pctl="max" aria-pressed="' + mx + '" aria-label="' + (mx ? 'Thu lại' : 'Mở rộng') + '" title="' + (mx ? 'Thu lại' : 'Mở rộng') + '">'
+        + ic(mx ? '<path d="M2.5 9.5h4v4M13.5 6.5h-4v-4M6.5 9.5l-4 4M9.5 6.5l4-4"/>' : '<path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5l-4.5 4.5M2.5 13.5 7 9"/>') + '</button>'
+        + '<button type="button" class="dpt-cb" data-pctl="hide" aria-label="Ẩn bảng bên" title="Ẩn bảng bên">'
+        + ic('<rect x="2" y="2.5" width="12" height="11"/><path d="M10 2.5v11M11.8 6.5 13 8l-1.2 1.5" class="dpt-cb-a"/>') + '</button>';
+      b.appendChild(c);
+      // đo thật: còn tràn (nút Ẩn bảng bên bị đẩy ra ngoài) thì gom thêm 1 tab vào "+N"
+      if (fit > 1 && c.getBoundingClientRect().right > b.getBoundingClientRect().right - parseFloat(st.paddingRight) + 0.5) { delete b.dataset.sig; renderTabs(cut + 1); }
+    };
+    // danh sách tab dư (nút "+N"): dùng chung khung menu với "⋯"
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest?.('#dy-pane-tabs .dpt-more'); if (!btn) return;
+      let m = document.getElementById('dy-pane-menu');
+      if (m && !m.hidden && m.dataset.from === 'more') { shutMenu(); return; }
+      if (!m) { m = document.createElement('div'); m.id = 'dy-pane-menu'; m.setAttribute('role', 'menu'); document.body.appendChild(m); }
+      m.dataset.from = 'more'; m.innerHTML = '';
+      (btn._items || []).forEach(it => {
+        const e2 = document.createElement('button'); e2.type = 'button'; e2.className = 'dpm-i'; e2.setAttribute('role', 'menuitem');
+        e2.textContent = it.d ? tabName(it.d) : it.v.name;
+        e2.addEventListener('click', () => { m.hidden = true; if (it.d) activate(it.d); else openVt(it.v); });
+        m.appendChild(e2);
+      });
+      const r = btn.getBoundingClientRect(); m.hidden = false;
+      m.style.zIndex = String(Math.max(60, +(pane()?.style.zIndex || 0) + 1));
+      m.style.top = (r.bottom + 4) + 'px'; m.style.right = Math.max(4, innerWidth - r.right) + 'px';
+      m.querySelector('.dpm-i')?.focus();
+    });
+    // NÚT "+" — MỞ TAB MỚI (người dùng 2026-12-08 "thêm nút dấu + thêm tab mới hoặc mở 1 cái gì bên tay phải"): ở hàng tab
+    // khung phải (.dpt-new) + góc phải thanh trên khi chưa mở khung (#tb-new). Menu: trình duyệt (hồ sơ mặc định / Douyin /
+    // Facebook / TikTok — link_profile chọn hồ sơ theo địa chỉ), Chạy tự động, Cập nhật, Nhật ký (trang có hộp), Cài đặt kênh
+    const newBtn = (cls) => {
+      const n = document.createElement('button'); n.type = 'button'; n.className = cls;
+      n.title = 'Mở tab mới'; n.setAttribute('aria-label', 'Mở tab mới'); n.setAttribute('aria-haspopup', 'menu'); n.setAttribute('aria-expanded', 'false');
+      n.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>';
+      return n;
+    };
+    const newMenu = (btn) => {
+      let m = document.getElementById('dy-pane-menu');
+      if (m && !m.hidden && m.dataset.from === 'new' && m._btn === btn) { shutMenu(); return; }
+      if (!m) { m = document.createElement('div'); m.id = 'dy-pane-menu'; m.setAttribute('role', 'menu'); document.body.appendChild(m); }
+      m.dataset.from = 'new'; m._btn = btn; m.innerHTML = '';
+      const web = (u) => () => window.__dyOpenLink?.(u, 0, true);   // "+" = luôn tab mới
+      const items = [['h', 'Trình duyệt'], ['Trang mới', web('https://www.google.com/')], ['Douyin', web('https://www.douyin.com/')],
+        ['Facebook', web('https://www.facebook.com/')], ['TikTok', web('https://www.tiktok.com/')], null,
+        ['h', 'Hoạt động'], ['Đang chạy', () => window.__dyAct?.('run')], ['Nhật ký', () => window.__dyAct?.('log')],
+        ['Cập nhật', () => window.__dyAct?.('upd')]];
+      const chans = [...document.querySelectorAll('nav.side .nav-chan-row')].map(r => [r.id.replace('nav-ch-', ''), r.querySelector('.label')?.textContent.trim()]).filter(x => /^\d+$/.test(x[0]) && x[1]);
+      if (chans.length) { items.push(null, ['h', 'Cài đặt kênh']); chans.forEach(([id, nm]) => items.push([nm, () => window.__dyOpenChSet?.(id)])); }
+      items.push(['Tất cả kênh…', null, '/channels']);
+      items.forEach(it => {
+        if (!it) { const hr = document.createElement('div'); hr.className = 'dpm-sep'; hr.setAttribute('role', 'separator'); m.appendChild(hr); return; }
+        if (it[0] === 'h') { const h = document.createElement('div'); h.className = 'dpm-h'; h.textContent = it[1]; m.appendChild(h); return; }
+        const [label, fn, href] = it;
+        const e = document.createElement(href ? 'a' : 'button'); e.className = 'dpm-i'; e.setAttribute('role', 'menuitem'); e.textContent = label;
+        if (href) e.href = href; else e.type = 'button';
+        e.addEventListener('click', (ev) => { m.hidden = true; btn.setAttribute('aria-expanded', 'false'); if (fn) { ev.preventDefault(); fn(); } });
+        m.appendChild(e);
+      });
+      if (window.htmx) htmx.process(m);
+      const r = btn.getBoundingClientRect(); m.hidden = false; m.style.right = ''; m.style.left = '';
+      m.style.zIndex = String(Math.max(60, +(pane()?.style.zIndex || 0) + 1));
+      m.style.top = (r.bottom + 4) + 'px';
+      if (r.left + 240 < innerWidth) m.style.left = Math.max(4, r.left) + 'px'; else m.style.right = Math.max(4, innerWidth - r.right) + 'px';
+      btn.setAttribute('aria-expanded', 'true'); m.querySelector('.dpm-i')?.focus();
+    };
+    document.addEventListener('click', (e) => { const n = e.target.closest?.('#dy-pane-tabs .dpt-new, #tb-new'); if (n) newMenu(n); });
+    const dropVt = (t) => { const i = vtabs.findIndex(v => v.kind === t.dataset.vkind && v.key === t.dataset.vkey); return i >= 0 ? vtabs.splice(i, 1)[0] : null; };
+    const toBg = (d) => { d.classList.add('dy-pane-bg'); d.classList.remove('dy-pm'); d.removeAttribute('aria-modal'); d.style.zIndex = ''; };
+    const activate = (d) => {
+      if (isHid()) { html.classList.remove('dy-pane-hide'); if (pane() === d) { layoutPane(); return; } }
+      const old = pane(); if (old === d) return;
+      if (old) toBg(old);
+      d.classList.remove('dy-pane-bg'); html.classList.remove('dy-pane-over'); layoutPane(); sync();
+      if (!d.contains(document.activeElement)) d.focus({ preventScroll: true });
+      markOpen();
+    };
+    document.addEventListener('click', (e) => {
+      const t = e.target.closest?.('#dy-pane-tabs .dpt'); if (!t) return;
+      if (t.dataset.vkind) {                              // tab ảo: × = bỏ; bấm = nạp lại vào hộp
+        if (e.target.closest('.dpt-x')) { dropVt(t); renderTabs(); } else { const v = vtabs.find(v => v.kind === t.dataset.vkind && v.key === t.dataset.vkey); if (v) openVt(v); }
+        return;
+      }
+      const d = document.getElementById(t.dataset.for); if (!d) return;
+      if (e.target.closest('.dpt-x')) d.close(); else activate(d);
+    });
+    document.addEventListener('auxclick', (e) => {      // bấm chuột giữa vào tab = đóng (như trình duyệt)
+      const t = e.target.closest?.('#dy-pane-tabs .dpt'); if (!t || e.button !== 1) return;
+      if (t.dataset.vkind) { dropVt(t); renderTabs(); return; }
+      document.getElementById(t.dataset.for)?.close();
+    });
+    const grip = () => {
+      let g = document.getElementById('dy-pane-grip');
+      if (!g) { g = document.createElement('div'); g.id = 'dy-pane-grip'; g.hidden = true; g.setAttribute('role', 'separator');
+        g.setAttribute('aria-orientation', 'vertical'); g.title = 'Kéo để đổi độ rộng khung · nhấp đúp = rộng / hẹp'; document.body.appendChild(g); }
+      return g;
+    };
+    const layoutPane = () => {
+      // khung đang xem bị gỡ khỏi trang (live refresh thay <main> có hộp Nhật ký) -> đưa tab nền mới nhất lên
+      if (!pane()) { const r = tabsOpen(); if (r.length) { r[r.length - 1].classList.remove('dy-pane-bg'); html.classList.remove('dy-pane-over'); } }
+      if (isHid()) {
+        if (!tabsOpen().length && !vtabs.length) html.classList.remove('dy-pane-hide');      // hết tab -> thôi trạng thái ẩn
+        else { html.classList.remove('dy-pane-on', 'dy-pane-narrow'); unPm(); grip().hidden = true; tabBar().hidden = true; addrBar().hidden = true;
+          syncCtl(); sync(); return; }
+      }
+      const p = pane(); html.classList.toggle('dy-pane-on', !!p); grip().hidden = !p;
+      // KHÔNG tự thu / mở menu trái khi mở / đóng khung (soát UX 2026-12-07: mở 1 video mà cả màn hình xô, mục menu đổi
+      // chỗ, đóng lại giật lần nữa) — menu giữ đúng lựa chọn của người dùng; thiếu chỗ thì khung đè lên trang
+      if (!p) { html.classList.remove('dy-pane-over', 'dy-pane-max', 'dy-pane-narrow'); renderTabs(); syncCtl(); return; }
+      const max = isMax(), w = max ? pgW() : paneW(), over = !max && pgW() - w < PANE_MIN_PAGE;
+      // MỞ RỘNG (người dùng 2026-12-07: "mở rộng thì thanh tab cũng nằm trên giống Claude"): khung phủ hết vùng trang,
+      // hàng tab VẪN ở thanh trên cùng (thay chỗ thanh trên); thanh Chạy tự động thành icon #nav-run ngay trên Cài đặt
+      if (max) maxLeft();
+      // đè lên trang: không cần chừa chỗ cho trang -> khung rộng gần hết vùng trang (đọc dễ hơn)
+      // (cửa sổ rất hẹp: không rộng quá vùng trang)
+      html.style.setProperty('--pane-w', (max ? pgW() : over ? Math.min(pgW() - 16, Math.max(w, Math.min(pgW() - 48, 900))) : w) + 'px');
+      if (over !== html.classList.contains('dy-pane-over')) {
+        html.classList.toggle('dy-pane-over', over);
+        // đè lên trang = hộp nổi thật (lớp mờ, Tab vòng trong khung); cạnh trang = không
+        if (over) { p.classList.add('dy-pm'); p.setAttribute('aria-modal', 'true'); p.style.zIndex = (z += 2);
+          if (!p.contains(document.activeElement)) p.focus({ preventScroll: true }); }
+        else { p.classList.remove('dy-pm'); p.removeAttribute('aria-modal'); p.style.zIndex = ''; }
+        sync();
+      }
+      // trang còn hẹp (< 640px) cạnh khung -> bảng video bớt thêm cột (Like, Thao tác) cho tên video đủ chỗ
+      html.classList.toggle('dy-pane-narrow', !over && !max && pgW() - w < 640);
+      renderTabs();       // sau khi khung có z-index (đè trang) -> hàng tab nổi trên lớp mờ
+      syncCtl();
+    };
+    // nút "Hiện bảng bên" ở thanh trên: chỉ khi đang ẩn mà còn tab
+    const syncCtl = () => { const t = document.getElementById('tb-pane'); if (t) t.hidden = !(isHid() && (tabsOpen().length || vtabs.length)); };
+    const setHide = (v) => {
+      if (v) { unPm(); html.classList.add('dy-pane-hide'); }
+      else html.classList.remove('dy-pane-hide');
+      layoutPane(); sync();
+      if (v) document.getElementById('tb-pane')?.focus({ preventScroll: true });
+      else { const q = pane(); if (q && !q.contains(document.activeElement)) q.focus({ preventScroll: true }); }
+    };
+    // chỗ bắt đầu hàng tab khi mở rộng = sau hàng góc trái (icon app, thu menu, ‹ ›) nếu hàng đó lấn sang vùng trang
+    const maxLeft = () => {
+      const k = document.querySelector('.dy-corner'), c = document.querySelector('.content');
+      const L = k && c ? Math.round(k.getBoundingClientRect().right - c.getBoundingClientRect().left + 8) : 0;
+      html.style.setProperty('--max-l', Math.max(0, L) + 'px');
+    };
+    const setMax = (v) => { unPm(); html.classList.toggle('dy-pane-max', v); layoutPane(); sync(); };
+    document.addEventListener('click', (e) => {
+      if (e.target.closest?.('#tb-pane')) { setHide(false); return; }
+      const b = e.target.closest?.('#dy-pane-tabs [data-pctl]'); if (!b) return;
+      // nút Hiện bảng bên đứng ĐÚNG chỗ nút Ẩn vừa bấm (như Claude: 1 nút bật / tắt ở 1 chỗ cố định)
+      if (b.dataset.pctl === 'hide') { const r = b.getBoundingClientRect();
+        html.style.setProperty('--tbp-r', Math.round(innerWidth - r.right) + 'px'); html.style.setProperty('--tbp-t', Math.round(r.top) + 'px');
+        setHide(true); }
+      else setMax(!isMax());
+    });
+    window.__dyPaneHide = setHide;
+    window.__dyPaneMax = (v) => setMax(v);
+    // nhấp đúp 1 tab = Mở rộng / Thu lại khung (như trình duyệt phóng to tab)
+    document.addEventListener('dblclick', (e) => {
+      const t = e.target.closest?.('#dy-pane-tabs .dpt'); if (!t || e.target.closest('.dpt-x')) return;
+      e.preventDefault(); setMax(!isMax());
+    });
+    window.__dyLayoutPane = layoutPane;
+    // đổi cỡ cửa sổ lúc đang ẩn: chỗ đo cũ không còn đúng -> về chỗ mặc định (= cuối hàng tab khi khung đứng cạnh trang)
+    addEventListener('resize', () => { if (isHid()) { html.style.removeProperty('--tbp-r'); html.style.removeProperty('--tbp-t'); } pane() && layoutPane(); });
+    document.addEventListener('dblclick', (e) => {
+      if (e.target.id !== 'dy-pane-grip') return;
+      const wide = Math.round(pgW() * 0.7);
+      try { if ((+localStorage.getItem(wKey()) || 0) >= wide - 20) localStorage.removeItem(wKey()); else localStorage.setItem(wKey(), wide); } catch (err) {}
+      layoutPane();
+    });
+    // kéo đổi độ rộng
+    document.addEventListener('pointerdown', (e) => {
+      if (e.target.id !== 'dy-pane-grip') return;
+      e.preventDefault(); const g = e.target; g.setPointerCapture(e.pointerId); html.classList.add('dy-pane-drag');
+      const right = document.querySelector('.content').getBoundingClientRect().right;
+      const mv = (ev) => { const page = pgW(); const w = Math.max(minW(), Math.min(right - ev.clientX, page - 360, 1100));
+        html.style.setProperty('--pane-w', w + 'px'); };
+      const up = (ev) => { g.removeEventListener('pointermove', mv); ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => g.removeEventListener(t, up));
+        html.classList.remove('dy-pane-drag');
+        try { localStorage.setItem(wKey(), parseInt(getComputedStyle(html).getPropertyValue('--pane-w'))); } catch (err) {}
+        layoutPane(); };
+      g.addEventListener('pointermove', mv); ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => g.addEventListener(t, up));
+    });
+    // ĐÓNG TAB ĐANG XEM (người dùng 2026-12-07: "tắt 1 tab thì giao diện nhảy rồi lại hiện lại"): trước đây hộp đóng
+    // hẳn (khung biến mất, trang giãn ra) rồi mới nạp tab ảo kế bên (khung hiện lại). Giờ chọn tab BÊN CẠNH (phải, không
+    // có thì trái) như trình duyệt: tab ảo cùng loại -> nạp thẳng vào hộp này, không đóng; tab khác -> đưa nó lên trước
+    // (tab ảo khác loại: chờ nạp xong) rồi mới đóng hộp này ở nền. Mọi đường đóng (×, Esc, chuột giữa, xoá video…) đều qua đây.
+    const nativeClose = HTMLDialogElement.prototype.close;
+    HTMLDialogElement.prototype.close = function (rv) {
+      if (!this.classList.contains('dy-pane') || this.classList.contains('dy-pane-bg') || !this.open) return nativeClose.call(this, rv);
+      const items = tabItems(), i = items.findIndex(it => it.d === this);
+      const nb = i < 0 ? null : (items[i + 1] || items[i - 1] || null);
+      if (!nb) return nativeClose.call(this, rv);
+      if (nb.d) { activate(nb.d); return nativeClose.call(this, rv); }       // this giờ là tab nền -> đóng không làm nhảy khung
+      if (nb.v.kind === this.id) { this.dataset.noStash = '1'; openVt(nb.v); return; }
+      const me = this;
+      Promise.resolve(openVt(nb.v)).finally(() => { if (me.open) nativeClose.call(me, rv); });
+    };
+    HTMLDialogElement.prototype.showModal = function () {
+      if (!this.matches(PM) || !document.querySelector('.topbar')) return native.call(this);
+      if (this.matches(PANE) && isHid()) { html.classList.remove('dy-pane-hide'); if (this.open && !this.classList.contains('dy-pane-bg')) { layoutPane(); return; } }
+      if (this.classList.contains('dy-pane-bg')) { activate(this); return; }    // tab nền -> đưa lên
+      if (this.open) return;
+      if (this.matches(PANE) && html.dataset.layout !== 'classic') {   // bố cục cũ: hộp nổi giữa vùng trang
+        const old = pane(); if (old && old !== this) toBg(old);
+        this.classList.add('dy-pane'); this.dataset.tabAt = this.dataset.pendAt || Date.now(); delete this.dataset.pendAt; if (!this.hasAttribute('tabindex')) this.tabIndex = -1;
+        this.show(); html.classList.remove('dy-pane-over'); layoutPane(); markOpen();
+        if (!this.contains(document.activeElement)) this.focus({ preventScroll: true });
+        return;
+      }
+      this.classList.add('dy-pm'); this.setAttribute('aria-modal', 'true'); this.style.zIndex = (z += 2);
+      if (!this.hasAttribute('tabindex')) this.tabIndex = -1;
+      this.show(); sync();
+    };
+    document.addEventListener('close', (e) => {
+      const d = e.target;
+      if (d.classList?.contains('dy-pane')) {
+        const wasAct = !d.classList.contains('dy-pane-bg');
+        d.classList.remove('dy-pane', 'dy-pane-bg');
+        if (wasAct) { const rest = tabsOpen(); if (rest.length) { const n = rest[rest.length - 1]; n.classList.remove('dy-pane-bg');
+          html.classList.remove('dy-pane-over');    // layoutPane đặt lại kiểu đè trang (lớp mờ, khoá Tab) cho khung mới
+          if (!n.contains(document.activeElement)) n.focus({ preventScroll: true }); } }   // đóng tab đang xem -> sang tab mở gần nhất
+        setTimeout(layoutPane, 0); markOpen();
+        // không còn hộp nào mở nhưng còn tab ảo -> mở tab ảo gần nhất (hàng tab không biến mất khi còn tab)
+        setTimeout(() => { if (!tabsOpen().length && vtabs.length) openVt(vtabs.reduce((m, t) => t.at > m.at ? t : m)); }, 0);   // sau các xử lý "close" khác (hộp video huỷ yêu cầu đang chờ)
+      }
+      if (!d.classList?.contains('dy-pm')) return;
+      d.classList.remove('dy-pm'); d.removeAttribute('aria-modal'); d.style.zIndex = ''; sync();
+    }, true);
+    // dòng đang mở trong khung bên phải được tô (cả sau khi trang tự vẽ lại)
+    const markOpen = () => {
+      const v = document.getElementById('vview'); const k = v && v.open && !v.classList.contains('dy-pane-bg') ? curKey(v) : '';
+      document.querySelectorAll('[data-vview].is-open').forEach(x => { if (x.dataset.vview !== k) x.classList.remove('is-open'); });
+      if (k) document.querySelectorAll('[data-vview="' + k + '"]').forEach(x => x.classList.add('is-open'));
+    };
+    window.__dyMarkOpen = markOpen;
+    // chuyển trang (hx-boost thay body) lúc đang mở hộp: hộp + lớp mờ mới đều đóng -> bỏ trạng thái cũ
+    document.addEventListener('htmx:afterSettle', () => { sync(); layoutPane(); markOpen(); });
+    // live refresh thay <main> có thể gỡ mất hộp Nhật ký đang là tab nền -> vẽ lại hàng tab
+    new MutationObserver(() => {
+      const b = document.getElementById('dy-pane-tabs'); if (!b || !b.dataset.sig) return;
+      if ([...b.querySelectorAll('.dpt[data-for]')].some(t => !document.getElementById(t.dataset.for)?.open)) layoutPane();
+    }).observe(document.body, { childList: true, subtree: true });
+    // bấm nền mờ = như bấm nền ::backdrop của hộp thật (các hộp tự đóng khi e.target === hộp)
+    document.addEventListener('click', (e) => {
+      if (e.target.id !== 'dy-veil') return;
+      const t = top(); if (t) t.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab' && !document.getElementById('dy-confirm')?.open) {   // Tab vòng trong hộp như hộp thật
+        const t = top(); if (!t || !t.contains(document.activeElement)) return;
+        const f = [...t.querySelectorAll('a[href], button, input:not([type=hidden]), select, textarea, [tabindex]:not([tabindex="-1"])')]
+          .filter(x => !x.disabled && x.getClientRects().length);
+        if (!f.length) { e.preventDefault(); return; }
+        const a = document.activeElement, first = f[0], last = f[f.length - 1];
+        if (e.shiftKey && (a === first || a === t)) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && a === last) { e.preventDefault(); first.focus(); }
+        return;
+      }
+      if (e.key !== 'Escape' || e.defaultPrevented || document.getElementById('dy-confirm')?.open ||
+          document.getElementById('tb-stat')?.open) return;          // ô Trạng thái đang mở: Esc chỉ đóng ô đó
+      const t = top() || (isHid() ? null : pane()); if (!t) return;
+      // khung bên phải (không đè trang): Esc chỉ đóng khi con trỏ đang ở trong khung hoặc không ở ô nào của trang
+      if (!t.classList.contains('dy-pm') && !t.contains(document.activeElement) && document.activeElement !== document.body
+          && !document.activeElement?.closest?.('[data-vview]')) return;
+      e.preventDefault();
+      if (t.dispatchEvent(new Event('cancel', { cancelable: true }))) t.close();
+    });
+    // con trỏ phím (Tab) không lọt xuống trang phía sau; thanh trên / menu / hộp khác thì được
+    document.addEventListener('focusin', (e) => {
+      const t = top(); if (!t || t.contains(e.target)) return;
+      if (e.target.closest?.('.topbar, nav.side, .winctl, dialog[open], #dy-pane-menu, #dy-pane-tabs, #dy-pane-addr')) return;
+      const f = [...t.querySelectorAll('[autofocus], input:not([type=hidden]), select, textarea, button, [href], [tabindex]:not([tabindex="-1"])')]
+        .find(x => !x.disabled && x.getClientRects().length);
+      (f || t).focus();
+    });
+  }
+  // TRÌNH DUYỆT TRONG KHUNG BÊN PHẢI (người dùng 2026-12-07 "tích hợp trình duyệt sang tab bên phải giống Claude"):
+  // hồ sơ ShardX chạy ẩn ở máy chủ (browser_view.py); khung nhận hình trang qua WebSocket, vẽ lên <canvas>, gửi lại
+  // chuột / phím / cuộn / chữ. Mỗi hồ sơ 1 tab (tab ảo như video). Gõ chữ qua 1 ô ẩn (textarea) để bộ gõ tiếng Việt
+  // (Unikey, Telex) chạy đúng: chữ = Input.insertText, phím điều khiển (Backspace, Enter, mũi tên, Ctrl+…) = phím thật.
+  if (!window.__dyBview) {
+    window.__dyBview = true;
+    let downS = null;                // phiên đang giữ chuột (nhả chuột ở ngoài khung vẫn báo nhả)
+    addEventListener('mouseup', (e) => { const s = downS; if (!s) return; downS = null;
+      send(s, { t: 'mouse', type: 'mouseReleased', ...s.pos(e), button: ['left', 'middle', 'right'][e.button] || 'left', buttons: e.buttons, count: e.detail || 1, mods: mods(e) }); });
+    const S = {};                    // pid -> phiên: { el, cv, ta, msg, ws, url, title, back, fwd, w, h, blob }
+    const dlg = () => document.getElementById('bview');
+    const active = () => { const d = dlg(); if (!d || !d.open || d.classList.contains('dy-pane-bg')) return null;
+      const el = d.querySelector('.bv'); return el ? S[el.dataset.tk] : null; };
+    // 1 hồ sơ có thể nhiều tab (nút "+" = tab mới, người dùng 2026-12-08): khoá tab = pid hoặc pid~N
+    const pidOf = (tk) => String(tk).split('~')[0];
+    const lastTk = {};               // pid -> tab dùng gần nhất của hồ sơ đó (link thường mở vào tab này)
+    const sOf = (pid) => S[lastTk[pid]] || S[pid];
+    const send = (s, m) => { if (s.ws && s.ws.readyState === 1) s.ws.send(JSON.stringify(m)); };
+    const mods = (e) => (e.altKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.metaKey ? 4 : 0) | (e.shiftKey ? 8 : 0);
+    const setMsg = (s, txt, err) => { s.msg.hidden = !txt; s.msg.classList.toggle('err', !!err);
+      s.msg.querySelector('span').textContent = txt || ''; s.msg.querySelector('button').hidden = !err; };
+    const addr = () => {               // thanh địa chỉ chung của khung = ô URL của tab đang xem
+      const s = active(), a = document.getElementById('dy-pane-addr'); if (!s || !a) return;
+      const inp = a.querySelector('.dpa-in');
+      let u = s.url && !s.url.startsWith('about:') ? s.url : ''; try { u = decodeURI(u); } catch (e) {}
+      if (inp && document.activeElement !== inp) inp.value = u;
+      const pf = a.querySelector('.dpa-prof');      // hồ sơ trình duyệt đang dùng — bấm = cài đặt hồ sơ
+      if (pf) { pf.querySelector('span').textContent = s.name || 'Hồ sơ'; pf.href = '/browsers/' + s.pid;
+        pf.title = 'Đang dùng hồ sơ trình duyệt: ' + (s.name || s.pid) + ' — bấm để mở cài đặt hồ sơ'; }
+      const b = a.querySelector('[data-pa=back]'), f = a.querySelector('[data-pa=fwd]');
+      if (b) b.disabled = !s.back; if (f) f.disabled = !s.fwd;
+      a.classList.toggle('loading', !!s.loading);
+    };
+    window.__dyBvAddr = addr;
+    const draw = (s) => {
+      const blob = s.blob; if (!blob || !s.el.isConnected || !s.el.offsetParent) return;
+      s.blob = null;
+      createImageBitmap(blob).then(bm => {
+        if (s.cv.width !== bm.width || s.cv.height !== bm.height) { s.cv.width = bm.width; s.cv.height = bm.height; }
+        // ảnh có thể nét hơn 1:1 (hồ sơ báo tỉ lệ điểm ảnh > 1) -> vẽ theo cỡ trang (điểm ảnh CSS) máy chủ báo
+        const k = s.w ? s.w / bm.width : 1;
+        s.cv.style.width = Math.round(bm.width * k) + 'px'; s.cv.style.height = Math.round(bm.height * k) + 'px';
+        s.cv.getContext('2d').drawImage(bm, 0, 0); bm.close();
+      }).catch(() => {});
+    };
+    const sizeOf = (s) => { const r = s.scr.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; };
+    const connect = (s, url) => {
+      setMsg(s, 'Đang mở hồ sơ ' + (s.name || '') + '…');
+      const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/browsers/' + s.pid + '/view'
+        + (url ? '?url=' + encodeURIComponent(url) : s.hold ? '?hold=1' : ''));
+      s.hold = false;
+      ws.binaryType = 'blob'; s.ws = ws;
+      ws.onopen = () => { const z = sizeOf(s); if (z.w > 100) send(s, { t: 'size', ...z }); };
+      ws.onmessage = (ev) => {
+        if (typeof ev.data !== 'string') { s.blob = ev.data; draw(s); return; }
+        let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+        if (m.t === 'meta') { s.w = m.w; s.h = m.h; }
+        else if (m.t === 'state') {
+          Object.assign(s, { url: m.url, title: m.title, back: m.back, fwd: m.fwd });
+          let host = ''; try { host = new URL(m.url).hostname.replace(/^www\./, ''); } catch (e) {}
+          s.el.dataset.tabName = (m.title && m.title !== m.url ? m.title : host) || s.name;
+          s.el.title = m.url || '';
+          addr(); window.__dyLayoutPane?.();
+        }
+        else if (m.t === 'loading') { s.loading = m.on; addr(); }
+        else if (m.t === 'passkey') {   // hộp passkey của Windows (passkey.py) — báo ngay trên đầu tab
+          clearTimeout(s.pkT); const b = s.pk, t = b.querySelector('span');
+          b.className = 'bv-pk ' + m.st; b.hidden = m.st === 'off';
+          t.textContent = m.st === 'wait' ? 'Xác nhận passkey cho ' + (m.host || 'trang này') + ' trong hộp Windows Security'
+            : m.st === 'ok' ? 'Đã xác nhận passkey' : 'Passkey chưa xong — thử lại hoặc chọn cách đăng nhập khác trên trang';
+          if (m.st === 'ok') s.pkT = setTimeout(() => { b.hidden = true; }, 2000);
+        }
+        else if (m.t === 'status') setMsg(s, m.msg);
+        else if (m.t === 'error') setMsg(s, m.msg, true);
+      };
+      ws.onclose = () => { if (s.ws === ws) { s.ws = null; if (S[s.tk] === s && s.msg.hidden) setMsg(s, 'Mất kết nối với hồ sơ', true); } };
+    };
+    const make = (tk, name, url, hold) => {
+      const pid = pidOf(tk);
+      const el = document.createElement('div'); el.className = 'bv'; el.dataset.pid = pid; el.dataset.tk = tk; el.dataset.tabName = name || 'Trình duyệt';
+      el.innerHTML = '<div class="bv-cap" hidden></div><div class="bv-pk" role="status" hidden><span></span><button type="button" class="dpa-b" aria-label="Ẩn" title="Ẩn">×</button></div><div class="bv-scr"><canvas class="bv-cv"></canvas><textarea class="bv-ta" aria-label="Gõ vào trang"'
+        + ' autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>'
+        + '<div class="bv-msg" hidden><span></span> <button type="button" class="btn sm" hidden>Mở lại</button></div></div>';
+      const s = S[tk] = { pid, tk, name, el, scr: el.querySelector('.bv-scr'), cv: el.querySelector('canvas'),
+        ta: el.querySelector('textarea'), msg: el.querySelector('.bv-msg'), cap: el.querySelector('.bv-cap'), pk: el.querySelector('.bv-pk') };
+      s.pk.querySelector('button').addEventListener('click', () => { s.pk.hidden = true; });
+      s.msg.querySelector('button').addEventListener('click', () => { try { s.ws?.close(); } catch (e) {} connect(s, s.url); });
+      const pos = (e) => { const r = s.cv.getBoundingClientRect(), k = r.width ? (s.w || s.cv.width) / r.width : 1;
+        return { x: Math.round((e.clientX - r.left) * k), y: Math.round((e.clientY - r.top) * k) }; };
+      const BTN = ['left', 'middle', 'right'];
+      let mv = null;
+      s.pos = pos;
+      s.cv.addEventListener('mousedown', (e) => { e.preventDefault(); s.ta.focus({ preventScroll: true }); downS = s;
+        send(s, { t: 'mouse', type: 'mousePressed', ...pos(e), button: BTN[e.button] || 'left', buttons: e.buttons, count: e.detail || 1, mods: mods(e) }); });
+      s.cv.addEventListener('mousemove', (e) => {
+        if (mv) { mv = e; return; } mv = e;
+        setTimeout(() => { const x = mv; mv = null; if (!x) return;
+          send(s, { t: 'mouse', type: 'mouseMoved', ...pos(x), button: x.buttons & 1 ? 'left' : 'none', buttons: x.buttons, mods: mods(x) }); }, 33);
+      });
+      s.cv.addEventListener('contextmenu', (e) => e.preventDefault());
+      s.cv.addEventListener('wheel', (e) => { e.preventDefault();
+        const k = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1;
+        send(s, { t: 'wheel', ...pos(e), dx: e.deltaX * k, dy: e.deltaY * k, mods: mods(e) }); }, { passive: false });
+      // phím: chữ thường đi qua ô ẩn (input / dán / bộ gõ); phím điều khiển + tổ hợp Ctrl / Alt gửi thẳng
+      // phím chữ thường vẫn gửi keydown / keyup KHÔNG kèm chữ (trang bắt phím tắt: Space dừng video, / mở tìm…),
+      // còn chữ đi qua ô ẩn -> không gõ 2 lần, bộ gõ tiếng Việt vẫn đúng
+      const ctl = (e) => e.key.length > 1 || e.ctrlKey || e.altKey || e.metaKey;
+      s.ta.addEventListener('keydown', (e) => {
+        if (e.isComposing || e.key === 'Process' || e.key === 'Unidentified' || e.key === 'Dead') return;
+        if ((e.ctrlKey || e.metaKey) && (e.key === 'v' || e.key === 'V')) return;      // dán: sự kiện paste lo
+        if (!ctl(e)) { e.stopPropagation(); send(s, { t: 'key', type: 'keyDown', key: e.key, code: e.code, kc: e.keyCode, mods: mods(e), text: '' }); return; }
+        e.preventDefault(); e.stopPropagation();
+        send(s, { t: 'key', type: 'keyDown', key: e.key, code: e.code, kc: e.keyCode, mods: mods(e),
+          text: (e.ctrlKey || e.metaKey || e.altKey) ? '' : (e.key === 'Tab' ? '\t' : '') });
+      });
+      s.ta.addEventListener('keyup', (e) => { if (e.isComposing || e.key === 'Process' || e.key === 'Unidentified') return; if (ctl(e)) e.preventDefault();
+        send(s, { t: 'key', type: 'keyUp', key: e.key, code: e.code, kc: e.keyCode, mods: mods(e) }); });
+      s.ta.addEventListener('input', (e) => { if (e.isComposing) return; const v = s.ta.value; s.ta.value = ''; if (v) send(s, { t: 'text', text: v }); });
+      s.ta.addEventListener('compositionend', () => { const v = s.ta.value; s.ta.value = ''; if (v) send(s, { t: 'text', text: v }); });
+      s.ta.addEventListener('paste', (e) => { e.preventDefault(); const v = e.clipboardData?.getData('text') || ''; if (v) send(s, { t: 'text', text: v }); });
+      let rt = 0;
+      s.ro = new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => { const z = sizeOf(s); if (z.w > 100 && z.h > 80) send(s, { t: 'size', ...z }); }, 150); });
+      s.ro.observe(s.scr);
+      s.hold = !!hold;            // đăng nhập đang điều khiển tab: không mở Google
+      connect(s, url);
+      return s;
+    };
+    // đi tới link trong phiên đã có: đang nối -> chờ nối xong; mất kết nối -> nối lại thẳng tới link
+    const go = (s, url) => {
+      if (s.ws && s.ws.readyState === 1) send(s, { t: 'go', url });
+      else if (s.ws && s.ws.readyState === 0) s.ws.addEventListener('open', () => send(s, { t: 'go', url }), { once: true });
+      else { try { s.ws?.close(); } catch (e) {} connect(s, url); }
+    };
+    // mở hồ sơ trong khung: đang là tab ảo -> gắn lại; chưa có -> tab mới
+    // fresh = nút "+": luôn tab MỚI (pid~N) dù hồ sơ đã có tab; không fresh = tab dùng gần nhất của hồ sơ
+    const open = window.__dyOpenBrowser = (key, name, url, hold, fresh) => {
+      const d = dlg(); if (!d || !/^[0-9a-f]{32}(~\d+)?$/.test(key)) return;
+      const pid = pidOf(key), PT = window.__dyPaneTabs;
+      let tk = key;
+      if (fresh) { if (S[pid] || PT?.has('bview', pid)) { let n = 2; while (S[pid + '~' + n] || PT?.has('bview', pid + '~' + n)) n++; tk = pid + '~' + n; } }
+      else if (key === pid && lastTk[pid] && (S[lastTk[pid]] || PT?.has('bview', lastTk[pid]))) tk = lastTk[pid];
+      lastTk[pid] = tk;
+      const s0 = S[tk];
+      if (s0 && !url && PT?.restore('bview', tk)) return;
+      if (s0 && d.open && d.contains(s0.el)) { d.showModal(); if (url) go(s0, url); return; }
+      PT?.swap('bview', tk);
+      const s = s0 || make(tk, name, url, hold);
+      if (s0 && url) go(s0, url);
+      d.replaceChildren(s.el); d.dataset.key = tk;
+      d.showModal(); window.__dyLayoutPane?.();
+      setTimeout(() => { s.ta.focus({ preventScroll: true }); const z = sizeOf(s); if (z.w > 100) send(s, { t: 'size', ...z }); s.blob = s.blob || null; }, 50);
+    };
+    // CAPTCHA DOUYIN TRONG KHUNG (người dùng 2026-12-08 "hiển thị thẳng bản dịch trong trình duyệt thay vì pop-up nổi"):
+    // tab đang xem hỏi /captcha/bar 3 s / lần (máy chủ chỉ trả cho hồ sơ Douyin khi có captcha) -> thanh dịch trên đầu tab,
+    // vẽ bằng giao diện dytool, không chèn vào trang douyin.com. × = ẩn tới khi Douyin đổi câu hỏi.
+    const capPoll = async () => {
+      const s = active(); if (!s || document.hidden) return;
+      let h = '';
+      try { const r = await fetch('/captcha/bar?pid=' + s.pid + (s.capDemo ? '&demo=' + s.capDemo : ''), { headers: { 'X-Live': '1' } });
+        if (r.ok) h = (await r.text()).trim(); } catch (e) { return; }
+      // đọc qua DOM (đã giải mã &amp; …) — cùng cách nút × đọc dataset, không thì câu có & < > " không bao giờ khớp
+      const tq = document.createElement('template'); tq.innerHTML = h || '';
+      const q = tq.content.querySelector('[data-cap-q]')?.dataset.capQ || '';
+      if (h && s.capHide !== undefined && s.capHide !== q) s.capHide = undefined;     // câu hỏi mới -> hiện lại
+      const show = !!h && s.capHide === undefined;
+      if (show && s.capSig !== h) { s.capSig = h; s.cap.innerHTML = h; if (window.htmx) htmx.process(s.cap); }
+      if (s.cap.hidden === show) s.cap.hidden = !show;
+      if (!h) s.capSig = '';
+    };
+    setInterval(capPoll, 3000);
+    document.addEventListener('click', (e) => {
+      const x = e.target.closest?.('.bv-cap [data-cap-x]'), dm = e.target.closest?.('.bv-cap [data-cap-demo]');
+      const s = active(); if (!s || (!x && !dm)) return;
+      if (x) { s.capHide = s.cap.querySelector('[data-cap-q]')?.dataset.capQ || ''; s.cap.hidden = true; return; }
+      s.capDemo = +dm.dataset.capDemo; s.capSig = ''; capPoll();
+    });
+    // máy chủ báo mở Douyin trong khung (nút Mở Douyin / Hướng dẫn captcha): đã có tab Douyin -> chỉ đưa lên, không đi
+    // trang khác (đang hiện captcha thì mất câu đang giải)
+    document.body.addEventListener('dy-captcha-pane', (e) => {
+      const v = e.detail || {}; if (!v.pid) return;
+      const had = !!sOf(v.pid);
+      open(v.pid, v.name, had ? '' : v.url);
+      const sv = sOf(v.pid); if (sv) { sv.capDemo = v.demo || 0; sv.capHide = undefined; sv.capSig = ''; }
+      setTimeout(capPoll, 600);
+    });
+    // có captcha (dytool tự phát hiện lúc quét / thấy trong trang) -> tự mở tab Douyin 1 lần mỗi đợt; người dùng đóng tab
+    // thì thôi tới đợt sau. Hỏi 4 s / lần khi cửa sổ đang hiện = báo máy chủ app đang mở -> máy chủ không bật cửa sổ nổi
+    if (document.documentElement.dataset.layout !== 'classic') {
+      let was = false;
+      const st = async () => {
+        if (document.hidden) return;
+        let j; try { j = await (await fetch('/captcha/pane-state', { headers: { 'X-Live': '1' } })).json(); } catch (e) { return; }
+        if (!j.active) { was = false; return; }
+        if (was) return;
+        was = true;
+        const k = 'dy-cap-' + (j.since || 'seen');
+        try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, '1'); } catch (e) {}
+        const s0 = sOf(j.pid);
+        if (s0 && active() === s0) return;
+        open(j.pid, j.name, s0 ? '' : j.url);
+        setTimeout(capPoll, 600);
+      };
+      setInterval(st, 4000); setTimeout(st, 1500);
+    }
+    window.__dyBvCmd = (c) => {
+      const s = active(); if (!s) return;
+      if (c === 'copy') { if (s.url) navigator.clipboard?.writeText(s.url).then(() => window.__dyToast?.('Đã chép địa chỉ', true)); return; }
+      if (c === 'reload' && !s.ws) { connect(s, s.url); return; }
+      send(s, { t: c === 'reload' && s.loading ? 'stop' : c });
+    };
+    document.addEventListener('submit', (e) => {
+      if (!e.target.matches?.('#dy-pane-addr .dpa-form')) return;
+      e.preventDefault(); const s = active(), inp = e.target.querySelector('input');
+      if (s && inp.value.trim()) { send(s, { t: 'go', url: inp.value.trim() }); inp.blur(); s.ta.focus({ preventScroll: true }); }
+    }, true);
+    document.addEventListener('focusin', (e) => { if (e.target.matches?.('#dy-pane-addr .dpa-in')) e.target.select(); });
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest?.('[data-bview]'); if (!b) return;
+      e.preventDefault(); open(b.dataset.bview, b.dataset.bviewName || '', b.dataset.bviewUrl || '', b.hasAttribute('data-bview-hold'));
+    });
+    // MỌI link ra ngoài bấm trong app -> mở trong khung bằng hồ sơ hợp với link (máy chủ chọn: Douyin / tài khoản
+    // Facebook, TikTok / "dytool mặc định"). Ctrl / Shift / chuột giữa / data-ext = trình duyệt mặc định như cũ.
+    const extLink = (a) => {
+      if (!a || a.hasAttribute('download') || a.closest('[data-ext]')) return null;
+      let u; try { u = new URL(a.getAttribute('href') || '', location.href); } catch (e) { return null; }
+      return /^https?:$/.test(u.protocol) && u.host !== location.host ? u.href : null;
+    };
+    const pageHint = (a) => {
+      const k = a.closest('[data-vview]')?.dataset.vview || a.closest('.vv[data-vkey]')?.dataset.vkey
+        || document.querySelector('#vview[open]:not(.dy-pane-bg) .vv[data-vkey]')?.dataset.vkey || '';
+      const m = /^(\d+):/.exec(k) || /^\/pages\/(\d+)/.exec(location.pathname)
+        || /^(\d+)$/.exec(a.closest('[data-page-id]')?.dataset.pageId || '');
+      return m ? +m[1] : 0;
+    };
+    window.__dyOpenLink = (url, hint, fresh) => fetch('/browsers/link', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url, page: hint || 0 }) })
+      .then(r => r.ok ? r.json() : r.text().then(t => { throw new Error(t || 'Không mở được link'); }))
+      .then(j => open(j.pid, j.name, url, false, !!fresh))
+      .catch(e => window.__dyToast ? window.__dyToast(e.message || String(e)) : alert(e.message || e));
+    document.addEventListener('click', (e) => {
+      if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      const a = e.target.closest?.('a[href]'), url = extLink(a); if (!url) return;
+      e.preventDefault(); e.stopPropagation();
+      window.__dyOpenLink(url, pageHint(a));
+    }, true);
+    // tab đóng hẳn (× / Đóng các tab khác / bỏ tab ảo) -> ngắt kết nối, máy chủ tự tắt hồ sơ nếu khung đã mở nó
+    setInterval(() => {
+      const d = dlg();
+      Object.values(S).forEach(s => {
+        const shown = d && d.open && d.contains(s.el);
+        if (shown || window.__dyPaneTabs?.has('bview', s.tk)) { if (shown) draw(s); return; }
+        try { s.ws?.close(); } catch (e) {} s.ro?.disconnect(); if (downS === s) downS = null; delete S[s.tk]; if (lastTk[s.pid] === s.tk) delete lastTk[s.pid];
+      });
+    }, 400);
+  }
+  // máy chủ vừa mở hồ sơ để đăng nhập trong khung (cookie dy-bview = "<pid>|<tên>") -> mở tab trình duyệt
+  (function () {
+    const m = /(?:^|;\s*)dy-bview=([^;]+)/.exec(document.cookie); if (!m) return;
+    document.cookie = 'dy-bview=; Max-Age=0; path=/; SameSite=Strict';
+    let [pid, name] = decodeURIComponent(m[1]).split('|');
+    try { name = decodeURIComponent(name || ''); } catch (e) {}
+    // chạy lúc htmx đang thay trang: hộp #bview (hx-preserve) tạm rời trang -> showModal lỗi, khung không mở, hồ sơ ẩn
+    // bị tắt và tiến trình đăng nhập tự mở cửa sổ riêng. Chờ trang gắn xong rồi mới mở.
+    let n = 0;
+    const go = () => { const d = document.getElementById('bview');
+      if ((!d || !d.isConnected || !window.__dyOpenBrowser) && n++ < 40) { setTimeout(go, 50); return; }
+      window.__dyOpenBrowser?.(pid, name || 'Đăng nhập', '', true); };
+    setTimeout(go, 0);
+  })();
+  if (!window.__dyTick) {
+    window.__dyTick = true;
+    const fmt = (n, long) => long ? (n >= 60 ? Math.floor(n / 60) + ' phút ' + (n % 60) + 's' : n + 's')
+                                   : Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
+    const tick = () => {
+      if (document.hidden) return;
+      const now = Date.now();
+      document.querySelectorAll('[data-tick]').forEach(el => {
+        if (!el.dataset.tickAt) el.dataset.tickAt = now;
+        const n = (+el.dataset.tick || 0) + Math.floor((now - +el.dataset.tickAt) / 1000);
+        const t = fmt(n, el.dataset.tickFmt === 'long'); if (el.textContent !== t) el.textContent = t;
+      });
+    };
+    setInterval(tick, 250); document.addEventListener('htmx:afterSettle', tick);
+  }
+  if (!window.__dySideFold) {
+    window.__dySideFold = true;
+    const syncFold = () => { const m = document.documentElement.classList.contains('side-min');
+      document.querySelectorAll('[data-side-fold]').forEach(b => { const t = m ? 'Mở rộng menu' : 'Thu gọn menu';
+        b.title = t; b.setAttribute('aria-label', t); b.setAttribute('aria-expanded', m ? 'false' : 'true'); }); };
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('[data-side-fold]')) return;
+      const m = document.documentElement.classList.toggle('side-min');
+      try { localStorage.setItem('dy-side-min', m ? '1' : '0'); } catch (err) {}
+      syncFold(); window.__dyLayoutPane?.();      // vùng trang đổi rộng -> khung tính lại (đè / cạnh trang)
+    });
+    document.addEventListener('htmx:afterSettle', syncFold); syncFold();
+  }
+  // "+ Việc mới" (menu trái): danh sách nổi đặt cạnh nút (position: fixed — menu tự cuộn sẽ cắt mất nếu để absolute);
+  // bấm ra ngoài / chọn 1 mục / Esc = đóng
+  if (!window.__dyNavNew) {
+    window.__dyNavNew = true;
+    const place = (d) => {
+      const s = d.querySelector('summary').getBoundingClientRect(), pop = d.querySelector('.nav-new-pop');
+      const narrow = document.querySelector('nav.side').offsetWidth < 100;
+      pop.style.top = (narrow ? s.top : s.bottom + 4) + 'px';
+      pop.style.left = (narrow ? s.right + 8 : s.left) + 'px';
+    };
+    document.addEventListener('toggle', (e) => {
+      if (e.target.id === 'nav-new' && e.target.open) place(e.target);
+    }, true);
+    // bố cục đổi (cửa sổ đổi cỡ, thu / mở menu): danh sách position: fixed sẽ lệch khỏi nút -> đóng
+    const shut = () => { const d = document.getElementById('nav-new'); if (d && d.open) d.open = false; };
+    addEventListener('resize', shut);
+    document.addEventListener('click', (e) => { if (e.target.closest?.('[data-side-fold]')) shut(); }, true);
+    document.addEventListener('click', (e) => {
+      const d = document.getElementById('nav-new'); if (!d || !d.open) return;
+      if (!d.contains(e.target) || e.target.closest('.nav-new-pop a, .nav-new-pop button')) d.open = false;
+    });
+    document.addEventListener('keydown', (e) => {
+      const d = document.getElementById('nav-new');
+      if (e.key === 'Escape' && d && d.open) { e.preventDefault(); e.stopPropagation(); d.open = false; d.querySelector('summary').focus(); }
+    }, true);
+  }
   if (!window.__dyTheme) {
     window.__dyTheme = true;
     const mark = () => {
       const cur = document.documentElement.dataset.theme || 'auto';
       document.querySelectorAll('[data-theme-set]').forEach(b => b.setAttribute('aria-pressed', b.dataset.themeSet === cur));
     };
+
     document.addEventListener('click', (e) => {
       const b = e.target.closest('[data-theme-set]'); if (!b) return;
       const v = b.dataset.themeSet, root = document.documentElement;
@@ -297,6 +1540,22 @@
     });
     document.addEventListener('htmx:afterSettle', mark);
     mark();
+  }
+  if (!window.__dyLayout) {
+    window.__dyLayout = true;
+    const markLay = () => { const lay = document.documentElement.dataset.layout || 'new';
+      document.querySelectorAll('[data-layout-set]').forEach(b => b.setAttribute('aria-pressed', b.dataset.layoutSet === lay)); };
+    // Bố cục mới (kiểu Claude: khung chi tiết bên phải, khối phẳng) / cũ (hộp nổi giữa trang, thẻ có viền) — người dùng 2026-12-07
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-layout-set]'); if (!b) return;
+      const v = b.dataset.layoutSet;
+      if ((document.documentElement.dataset.layout || 'new') === v) return;
+      try { v === 'classic' ? localStorage.setItem('dy-layout', 'classic') : localStorage.removeItem('dy-layout'); } catch (err) {}
+      document.cookie = 'dy-layout=' + (v === 'classic' ? 'classic' : 'new') + '; path=/; max-age=31536000; samesite=lax';
+      location.reload();         // máy chủ vẽ lại theo bố cục (thẻ Chạy tự động ở menu / thanh trên)
+    });
+    document.addEventListener('htmx:afterSettle', markLay);
+    markLay();
   }
   // App desktop không thanh tiêu đề: 3 nút cửa sổ + màu viền đổi kích thước theo nền trang (sáng / tối).
   // pywebview gắn window.pywebview.api sau khi trang tải -> sự kiện pywebviewready. Mở bằng trình duyệt thường: không có gì.
@@ -331,29 +1590,148 @@
     document.addEventListener('click', (e) => { if (e.target.closest('[data-theme-set]')) syncBg(); });
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncBg);
   }
+  // HOẠT ĐỘNG (kế hoạch UI/UX đợt B): window.__dyAct(tab, {page, toggle}) mở khung #runpop ở tab run / log / upd.
+  // Nhật ký: hỏi lại 5 s / lần khi tab đang hiện; Cập nhật: nạp khi mở tab, xoá khi rời tab (_updates.html tự hỏi lại).
+  if (!window.__dyActJs) {
+    window.__dyActJs = true;
+    const D = () => document.getElementById('runpop');
+    const wait = '<p class="muted" style="padding:20px 22px">Đang tải…</p>';
+    const loadLog = () => { const s = document.getElementById('act-log-page');
+      htmx.ajax('GET', '/partials/log?page=' + (s ? s.value : 0), { target: '#act-log', swap: 'innerHTML' }); };
+    const sel = (tab) => {
+      const d = D(); if (!d) return;
+      d.querySelectorAll('[data-act-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.actTab === tab ? 'true' : 'false'));
+      d.querySelectorAll('[data-act-panel]').forEach(p => { p.hidden = p.dataset.actPanel !== tab; });
+      d.dataset.tab = tab;
+      const up = document.getElementById('updpop-body');
+      if (tab === 'run') { const b = document.getElementById('runpop-body'); if (!b.innerHTML.trim()) b.innerHTML = wait; htmx.trigger(b, 'runpop-open'); }
+      if (tab === 'log') { const l = document.getElementById('act-log'); if (!l.innerHTML.trim()) l.innerHTML = wait; loadLog(); }
+      if (tab === 'upd') { up.innerHTML = '<div class="chset-wait"><span class="spin" aria-hidden="true"></span> Đang kiểm tra bản mới…</div>';
+        htmx.ajax('GET', '/partials/updates', { target: '#updpop-body', swap: 'innerHTML' }); }
+      else if (up) up.innerHTML = '';
+    };
+    window.__dyAct = (tab, o) => {
+      o = o || {}; const d = D(); if (!d) return;
+      window.__dyNrPop?.(false);
+      if (o.page !== undefined) { const s = document.getElementById('act-log-page'); if (s) s.value = String(o.page); }
+      const shown = d.open && !d.classList.contains('dy-pane-bg') && !document.documentElement.classList.contains('dy-pane-hide');
+      if (o.toggle && shown && (d.dataset.tab || 'run') === tab) { d.close(); return; }   // bấm lại icon = đóng
+      try { d.showModal(); } catch (_) { /* đang mở */ }
+      sel(tab);
+    };
+    document.addEventListener('click', (e) => {
+      const t = e.target.closest?.('[data-act-tab]'); if (t) { sel(t.dataset.actTab); return; }
+      if (e.target.closest?.('[data-act-close], #runpop [data-upd-close]')) { D()?.close(); return; }
+      const a = e.target.closest?.('[data-act]'); if (a) { e.preventDefault(); window.__dyAct(a.dataset.act, a.dataset.actPage ? { page: a.dataset.actPage } : {}); }
+    });
+    document.addEventListener('change', (e) => { if (e.target.id === 'act-log-page') loadLog(); });
+    document.addEventListener('close', (e) => { if (e.target?.id === 'runpop') { const up = document.getElementById('updpop-body'); if (up) up.innerHTML = ''; } }, true);
+    setInterval(() => { const d = D(); if (!document.hidden && d?.open && d.dataset.tab === 'log' && !d.classList.contains('dy-pane-bg')) loadLog(); }, 5000);
+  }
   // Hộp Chạy tự động: bấm thẻ Chạy tự động (trừ công tắc) -> mở <dialog id="runpop">, nạp ngay rồi tự hỏi lại 2 s / lần.
   // Bấm ra ngoài hộp (nền mờ) = đóng.
   if (!window.__dyRunpop) {
     window.__dyRunpop = true;
     document.addEventListener('click', (e) => {
-      const card = e.target.closest('.run-card');
-      if (card && (e.target.closest('[data-runpop]') || !e.target.closest('button, a, input'))) {
+      const card = e.target.closest('.run-top, .run-card, .nr-pop');
+      if (card && (e.target.closest('[data-runpop]') || (!card.matches('.nr-pop') && !e.target.closest('button, a, input')))) {
+        window.__dyNrPop?.(false);
         const d = document.getElementById('runpop'), b = document.getElementById('runpop-body');
-        if (!d || d.open) return;
+        if (!d) return;
+        if (d.classList.contains('dy-pane-bg') || (d.open && document.documentElement.classList.contains('dy-pane-hide'))) { d.showModal(); return; }   // tab nền / bảng bên đang ẩn -> đưa lên
+        if (d.open) { d.close(); return; }                   // bấm lại thanh = đóng hộp (thanh trên vẫn bấm được khi hộp mở)
         if (!b.innerHTML.trim()) b.innerHTML = '<p class="muted" style="padding:20px 22px">Đang tải…</p>';
-        d.showModal(); htmx.trigger(b, 'runpop-open');
+        window.__dyAct ? window.__dyAct('run') : (d.showModal(), htmx.trigger(b, 'runpop-open'));
         return;
       }
       if (e.target.id === 'runpop') e.target.close();
     });
+  }
+  // icon Chạy tự động trong menu (#nav-run, ngay trên Cài đặt): chép trạng thái + tiến độ từ thanh #runcard
+  if (!window.__dyNavRun) {
+    window.__dyNavRun = true;
+    const sync = () => {
+      const n = document.getElementById('nav-run'), rc = document.getElementById('runcard'), rt = rc && rc.querySelector('.rt');
+      if (!n || !rt) return;
+      const busy = rt.classList.contains('busy'), bar = rc.querySelector('.rt-bar.det > span');
+      const pct = busy && bar ? parseFloat(bar.style.width) || 0 : null;
+      const lvl = rt.classList.contains('last-err') || rt.classList.contains('sys-err') ? 'err' : rt.classList.contains('sys-warn') ? 'warn' : '';
+      n.classList.toggle('busy', busy); n.classList.toggle('det', pct !== null); n.classList.toggle('auto-on', rt.classList.contains('on'));
+      n.dataset.lvl = lvl; n.style.setProperty('--p', pct === null ? 0 : pct);
+      const sub = (rc.querySelector('.rt-sub')?.textContent || '').replace(/\s+/g, ' ').trim(), tm = (rc.querySelector('.rt-time')?.textContent || '').trim();
+      const st = rt.classList.contains('on') ? 'Đang bật' : 'Đang tắt';
+      const line = [busy ? '' : st, sub, tm].filter(Boolean).join(' · ');
+      const s2 = n.querySelector('.nr-s'); if (s2.textContent !== line) s2.textContent = line;
+      // chữ dưới icon (menu thu gọn): bước "2/5" > "40%" > thời gian; rảnh = "Tự động"
+      let mini = 'Tự động';
+      if (busy) { const m = tm.match(/^(\d+\/\d+)/) || tm.match(/(\d+%)/); mini = m ? m[1] : (tm.split('·').pop().trim() || (pct !== null ? Math.round(pct) + '%' : 'Đang làm')); }
+      const mi = n.querySelector('.nr-mini'); if (mi && mi.textContent !== mini) mi.textContent = mini;
+      const t = 'Chạy tự động: ' + st.toLowerCase() + (busy && line ? ' — ' + line : '');
+      if (n.title !== t) n.title = t;
+    };
+    let mo = null;
+    const watch = () => { const rc = document.getElementById('runcard'); if (!rc) return;
+      if (!rc.__dyNr) { rc.__dyNr = true; mo = mo || new MutationObserver(sync); mo.observe(rc, { subtree: true, childList: true, attributes: true, characterData: true }); }
+      sync(); };
+    watch(); document.addEventListener('htmx:afterSettle', watch);
+
+    // ô nổi: bấm icon = mở / đóng; đặt cạnh icon (menu mở hay thu), đáy ô ngang đáy icon; bấm ra ngoài / Esc = đóng
+    const pop = (v) => {
+      const o = document.getElementById('nr-pop'), n = document.getElementById('nav-run'); if (!o || !n) return;
+      if (v === undefined) v = o.hidden;
+      o.hidden = !v; n.setAttribute('aria-expanded', v ? 'true' : 'false'); n.classList.toggle('open', v);
+      if (!v) return;
+      const r = n.getBoundingClientRect(), side = document.querySelector('nav.side')?.getBoundingClientRect();
+      o.style.left = Math.round((side ? side.right : r.right) + 8) + 'px';
+      const bot = Math.max(8, Math.round(innerHeight - r.bottom));
+      o.style.bottom = bot + 'px'; o.style.maxHeight = (innerHeight - bot - 8) + 'px';
+      const b = o.querySelector('#nr-body');
+      if (b && !b.innerHTML.trim()) b.innerHTML = '<p class="muted" style="padding:20px 22px">Đang tải…</p>';
+      if (b) htmx.trigger(b, 'nr-open');
+      o.focus({ preventScroll: true });
+    };
+    window.__dyNrPop = pop;
+    document.addEventListener('click', (e) => {
+      if (e.target.closest?.('#nav-run')) { window.__dyAct?.('run', { toggle: true }); return; }
+      const o = document.getElementById('nr-pop');
+      if (o && !o.hidden && !e.target.closest?.('#nr-pop') && !e.target.closest?.('#dy-confirm')) pop(false);
+    });
+    document.addEventListener('keydown', (e) => {
+      const o = document.getElementById('nr-pop');
+      if (e.key === 'Escape' && o && !o.hidden && !document.querySelector('#dy-confirm[open]')) { e.preventDefault(); e.stopPropagation(); pop(false); document.getElementById('nav-run')?.focus(); }
+    }, true);
+    addEventListener('resize', () => pop(false));
+    document.addEventListener('click', (e) => { if (e.target.closest?.('[data-side-fold]')) pop(false); });
+  }
+  // nút Quay lại / Tới ở đầu thanh trên
+  if (!window.__dyHist) {
+    window.__dyHist = true;
+    const nav = window.navigation;
+    const upd = () => {
+      const h = document.getElementById('tb-hist'); if (!h) return;
+      const bk = h.querySelector('[data-hist=back]'), fw = h.querySelector('[data-hist=forward]');
+      if (nav && 'canGoBack' in nav) { bk.disabled = !nav.canGoBack; fw.disabled = !nav.canGoForward; }
+      else { bk.disabled = fw.disabled = false; }
+    };
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest?.('[data-hist]'); if (!b || b.disabled) return;
+      if (b.dataset.hist === 'back') history.back(); else history.forward();
+    });
+    ['popstate', 'pageshow'].forEach(t => addEventListener(t, () => setTimeout(upd, 0)));
+    document.addEventListener('htmx:afterSettle', () => setTimeout(upd, 0));
+    document.addEventListener('htmx:pushedIntoHistory', () => setTimeout(upd, 0));
+    document.addEventListener('htmx:historyRestore', () => setTimeout(upd, 0));
+    if (nav) nav.addEventListener('currententrychange', () => setTimeout(upd, 0));
+    upd();
   }
   // Hộp xem lại video: bấm phần tử có data-vview -> lấy /videos/<page>/<id>/view, mở <dialog>. Đóng = dừng phát.
   if (!window.__dyVview) {
     window.__dyVview = true;
     const dlg = () => document.getElementById('vview');
     // seq (data-vseq): mở từ danh sách chờ duyệt -> duyệt xong hộp tự mở video kế tiếp
-    const openView = async (key, seq) => {
-      const [pid, vid] = key.split(':'); const d = dlg(); if (!d) return;
+    const openView = window.__dyOpenView = async (key, seq) => {
+      const [pid, vid] = key.split(':'); if (!dlg()) return;
+      if (!seq && window.__dyPaneTabs?.restore('vview', key)) return;
       const my = (window.__dyVvOpen = (window.__dyVvOpen || 0) + 1);      // bấm liền 2 video: chỉ lấy lần bấm sau
       let r, html;
       try {
@@ -363,12 +1741,16 @@
         if (my === window.__dyVvOpen) window.__dyToast && window.__dyToast('Không mở được video — dytool không trả lời, thử lại');
         return;
       }
-      if (my !== window.__dyVvOpen) return;      // đã bấm video khác: bỏ cả phản hồi lỗi của lần trước
+      if (my !== window.__dyVvOpen) return;      // đã bấm video khác / đóng khung: bỏ cả phản hồi lỗi của lần trước
+      const d = dlg(); if (!d) return;          // lấy lại sau khi chờ: chuyển trang (hx-boost thay body) tạo hộp mới
       if (!r.ok) { window.__dyToast && window.__dyToast(html || `Không mở được video (lỗi ${r.status})`); return; }
+      window.__dyPaneTabs?.swap('vview', key);  // video khác đang xem -> thành tab ảo (mở tab mới như Claude)
       d.innerHTML = html;
       if (window.htmx) htmx.process(d);       // khối duyệt trong hộp gửi bằng hx-post: phải cho htmx biết phần tử mới
       selTab(d, window.__dyVvTab);
-      if (!d.open) d.showModal();
+      d.dataset.key = key;
+      d.showModal();                            // đang mở: không làm gì; đang là tab nền: đưa lên
+      window.__dyMarkOpen?.(); window.__dyLayoutPane?.();
     };
     // tab trong hộp (Duyệt · Cover · Intro · outro · Cài đặt riêng · Thông tin): tab luôn có, tab mờ (disabled) không
     // chọn được; tab đang mở được nhớ khi sang video khác (không dùng được ở video đó thì về tab đầu). Tab nạp sau
@@ -423,7 +1805,8 @@
       if (t && (e.key === 'Enter' || e.key === ' ') && t === e.target) { e.preventDefault(); openView(t.dataset.vview, t.dataset.vseq); }
     });
     document.addEventListener('close', (e) => {
-      if (e.target.id === 'vview') { e.target.querySelectorAll('video').forEach(v => v.pause()); e.target.innerHTML = ''; }
+      if (e.target.id === 'vview') { e.target.querySelectorAll('video').forEach(v => v.pause()); e.target.innerHTML = '';
+        window.__dyVvOpen = (window.__dyVvOpen || 0) + 1; }     // đóng lúc video khác đang tải: không tự mở lại
     }, true);
     // khối duyệt dùng chung (_review_form.html, ở Hộp duyệt + hộp xem trước): đếm ký tự caption, bấm ô giờ -> chọn "Chọn giờ…"
     document.addEventListener('input', (e) => {
@@ -445,6 +1828,10 @@
     // E sửa caption, Space phát / dừng. Không chạy khi đang gõ trong ô nhập. Phím = nút có data-vv-key tương ứng.
     document.addEventListener('keydown', (e) => {
       const d = dlg(); if (!d || !d.open || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      // hộp video đang là tab nền / bảng bên đang ẩn: không thấy -> không nhận phím tắt
+      if (d.classList.contains('dy-pane-bg') || document.documentElement.classList.contains('dy-pane-hide')) return;
+      // khung bên phải: trang vẫn dùng được -> phím tắt chỉ khi con trỏ trong khung (hoặc trên dòng video đang mở)
+      if (!d.contains(e.target) && e.target !== document.body && !e.target.closest?.('[data-vview]')) return;
       const tag = (e.target.tagName || '').toLowerCase();
       if (tag === 'textarea' || tag === 'select' || e.target.isContentEditable || (tag === 'input' && e.target.type !== 'radio')) {
         if (e.key === 'Escape') { e.preventDefault(); e.target.blur(); }
@@ -527,15 +1914,13 @@
     // Cài đặt kênh = cửa sổ riêng: nút [data-ch-set="<page_id>"] (+ data-tab). App desktop: POST …/settings/open mở
     // cửa sổ pywebview (đã mở thì đưa lên); trình duyệt thường (404) -> window.open
     const chset = () => document.getElementById('chset');
+    // Cài đặt kênh = TRANG /pages/<id>/settings (kế hoạch UI/UX đợt D, 2026-12-12; trước: hộp nổi #chset). Chuyển trang
+    // bằng link boost (giữ khung phải, lịch sử trang); link ẩn để lại tới khi trang mới thay body
     const openChSet = window.__dyOpenChSet = (id, tab) => {
-      const d = chset(); if (!d) return;
-      const body = d.querySelector('#chset-body');
-      body.innerHTML = '<div class="chset-wait"><span class="spin" aria-hidden="true"></span> Đang mở cài đặt kênh…</div>';
-      body.dataset.want = String(id);           // mở kênh A rồi B khi A chưa tải xong: bỏ phản hồi của A
-      body.dataset.wantTab = tab || '';
-      if (!d.open) d.showModal();
-      htmx.ajax('GET', `/pages/${id}/settings` + (tab ? '?tab=' + encodeURIComponent(tab) : ''),
-                { target: '#chset-body', select: '#ch-settings-root', swap: 'innerHTML' });
+      if (!/^\d+$/.test(String(id))) return;
+      const a = document.createElement('a'); a.hidden = true;
+      a.href = `/pages/${id}/settings` + (tab ? '?tab=' + encodeURIComponent(tab) : '');
+      document.body.appendChild(a); htmx.process(a); a.click();
     };
     document.addEventListener('htmx:beforeSwap', (e) => {
       if (e.detail.target?.id !== 'chset-body') return;
@@ -569,16 +1954,64 @@
       e.target.querySelector('#chset-body').innerHTML = '';
       setTimeout(() => window.__dyLiveNow?.(), 50);           // vẽ lại trang phía sau theo cài đặt mới
     }, true);
-    // hộp Cập nhật
-    const updpop = () => document.getElementById('updpop');
-    const openUpd = window.__dyOpenUpd = () => {
-      const d = updpop(); if (!d) return;
-      if (!d.open) {
-        d.querySelector('#updpop-body').innerHTML = '<div class="chset-wait"><span class="spin" aria-hidden="true"></span> Đang kiểm tra bản mới…</div>';
-        d.showModal();
-      }
-      htmx.ajax('GET', '/partials/updates', { target: '#updpop-body', swap: 'innerHTML' });
+    // CÀI ĐẶT HỒ SƠ TRÌNH DUYỆT = tab khung bên phải (người dùng 2026-12-07 "setting hồ sơ trình duyệt vẫn không mở tab"):
+    // mọi link /browsers/<32 hex> (nút Cài đặt ở trang Trình duyệt, "Cài đặt hồ sơ" ở Tài khoản, menu ⋯ của tab trình
+    // duyệt) nạp #bset-root của trang đó vào hộp #bset; form trong hộp gửi xong ở lại trong hộp. Ctrl / Shift / chuột giữa,
+    // đang ở chính trang đó = như link thường.
+    const bset = () => document.getElementById('bset');
+    const BSET_RE = /^\/browsers\/([0-9a-f]{32})\/?$/;
+    const openBset = window.__dyOpenBset = (pid, fresh) => {
+      const d = bset(); if (!d || !pid) return;
+      if (!fresh && window.__dyPaneTabs?.restore('bset', pid)) return;
+      window.__dyVvOpen = (window.__dyVvOpen || 0) + 1;
+      window.__dyPaneTabs?.swap('bset', pid);
+      const body = d.querySelector('#bset-body');
+      body.innerHTML = '<div class="chset-wait"><span class="spin" aria-hidden="true"></span> Đang mở cài đặt hồ sơ…</div>';
+      body.dataset.want = String(pid);
+      d.showModal();
+      htmx.ajax('GET', '/browsers/' + pid, { target: '#bset-body', select: '#bset-root', swap: 'innerHTML' });
     };
+    document.addEventListener('click', (e) => {
+      if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.shiftKey || e.metaKey || e.altKey) return;
+      const a = e.target.closest?.('a[href]'); if (!a || a.target === '_blank') return;
+      let u; try { u = new URL(a.href, location.href); } catch (_) { return; }
+      const m = u.origin === location.origin && !u.search && u.pathname.match(BSET_RE);
+      if (!m || location.pathname === u.pathname) return;
+      e.preventDefault(); e.stopPropagation();
+      document.querySelectorAll('details.acc-more[open]').forEach(x => { x.open = false; });
+      openBset(m[1]);
+    }, true);
+    document.addEventListener('htmx:beforeSwap', (e) => {
+      if (e.detail.target?.id !== 'bset-body') return;
+      const m = (e.detail.xhr?.responseURL ? new URL(e.detail.xhr.responseURL).pathname : '').match(BSET_RE);
+      const want = e.detail.target.dataset.want, path = (e.detail.requestConfig?.path || '').match(BSET_RE);
+      if (path && want && path[1] !== want) e.detail.shouldSwap = false;          // phản hồi của hồ sơ mở trước
+      // gửi form xong máy chủ chuyển sang hồ sơ khác (Nhân bản) -> tab theo hồ sơ mới
+      if (m && e.detail.shouldSwap && m[1] !== want) { e.detail.target.dataset.want = m[1]; bset().dataset.key = m[1]; }
+    });
+    document.addEventListener('htmx:afterSwap', (e) => {
+      if (e.detail.target?.id !== 'bset-body') return;
+      const t = e.detail.target;
+      if (!t.querySelector('#bset-root')) {           // hồ sơ đã xoá / không còn -> đóng tab, vẽ lại trang phía sau
+        bset()?.close(); return; }
+      t.querySelectorAll('form[method=post]:not([hx-post]):not([hx-boost=false])').forEach(f => {
+        f.setAttribute('hx-target', '#bset-body'); f.setAttribute('hx-select', '#bset-root');
+        f.setAttribute('hx-swap', 'innerHTML'); f.setAttribute('hx-push-url', 'false');
+        f.setAttribute('hx-disinherit', 'hx-select hx-target hx-swap hx-push-url');
+      });
+      // mục lục #chung… cuộn trong hộp (không đổi địa chỉ trang)
+      t.querySelectorAll('nav.toc a[href^="#"]').forEach(a => a.addEventListener('click', (ev) => {
+        const x = t.querySelector(a.getAttribute('href')); if (x) { ev.preventDefault(); x.scrollIntoView({ block: 'start' }); } }));
+      htmx.process(t);
+      window.__dyPaneTabs && setTimeout(() => window.__dyLayoutPane?.(), 0);
+    });
+    document.addEventListener('close', (e) => {
+      if (e.target?.id !== 'bset') return;
+      e.target.querySelector('#bset-body').innerHTML = '';
+      setTimeout(() => window.__dyLiveNow?.(), 50);
+    }, true);
+    // hộp Cập nhật
+    const openUpd = window.__dyOpenUpd = () => window.__dyAct?.('upd');
     const updFromUrl = () => {
       const u = new URL(location.href);
       if (u.searchParams.get('upd') !== '1') return;
@@ -587,12 +2020,12 @@
     };
     updFromUrl();
     document.addEventListener('htmx:afterSettle', (e) => { if (e.detail.boosted) updFromUrl(); });
+    // [data-upd-open] thường là <a href="/settings?upd=1"> (để Ctrl+bấm / trình duyệt thường vẫn tới được): bắt ở pha
+    // CAPTURE + chặn lan — bắt ở pha nổi thì hx-boost trên thẻ a đã kịp tải lại /settings, trang Cài đặt nhảy về tab đầu
+    // (người dùng 2026-12-08)
     document.addEventListener('click', (e) => {
-      if (e.target.closest?.('[data-upd-open]')) { e.preventDefault(); openUpd(); }
-      else if (e.target.closest?.('[data-upd-close]') || e.target === updpop()) updpop()?.close();
-    });
-    document.addEventListener('close', (e) => {
-      if (e.target?.id === 'updpop') e.target.querySelector('#updpop-body').innerHTML = '';   // thôi tự làm mới
+      if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (e.target.closest?.('[data-upd-open]')) { e.preventDefault(); e.stopPropagation(); openUpd(); }
     }, true);
     document.addEventListener('click', (e) => {
       const b = e.target.closest?.('[data-ch-set]'); if (!b) return;
@@ -718,6 +2151,9 @@
     document.addEventListener('htmx:afterSettle', upd);
     document.addEventListener('DOMContentLoaded', upd);
     if (window.ResizeObserver) new ResizeObserver(upd).observe(document.documentElement);
+    // thu / mở menu trái (html.side-min, cả lúc khung bên phải tự thu) đổi mép trái vùng trang
+    new MutationObserver(() => { upd(); requestAnimationFrame(upd); })
+      .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     upd();
   }
 </script>
@@ -777,7 +2213,6 @@
     document.addEventListener('htmx:afterSettle', () => { if (!pending) root.classList.remove('dy-loading'); });
   }
 </script>
-<div id="dy-loadbar" aria-hidden="true"></div>
 <script>
   // Ô chọn file: nút gốc ghi "Choose File / No file chosen" theo ngôn ngữ trình duyệt -> nút "Chọn file…" + tên file
   // tiếng Việt. Ô gốc vẫn trong form (ẩn bằng opacity, không display:none -> bong bóng "required" vẫn hiện đúng chỗ).
@@ -788,7 +2223,7 @@
       if (inp.hidden || getComputedStyle(inp).display === 'none') return;
       const w = document.createElement('span'); w.className = 'dy-file';
       // span (không phải <button>): form dùng hx-disabled-elt="find button" sẽ nhặt nhầm nút này thay nút gửi
-      const b = document.createElement('span'); b.className = 'btn sm'; b.textContent = 'Chọn file…';
+      const b = document.createElement('span'); b.className = 'btn'; b.textContent = 'Chọn file…';
       b.setAttribute('role', 'button'); b.tabIndex = 0;
       b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inp.click(); } });
       const n = document.createElement('span'); n.className = 'dy-file-name';

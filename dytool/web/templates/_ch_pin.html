@@ -1,0 +1,6 @@
+{# Phản hồi ghim / bỏ ghim kênh (trang Kênh): dòng kênh + khối kênh ghim ở menu trái (hx-swap-oob) #}
+{% from "_ch_live.html" import nav_chan %}
+{% if row %}<template>{% with oob=true %}{% include "_chan_row.html" %}{% endwith %}</template>{% endif %}
+<div class="nav-chans" id="nav-pins" hx-swap-oob="outerHTML">
+{% for ch in nav_pages if ch.pinned or cur == '/pages/' ~ ch.id %}{{ nav_chan(ch, on=(cur == '/pages/' ~ ch.id)) }}{% endfor %}
+</div>

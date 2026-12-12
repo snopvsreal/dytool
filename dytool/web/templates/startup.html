@@ -10,7 +10,7 @@
   <script>try { const t = localStorage.getItem('dy-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
   try { if (localStorage.getItem('dy-app') === '1') document.documentElement.classList.add('in-app'); } catch (e) {}</script>
   <title>Đang khởi động · dytool</title>
-  <link rel="icon" type="image/png" href="/static/favicon.png">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v=b">
   <link rel="preload" href="/static/fonts/bevietnampro-400-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/static/fonts/bevietnampro-400-vietnamese.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/app.css?v={{ css_v() }}">
@@ -65,7 +65,7 @@
 </div>
 
 <main class="boot" aria-labelledby="boot-title">
-  <img class="boot-logo" src="/static/icon.png" alt="" width="56" height="56">
+  <img class="boot-logo" src="/static/icon.png?v=b" alt="" width="56" height="56">
   <h1 id="boot-title">Đang khởi động dytool</h1>
   <p class="boot-now" id="boot-now" aria-live="polite">&nbsp;</p>
   <div class="bar" role="progressbar" aria-label="Tiến độ khởi động" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>

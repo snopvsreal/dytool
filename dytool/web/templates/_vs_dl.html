@@ -1,0 +1,11 @@
+{# Nút Tải về 1 bản đọc theo định dạng (src = job:<khoá> | hist:<id>; voicetools_routes.register_audio).
+   App desktop: hộp Lưu thành; trình duyệt: tải xuống (script [data-save-post] ở base.html) #}
+<details class="check-menu el-dl" style="display:inline-block">
+  <summary class="btn sm ghost">Tải về</summary>
+  <div class="check-pop">
+    {% for f in ('wav', 'mp3', 'flac', 'm4a') %}
+      <button type="button" data-save-post="/voicestudio/audio/save?src={{ src }}&amp;fmt={{ f }}"
+              data-save-get="/voicestudio/audio/file?src={{ src }}&amp;fmt={{ f }}">{{ f|upper }}</button>
+    {% endfor %}
+  </div>
+</details>

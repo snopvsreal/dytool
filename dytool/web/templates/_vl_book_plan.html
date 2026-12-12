@@ -1,39 +1,45 @@
-{# Sách nói bước 2: chọn chương + giọng + cách đọc (voicelab_routes.register_book). Vẽ lại sau khi mở file / dán chữ. #}
+{# Sách nói bước 2: chọn chương + giọng + cách đọc (voicelab_routes.register_book). Vẽ lại sau khi mở file / dán chữ.
+   Khung .sd như Đọc (2026-12-12): danh sách chương + nút + kết quả | cột Cài đặt #}
 {% set cues = book.cues %}
-<form id="book-plan" class="vs-speak" hx-post="/voicestudio/book/render" hx-encoding="multipart/form-data"
+{% set run = book.run or {} %}
+<form id="book-plan" class="sd sd-one" hx-post="/voicestudio/book/render" hx-encoding="multipart/form-data"
       hx-target="#task-book" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
-  <div class="vs-speak-main">
-    <div class="card">
-      <div class="row" style="gap:8px; flex-wrap:wrap">
-        <h3 style="margin:0" class="trunc">{{ book.title }}</h3>
-        <span class="small muted">{{ book.chapters|length }} chương{% if cues %} · {{ cues|length }} câu phụ đề{% endif %}</span>
-        <div class="spacer"></div>
-        {% if not cues %}
-          <button type="button" class="btn sm ghost" data-book-all="1">Chọn hết</button>
-          <button type="button" class="btn sm ghost" data-book-all="0">Bỏ chọn</button>
-        {% endif %}
-      </div>
-      {% if cues %}
-        <label class="check" style="margin-top:8px"><input type="checkbox" name="timed" checked> Đọc đúng mốc thời gian của phụ đề (mỗi câu ép vừa thời lượng câu)</label>
+  <div class="sd-tabs"><span class="sd-tt">Cài đặt</span></div>
+  <section class="sd-ed sd-main" aria-label="Chương">
+    <div class="sd-hd">
+      <b class="trunc" title="{{ book.title }}">{{ book.title }}</b>
+      <span>{{ book.chapters|length }} chương{% if cues %} · {{ cues|length }} câu phụ đề{% endif %}</span>
+      <div class="spacer"></div>
+      {% if book_sum and book_sum.run and not book_sum.finished and (tasks.book or {}).state != 'run' %}
+        <button type="button" class="btn sm primary" hx-post="/voicestudio/book/resume" hx-target="#task-book" hx-swap="outerHTML"
+                title="{{ book_sum.done }} / {{ book_sum.total }} đoạn đã đọc">Đọc tiếp {{ book_sum.done }}/{{ book_sum.total }}</button>
       {% endif %}
-      <ol class="book-ch" style="margin:10px 0 0; padding:0; list-style:none; max-height:46vh; overflow:auto" data-keep-scroll="book-ch">
-        {% for c in book.chapters %}
-          {% set n = c.text|length %}
-          <li class="row" style="gap:8px; padding:6px 0; border-top:1px solid var(--line)">
-            <label class="check" style="margin:0; flex:1; min-width:0">
-              <input type="checkbox" name="ch" value="{{ loop.index0 }}" checked>
-              <span class="trunc"><b>{{ loop.index }}.</b> {{ c.title }}</span></label>
-            <span class="small muted" style="white-space:nowrap">{{ '{:,}'.format(n).replace(',', '.') }} ký tự · ~{{ '%.0f'|format([vl.est_minutes(n), 1]|max) }} phút</span>
-          </li>
-        {% endfor %}
-      </ol>
-      <div class="row" style="gap:10px; margin-top:12px; flex-wrap:wrap">
-        <button type="submit" class="btn primary" {{ 'disabled' if (tasks.book or {}).state == 'run' }}>Đọc sách</button>
-        <button type="button" class="btn ghost" hx-post="/voicestudio/book/clear" hx-confirm="Bỏ cuốn này (xoá cả phần đã đọc)?" data-confirm-ok="Bỏ">Mở cuốn khác</button>
-      </div>
+      {% if not cues %}
+        <button type="button" class="btn sm ghost" data-book-all="1">Chọn hết</button>
+        <button type="button" class="btn sm ghost" data-book-all="0">Bỏ chọn</button>
+      {% endif %}
+    </div>
+    {% if cues %}
+      <label class="sd-tg sd-row"><span>Đọc đúng mốc thời gian của phụ đề</span><input type="checkbox" class="switch" name="timed" checked></label>
+    {% endif %}
+    <ol class="sd-list" data-keep-scroll="book-ch">
+      {% for c in book.chapters %}
+        {% set n = c.text|length %}
+        <li><label>
+          <input type="checkbox" name="ch" value="{{ loop.index0 }}" checked>
+          <span class="trunc"><b>{{ loop.index }}.</b> {{ c.title }}</span>
+          <span class="sd-list-m">{{ '{:,}'.format(n).replace(',', '.') }} ký tự · ~{{ '%.0f'|format([vl.est_minutes(n), 1]|max) }} phút</span></label></li>
+      {% endfor %}
+    </ol>
+    <div class="sd-foot">
+      <button type="button" class="btn sm ghost" hx-post="/voicestudio/book/clear" hx-confirm="Bỏ cuốn này (xoá cả phần đã đọc)?" data-confirm-ok="Bỏ">Mở cuốn khác</button>
+      <div class="spacer"></div>
+      <button type="submit" class="btn primary sd-go" {{ 'disabled' if (tasks.book or {}).state == 'run' }}>Đọc sách</button>
+    </div>
+    <div class="sd-res">
       {% with key = 'book', t = tasks.get('book') %}{% include "_vl_book_task.html" %}{% endwith %}
       {% if book.finished and not tasks.get('book') %}
-        <div class="row" style="gap:6px; flex-wrap:wrap; margin-top:10px">
+        <div class="row sd-dls" style="gap:6px; flex-wrap:wrap">
           {% if book.cues and (book.run or {}).timed %}
             <a class="btn sm primary" href="/voicestudio/book/out/phu-de.mp3" download>Tải bản đọc (.mp3)</a>
           {% else %}
@@ -43,29 +49,55 @@
         </div>
       {% endif %}
     </div>
-  </div>
-  <div class="card vs-speak-opts">
-    {% set run = book.run or {} %}
-    <label for="bk-voice">Giọng đọc</label>
+  </section>
+
+  <div class="sd-pane sd-set">
+    <label class="sd-lab" for="bk-voice">Giọng đọc</label>
     {% if profiles %}
       <select id="bk-voice" name="voice">{% for pr in profiles %}<option value="{{ pr.id }}" {{ 'selected' if run.profile_id == pr.id }}>{{ pr.name }}</option>{% endfor %}</select>
-    {% else %}<p class="hint">Chưa có giọng nào — tạo ở <a href="/voicestudio?tab=voices">Giọng đã lưu</a>.</p>{% endif %}
-    <div class="grid g2" style="gap:0 10px">
-      <div><label for="bk-lang">Ngôn ngữ</label>
-        <select id="bk-lang" name="language">{% for k, l in va.LANGS %}<option value="{{ k }}" {{ 'selected' if (run.language or 'vi') == k }}>{{ l }}</option>{% endfor %}</select></div>
-      <div><label for="bk-fx">Xử lý âm thanh</label>
-        <select id="bk-fx" name="effect">{% for k, l in va.EFFECTS %}<option value="{{ k }}" {{ 'selected' if (run.effect or 'broadcast') == k }}>{{ l.split(' — ')[0] }}</option>{% endfor %}</select></div>
-      <div><label for="bk-speed">Tốc độ</label>
+    {% else %}<p class="sd-empty">Chưa có giọng nào. <a href="/voicestudio?tab=voices">Thêm giọng</a></p>{% endif %}
+    <button type="button" class="btn sm sd-try" hx-post="/voicestudio/book/sample" hx-include="#book-plan"
+            hx-target="#job-booksample" hx-swap="outerHTML" hx-disabled-elt="this" {{ 'disabled' if not profiles }}>Nghe thử chương</button>
+    {% with key = 'booksample', t = (jobs or {}).get('booksample'), fresh = false %}{% include "_vs_job.html" %}{% endwith %}
+    <label class="sd-lab" for="bk-lang">Ngôn ngữ</label>
+    <select id="bk-lang" name="language">{% for k, l in va.LANGS %}<option value="{{ k }}" {{ 'selected' if (run.language or 'vi') == k }}>{{ l }}</option>{% endfor %}</select>
+    <div class="sd-2">
+      <div><label class="sd-lab" for="bk-speed">Tốc độ</label>
         <input id="bk-speed" type="number" name="speed" min="0.5" max="2" step="0.05" value="{{ run.speed or 1 }}"></div>
-      <div><label for="bk-gap">Nghỉ giữa đoạn (giây)</label>
+      <div><label class="sd-lab" for="bk-gap" title="Nghỉ giữa các đoạn (giây)">Nghỉ giữa đoạn (s)</label>
         <input id="bk-gap" type="number" name="gap" min="0" max="5" step="0.1" value="{{ run.gap if run.gap is defined else 0.6 }}"></div>
-      <div><label for="bk-cgap">Nghỉ cuối chương (giây)</label>
+      <div><label class="sd-lab" for="bk-cgap" title="Nghỉ cuối mỗi chương (giây)">Cuối chương (s)</label>
         <input id="bk-cgap" type="number" name="cgap" min="0" max="10" step="0.5" value="{{ run.cgap if run.cgap is defined else 2 }}"></div>
-      <div><label for="bk-cover">Ảnh bìa (tuỳ chọn)</label>
-        <input id="bk-cover" type="file" name="cover" accept="image/jpeg,image/png,image/webp"></div>
     </div>
-    <label class="check"><input type="checkbox" name="read_titles" {{ 'checked' if run.read_titles or not run }}> Đọc tên chương</label>
-    <label class="check"><input type="checkbox" name="pronounce" {{ 'checked' if run.pronounce or not run }}> Áp dụng <a href="/voicestudio?tab=pron">từ điển phát âm</a></label>
+    <div class="sd-grp">
+      <p class="sd-gh">Xử lý âm thanh</p>
+      <div class="sd-tg"><label for="bk-fx">Hiệu ứng</label>
+        <select id="bk-fx" name="effect">{% for k, l in va.EFFECTS %}<option value="{{ k }}" {{ 'selected' if (run.effect or 'broadcast') == k }}>{{ l.split(' — ')[0] }}</option>{% endfor %}</select></div>
+      <label class="sd-tg"><span>Đọc tên chương</span><input type="checkbox" class="switch" name="read_titles" {{ 'checked' if run.read_titles or not run }}></label>
+      <label class="sd-tg"><span>Áp dụng từ điển phát âm</span><input type="checkbox" class="switch" name="pronounce" {{ 'checked' if run.pronounce or not run }}></label>
+      <a class="sd-link" href="/voicestudio?tab=pron">Sửa từ điển phát âm</a>
+    </div>
+    {% set out = book.out or {} %}
+    <details class="sd-adv">
+      <summary><span>File xuất</span><span class="sd-adv-n">ảnh bìa, độ to, thông tin sách <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span></summary>
+      <label class="sd-lab" for="bk-cover">Ảnh bìa</label>
+      <input id="bk-cover" type="file" name="cover" accept="image/jpeg,image/png,image/webp">
+      <div class="sd-2">
+        <div><label class="sd-lab" for="bk-loud">Độ to</label>
+          <select id="bk-loud" name="loudness">{% for k, l in vl.LOUDNESS %}<option value="{{ k }}" {{ 'selected' if (out.loud or '') == k }}>{{ l }}</option>{% endfor %}</select></div>
+        <div><label class="sd-lab" for="bk-kbps">Chất lượng</label>
+          <select id="bk-kbps" name="kbps">{% for k in vl.BITRATES %}<option value="{{ k }}" {{ 'selected' if (out.kbps or 128) == k }}>{{ k }} kbps</option>{% endfor %}</select></div>
+      </div>
+      {% set meta = out.meta or {} %}
+      {% for k, label, _tag in vl.BOOK_META %}
+        <label class="sd-lab" for="bk-m-{{ k }}">{{ label }}</label>
+        {% if k == 'description' %}
+          <textarea id="bk-m-{{ k }}" name="meta_{{ k }}" rows="2" maxlength="1000">{{ meta.get(k, '') }}</textarea>
+        {% else %}
+          <input id="bk-m-{{ k }}" type="text" name="meta_{{ k }}" maxlength="120" autocomplete="off" value="{{ meta.get(k, '') }}">
+        {% endif %}
+      {% endfor %}
+    </details>
   </div>
 </form>
 <script>

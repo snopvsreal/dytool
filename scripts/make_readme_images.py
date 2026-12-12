@@ -76,16 +76,16 @@ def banner() -> None:
 
     x0 = 232 * S
     d.text((x0, 66 * S), "dytool", font=font("Bold", 64), fill=T1)
-    d.text((x0 + 4 * S, 158 * S), "Douyin  ›  edit  ›  lồng tiếng Việt  ›  Facebook / TikTok",
+    d.text((x0 + 4 * S, 158 * S), "Reup Douyin tiếng Việt  ·  tự dựng video toán  ·  giọng nói AI",
            font=font("SemiBold", 22), fill=TEAL)
-    d.text((x0 + 4 * S, 198 * S), "Tìm video hot, tự edit, phụ đề và đọc lồng tiếng Việt bằng AI,",
+    d.text((x0 + 4 * S, 198 * S), "Tìm video hot, tự edit, phụ đề và lồng tiếng Việt, đăng theo lịch lên Facebook / TikTok —",
            font=font("Regular", 17), fill=T2)
-    d.text((x0 + 4 * S, 226 * S), "duyệt rồi đăng theo lịch lên nhiều Page, nhiều kênh — chạy ngay trên máy bạn.",
+    d.text((x0 + 4 * S, 226 * S), "và tự dựng video toán hoạt họa. AI chạy ngay trên máy bạn.",
            font=font("Regular", 17), fill=T2)
 
     x, y = 76 * S, 300 * S
-    for text, dot in (("App Windows 10 / 11", SKY), ("AI chạy trên máy", TEAL), ("Nhiều tài khoản", (240, 180, 80)),
-                      ("Lịch đăng tự động", (170, 140, 250)), ("Tự cập nhật", (120, 200, 120))):
+    for text, dot in (("App Windows 10 / 11", SKY), ("dytool Reup", TEAL), ("dytool Create", (240, 160, 70)),
+                      ("Giọng nói AI", (170, 140, 250)), ("Nhiều tài khoản", (240, 200, 90)), ("Tự cập nhật", (120, 200, 120))):
         x += chip(d, x, y, text, dot) + 12 * S
 
     d.line((0, H - S, W, H - S), fill=(*TEAL_D, 255), width=3 * S)

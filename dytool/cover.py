@@ -5,7 +5,7 @@ Luồng (`make`, gọi lúc edit xong — kênh TikTok hoặc Page Facebook đă
 1. `candidates`: giải mã video GỐC (không phụ đề Việt / dải mờ của bản edit) ~4 khung / giây, chấm điểm độ nét
    (Laplacian), độ đậm màu (Hasler–Süsstrunk), độ sáng, ít chuyển động, bỏ khung cháy / tối đen và 0,5 s đầu / 0,7 s
    cuối (chuyển cảnh) -> giữ 6 khung tốt nhất cách nhau xa.
-2. AI (Cài đặt › AI, `ai.ask(images=…)`) xem 6 khung + caption -> chọn khung khớp "câu móc" nhất + viết tiêu đề 2–6 từ.
+2. AI (Tài khoản › AI, `ai.ask(images=…)`) xem 6 khung + caption -> chọn khung khớp "câu móc" nhất + viết tiêu đề 2–6 từ.
    Thử 2026-12-01: caption "Chênh lệch hình thể…" -> AI chọn khung có cả chó to lẫn mèo con (khung đẹp nhất về kỹ thuật
    chỉ có mèo). Không có AI / lỗi -> khung điểm cao nhất + vế đầu caption (dài quá thì không chữ).
 3. `compose`: xoá chữ in sẵn (RapidOCR + inpaint), tăng nhẹ tương phản / màu / nét, khung 1080×1920 (video ngang:
@@ -304,6 +304,7 @@ def compose(img, title: str, style: str = "frame"):
         if len(lines) <= (3 if size >= 80 else 6) and all(d.textlength(l, font=font) <= 960 for l in lines):
             break
         size -= 6
+    size = max(size, 44)    # không vừa cả ở cỡ nhỏ nhất: font / dòng là của cỡ 44 -> khoảng dòng cũng theo cỡ đó
     lines = lines[:6]
     lh = int(size * 1.16)
     if style == "band":
@@ -393,7 +394,7 @@ def make(data: Path, pid: int, vid: str, video: Path, caption: str, desc_vi: str
 def _ask_ai(thumbs: list[Path], caption: str, desc_vi: str, step) -> dict:
     from . import ai
     if not ai.ready():
-        return {"ai_err": "Chưa có AI (Cài đặt › AI)"}
+        return {"ai_err": "Chưa có AI (Tài khoản › AI)"}
     step("Cover: AI chọn khung + viết tiêu đề")
     try:
         k, title = ai_pick(thumbs, caption, desc_vi)

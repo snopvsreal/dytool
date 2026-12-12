@@ -681,7 +681,10 @@ def render_piece(kind: str, spec: dict, main: Path, out: Path, work: Path, crf: 
         vf = "fade=t=in:st=0:d=0.35"
     fv, fa = g.lab("pv"), g.lab("pa")
     g.add(f"[{v}]{vf},format=yuv420p[{fv}]")
-    g.add(f"[{a}]aresample={si['ar']},aformat=sample_fmts=fltp:channel_layouts={'mono' if si['ac'] == 1 else 'stereo'}[{fa}]")
+    if si["audio"]:
+        g.add(f"[{a}]aresample={si['ar']},aformat=sample_fmts=fltp:channel_layouts={'mono' if si['ac'] == 1 else 'stereo'}[{fa}]")
+    else:       # video chính không có tiếng: nhánh tiếng phải nối vào đâu đó, không thì FFmpeg báo "unconnected"
+        g.add(f"[{a}]anullsink")
     cmd = ["ffmpeg", "-y", "-loglevel", "error"]
     for args in g.inputs:
         cmd += args
@@ -715,6 +718,11 @@ def build(src: Path, work: Path, tpl: dict, data: Path, fps: str = "30", max_lon
     """-> (đồ thị, nhãn hình cuối, nhãn tiếng cuối, độ dài). `auto` = intro / outro tự động (autoio.plan) — chỉ dùng
     khi mẫu chưa có intro / outro của người dùng."""
     t = normalize(tpl)
+    for k in ("intro", "outro"):
+        # intro / outro của mẫu chỉ là video người dùng làm sẵn: file đã xoá khỏi thư viện -> coi như tắt (để intro /
+        # outro tự động thay chỗ) thay vì dựng ra thẻ màu trống
+        if t[k]["enabled"] and not asset_path(data, t[k]["file"]):
+            t[k]["enabled"] = False
     auto = auto or {}
     auto_in = auto.get("intro") if not t["intro"]["enabled"] else None
     auto_out = auto.get("outro") if not t["outro"]["enabled"] else None

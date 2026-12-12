@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Hôm nay{% endblock %}
-{% block crumb %}Làm việc › <b>Hôm nay</b>{% endblock %}
+{% block crumb %}<b>Hôm nay</b>{% endblock %}
 {% block body %}
 {% from "_macros.html" import empty, plat_icon, chan_av %}
 {#
@@ -10,7 +10,7 @@
   cửa sổ đủ to — app.css "Hôm nay vừa 1 màn hình"): dòng chào + nút · thân 2 cột lấp phần còn lại:
   trái = việc cần xử lý (ô tổng quan Chờ duyệt / Đăng hôm nay đã bỏ 2026-11-26 — người dùng: vô nghĩa) + dải video chờ duyệt NẰM NGANG (video co theo chiều cao, nhiều thì lướt ngang; video tự duyệt
   chưa gửi nối đuôi, có nhãn); dây chuyền video đã chuyển sang đầu trang Video (2026-11-26); phải = Lịch hôm nay, Kênh (mỗi khối tự cuộn bên trong).
-  Đang làm / Tiếp theo: hộp mở từ thẻ Chạy tự động cuối menu. Nhật ký: nút ở dòng chào mở hộp #logpop.
+  Đang làm / Tiếp theo: hộp mở từ thanh Chạy tự động giữa thanh trên cùng. Nhật ký: nút ở dòng chào mở khung Hoạt động › Nhật ký.
 #}
 {% set t = totals %}
 {% set hour = vnt(time.time(), '%H')|int %}
@@ -31,7 +31,7 @@
   </div>
   <div class="today-hero-act">
     <button type="button" class="btn" aria-haspopup="dialog"
-            onclick="const d=document.getElementById('logpop'); d.showModal(); htmx.trigger(d.querySelector('.log'), 'logpop-open')">Nhật ký</button>
+            data-act="log" data-act-page="0">Nhật ký</button>
     <a class="btn" href="/calendar">Mở lịch</a>
     {% if rq %}<button type="button" class="btn primary lg" data-vview="{{ rq[0].key }}" data-vseq="0">Duyệt {{ rq|length }} video</button>{% endif %}
   </div>
@@ -80,7 +80,7 @@
         {% if it.captcha %}
           <span class="row" style="gap:6px; flex-wrap:nowrap">
             <button type="button" class="btn sm" aria-haspopup="dialog" onclick="window.__dyCaptchaGuide()">Hướng dẫn</button>
-            <button class="btn sm" hx-post="/douyin/captcha/open" hx-target="#captcha-msg" hx-disabled-elt="this">Mở cửa sổ Douyin</button>
+            <button class="btn sm" hx-post="/douyin/captcha/open" hx-target="#captcha-msg" hx-disabled-elt="this">Mở Douyin</button>
             <button class="btn sm primary" hx-post="/douyin/captcha/check" hx-target="#captcha-msg" hx-disabled-elt="this">Đã giải xong</button>
           </span>
         {% elif it.action %}
@@ -202,15 +202,5 @@
   }
 </script>
 
-{# Nhật ký: hộp mở từ nút ở dòng chào; chỉ tải khi mở, làm mới 5 s / lần khi đang mở. Nằm trong <main> -> trang
-   tự làm mới hoãn lại khi hộp mở #}
-<dialog class="runpop logpop" id="logpop" aria-labelledby="lp-title" onclick="if (event.target === this) this.close()">
-  <header class="rp-head">
-    <div class="rp-title"><h2 id="lp-title">Nhật ký</h2></div>
-    <button type="button" class="rp-x" aria-label="Đóng" title="Đóng (Esc)" onclick="this.closest('dialog').close()">
-      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m3.5 3.5 9 9m0-9-9 9"/></svg></button>
-  </header>
-  <div class="log" hx-get="/partials/log" hx-swap="innerHTML"
-       hx-trigger="logpop-open, every 5s [this.closest('dialog').open && !document.hidden]"></div>
-</dialog>
+
 {% endblock %}

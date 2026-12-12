@@ -1,36 +1,54 @@
-{# Douyin = tài khoản nguồn video — trang Tài khoản (người dùng 2026-12-02: "Douyin nằm rải 3 nơi": đăng nhập ở Cài đặt,
-   proxy ở Trình duyệt › Proxy, captcha ở Hôm nay -> gom về đây, cạnh Facebook / TikTok). #}
-<section class="card dy-acc" id="douyin" aria-labelledby="h-dy">
-  <div class="dy-acc-head">
-    <h2 id="h-dy" class="row" style="gap:8px; margin:0">Douyin <span class="muted small" style="font-weight:500">nguồn video</span></h2>
-    {% if dy_logging_in %}<span class="pill warn">Đang đăng nhập…</span>
-    {% elif douyin.logged_in %}<span class="pill {{ 'warn' if douyin.days_left is not none and douyin.days_left < 7 else 'ok' }}">Đã đăng nhập</span>
-      {% if douyin.days_left is not none %}<span class="small muted">còn {{ douyin.days_left }} ngày{% if douyin.expires %} (hết hạn {{ vnt(douyin.expires, '%d/%m/%Y') }}){% endif %}</span>{% endif %}
-    {% else %}<span class="pill err">{{ 'Hết hạn' if douyin.expired else 'Chưa đăng nhập' }}</span>{% endif %}
-    <span class="spacer"></span>
-    <button type="button" class="btn sm ghost" hx-post="/captcha/float/demo" hx-target="#cf-demo-msg" hx-disabled-elt="this"
-            title="Xem thử cửa sổ hướng dẫn giải captcha Douyin (câu hỏi mẫu)">Hướng dẫn captcha</button>
-    <form method="post" action="/services/douyin-login">
-      <button class="btn sm {{ 'ghost' if douyin.logged_in else 'primary' }}" {{ 'disabled' if dy_logging_in }}>
-        {{ 'Đăng nhập lại' if douyin.logged_in else 'Đăng nhập Douyin' }}</button></form>
+{# Douyin = tài khoản nguồn video — 1 dòng như tài khoản Facebook / TikTok (trang Tài khoản, thiết kế lại 2026-12-07).
+   Proxy tìm / tải + hồ sơ trình duyệt nằm trong ô "Hồ sơ & proxy" (menu ⋯). #}
+{% set warn_days = douyin.days_left is not none and douyin.days_left < 7 %}
+<section class="acc-row" id="douyin" aria-labelledby="h-dy">
+  <div class="acc-main">
+    <span class="acc-ico dy" aria-hidden="true">{{ plat_icon(true, 18) }}</span>
+    <div class="acc-info">
+      <div class="acc-line"><h3 id="h-dy">Douyin</h3>
+        {% if dy_logging_in %}<span class="pill warn">Đang đăng nhập…</span>
+        {% elif douyin.logged_in %}<span class="pill {{ 'warn' if warn_days else 'ok' }}">Đã đăng nhập</span>
+        {% else %}<span class="pill err">{{ 'Hết hạn' if douyin.expired else 'Chưa đăng nhập' }}</span>{% endif %}</div>
+      <div class="acc-meta">
+        {%- if douyin.logged_in and douyin.days_left is not none %}<span{% if warn_days %} class="acc-warn"{% endif %}>còn {{ douyin.days_left }} ngày</span>{% endif %}
+        <span>Proxy: {% set px = proxies|selectattr('id', 'equalto', douyin_net.proxy_id)|first %}{{ (px.label or mask(px.url)) if px else 'không dùng' }}</span>
+        <span>Hồ sơ: {{ shard.douyin.profile_name or 'chưa có' }}</span>
+      </div>
+    </div>
+    <div class="acc-act">
+      {% if not douyin.logged_in or shard.douyin_old %}
+      <form method="post" action="/services/douyin-login"><button class="btn sm primary" {{ 'disabled' if dy_logging_in }}>Đăng nhập</button></form>
+      {% endif %}
+      <details class="acc-more">
+        <summary class="btn sm icon ghost" aria-label="Thao tác khác cho Douyin" title="Thao tác khác">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></summary>
+        <div class="acc-menu" role="menu">
+          {% if douyin.logged_in and not shard.douyin_old %}
+          <form method="post" action="/services/douyin-login"><button role="menuitem" {{ 'disabled' if dy_logging_in }}>Đăng nhập lại</button></form>
+          {% endif %}
+          {% if shard.douyin.profile_id %}<a role="menuitem" href="/browsers/{{ shard.douyin.profile_id }}">Cài đặt hồ sơ trình duyệt</a>{% endif %}
+          <button type="button" role="menuitem" data-acc-cfg="cfg-douyin">Đổi hồ sơ &amp; proxy…</button>
+          <button type="button" role="menuitem" hx-post="/captcha/float/demo" hx-target="#cf-demo-msg">Hướng dẫn captcha</button>
+        </div>
+      </details>
+    </div>
   </div>
   <div id="cf-demo-msg" role="status"></div>
   <div class="lp-slot" hx-get="/partials/login/douyin" hx-trigger="load, every 1s [!document.hidden]" hx-swap="innerHTML"></div>
-  {% if shard.douyin_old %}<p class="small" role="status" style="margin:6px 0 0; color:var(--warn)">Cần đăng nhập Douyin lại 1 lần.</p>{% endif %}
-  <div class="dy-acc-row">
-    <form method="post" action="/browsers/proxies/douyin" class="row" style="gap:8px; flex-wrap:wrap" hx-disabled-elt="find button">
+  {% if shard.douyin_old %}<p class="acc-note" role="status">Cần đăng nhập Douyin lại 1 lần.</p>{% endif %}
+  <div class="acc-cfg" id="cfg-douyin" hidden>
+    <form method="post" action="/browsers/proxies/douyin" class="pf-pick-f" hx-disabled-elt="find button">
       <input type="hidden" name="back" value="/accounts#douyin">
-      <label for="dy-proxy" class="small" style="margin:0">Proxy tìm / tải</label>
-      <select id="dy-proxy" name="proxy_id" class="auto">
+      <label for="dy-proxy" class="pf-pick-l">Proxy tìm / tải</label>
+      <select id="dy-proxy" name="proxy_id">
         <option value="">Không dùng proxy</option>
         {% for x in proxies %}<option value="{{ x.id }}" {{ 'selected' if douyin_net.proxy_id == x.id }}>{{ x.label or mask(x.url) }}{{ ' · xoay' if x.rot }}</option>{% endfor %}
       </select>
-      <label class="row small" style="gap:6px; margin:0"><input type="checkbox" name="rotate_on_captcha" value="1" {{ 'checked' if douyin_net.rotate_on_captcha }}
+      <label class="acc-chk"><input type="checkbox" name="rotate_on_captcha" value="1" {{ 'checked' if douyin_net.rotate_on_captcha }}
              {{ 'disabled' if not proxies }}>Bị captcha thì tự đổi IP</label>
       <button class="btn sm">Lưu</button>
-      {% if not proxies %}<a class="small" href="/browsers/proxies">Thêm proxy</a>{% endif %}
+      {% if not proxies %}<a class="btn sm ghost" href="/browsers/proxies">Thêm proxy</a>{% endif %}
     </form>
+    {{ profile_pick('/settings/douyin-browser', '/settings/douyin-browser/new', shard.douyin, 'br-douyin') }}
   </div>
-  {{ profile_line('/settings/douyin-browser', '/settings/douyin-browser/new', shard.douyin, 'br-douyin',
-                  'tự tạo khi bấm Đăng nhập Douyin') }}
 </section>

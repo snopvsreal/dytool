@@ -26,7 +26,7 @@ def f0_track(x: np.ndarray) -> np.ndarray:
         return np.array([])
     thr = max(0.01, 0.15 * np.sqrt((x ** 2).mean()) * 3)
     out = []
-    for i in range(0, len(x) - fr, hop):
+    for i in range(0, len(x) - fr + 1, hop):
         w = x[i:i + fr] - x[i:i + fr].mean()
         if np.sqrt((w ** 2).mean()) < thr:
             continue

@@ -2,6 +2,8 @@
 "việc dài" của trang Giọng nói (_vs_tasks / _start_task / _vs_task.html) qua đối tượng h do app.py truyền vào."""
 from __future__ import annotations
 
+import urllib.parse
+
 from fastapi import Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 
@@ -66,12 +68,49 @@ def register(app, h) -> None:
                                            str(form.get("ref_text") or ""), lang)
         except vs_api.VSError as e:
             return PlainTextResponse(str(e), 400)
-        vi.record_consent(h.data, str(prof.get("id") or name), prof.get("name") or name, t.get("info") or {}, basis)
-        h.store.log(f"Giọng nói: đã lưu giọng '{prof.get('name') or name}' từ link ({dict(vi.BASIS)[basis].lower()})")
+        info = t.get("info") or {}
+        pid, pname = str(prof.get("id") or name), prof.get("name") or name
+        vi.record_consent(h.data, pid, pname, info, basis)
+        where = "từ ElevenLabs (giọng của bạn)" if t.get("src") == "eleven" else "từ link"
+        h.store.log(f"Giọng nói: đã lưu giọng '{pname}' {where} ({dict(vi.BASIS)[basis].lower()})")
+        test = str(form.get("test_text") or "").strip()[:500]
+        if test and request.headers.get("HX-Request"):     # có câu thử -> đọc ngay bằng giọng vừa lưu, ở lại ô này
+            return _say(request, pid, pname, test, lang, info, t.get("src") or "")
         h.tasks.pop("vimport", None)
         if request.headers.get("HX-Request"):
             return HTMLResponse("", headers={"HX-Redirect": "/voicestudio?tab=voices"})
         return RedirectResponse("/voicestudio?tab=voices", 303)
+
+    def _say(request: Request, pid: str, pname: str, text: str, lang: str, info: dict, src: str):
+        """Đọc câu thử bằng giọng vừa lưu (OmniVoice, /generate — ghi vào Lịch sử) -> thu.wav trong ô Nhập mẫu."""
+        from .. import vs_api
+        d = h.task_dir("vimport")
+
+        def fn(t):
+            t.update(info=info, lang=lang, saved={"id": pid, "name": pname}, src=src, test=text, total=1,
+                     detail="Đang đọc câu thử bằng giọng vừa lưu…")
+            wav, meta = vs_api.generate(h.cfg, text, profile_id=pid, language=lang)
+            (d / "thu.wav").write_bytes(wav)
+            t.update(files={"thu.wav": "Câu thử (.wav)"}, done=1, detail="", secs=meta.get("duration"), gen=meta.get("gen"))
+        return h.start_task(request, "vimport", f"Đọc thử {pname}", fn)
+
+    @app.post("/voicestudio/voices/link/try", response_class=HTMLResponse)
+    async def vimport_try(request: Request):
+        """Đọc câu khác bằng giọng vừa lưu (sau Lưu giọng có câu thử)."""
+        t = h.tasks.get("vimport") or {}
+        if h.task_busy("vimport"):
+            return PlainTextResponse("Đang đọc — đợi xong", 400)
+        saved = t.get("saved")
+        if not saved:
+            return PlainTextResponse("Chưa lưu giọng nào ở đây", 400)
+        form = await request.form()
+        text = str(form.get("test_text") or "").strip()[:500]
+        if not text:
+            return PlainTextResponse("Gõ câu cần đọc thử", 400)
+        if (bad := h.vs_ready()):
+            return bad
+        return _say(request, saved["id"], saved["name"], text, t.get("lang") or "vi", t.get("info") or {},
+                    t.get("src") or "")
 
     @app.post("/voicestudio/voices/link/clear", response_class=HTMLResponse)
     def vimport_clear(request: Request):
@@ -84,6 +123,8 @@ def register(app, h) -> None:
     register_book(app, h)
     register_story(app, h)
     register_eleven(app, h)
+    from .voicetools_routes import register as register_tools    # đổi giọng, xuất / nhập giọng, nhiều seed…
+    register_tools(app, h)
 
 
 # ================================================================ sách nói / văn bản dài
@@ -93,7 +134,7 @@ def register_book(app, h) -> None:
     from .. import voicelab as vl
     h.task_keys.append("book")
     h.task_tpl["book"] = "_vl_book_task.html"
-    BOOK_EXT = (".txt", ".md", ".epub", ".srt", ".vtt")
+    BOOK_EXT = (".txt", ".md", ".epub", ".pdf", ".srt", ".vtt")
 
     def bdir() -> Path:
         return h.task_dir("book")
@@ -145,13 +186,17 @@ def register_book(app, h) -> None:
             if getattr(f, "filename", None):
                 ext = Path(f.filename).suffix.lower()
                 if ext not in BOOK_EXT:
-                    return PlainTextResponse("Chọn file .txt, .md, .epub hoặc .srt", 400)
+                    return PlainTextResponse("Chọn file .txt, .md, .epub, .pdf hoặc .srt", 400)
                 raw = await f.read()
                 if len(raw) > 60 * 1024 * 1024:
                     return PlainTextResponse("File quá lớn (tối đa 60 MB)", 400)
                 title = Path(f.filename).stem[:120]
                 if ext == ".epub":
                     t2, chapters = vl.epub_chapters(raw)
+                    title = t2 or title
+                elif ext == ".pdf":
+                    from starlette.concurrency import run_in_threadpool
+                    t2, chapters = await run_in_threadpool(vl.pdf_chapters, raw)
                     title = t2 or title
                 else:
                     text = raw.decode("utf-8-sig", "replace")
@@ -200,6 +245,7 @@ def register_book(app, h) -> None:
     def _start(request: Request, b: dict):
         from .. import services, vs_api
         run = b["run"]
+        out = b.get("out") or {}        # thông tin sách / độ to / bitrate: đổi không phải đọc lại
         d = bdir()
         (d / "c").mkdir(exist_ok=True)
         kw = {k: run[k] for k in ("profile_id", "language", "speed", "effect", "pronounce")}
@@ -249,11 +295,17 @@ def register_book(app, h) -> None:
                         t["done"] = done
                     wav = d / f"chuong-{n:03d}.wav"
                     vl.write_wav(wav, np.concatenate(seq[:-1] + [vl.silence(run["cgap"])]))
-                    vl.encode(wav, d / f"chuong-{n:03d}.mp3")
+                    if out.get("loud"):              # chuẩn độ to từng chương (ACX yêu cầu từng file)
+                        t["detail"] = f"{ch['title'][:40]} · đang chuẩn độ to…"
+                        tmp = wav.with_name(wav.stem + "_n.wav")
+                        vl.normalize(wav, tmp, out["loud"])
+                        tmp.replace(wav)
+                    vl.encode(wav, d / f"chuong-{n:03d}.mp3", out.get("kbps") or 128)
                     parts.append((ch["title"], wav))
                     t["files"][f"chuong-{n:03d}.mp3"] = ch["title"][:80]
                 t["detail"] = "Đang ghép file sách nói (.m4b)…"
-                vl.make_m4b(parts, d / "sach-noi.m4b", b.get("title") or "", cover if cover.is_file() else None)
+                vl.make_m4b(parts, d / "sach-noi.m4b", b.get("title") or "", cover if cover.is_file() else None,
+                            out.get("meta"), out.get("kbps") or 96)
                 import zipfile
                 with zipfile.ZipFile(d / "tung-chuong.zip", "w", zipfile.ZIP_STORED) as z:
                     for name in [x for x in t["files"] if x.endswith(".mp3")]:
@@ -301,9 +353,34 @@ def register_book(app, h) -> None:
         import shutil
         if b.get("run") != run:                 # đổi giọng / tốc độ / chương -> đọc lại từ đầu
             shutil.rmtree(bdir() / "c", ignore_errors=True)
+        g = lambda k: str(form.get(k) or "").strip()
+        loud = g("loudness") if g("loudness") in dict(vl.LOUDNESS) else ""
+        kbps = int(g("kbps")) if g("kbps").isdecimal() and int(g("kbps")) in vl.BITRATES else 128
+        b["out"] = {"loud": loud, "kbps": kbps,
+                    "meta": {k: g(f"meta_{k}")[:(1000 if k == "description" else 120)] for k, *_ in vl.BOOK_META}}
         b["run"], b["finished"] = run, False
         vl.save_json(bdir() / "book.json", b)
         return _start(request, b)
+
+    @app.post("/voicestudio/book/sample", response_class=HTMLResponse)
+    async def book_sample(request: Request):
+        """Nghe thử ~1 đoạn đầu của chương đầu tiên đang chọn bằng giọng / tốc độ / hiệu ứng đang đặt (chưa đọc cả sách)."""
+        from .. import vs_api
+        if (bad := h.vs_ready()):
+            return bad
+        b = load()
+        if not b:
+            return PlainTextResponse("Mở file sách / dán văn bản trước", 400)
+        form = await request.form()
+        run = _run_kw(form)
+        if not run["profile_id"]:
+            return PlainTextResponse("Chọn 1 giọng đã lưu", 400)
+        pick = [int(x) for x in form.getlist("ch") if str(x).isdecimal() and int(x) < len(b["chapters"])]
+        ch = b["chapters"][pick[0] if pick else 0]
+        text = (vl.chunks(ch["text"], 400) or [ch["text"][:400]])[0]
+        kw = {k: run[k] for k in ("profile_id", "language", "speed", "effect", "pronounce")}
+        return h.start_job(request, "booksample", f"Nghe thử · {ch['title'][:60]}",
+                           lambda: vs_api.generate(h.cfg, text, record=False, **kw)[0])
 
     @app.post("/voicestudio/book/resume", response_class=HTMLResponse)
     def book_resume(request: Request):
@@ -349,6 +426,15 @@ def register_story(app, h) -> None:
             except vs_api.VSError:
                 profs = []
         return {"va": vs_api, "tasks": h.tasks, "profiles": profs}
+
+    @app.post("/voicestudio/story/peek", response_class=HTMLResponse)
+    async def story_peek(request: Request):
+        """Cột phải bước 1: nhân vật nhận ra trong kịch bản đang gõ (cùng bộ tách với bước 2, chưa đọc gì)."""
+        form = await request.form()
+        lines, cast = vl.parse_story(str(form.get("script") or "")[:300000])
+        counts = {c: sum(1 for x in lines if x["who"] == c) for c in cast}
+        return h.render(request, "_vl_story_peek.html", cast=cast, counts=counts, nlines=len(lines),
+                        narrator=vl.NARRATOR)
 
     @app.post("/voicestudio/story/cast", response_class=HTMLResponse)
     async def story_cast(request: Request):
@@ -459,17 +545,56 @@ def register_eleven(app, h) -> None:
         return HTMLResponse("", headers={"HX-Refresh": "true"})
 
     @app.get("/partials/el-list", response_class=HTMLResponse)
-    async def el_list(request: Request, src: str = "mine", q: str = "", page: int = 0):
-        src = src if src in ("mine", "shared") else "mine"
-        rows, more, err = [], False, ""
+    async def el_list(request: Request, src: str = "shared", q: str = "", page: int = 0, append: int = 0, sort: str = "",
+                      lang: str = "", gender: str = "", age: str = "", uc: str = "", part: str = "",
+                      typ: str = ""):
+        """Danh sách giọng kiểu Voice Library (người dùng 2026-12-12): Khám phá = Thư viện cộng đồng (lọc / sắp xếp ở
+        máy chủ ElevenLabs, cuộn tới cuối tự tải trang sau), Giọng của tôi = /v1/voices (lọc tại chỗ)."""
+        if part == "trend":                 # chỉ khối Giọng thịnh hành (tự làm mới)
+            trend = []
+            if el.api_key():
+                try:
+                    trend = (await run_in_threadpool(lambda: el.shared_voices("", 0, 6, "trending", "vi")))[0]
+                except el.ELError:
+                    return HTMLResponse("", status_code=204)      # lỗi mạng: giữ khối cũ
+            return h.render(request, "_el_list.html", part="trend", trend=trend, rows=[], page=0, append=False)
+        src = src if src in ("mine", "shared", "default") else "shared"
+        if not el.api_key():               # chưa đăng nhập: chỉ có giọng mặc định (API không cần key)
+            src = "default"
+        page = max(0, page)
+        sort = sort if sort in el.SORTS else "trending"
+        f = {"lang": lang if lang in el.LANGS else "", "gender": gender if gender in ("male", "female", "neutral") else "",
+             "age": age if age in ("young", "middle_aged", "old") else "", "uc": uc if uc in el.USE_CASES else ""}
+        rows, more, total, trend, err = [], False, -1, [], ""
         try:
-            if src == "mine":
-                rows = await run_in_threadpool(el.my_voices, q)
+            if src == "shared":
+                rows, more, total = await run_in_threadpool(lambda: el.shared_voices(q, page, sort=sort, **f))
+                # mở trang (chưa tìm / lọc): "Giọng thịnh hành" ở đầu như Voice Library
+                if not append and not page and not q.strip() and not any(f.values()):
+                    try:
+                        trend = (await run_in_threadpool(lambda: el.shared_voices("", 0, 6, "trending", "vi")))[0]
+                    except el.ELError:
+                        trend = []
             else:
-                rows, more = await run_in_threadpool(el.shared_voices, q, page)
+                rows = await run_in_threadpool(el.default_voices if src == "default" else el.my_voices, q)
+                rows = [v for v in rows if (not f["gender"] or v["gender"] == f["gender"]) and (not f["uc"] or v["uc"] == f["uc"])
+                        and (not f["lang"] or v["lang"] == f["lang"]) and (not f["age"] or v["age"].startswith(f["age"][:3]))]
+                # Giọng của tôi kiểu My Voices: lọc Loại (Thiết kế / Nhân bản nhanh / chuyên nghiệp / mặc định),
+                # mới thêm lên đầu (giọng mặc định không có ngày -> cuối), hoặc theo tên
+                if typ in ("generated", "cloned", "professional", "premade"):
+                    rows = [v for v in rows if v["category"] == typ]
+                rows.sort(key=lambda v: (-v["created"], v["name"].lower()))
+                total = len(rows)
         except el.ELError as e:
             err = str(e)
-        return h.render(request, "_el_list.html", rows=rows, more=more, err=err, src=src, q=q, page=page)
+        qs = urllib.parse.urlencode({k: v for k, v in {"src": src, "q": q, "sort": sort, **f}.items() if v})
+        if src != "shared" and typ:
+            f["typ"] = typ
+        ctx = dict(rows=rows, more=more, total=total, trend=trend, err=err, src=src, q=q, page=page, qs=qs,
+                   filtered=bool(q.strip() or any(f.values())))
+        if append and src == "shared" and not err:     # trang sau nối vào cuối danh sách đang có
+            return h.render(request, "_el_list.html", append=True, part="", **ctx)
+        return h.render(request, "_el_list.html", append=False, part="", **ctx)
 
     def _bytes(vid: str, sid: str, src: str = "") -> tuple[bytes, dict]:
         if src == "shared":                # preview giọng Thư viện cộng đồng (xác định qua /v1/shared-voices)
@@ -481,11 +606,66 @@ def register_eleven(app, h) -> None:
             return el.sample(vid, sid), v
         return el.preview(vid)[0], v
 
+    @app.post("/voicestudio/el/use/{vid}")
+    async def el_use(request: Request, vid: str):
+        """Nút "Dùng làm mẫu" (chỉ giọng của chính tài khoản): âm thanh của đúng dòng vid (bản nghe thử đã nhớ / bản ghi
+        mẫu) -> bản sao cục bộ data/work/vs_task_vimport/mau.wav -> ô "Nhập mẫu" của trang Giọng đã lưu, điền sẵn tên.
+        Không qua hộp Lưu thành / Chọn file. Người dùng vẫn phải tự chọn + tick quyền dùng giọng trước khi lưu."""
+        from .. import voice_import as vi, vs_api
+        if h.task_busy("vimport"):
+            return PlainTextResponse("Ô Nhập mẫu đang bận (tải link / đọc thử) — đợi xong hoặc bấm Dừng", 400)
+        try:
+            data, v = await run_in_threadpool(el.own_reference, vid)
+        except el.ELError as e:
+            return PlainTextResponse(str(e), 400)
+
+        def stage() -> tuple[float, str]:
+            from ..dub import _duration
+            d = h.fresh_task_dir("vimport")
+            raw = d / "el_src.wav"
+            raw.write_bytes(el.convert(data, "wav", h.data / "work"))
+            out = vi.clean(raw, d)
+            try:
+                return float(_duration(out)), out.name
+            except Exception:
+                return 0.0, out.name
+        try:
+            secs, name = await run_in_threadpool(stage)
+        except (el.ELError, vi.ImportError_) as e:
+            return PlainTextResponse(str(e), 400)
+        codes = dict(vs_api.LANGS)       # nhãn ElevenLabs có mã ngôn ngữ (vd. "en") -> chọn sẵn, không thì tiếng Việt
+        lang = next((x for x in (s.strip().lower() for s in v["labels"].split(",")) if x in codes), "vi")
+        now = __import__("time").time()
+        from .. import services
+        base = vs_api.clean_name(v["name"])[:34] or "ElevenLabs"
+        suggest = base
+        if services.vs_state(h.cfg) != "ok":    # máy chủ giọng nói tắt (tự tắt khi rảnh) -> bật luôn; trang tự tải lại khi xong
+            await run_in_threadpool(services.start_voicestudio, h.cfg)
+        else:                                   # tên đã có trong Giọng đã lưu -> gợi ý "<tên> (2)"…
+            try:
+                have = {(p.get("name") or "").lower() for p in await run_in_threadpool(vs_api.profiles, h.cfg)}
+                n = 2
+                while suggest.lower() in have and n < 100:
+                    suggest, n = f"{base} ({n})", n + 1
+            except vs_api.VSError:
+                pass
+        h.tasks["vimport"] = {
+            "state": "ok", "label": v["name"], "at": now, "end": now, "msg": "", "done": 1, "total": 1, "detail": "",
+            "stop": False, "text": "", "files": {name: "Đoạn mẫu (.wav)"}, "lang": lang, "src": "eleven",
+            "langs": list(vs_api.LANGS), "name": suggest,
+            "info": {"title": v["name"], "uploader": "ElevenLabs · giọng của bạn", "page": f"elevenlabs:{v['id']}",
+                     "start": 0, "length": round(secs, 1)}}
+        h.store.log(f"Giọng nói: đưa giọng ElevenLabs '{v['name']}' vào ô Nhập mẫu")
+        url = "/voicestudio?tab=voices&new=link"   # mở hộp Giọng mới ở cách "Từ link"; không dùng #task-vimport: trình duyệt nhảy tới mục đó sau khi tải và bỏ con trỏ khỏi ô
+        if request.headers.get("HX-Request"):
+            return HTMLResponse("", headers={"HX-Redirect": url})
+        return RedirectResponse(url, 303)
+
     @app.get("/voicestudio/el/preview/{vid}")
-    async def el_preview(vid: str):
+    async def el_preview(vid: str, u: str = ""):
         """Nghe thử: mọi giọng có preview (giọng thư viện cũng nghe được) — phát trong trang, không gắn tên tải."""
         try:
-            data, ctype = await run_in_threadpool(el.preview, vid)
+            data, ctype = await run_in_threadpool(el.preview, vid, u[:1000])
         except el.ELError as e:
             return PlainTextResponse(str(e), 404 if "chưa có bản" in str(e) else 502)
         return Response(data, media_type=ctype if ctype.startswith("audio/") else "audio/mpeg",

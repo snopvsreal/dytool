@@ -17,6 +17,16 @@ ROOT = Path(__file__).resolve().parent.parent
 LOCAL_TIMEOUT = httpx.Timeout(3.0, connect=0.3)
 
 
+def _untrack(p) -> None:
+    """Dịch vụ dùng chung (máy chủ giọng nói, backend tải) bật từ luồng đang edit / tải: gỡ khỏi danh sách tiến trình
+    con của việc đó — nút Dừng chỉ tắt ffmpeg / Demucs của việc, không tắt dịch vụ."""
+    try:
+        from . import progress
+        progress._procs.discard(p)
+    except Exception:       # noqa: BLE001
+        pass
+
+
 def tdl_alive(cfg: dict) -> bool:
     try:
         return httpx.get(cfg["douyin"]["api"].rstrip("/") + "/docs", timeout=LOCAL_TIMEOUT).status_code == 200
@@ -41,6 +51,7 @@ def ensure_tdl(cfg: dict, config_path: str = "config.yaml", wait: float = 90) ->
             with open(data / "tdl_server.log", "a") as log:     # tiến trình con giữ handle riêng; đóng bản của mình
                 _proc = subprocess.Popen([sys.executable, "-m", "dytool.cli", "-c", str(ROOT / config_path), "server"],
                                          cwd=ROOT, stdout=log, stderr=log, stdin=subprocess.DEVNULL, **detach)
+                _untrack(_proc)
     deadline = time.time() + wait
     while time.time() < deadline:
         if tdl_alive(cfg):
@@ -64,7 +75,7 @@ VOICE_DEVICES = {"auto": "Tự động", "gpu": "GPU", "cpu": "CPU"}
 
 
 def voice_device() -> str:
-    """Thiết bị đọc giọng nói người dùng chọn (Cài đặt › AI & giọng nói): auto = GPU, card lỗi thì tự chuyển CPU;
+    """Thiết bị đọc giọng nói người dùng chọn (Giọng nói › Máy chủ): auto = GPU, card lỗi thì tự chuyển CPU;
     gpu = luôn GPU (lỗi thì báo lỗi); cpu = luôn CPU (cả Demucs tách giọng). Lưu data/voice/device.json — máy chủ
     giọng nói đọc lúc bật."""
     import json
@@ -176,6 +187,7 @@ def _start_voicestudio(cfg: dict) -> str:
             exe = exe.parent / "python.exe"
         _vs_proc = subprocess.Popen([str(exe), "-m", "dytool.voice_server", "--port", str(u.port or VOICE_PORT)],
                                     cwd=str(ROOT), env=env, stdout=log, stderr=log, stdin=subprocess.PIPE)
+        _untrack(_vs_proc)
     _vs_started = time.time()
     return "starting"
 
@@ -451,9 +463,10 @@ def shutdown(worker=None, tdl_port: int = 5555) -> None:
             if worker.running:
                 worker.stop()
             late = progress.cancel() == "late"
-            t = getattr(worker, "_thread", None)
-            if t is not None and t.is_alive():
-                t.join(120 if late else 20)      # đăng dở: chờ bấm đăng xong (tắt giữa chừng = không biết đã lên chưa)
+            for name in ("_thread", "_manual_thread"):     # cả luồng việc bấm tay (Đăng ngay khi tắt chạy tự động)
+                t = getattr(worker, name, None)
+                if t is not None and t.is_alive():
+                    t.join(120 if late else 20)  # đăng dở: chờ bấm đăng xong (tắt giữa chừng = không biết đã lên chưa)
     except Exception:
         pass
     try:

@@ -157,6 +157,15 @@ def cmd_elevenlabs_login(cfg, args):
         raise SystemExit(str(e))
 
 
+def cmd_hf_login(cfg, args):
+    """Mở cửa sổ Hugging Face để tự đăng nhập, tool lấy token + đồng ý điều khoản G-OmniVoice."""
+    from . import hf_login
+    try:
+        con.print(hf_login.browser_login(cfg["_data"]))
+    except hf_login.HFError as e:
+        raise SystemExit(str(e))
+
+
 def cmd_fbcheck(cfg, args):
     from .facebook import FacebookPage
     con.print(FacebookPage(cfg["facebook"]).whoami())
@@ -216,6 +225,8 @@ def main():
     p.set_defaults(f=cmd_fb_probe)
     sub.add_parser("elevenlabs-login", help="đăng nhập ElevenLabs trong trình duyệt của tool, tự tạo + lưu API key"
                    ).set_defaults(f=cmd_elevenlabs_login)
+    sub.add_parser("hf-login", help="đăng nhập Hugging Face trong trình duyệt của tool, lấy token + đồng ý điều khoản "
+                   "G-OmniVoice").set_defaults(f=cmd_hf_login)
     sub.add_parser("douyin-login", help="đăng nhập douyin.com trong trình duyệt của tool, lưu cookie "
                    "(mọi hệ điều hành)").set_defaults(f=cmd_douyin_login)
     p = sub.add_parser("cookie", help="(chỉ macOS/Linux) lấy cookie douyin.com từ Chrome đã đăng nhập, ghi vào config")

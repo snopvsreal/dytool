@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Hồ sơ trình duyệt{% endblock %}
-{% block crumb %}Hệ thống › <b>Trình duyệt</b>{% endblock %}
+{% block crumb %}<b>Trình duyệt</b>{% endblock %}
 {% block main_class %}fit{% endblock %}
 {% block body %}
 {% set active = 'profiles' %}{% include "_btabs.html" %}
+<div class="vs-pane">
 
 <div class="card" style="margin-bottom:16px">
   <div class="row" style="gap:16px; flex-wrap:wrap">
@@ -87,13 +88,15 @@
       {% if p.running %}<span class="pill ok">Đang mở</span>{% endif %}
       <div class="spacer"></div>
       <div class="actions">
+        <button type="button" class="btn sm primary" data-bview="{{ p.id }}" data-bview-name="{{ p.name }}"
+                {{ 'disabled' if not engine_ready }} aria-label="Mở hồ sơ {{ p.name }} trong khung bên phải">Mở trong app</button>
         {% if p.running %}
           <form method="post" action="/browsers/{{ p.id }}/close" hx-disabled-elt="find button"
                 {% if not p.opened_here %}hx-confirm="Hồ sơ này đang được dytool dùng (đăng nhập hoặc đăng bài). Đóng lúc này có thể làm việc đó dừng giữa chừng. Vẫn đóng?"{% endif %}>
             <button class="btn sm">Đóng</button></form>
         {% else %}
           <form method="post" action="/browsers/{{ p.id }}/open" hx-disabled-elt="find button">
-            <button class="btn sm" {{ 'disabled' if not engine_ready }} aria-label="Mở cửa sổ hồ sơ {{ p.name }}">Mở</button></form>
+            <button class="btn sm ghost" {{ 'disabled' if not engine_ready }} aria-label="Mở cửa sổ riêng cho hồ sơ {{ p.name }}">Cửa sổ riêng</button></form>
         {% endif %}
         <details class="check-menu">
           <summary class="btn sm ghost" title="Mở hồ sơ tới trang kiểm tra dấu vân tay / IP">Kiểm tra</summary>
@@ -152,4 +155,5 @@
     }));
   })();
 </script>
+</div></div>
 {% endblock %}

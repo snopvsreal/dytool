@@ -1,63 +1,64 @@
-{# Tab Tạo theo mô tả (voice_brief.py): mô tả giọng bằng lời -> tham số OmniVoice thật -> 3 bản nghe thử -> lưu cấu hình #}
-{% if st != 'ok' %}
-  {% include "_vs_status.html" %}
-  <div hx-get="/partials/vs-ready" hx-trigger="every 3s [!document.hidden]" hx-swap="none"></div>
-  <p class="hint">Bật máy chủ giọng nói để nghe thử.</p>
-{% endif %}
-
-
+{# Tab Tạo theo mô tả (voice_brief.py): mô tả giọng bằng lời -> tham số OmniVoice thật -> 3 bản nghe thử -> lưu cấu hình.
+   Khung .sd như Đọc (2026-12-12): mô tả + đoạn nghe thử + 3 bản nghe thử bên trái | cột phải Cài đặt (giọng nền, seed,
+   dytool sẽ đọc thế nào) / Đã lưu. #brief-form RỖNG, các ô gắn bằng thuộc tính form= — kết quả và danh sách Đã lưu
+   có form riêng (Lưu / Xoá), không được nằm trong form khác. #}
+{% from "_sd.html" import sdi %}
 <form id="brief-form" hx-post="/voicestudio/brief/render" hx-target="#task-brief" hx-swap="outerHTML"
-      hx-disabled-elt="find button[type=submit]">
-  <div class="grid g2" style="gap:16px; align-items:start">
-    <div class="card">
-      <h2 style="margin-top:0">Mô tả giọng</h2>
-      {% for k, label, d in vb.FIELDS %}
-        <label for="b-{{ k }}">{{ label }}</label>
-        <textarea id="b-{{ k }}" name="b_{{ k }}" rows="2" maxlength="300" class="brief-field">{{ d }}</textarea>
-      {% endfor %}
-      <label for="b-text">Đoạn văn để nghe thử</label>
-      <textarea id="b-text" name="text" rows="5" maxlength="1500" required>{{ vb.SAMPLE_TEXT }}</textarea>
-      <div class="grid g2" style="gap:0 10px">
-        <div><label for="b-base">Giọng nền</label>
-          <select id="b-base" name="base">
-            <option value="">Thiết kế theo mô tả (giới tính / tuổi / cao độ)</option>
-            {% for pr in profiles %}<option value="{{ pr.id }}">Giọng đã lưu: {{ pr.name }}</option>{% endfor %}
-          </select></div>
-        <div><label for="b-seed">Seed</label>
-          <div class="row" style="gap:4px"><input id="b-seed" type="number" name="seed" min="0" max="2147483647" value="7" style="flex:1; min-width:0">
-            <button type="button" class="btn sm ghost" title="Seed mới = giọng thiết kế khác"
-                    onclick="document.getElementById('b-seed').value=Math.floor(Math.random()*99999)+1">🎲</button></div></div>
-      </div>
-      <button type="submit" class="btn primary">Tạo 3 bản nghe thử</button>
-    </div>
+      hx-disabled-elt="#brief-sd .sd-go" hidden></form>
+<div class="sd" id="brief-sd" data-p="set">
+  <div class="sd-tabs" role="tablist" aria-label="Cột phải">
+    <button type="button" role="tab" data-sd-tab="set" aria-selected="true">Cài đặt</button>
+    <button type="button" role="tab" data-sd-tab="hist" aria-selected="false">Đã lưu{% if styles %} · {{ styles|length }}{% endif %}</button>
+  </div>
 
+  <section class="sd-ed sd-main" aria-label="Mô tả giọng">
+    <div class="sd-fields">
+      {% for k, label, d in vb.FIELDS %}
+        <label class="sd-lab" for="b-{{ k }}">{{ label }}</label>
+        <textarea id="b-{{ k }}" name="b_{{ k }}" form="brief-form" rows="2" maxlength="300" class="brief-field">{{ d }}</textarea>
+      {% endfor %}
+      <label class="sd-lab" for="b-text">Đoạn văn để nghe thử</label>
+      <textarea id="b-text" name="text" form="brief-form" rows="4" maxlength="1500" required>{{ vb.SAMPLE_TEXT }}</textarea>
+    </div>
+    <div class="sd-foot">
+      <div class="spacer"></div>
+      <button type="submit" form="brief-form" class="btn primary sd-go">Tạo 3 bản nghe thử</button>
+    </div>
+    <div class="sd-res">{% with key = 'brief', t = brief_task %}{% include "_vs_brief_result.html" %}{% endwith %}</div>
+  </section>
+
+  <div class="sd-pane sd-set" role="tabpanel" data-sd-pane="set" data-keep-scroll="brief-set">
+    <label class="sd-lab" for="b-base">Giọng nền</label>
+    <select id="b-base" name="base" form="brief-form">
+      <option value="">Thiết kế theo mô tả</option>
+      {% for pr in profiles %}<option value="{{ pr.id }}">{{ pr.name }}</option>{% endfor %}
+    </select>
+    <label class="sd-lab" for="b-seed">Seed</label>
+    <div class="sd-seed"><input id="b-seed" type="number" name="seed" form="brief-form" min="0" max="2147483647" value="7">
+      <button type="button" title="Seed mới = giọng thiết kế khác" aria-label="Seed mới"
+              onclick="document.getElementById('b-seed').value=Math.floor(Math.random()*99999)+1">{{ sdi('shuffle') }}</button></div>
     <div id="brief-plan" hx-post="/voicestudio/brief/analyze" hx-include="#brief-form"
          hx-trigger="input changed delay:600ms from:.brief-field" hx-swap="innerHTML">
       {% include "_vs_brief_plan.html" %}
     </div>
   </div>
-</form>
 
-<section class="section" aria-labelledby="h-brief-res" style="margin-top:16px">
-  <h2 id="h-brief-res">Bản nghe thử</h2>
-  {% with key = 'brief', t = brief_task %}{% include "_vs_brief_result.html" %}{% endwith %}
-</section>
-
-<section class="section" aria-labelledby="h-styles" style="margin-top:16px">
-  <h2 id="h-styles">Cấu hình đã lưu <span class="count">{{ styles|length }}</span></h2>
-  {% if styles %}
-    <table>
-      {% for s in styles %}
-      <tr>
-        <td><b>{{ s.name }}</b> <span class="pill info">{{ s.label }}</span>
-          <div class="small muted">{{ vb.summary(s) }}{% if s.instruct %} · thiết kế: {{ s.instruct }}, seed {{ s.seed }}{% endif %}</div></td>
-        <td class="cell-end">
-          <a class="btn sm" href="/voicestudio?tab=speak&amp;v={{ s.profile_id }}">Đọc văn bản</a>
-          <form method="post" action="/voicestudio/brief/style/{{ s.id }}/delete" style="display:inline"
-                hx-confirm="Xoá cấu hình đọc của giọng '{{ s.name }}'? Giọng vẫn còn trong Giọng đã lưu." data-confirm-ok="Xoá">
-            <button class="btn sm ghost danger">Xoá</button></form></td>
-      </tr>
-      {% endfor %}
-    </table>
-  {% else %}<p class="hint">Chưa có.</p>{% endif %}
-</section>
+  <div class="sd-pane sd-hist" role="tabpanel" data-sd-pane="hist">
+    {% if styles %}
+      <ul class="sd-list sd-styles">
+        {% for s in styles %}
+        <li>
+          <div class="sd-sty"><b class="trunc">{{ s.name }}</b><span class="pill info">{{ s.label }}</span></div>
+          <p class="sd-list-m">{{ vb.summary(s) }}{% if s.instruct %} · thiết kế: {{ s.instruct }}, seed {{ s.seed }}{% endif %}</p>
+          <div class="row" style="gap:6px">
+            <a class="btn sm" href="/voicestudio?tab=speak&amp;v={{ s.profile_id }}">Đọc văn bản</a>
+            <form method="post" action="/voicestudio/brief/style/{{ s.id }}/delete" style="display:inline"
+                  hx-confirm="Xoá cấu hình đọc của giọng '{{ s.name }}'? Giọng vẫn còn trong Giọng đã lưu." data-confirm-ok="Xoá">
+              <button class="btn sm ghost danger">Xoá</button></form>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+    {% else %}<p class="sd-empty">Chưa có cấu hình nào</p>{% endif %}
+  </div>
+</div>

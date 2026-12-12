@@ -12,25 +12,34 @@ DOUYIN_STEPS =["Mở trình duyệt", "Tải douyin.com", "Chờ bạn quét mã
 FB_STEPS = ["Mở trình duyệt", "Tải facebook.com", "Chờ bạn đăng nhập", "Lưu phiên", "Tìm các Page"]
 TT_STEPS = ["Mở trình duyệt", "Tải tiktok.com", "Chờ bạn đăng nhập", "Lưu phiên", "Lấy tên kênh"]
 EL_STEPS = ["Mở trình duyệt", "Tải elevenlabs.io", "Chờ bạn đăng nhập ElevenLabs", "Tạo API key", "Lưu key"]
+HF_STEPS = ["Mở trình duyệt", "Tải huggingface.co", "Chờ bạn đăng nhập Hugging Face", "Cấp quyền cho dytool", "Lưu token",
+            "Đồng ý điều khoản G-OmniVoice"]
 
 HINTS = {
-    "Mở trình duyệt": "Đang mở cửa sổ Chromium riêng của tool…",
+    "Mở trình duyệt": "Đang mở trình duyệt của tool…",
     "Tải douyin.com": "Trang douyin.com tải khá lâu (máy chủ ở Trung Quốc) — có thể mất tới 1 phút.",
-    "Chờ bạn quét mã QR": "Trong cửa sổ Chromium vừa mở: bấm 登录 (Đăng nhập) → mở app Douyin trên điện thoại "
+    "Chờ bạn quét mã QR": "Trong trình duyệt vừa mở (khung bên phải hoặc cửa sổ riêng): bấm 登录 (Đăng nhập) → mở app Douyin trên điện thoại "
                           "→ quét mã QR. Tool tự nhận khi đăng nhập xong.",
     "Tải facebook.com": "Đang tải trang facebook.com…",
     "Tải tiktok.com": "Đang tải trang đăng nhập tiktok.com…",
     "Lấy tên kênh": "Đã đăng nhập — đang đọc tên kênh TikTok (@…).",
-    "Chờ bạn đăng nhập": "Trong cửa sổ Chromium vừa mở: đăng nhập tài khoản (TikTok cho phép quét mã QR bằng app; "
+    "Chờ bạn đăng nhập": "Trong trình duyệt vừa mở (khung bên phải hoặc cửa sổ riêng): đăng nhập tài khoản (TikTok cho phép quét mã QR bằng app; "
                          "nhập mã 2 lớp nếu có). Tool không đọc mật khẩu, tự nhận khi đăng nhập xong.",
     "Lưu cookie":"Đã đăng nhập — đang lưu cookie vào config.yaml.",
     "Lưu phiên": "Đã đăng nhập — đang lưu phiên Facebook.",
     "Tải elevenlabs.io": "Đang mở trang đăng nhập ElevenLabs…",
-    "Chờ bạn đăng nhập ElevenLabs": "Trong cửa sổ vừa mở: đăng nhập ElevenLabs (email + mật khẩu, hoặc Google). "
+    "Chờ bạn đăng nhập ElevenLabs": "Trong trình duyệt vừa mở: đăng nhập ElevenLabs (email + mật khẩu, hoặc Google). "
                                     "Tool không đọc mật khẩu, tự nhận khi đăng nhập xong.",
     "Tạo API key": "Đã đăng nhập — đang tạo API key tên “dytool” (quyền Voices: Read) ở Developers › API Keys. Tool không "
                    "tự bấm được thì bạn bấm Create API Key trong cửa sổ, tool tự lấy key vừa hiện ra.",
     "Lưu key": "Đã có key — đang lưu và thử key.",
+    "Tải huggingface.co": "Đang mở trang đăng nhập Hugging Face…",
+    "Chờ bạn đăng nhập Hugging Face": "Trong trình duyệt vừa mở: đăng nhập Hugging Face (email + mật khẩu, hoặc Google / "
+                                      "GitHub). Tool không đọc mật khẩu, tự nhận khi đăng nhập xong.",
+    "Cấp quyền cho dytool": "Đã đăng nhập — tool đang bấm cho phép dytool tải model. Không bấm được thì bạn bấm nút "
+                            "Authorize trong cửa sổ.",
+    "Lưu token": "Đã có token — đang lưu.",
+    "Đồng ý điều khoản G-OmniVoice": "Đang mở trang G-OmniVoice và bấm đồng ý điều khoản để được tải model.",
     "Tìm các Page": "Đang tìm các Page bạn quản lý (khoảng 10–30 giây)…",
 }
 

@@ -1,0 +1,69 @@
+{# Giọng nói › Trang chủ kiểu trang chủ ElevenLabs (người dùng 2026-12-12): câu hỏi lớn + ô gõ nhanh (Enter = sang Đọc với
+   chữ đó, ?t=) · hàng ô công cụ · Gần đây | Giọng của bạn. Dùng biến của voicestudio.html: profiles, history, names, icons, va #}
+{% from "_sd.html" import sdi %}
+{% set tiles = [('speak', 'Đọc'), ('batch', 'Nhiều dòng'), ('book', 'Sách nói'), ('story', 'Truyện'), ('brief', 'Theo mô tả'),
+                ('convert', 'Đổi giọng'), ('dubfile', 'Lồng tiếng video'), ('stt', 'Giọng → chữ')] %}
+<div class="vh">
+  <div class="vh-top">
+    <h1 class="vh-hi">Hôm nay bạn muốn đọc gì?</h1>
+    <form class="vh-ask" method="get" action="/voicestudio" data-vh-ask>
+      <input type="hidden" name="tab" value="speak">
+      <span class="vh-orb" aria-hidden="true"></span>
+      <label for="vh-t" class="sr-only">Văn bản cần đọc</label>
+      <textarea id="vh-t" name="t" rows="1" maxlength="20000" required placeholder="Gõ hoặc dán văn bản cần đọc…"></textarea>
+      <button class="vh-send" aria-label="Mở Đọc với văn bản này" title="Mở Đọc (Enter)">{{ sdi('up', 16) }}</button>
+    </form>
+  </div>
+
+  <nav class="vh-tools" aria-label="Công cụ">
+    {% for k, lb in tiles %}
+    <a class="vh-tool" href="/voicestudio?tab={{ k }}"><span class="vh-ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{ icons.get(k, '')|safe }}</svg></span><span>{{ lb }}</span></a>
+    {% endfor %}
+  </nav>
+
+  <div class="vh-cols">
+    <section class="vh-sec" aria-labelledby="vh-h-rec">
+      <div class="vh-sh"><h2 id="vh-h-rec">Gần đây</h2>{% if history %}<a href="/voicestudio?tab=history">Xem tất cả</a>{% endif %}</div>
+      {% for h in history[:6] %}
+        {% set vname = names.get(h.profile_id) or (h.instruct if h.instruct else ('Giọng từ file' if h.mode == 'clone' else 'Giọng ngẫu nhiên')) %}
+        <div class="vh-row">
+          <button type="button" class="kl-play" data-vs-play="/voicestudio/history/{{ h.id }}/audio" aria-label="Nghe bản đọc">▶</button>
+          <div class="vh-rm"><p class="trunc" title="{{ h.text }}">{{ h.text }}</p>
+            <span class="trunc">{{ vname }} · {{ '%.1f'|format(h.duration_seconds or 0) }} giây · {{ va.ago(h.created_at) }}</span></div>
+          <a class="btn sm ghost" href="/voicestudio?tab=speak&amp;reuse={{ h.id }}">Dùng lại</a>
+        </div>
+      {% else %}
+        <div class="vh-empty"><p>Chưa có bản đọc nào</p><a class="btn sm primary" href="/voicestudio?tab=speak">Đọc văn bản</a></div>
+      {% endfor %}
+    </section>
+
+    <section class="vh-sec" aria-labelledby="vh-h-voice">
+      <div class="vh-sh"><h2 id="vh-h-voice">Giọng của bạn</h2>{% if profiles %}<a href="/voicestudio?tab=voices">Xem tất cả</a>{% endif %}</div>
+      <div class="vh-voices">
+      {% for pr in profiles[:6] %}
+        {% set design = pr.kind == 'design' or pr.instruct %}
+        <div class="vh-voice">
+          <span class="kd-av sd-av a{{ loop.index0 % 5 }}"><button type="button" class="kd-play" data-vs-play="/voicestudio/voices/{{ pr.id }}/audio" aria-label="Nghe giọng mẫu {{ pr.name }}">▶</button></span>
+          <a class="vh-vm" href="/voicestudio?tab=voices&amp;sel=v{{ pr.id }}"><b class="trunc" title="{{ pr.name }}">{{ pr.name }}</b>
+            <span class="trunc">{{ va.LANG_NAMES.get(pr.language, pr.language) }} · {{ 'Thiết kế' if design else 'Nhân bản' }}</span></a>
+        </div>
+      {% else %}
+        <div class="vh-empty"><p>Chưa có giọng nào</p><a class="btn sm primary" href="/voicestudio?tab=voices&amp;kho=presets">Thêm giọng có sẵn</a></div>
+      {% endfor %}
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  if (!window.__dyVhAsk) { window.__dyVhAsk = 1;
+    // ô gõ nhanh: Enter = mở Đọc với chữ đã gõ, Shift+Enter xuống dòng; ô tự cao theo chữ (tối đa 6 dòng)
+    document.addEventListener('keydown', (e) => {
+      const t = e.target.closest?.('[data-vh-ask] textarea');
+      if (t && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (t.value.trim()) t.form.requestSubmit(); }
+    });
+    document.addEventListener('input', (e) => {
+      const t = e.target.closest?.('[data-vh-ask] textarea'); if (!t) return;
+      t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 132) + 'px';
+    });
+  }
+</script>

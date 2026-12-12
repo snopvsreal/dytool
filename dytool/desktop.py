@@ -399,8 +399,14 @@ def main() -> None:
         app = _app()
         w = app.state.worker if app else None
         busy = w is not None and w.running and w.current not in ("Đang chờ việc mới", "Đang dừng")
+        doing = w.current if busy else ""
+        if not busy:    # Chạy tự động tắt nhưng đang làm việc bấm tay (Edit ngay, Đăng ngay, dựng lại…)
+            from . import progress
+            snap = progress.snapshot()
+            if snap:
+                busy, doing = True, snap.get("title") or "1 việc"
         if busy and not force and not window.create_confirmation_dialog(
-                "Thoát dytool?", f"Tool đang làm: {w.current}.\nThoát bây giờ sẽ dừng việc này (làm lại sau khi mở lại)."):
+                "Thoát dytool?", f"Tool đang làm: {doing}.\nThoát bây giờ sẽ dừng việc này (làm lại sau khi mở lại)."):
             return
         state["quitting"] = True
         if w:

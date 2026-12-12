@@ -1,0 +1,25 @@
+{# Thử nhiều seed cho 1 mô tả giọng (voicetools_routes.register_seeds): xong thì mỗi seed 1 trình phát + ô tên + Lưu.
+   Nằm trong form Thiết kế -> không dùng <form> lồng, nút gửi bằng hx-include #}
+{% if t and t.seeds and t.state in ('ok', 'stopped') %}
+<div class="vs-job vs-task" id="task-seeds" aria-live="polite">
+  <div style="width:100%">
+    <p class="small" style="margin:0 0 8px"><b>{{ t.seeds|length }} giọng</b> <span class="muted">· {{ t.instruct }}</span></p>
+    <div class="vs-seeds">
+      {% for sd in t.seeds %}
+        <div class="vs-seed">
+          <span class="small muted">Giọng {{ loop.index }} · seed {{ sd }}</span>
+          <audio controls preload="none" src="/voicestudio/task/seeds/file/s{{ loop.index0 }}.wav?t={{ t.at|int }}" aria-label="Giọng {{ loop.index }}"></audio>
+          <div class="row" style="gap:6px">
+            <label for="sd-n{{ loop.index0 }}" class="sr-only">Tên giọng {{ loop.index }}</label>
+            <input id="sd-n{{ loop.index0 }}" type="text" name="seed_name" maxlength="40" placeholder="Tên giọng" style="flex:1; min-width:0">
+            <button type="button" class="btn sm primary" hx-post="/voicestudio/voices/seeds/save"
+                    hx-vals='{"i": "{{ loop.index0 }}"}' hx-include="#sd-n{{ loop.index0 }}"                    hx-swap="none" hx-disabled-elt="this">Lưu</button>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% else %}
+  {% include "_vs_task.html" %}
+{% endif %}

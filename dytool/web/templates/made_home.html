@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Tổng quan · dytool Create{% endblock %}
+{% block crumb %}<b>Tổng quan</b>{% endblock %}
+{% block main_class %}fit{% endblock %}
+{% block body %}
+{# dytool Create › Tổng quan (người dùng 2026-12-10 "thiết kế cả mục Create") — số liệu, đang tạo, video mới, ý tưởng hay #}
+<div class="head mk-head">
+  <div><h1>Tổng quan</h1>
+    <p class="sub">{% if working %}Đang tạo {{ working|length }} video{% elif n_done %}{{ n_done }} video đã tạo{% else %}Chưa có video nào{% endif %}
+      {%- if n_new_ideas %} · {{ n_new_ideas }} ý tưởng chưa dùng{% endif %}</p></div>
+  <div class="row">
+    <a class="btn" href="/made/ideas">Nghĩ ý tưởng</a>
+    <a class="btn primary" href="/made/new">Tạo video</a>
+  </div>
+</div>
+<div class="mk-stats">
+  <a href="/made/library?st=done"><b class="num">{{ n_done }}</b><span>Video đã tạo</span></a>
+  <a href="/made/library?st=work"><b class="num">{{ working|length }}</b><span>Đang tạo / chờ</span></a>
+  <a href="/made/ideas"><b class="num">{{ n_new_ideas }}</b><span>Ý tưởng chưa dùng</span></a>
+  <a href="/made/library?st=error" class="{{ 'bad' if n_err }}"><b class="num">{{ n_err }}</b><span>Lỗi</span></a>
+</div>
+<div class="fit-fill-row mk-home">
+  <section class="mk-col" data-keep-scroll="mk-home-l">
+    {% include "_made_working.html" %}
+    <div class="mk-sec-h"><h2>Video mới</h2>{% if recent %}<a href="/made/library">Thư viện</a>{% endif %}</div>
+    {% if recent %}
+    <div class="mk-grid">
+      {% for m in recent %}
+      <a class="mk-tile" href="/made/library?v={{ m.id }}" title="{{ (m.idea.title if m.idea) or m.name }}">
+        <img src="/made/{{ m.id }}/file/cover.jpg?t={{ m.updated|int }}" alt="" loading="lazy">
+        <span class="mk-tile-t">{{ (m.idea.title if m.idea) or m.name }}</span>
+        <span class="mk-tile-s">{{ formats.get(m.format or 'seq', {}).name }}{% if m.duration %} · {{ m.duration|round|int }} s{% endif %}</span>
+      </a>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="mk-empty"><b>Chưa có video nào</b><a class="btn primary" href="/made/new">Tạo video đầu tiên</a></div>
+    {% endif %}
+  </section>
+  <aside class="mk-col mk-side" data-keep-scroll="mk-home-r">
+    <div class="mk-sec-h"><h2>Ý tưởng hay</h2><a href="/made/ideas">Tất cả</a></div>
+    {% for x in top_ideas %}
+    <div class="mk-idea">
+      <div><b>{{ x.title }}</b>
+        <span>{{ formats[x.format].name }}{% if x.score %} · {{ x.score }}/10{% endif %}</span></div>
+      <form hx-post="/made/ideas/{{ x.id }}/make" hx-swap="none"><input type="hidden" name="where" value="home">
+        <button class="btn sm" type="submit">Tạo</button></form>
+    </div>
+    {% else %}
+    <div class="mk-empty sm"><b>Chưa có ý tưởng</b><a class="btn sm" href="/made/ideas">Nghĩ ý tưởng</a></div>
+    {% endfor %}
+    <div class="mk-sec-h"><h2>Dạng bài</h2><a href="/made/formats">Xem mẫu</a></div>
+    {% for fk, f in formats.items() %}
+    <a class="mk-frow" href="/made/new?f={{ fk }}">
+      <img src="/made/sample/{{ fk }}/{{ (f.kinds|list|first) or '_' }}.jpg" alt="" loading="lazy">
+      <span><b>{{ f.name }}</b><small>{{ f.kinds|length or 3 }} kiểu · {{ by_fmt.get(fk, 0) }} video</small></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+    </a>
+    {% endfor %}
+  </aside>
+</div>
+{% endblock %}

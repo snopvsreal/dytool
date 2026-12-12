@@ -262,13 +262,13 @@
   }
   // chèn vào track chính tại thời điểm t (trước đoạn có điểm giữa sau t)
   function insertMain(c, t) {
-    const mc = mainClips();
-    let idx = mc.findIndex((x) => t < x.start + clipDur(x) / 2);
-    if (idx < 0) idx = mc.length;
+    // tính chỗ chèn trên danh sách ĐÃ bỏ chính đoạn đang kéo (A B C, kéo A vào giữa B và C -> B A C)
+    const order = mainClips().filter((x) => x.id !== c.id);
+    let idx = order.findIndex((x) => t < x.start + clipDur(x) / 2);
+    if (idx < 0) idx = order.length;
     c.track = mainTrack().id;
     if (!TL.clips.includes(c)) TL.clips.push(c);
-    const order = mc.filter((x) => x.id !== c.id);
-    order.splice(Math.min(idx, order.length), 0, c);
+    order.splice(idx, 0, c);
     order.forEach((x, k) => { x.start = k; });
     layoutMain();
   }
@@ -311,32 +311,46 @@
     undoS.push(snapshot()); TL = JSON.parse(redoS.pop()); lastKey = '';
     tidy(); editVer++; scheduleSave(); redraw();
   }
-  let saveT = null, saving = false;
+  // savedVer = bản sửa (editVer) mới nhất máy chủ đã nhận — khác editVer = còn thay đổi chưa lưu
+  let saveT = null, saving = false, savedVer = 0;
   function setSave(state, text) { const s = $('nl-save'); s.className = 'ed-save' + (state ? ' ' + state : ''); s.textContent = text; }
-  function scheduleSave() { setSave('wait', 'Đang lưu…'); clearTimeout(saveT); saveT = setTimeout(save, 600); }
-  async function save() {
-    if (saving) { scheduleSave(); return; }
+  function scheduleSave() {
+    setSave('wait', 'Đang lưu…'); clearTimeout(saveT);
+    saveT = setTimeout(() => { saveT = null; save(); }, 600);
+  }
+  async function save() {           // -> true khi máy chủ đã nhận bản đang có
+    if (saving) { scheduleSave(); return false; }
     saving = true;
-    const ver = editVer;
+    const ver = editVer;        // id đoạn / track lúc gửi (TL còn bị sửa tiếp trong lúc chờ)
+    const sentC = new Set(TL.clips.map((c) => c.id)), sentT = new Set(TL.tracks.map((t) => t.id));
     let r;
     try {
       r = await fetch(BASE + '/nle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tl: TL, rev: N.rev }) });
-    } catch (e) { saving = false; setSave('err', 'Chưa lưu được — mất kết nối'); return; }
+    } catch (e) { saving = false; setSave('err', 'Chưa lưu được — mất kết nối'); return false; }
     saving = false;
     if (r.status === 409) {
-      N = await r.json(); TL = N.tl; SRCS = N.srcs; tidy(); redraw();
-      setSave('', 'Đã lưu'); toast('Đã nạp đoạn mới vừa thêm — làm lại thao tác vừa rồi nếu cần');
-      return;
+      // máy chủ có bản mới hơn (việc nền vừa thêm đoạn, vd. đọc chữ thành giọng). Chưa sửa gì thêm -> lấy bản máy
+      // chủ; đã sửa thêm -> GIỮ sửa của người dùng, chỉ nhận thêm các đoạn / track máy chủ mới thêm rồi lưu lại
+      const j = await r.json();
+      if (ver === editVer) { N = j; TL = j.tl; SRCS = j.srcs; tidy(); redraw(); savedVer = editVer; setSave('', 'Đã lưu'); return true; }
+      const haveC = new Set(TL.clips.map((c) => c.id)), haveT = new Set(TL.tracks.map((t) => t.id));
+      j.tl.tracks.forEach((t) => { if (!sentT.has(t.id) && !haveT.has(t.id)) TL.tracks.push(t); });
+      j.tl.clips.forEach((c) => { if (!sentC.has(c.id) && !haveC.has(c.id)) TL.clips.push(c); });
+      N = { ...j, tl: TL }; Object.assign(SRCS, j.srcs); tidy(); redraw();
+      editVer++; scheduleSave();
+      return false;
     }
-    if (!r.ok) { setSave('err', 'Chưa lưu được'); toast(await r.text(), true); return; }
+    if (!r.ok) { setSave('err', 'Chưa lưu được'); toast(await r.text(), true); return false; }
     const j = await r.json();
     N = j; Object.assign(SRCS, j.srcs);
+    savedVer = Math.max(savedVer, ver);
     if (ver === editVer) {            // không sửa gì thêm trong lúc gửi: lấy bản đã chuẩn hoá của máy chủ
       const keep = JSON.stringify(TL) === JSON.stringify(j.tl);
       TL = j.tl; tidy();
       if (!keep) redraw(); else drawTop();
+      setSave('', 'Đã lưu');
     }
-    setSave('', 'Đã lưu');
+    return true;
   }
   // ======================================================================================================================
   // Hàng tham chiếu của luồng tự động: mốc trong video chính (t) -> giây của nguồn "main" (s = t + Di) -> dòng thời gian
@@ -626,7 +640,19 @@
       }
     } else {
       const left = drag.kind === 'triml', D0 = clipDur(o);
-      if (isMedia(c)) {
+      if (isMedia(c) && c.reverse) {
+        // đoạn phát ngược: mép trái dòng thời gian = CUỐI nguồn, mép phải = ĐẦU nguồn
+        const avg = o.len / D0, sd = (SRCS[c.src] || {}).dur || (o.in + o.len);
+        if (left) {
+          const nl = clamp(o.len - dt * avg, 0.1, sd - o.in);
+          c.len = r4(nl);
+          if (!drag.main) c.start = r4(o.start + D0 - clipDur(c));
+        } else {
+          const nl = clamp(o.len + dt * avg, 0.1, o.in + o.len);
+          c.in = r4(o.in + o.len - nl); c.len = r4(nl);
+        }
+        showSnap(null);
+      } else if (isMedia(c)) {
         const avg = o.len / D0, sd = (SRCS[c.src] || {}).dur || (o.in + o.len);
         if (left) {
           let nIn = clamp(o.in + dt * avg, 0, o.in + o.len - 0.1);
@@ -748,6 +774,7 @@
       const c = clipById(ev.target.closest('.cl').dataset.id);
       if (c && (c.type === 'video' || c.type === 'image')) { change(() => { c.filter = { k: it.key, amt: 1 }; }); sel = [c.id]; redraw(); return; }
     }
+    if (it.src && !SRCS[it.src]) await ensureSrc(it.src);
     addItem(it, t, row);
   });
   function addItem(it, t, row) {
@@ -1033,7 +1060,7 @@
   }
   let draftOn = false;
   function syncMedia() {
-    let draftClip = null;
+    let draftClip = null, draftVol = 1;
     for (const [id, p] of pool) {
       const c = clipById(id), m = p.media;
       if (!c || !m || !(m instanceof HTMLMediaElement)) continue;
@@ -1046,7 +1073,7 @@
       }
       const tau = T - c.start, want = srcAt(c, tau);
       let vol = clipVolume(c, tau);
-      if (tr && tr.main && c.src === 'main' && hasP() && P.draft && want >= Di() && want < Di() + M()) { draftClip = c; vol = 0; }
+      if (tr && tr.main && c.src === 'main' && hasP() && P.draft && want >= Di() && want < Di() + M()) { draftClip = c; draftVol = vol; vol = 0; }
       m.muted = vol <= 0.001; m.volume = clamp(vol, 0, 1);
       if (playing && !c.reverse) {
         const rate = clamp(speedAt(c, tau), 0.0625, 16);
@@ -1061,7 +1088,9 @@
     // bản nháp lồng tiếng (đã sửa câu, chưa xuất): tiếng trộn lại thay tiếng của video chính
     if (draftClip && DR.src) {
       const want = srcAt(draftClip, T - draftClip.start) - Di();
-      if (playing) {
+      // bản nháp theo đúng âm lượng / tắt tiếng / fade của đoạn chính (như tiếng video nó thay)
+      DR.muted = draftVol <= 0.001; DR.volume = clamp(draftVol, 0, 1);
+      if (playing && !draftClip.reverse) {
         DR.playbackRate = clamp(speedAt(draftClip, T - draftClip.start), 0.0625, 16);
         if (Math.abs(DR.currentTime - want) > 0.2) DR.currentTime = want;
         if (DR.paused) DR.play().catch(() => {});
@@ -1088,11 +1117,11 @@
   function play() {
     if (!TL) return;
     if (T >= totalDur() - 0.02) T = 0;
-    playing = true; clockT0 = T; clockP0 = performance.now();
+    playing = true; clockT0 = T; clockP0 = performance.now(); stopAt = null;
     hidePreview();
     setPlayIcon();
   }
-  function pause() { if (!playing) return; playing = false; setPlayIcon(); renderFrame(); }
+  function pause() { stopAt = null; if (!playing) return; playing = false; setPlayIcon(); renderFrame(); }
   const togglePlay = () => (playing ? pause() : play());
   function seek(t) {
     T = clamp(t, 0, totalDur());
@@ -1112,7 +1141,7 @@
     requestAnimationFrame(tick);
   }
   let stopAt = null;
-  function playRange(a, b) { seek(a); stopAt = b; play(); }
+  function playRange(a, b) { seek(a); play(); stopAt = b; }      // play() xoá stopAt cũ -> đặt sau
   $('nl-play').addEventListener('click', togglePlay);
   $('nl-home').addEventListener('click', () => { pause(); seek(0); $('nl-scroll').scrollLeft = 0; });
   $('nl-end').addEventListener('click', () => { pause(); seek(totalDur()); movePlayhead(true); });
@@ -1196,10 +1225,11 @@
   });
   // thả từ thư viện lên khung xem = thêm ở vạch phát
   $('nl-canvas').addEventListener('dragover', (ev) => { if (dragItem) ev.preventDefault(); });
-  $('nl-canvas').addEventListener('drop', (ev) => {
+  $('nl-canvas').addEventListener('drop', async (ev) => {
     ev.preventDefault();
     const it = dragItem; dragItem = null; if (!it) return;
     if (it.k === 'trans') { const c = mainClips().find((x) => T >= x.start && T < clipEnd(x)); if (c) applyTransition(it.key, c, T); return; }
+    if (it.src && !SRCS[it.src]) await ensureSrc(it.src);
     addItem(it, T, null);
   });
   // giá trị thuộc tính (có khung hình chính thì đặt / sửa khung hình chính ở vạch phát)
@@ -1223,7 +1253,7 @@
       const tau = r4(clamp(T - c.start, 0, clipDur(c)));
       const pts = c.kf[p] || [];
       const i = pts.findIndex((q) => Math.abs(q[0] - tau) < 1 / 60);
-      if (i >= 0) { pts.splice(i, 1); if (!pts.length) { c[p] = propVal(c, p); delete c.kf[p]; } }
+      if (i >= 0) { const cur = propVal(c, p); pts.splice(i, 1); if (!pts.length) { c[p] = cur; delete c.kf[p]; } }
       else {
         const v = propVal(c, p);
         if (!pts.length) c[p] = v;
@@ -1684,8 +1714,12 @@
 
   // ---------------- thao tác trong bảng thuộc tính ----------------
   const insp = $('nl-insp');
+  // đoạn nằm trên track đang khoá: bảng thuộc tính chỉ xem, không sửa (như kéo trên dòng thời gian)
+  const selLocked = () => { const c = sel.length === 1 ? clipById(sel[0]) : null, tr = c && trackOf(c); return !!(tr && tr.lock); };
+  const lockMsg = () => { toast('Track đang khoá — mở khoá track để sửa đoạn này', true); drawInspector(); };
   insp.addEventListener('input', (ev) => {
     const el = ev.target;
+    if (!el.dataset.cv && selLocked()) { lockMsg(); return; }
     if (el.id === 'in-text') { const c = clipById(sel[0]); if (c) change(() => { c.text = el.value || ' '; }, 'txt' + c.id, { noInsp: true }); return; }
     if (el.dataset.trd != null) {
       const c = clipById(selX.id), v = clamp(Number(el.value) || 0.5, 0.1, 3);
@@ -1706,6 +1740,7 @@
   });
   insp.addEventListener('change', (ev) => {
     const el = ev.target;
+    if (!el.dataset.cv && selLocked()) { lockMsg(); return; }
     if (el.dataset.cv && el.dataset.cv !== 'bg_blur') { const k = el.dataset.cv; change(() => { TL.canvas[k] = el.value; }); if (k === 'ratio') { layoutStage(); } return; }
     if (el.dataset.dur != null) {
       const c = clipById(sel[0]); if (c) change(() => { c.dur = r4(clamp(Number(el.value) || c.dur, 0.1, 3600)); });
@@ -1728,6 +1763,7 @@
     const c = sel.length === 1 ? clipById(sel[0]) : null;
     if (b.dataset.itab) { inspTab[c.type] = b.dataset.itab; drawInspector(); return; }
     if (b.dataset.pipe) { selectPipe(b.dataset.pipe, b.dataset.pi); return; }
+    if (c && selLocked()) { lockMsg(); return; }
     if (b.dataset.do) { doAction(b.dataset.do, c); return; }
     if (b.hasAttribute('data-lutup')) { $('nl-lutfile').click(); return; }
     if (b.dataset.cv) { const k = b.dataset.cv; change(() => { TL.canvas[k] = b.dataset.v; }); return; }
@@ -2027,24 +2063,25 @@
     if (libLock()) return;
     const c = targetsAt(T).find((x) => x.type === 'video');
     if (!c) { toast('Đặt vạch phát lên 1 đoạn video', true); return; }
-    const tau = T - c.start;
+    const tau = T - c.start, T0 = T;
     if (toolFreeze.on) return;
     toolFreeze.on = true; toast('Đang chụp khung hình…');
     let r;
     try { r = await post(BASE + '/freeze', { t: srcAt(c, tau).toFixed(3), k: c.src }); } finally { toolFreeze.on = false; }
     if (!r || !r.key) return;
+    if (!clipById(c.id)) { toast('Đoạn video vừa bị xoá — chưa chèn khung dừng', true); return; }
     $('nl-toast').hidden = true;
     SRCS[r.key] = r.src;
     const img = baseClip('image', { src: r.key, dur: 3, name: 'Dừng hình' });
     for (const k of ['x', 'y', 'scale', 'rot', 'opacity', 'flip_h', 'flip_v', 'blend', 'crop', 'filter', 'adj', 'lut', 'mask'])
       if (c[k] !== undefined) img[k] = JSON.parse(JSON.stringify(k === 'scale' || k === 'x' || k === 'y' || k === 'rot' || k === 'opacity' ? propVal(c, k) : c[k]));
     change(() => {
-      const b = splitClip(c, T);
-      if (trackOf(c).main) insertMain(img, T);
+      const b = splitClip(c, T0);
+      if (trackOf(c).main) insertMain(img, T0);
       else {
         if (b) b.start = r4(b.start + 3);
-        img.start = r4(T); img.track = c.track; TL.clips.push(img);
-        TL.clips.filter((x) => x.track === c.track && x !== img && x !== b && x.start >= T - 1e-3 && x !== c).forEach((x) => { x.start = r4(x.start + 3); });
+        img.start = r4(T0); img.track = c.track; TL.clips.push(img);
+        TL.clips.filter((x) => x.track === c.track && x !== img && x !== b && x.start >= T0 - 1e-3 && x !== c).forEach((x) => { x.start = r4(x.start + 3); });
       }
     });
     sel = [img.id]; redraw();
@@ -2251,9 +2288,14 @@
   // ======================================================================================================================
   // Xuất, dựng thử
   // ======================================================================================================================
-  async function flushSave() {
-    if (saveT) { clearTimeout(saveT); saveT = null; await save(); }
-    for (let i = 0; saving && i < 100; i++) await new Promise((r) => setTimeout(r, 100));
+  async function flushSave() {     // -> true khi bản đang thấy đã lưu xong (xuất / dựng thử phải dùng đúng bản này)
+    for (let i = 0; i < 300; i++) {
+      if (saving) { await new Promise((r) => setTimeout(r, 100)); continue; }
+      if (saveT) { clearTimeout(saveT); saveT = null; }
+      if (savedVer === editVer) return true;
+      if (!(await save()) && !saveT) return false;      // lỗi mạng / máy chủ: dừng, không xuất bản cũ
+    }
+    return savedVer === editVer;
   }
   function expOpts(name, opts, cur) {
     return `<div class="ip-seg wide">${Object.entries(opts).map(([k, n]) => `<button type="button" data-ex="${name}" data-v="${k}" aria-pressed="${String(k) === String(cur)}">${esc(n)}</button>`).join('')}</div>`;
@@ -2287,7 +2329,7 @@
     ev.preventDefault();
     $('nl-expok').disabled = true;
     try {
-      await flushSave();
+      if (!(await flushSave())) { toast('Chưa lưu được dòng thời gian — chưa xuất (thử lại)', true); return; }
       const r = await post(BASE + '/export', {});
       if (r && r.job) {
         $('nl-expdlg').close();
@@ -2302,7 +2344,7 @@
   $('nl-preview').addEventListener('click', async () => {
     if (libLock() || !TL) return;
     if (N.preview && !N.dirty_since_preview && previewFresh()) { showPreview(); return; }
-    await flushSave();
+    if (!(await flushSave())) { toast('Chưa lưu được dòng thời gian — chưa dựng thử (thử lại)', true); return; }
     const r = await post(BASE + '/preview', {});
     if (r && r.job) { wantPreview = true; toast('Đang dựng bản xem thử…'); pollState(); }
   });
@@ -2351,7 +2393,7 @@
     try { j = await getJSON(BASE + '/nle'); } catch (e) { toast(String(e.message || e), true); return; }
     if (j.none) { N = j; TL = null; showEmpty('Video chưa có bản edit trên máy — bấm Edit ngay / Edit lại ở hộp xem video trước.'); return; }
     N = j; Object.assign(SRCS, j.srcs);
-    if (!saveT && !saving) { TL = j.tl; tidy(); }
+    if (!saveT && !saving && savedVer === editVer) { TL = j.tl; tidy(); }
     $('nl-empty').hidden = true; $('nl-canvas').hidden = false;
     if (!userZoom) fitZoom();
     layoutStage(); redraw();
@@ -2381,7 +2423,7 @@
     document.fonts.load(`32px nlf-${k}`).then(() => renderFrame()).catch(() => {});
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadAssets().then(drawLibrary); pollState(); } });
-  window.addEventListener('beforeunload', (ev) => { if (saveT || saving) { save(); ev.preventDefault(); ev.returnValue = ''; } });
+  window.addEventListener('beforeunload', (ev) => { if (saveT || saving || savedVer !== editVer) { save(); ev.preventDefault(); ev.returnValue = ''; } });
 
   async function init() {
     try { CAT = await getJSON('/nle/catalogs'); } catch (e) { showEmpty('Không tải được trình edit — thử mở lại cửa sổ.'); return; }

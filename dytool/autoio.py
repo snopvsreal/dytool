@@ -555,6 +555,13 @@ def assemble(d: Path, main: Path, final: Path, auto: dict, crf: int, preset: str
                     pass
             else:
                 prepare_intro(spec, d)
+        else:
+            # outro lấy khung CUỐI của video chính: video chính xuất lại (sửa câu, đổi cài đặt…) -> dựng lại outro,
+            # không thì outro giữ khung cuối của bản cũ
+            try:
+                spec["main_sig"] = Path(main).stat().st_mtime_ns
+            except OSError:
+                pass
         key = _piece_key(spec, crf, preset)
         if spec.get("_k") != key or not seg.is_file():
             progress.step(f"Dựng đoạn {kind}")

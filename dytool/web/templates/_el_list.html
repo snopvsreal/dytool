@@ -1,64 +1,112 @@
-{# Danh sách giọng ElevenLabs (voicelab_routes.register_eleven): Nghe thử mọi giọng có preview; Tải MP3 / WAV CHỈ
-   với giọng của chính tài khoản (máy chủ kiểm tra lại với ElevenLabs trước khi tải). #}
-<div id="el-list">
+{# Danh sách giọng ElevenLabs kiểu trang Voice Library (voicelab_routes.register_eleven, người dùng 2026-12-12): Khám phá =
+   "Giọng thịnh hành" (lưới) + bảng giọng; cuộn tới cuối tự tải trang sau (append). Nghe thử mọi giọng có preview;
+   Dùng làm mẫu + Tải MP3 / WAV CHỈ với giọng của chính tài khoản (máy chủ kiểm tra lại với ElevenLabs trước khi tải);
+   Lưu preview chỉ giọng Thư viện cộng đồng. #}
+{% set LANG = {'vi': 'Tiếng Việt', 'en': 'Tiếng Anh', 'zh': 'Tiếng Trung', 'ja': 'Tiếng Nhật', 'ko': 'Tiếng Hàn', 'th': 'Tiếng Thái',
+  'id': 'Indonesia', 'es': 'Tây Ban Nha', 'fr': 'Tiếng Pháp', 'de': 'Tiếng Đức', 'pt': 'Bồ Đào Nha', 'ru': 'Tiếng Nga', 'hi': 'Hindi',
+  'ar': 'Ả Rập', 'it': 'Tiếng Ý'} %}
+{% set ACC = {'southern': 'Miền Nam', 'northern': 'Miền Bắc', 'central': 'Miền Trung', 'standard': 'Chuẩn', 'american': 'Mỹ',
+  'british': 'Anh', 'australian': 'Úc', 'indian': 'Ấn Độ', 'neutral': 'Trung tính'} %}
+{% set UC = {'conversational': 'Hội thoại', 'narrative_story': 'Kể chuyện', 'characters_animation': 'Nhân vật', 'characters': 'Nhân vật',
+  'social_media': 'Mạng xã hội', 'informative_educational': 'Giáo dục', 'advertisement': 'Quảng cáo', 'entertainment_tv': 'Giải trí',
+  'narration': 'Kể chuyện'} %}
+{% set off = page * 30 %}
+{% macro n_users(n) %}{{ '%.1fK'|format(n / 1000) if n >= 1000 else n }}{% endmacro %}
+{% macro save_menu(v) %}
+  {% if v.shared and v.preview_url %}
+    <details class="check-menu el-dl">
+      <summary class="elx-ic" aria-label="Lưu preview {{ v.name }}" title="Lưu preview"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 2.5v8m-3.5-3.5L8 10.5 11.5 7M3 13.5h10"/></svg></summary>
+      <div class="check-pop">
+        {% for f in ('mp3', 'wav') %}
+          <button type="button" data-save-post="/voicestudio/el/save/{{ v.id }}?fmt={{ f }}&amp;src=shared"
+                  data-save-get="/voicestudio/el/file/{{ v.id }}?fmt={{ f }}&amp;src=shared">Lưu preview {{ f|upper }}</button>
+        {% endfor %}
+      </div>
+    </details>
+  {% elif v.downloadable and v.preview_url %}
+    <details class="check-menu el-dl">
+      <summary class="elx-ic" aria-label="Tải nghe thử {{ v.name }}" title="Tải nghe thử"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 2.5v8m-3.5-3.5L8 10.5 11.5 7M3 13.5h10"/></svg></summary>
+      <div class="check-pop">
+        {% for f in ('mp3', 'wav') %}
+          <button type="button" data-save-post="/voicestudio/el/save/{{ v.id }}?fmt={{ f }}"
+                  data-save-get="/voicestudio/el/file/{{ v.id }}?fmt={{ f }}">Tải {{ f|upper }}</button>
+        {% endfor %}
+        {% for sid in v.samples %}
+          <button type="button" data-save-post="/voicestudio/el/save/{{ v.id }}?fmt=mp3&amp;sid={{ sid }}"
+                  data-save-get="/voicestudio/el/file/{{ v.id }}?fmt=mp3&amp;sid={{ sid }}">Bản ghi mẫu {{ loop.index }} (MP3)</button>
+        {% endfor %}
+      </div>
+    </details>
+  {% else %}<span class="elx-ic is-off" aria-hidden="true"></span>{% endif %}
+{% endmacro %}
+{% macro lang_cell(v) %}
+  {% if v.lang %}<span class="elx-dot" aria-hidden="true"></span>{{ LANG.get(v.lang, v.lang|upper) }}{% if v.accent %} <i>{{ ACC.get(v.accent, v.accent|capitalize) }}</i>{% endif %}{% if v.more_langs %} <em>+{{ v.more_langs }}</em>{% endif %}{% endif %}
+{% endmacro %}
+{% macro row_list() %}
+  {% for v in rows %}
+    <div class="elx-row" data-el-row="{{ v.id }}" title="{{ v.desc }}">
+      <span class="sd-av elx-orb a{{ (off + loop.index0) % 5 }}">{% if v.preview_url %}<button type="button" class="elx-play" data-el-play="{{ v.id }}" data-el-pv="{{ v.preview_url }}" aria-label="Nghe thử {{ v.name }}">▶</button>{% endif %}</span>
+      <div class="elx-name"><b class="trunc">{{ v.name }}{% if v.own %} <span class="tag on">Của bạn</span>{% endif %}</b>
+        <span class="trunc">{{ v.desc or v.labels }}</span></div>
+      <span class="elx-lang trunc">{{ lang_cell(v) }}</span>
+      <span class="elx-users" title="Số người đã thêm giọng này">{% if v.shared %}<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="6" cy="5.5" r="2.5"/><path d="M1.5 13.5c.4-2.4 2.2-3.8 4.5-3.8s4.1 1.4 4.5 3.8M11 3.2a2.3 2.3 0 0 1 0 4.6M12.4 9.9c1.2.5 2 1.7 2.1 3.6"/></svg>{{ n_users(v.users) }}{% endif %}</span>
+      <span class="elx-uc trunc">{{ UC.get(v.uc, v.uc|replace('_', ' ')|capitalize) if v.uc else ({'premade': 'Mặc định', 'professional': 'Chuyên nghiệp', 'cloned': 'Nhân bản', 'generated': 'Thiết kế'}.get(v.category, '') if not v.shared else '') }}</span>
+      <span class="elx-act">
+        {% if v.own and (v.preview_url or v.samples) %}
+          <button type="button" class="btn sm" data-el-use="{{ v.id }}" hx-post="/voicestudio/el/use/{{ v.id }}" hx-swap="none"
+                  hx-disabled-elt="this" title="Đưa bản nghe thử của giọng này vào ô Nhập mẫu để nhân bản bằng OmniVoice">Dùng làm mẫu</button>
+        {% endif %}
+        {{ save_menu(v) }}
+      </span>
+    </div>
+  {% endfor %}
+{% endmacro %}
+{% macro more_row() %}
+  {% if src == 'shared' and more %}
+    <p class="sd-empty kd-more" hx-get="/partials/el-list?{{ qs }}&amp;page={{ page + 1 }}&amp;append=1"
+       hx-trigger="intersect once root:#el-list rootMargin:400px" hx-target="this" hx-swap="outerHTML"><span class="spin" aria-hidden="true"></span> Đang tải thêm giọng…</p>
+  {% endif %}
+{% endmacro %}
+{% macro trend_block() %}
+{# "Giọng thịnh hành" = sort trending của ElevenLabs, hỏi lại 5 phút / lần khi trang đang hiện và không phát nghe thử
+   (người dùng 2026-12-12: "update giọng trending theo thời gian thực") #}
+<div id="elx-trend" hx-get="/partials/el-list?part=trend" hx-target="this" hx-swap="outerHTML"
+     hx-trigger="every 300s [!document.hidden && !(document.getElementById('el-player') && !document.getElementById('el-player').paused)]">
+      <h3 class="elx-h">Giọng thịnh hành</h3>
+      <div class="elx-trend">
+        {% for v in trend %}
+          <div class="elx-card" title="{{ v.desc }}">
+            <span class="sd-av elx-orb-m a{{ loop.index0 % 5 }}">{% if v.preview_url %}<button type="button" class="elx-play" data-el-play="{{ v.id }}" data-el-pv="{{ v.preview_url }}" aria-label="Nghe thử {{ v.name }}">▶</button>{% endif %}</span>
+            <span class="elx-cn"><b class="trunc">{{ v.name }}</b>
+              <span class="trunc">{{ UC.get(v.uc, v.uc|replace('_', ' ')|capitalize) }}</span>
+              <span class="elx-lang trunc">{{ lang_cell(v) }}</span></span>
+            {{ save_menu(v) }}
+          </div>
+        {% endfor %}
+      </div>
+</div>
+{% endmacro %}
+{% if part == "trend" %}{% if trend %}{{ trend_block() }}{% else %}<div id="elx-trend"></div>{% endif %}
+{% elif append %}{# cuộn tới cuối -> trang sau nối vào danh sách (người dùng 2026-12-12: "danh sách kéo dài vô hạn") #}
+{{ row_list() }}
+{{ more_row() }}
+{% else %}
+<div id="el-list" class="elx-list">
   {% if err %}
-    <p class="hint" style="color:var(--err-text)">{{ err }}</p>
-  {% elif not rows %}
-    <p class="small muted">Không có giọng nào{{ ' khớp "' ~ q ~ '"' if q }}.</p>
+    <p class="sd-empty" style="color:var(--err-text)">{{ err }}</p>
   {% else %}
-    <table class="el-table" style="width:100%; border-collapse:collapse">
-      <tbody>
-      {% for v in rows %}
-        <tr style="border-top:1px solid var(--line)" data-el-row="{{ v.id }}">
-          <td style="padding:8px 6px; white-space:nowrap; width:1%">
-            {% if v.preview_url %}
-              <button type="button" class="btn sm ghost el-play" data-el-play="{{ v.id }}" aria-label="Nghe thử {{ v.name }}" title="Nghe thử">▶</button>
-              {% if v.shared %}
-                <details class="check-menu el-dl el-dl-left" style="display:inline-block">
-                  <summary class="btn sm ghost" aria-label="Lưu preview {{ v.name }}">Lưu preview</summary>
-                  <div class="check-pop">
-                    {% for f in ('mp3', 'wav') %}
-                      <button type="button" data-save-post="/voicestudio/el/save/{{ v.id }}?fmt={{ f }}&amp;src=shared"
-                              data-save-get="/voicestudio/el/file/{{ v.id }}?fmt={{ f }}&amp;src=shared">Lưu {{ f|upper }}</button>
-                    {% endfor %}
-                  </div>
-                </details>
-              {% endif %}
-            {% endif %}
-          </td>
-          <td style="padding:8px 6px; min-width:0">
-            <b class="trunc" style="display:block">{{ v.name }}</b>
-            <span class="small muted trunc" style="display:block">{{ v.labels or v.category }}{% if v.own %} · giọng của bạn{% endif %}</span>
-            {% if not v.preview_url %}<span class="small muted">Giọng này chưa có bản nghe thử</span>{% endif %}
-          </td>
-          <td style="padding:8px 6px; text-align:right; white-space:nowrap">
-            {% if v.downloadable and v.preview_url %}
-              <details class="check-menu el-dl" style="display:inline-block">
-                <summary class="btn sm" title="Tải bản nghe thử về máy">Tải nghe thử</summary>
-                <div class="check-pop">
-                  {% for f in ('mp3', 'wav') %}
-                    <button type="button" data-save-post="/voicestudio/el/save/{{ v.id }}?fmt={{ f }}"
-                            data-save-get="/voicestudio/el/file/{{ v.id }}?fmt={{ f }}">Tải {{ f|upper }}</button>
-                  {% endfor %}
-                  {% for sid in v.samples %}
-                    <button type="button" data-save-post="/voicestudio/el/save/{{ v.id }}?fmt=mp3&amp;sid={{ sid }}"
-                            data-save-get="/voicestudio/el/file/{{ v.id }}?fmt=mp3&amp;sid={{ sid }}">Bản ghi mẫu {{ loop.index }} (MP3)</button>
-                  {% endfor %}
-                </div>
-              </details>
-            {% elif v.preview_url and not v.shared %}
-              <span class="small muted" title="Không phải giọng do tài khoản bạn tạo — dytool chỉ cho tải bản nghe thử giọng của chính bạn">Chỉ nghe</span>
-            {% endif %}
-          </td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-    {% if src == 'shared' and (page > 0 or more) %}
-      <div class="row" style="gap:8px; margin-top:10px">
-        {% if page > 0 %}<button type="button" class="btn sm ghost" hx-get="/partials/el-list?src=shared&amp;q={{ q|urlencode }}&amp;page={{ page - 1 }}" hx-target="#el-list" hx-swap="outerHTML">‹ Trang trước</button>{% endif %}
-        {% if more %}<button type="button" class="btn sm ghost" hx-get="/partials/el-list?src=shared&amp;q={{ q|urlencode }}&amp;page={{ page + 1 }}" hx-target="#el-list" hx-swap="outerHTML">Trang sau ›</button>{% endif %}
+    {% if trend %}{{ trend_block() }}{% endif %}
+    <div class="elx-head">
+      <h3 class="elx-h">{% if filtered or src != 'shared' %}{{ '{:,}'.format(total).replace(',', '.') if total >= 0 else rows|length }} giọng{% else %}Tất cả giọng{% endif %}</h3>
+    </div>
+    {% if not rows %}
+      <p class="sd-empty">Không có giọng nào{{ ' khớp "' ~ q ~ '"' if q }}</p>
+    {% else %}
+      <div class="elx-rows">
+        {{ row_list() }}
+        {{ more_row() }}
       </div>
     {% endif %}
   {% endif %}
 </div>
+{% endif %}

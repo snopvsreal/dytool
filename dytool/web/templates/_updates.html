@@ -37,7 +37,6 @@
         {% if r.note and not running %}<div class="small {{ 'muted' if not r.has_update else '' }}">{{ r.note }}</div>{% endif %}
         {% if running %}
           <div class="upd-progress" role="status">
-            <progress max="100" {% if j.pct is not none %}value="{{ j.pct }}"{% endif %} aria-label="Tiến độ {{ r.name }}"></progress>
             <span class="small">{{ j.msg }}</span></div>
         {% elif j and j.state == 'error' %}
           <div class="small err-text" role="alert">Lỗi: {{ j.msg }}</div>
