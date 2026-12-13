@@ -233,7 +233,7 @@ class Engine
             Add("core", "Tệp chương trình dytool", "Mã nguồn, lối tắt Start Menu / Desktop, mục gỡ cài đặt", "có sẵn trong trình cài", 0, "3 MB", 1, 0);
         Add("uv", "Trình quản lý Python (uv)", "Cài Python và thư viện đúng phiên bản", "astral.sh", 40, null, 1, 1);
         Add("py", "Python 3.12 và thư viện AI", "PyTorch, Whisper, Demucs, OmniVoice… (có card NVIDIA thì bản GPU) + Visual C++ Runtime nếu máy chưa có", "pypi.org · download.pytorch.org · microsoft.com", 3500, "1–3,5 GB", 25, 2);
-        Add("ffmpeg", "FFmpeg", "Cắt ghép video, ghi phụ đề", "github.com/BtbN/FFmpeg-Builds", 200, null, 3, 3);
+        Add("ffmpeg", "FFmpeg", "Cắt ghép video, ghi phụ đề", "github.com/FFmpeg-Builds/FFmpeg-Builds", 200, null, 3, 3);
         Add("browser", "Trình duyệt no1tdBrowser", "Mở Facebook / TikTok để đăng bài", "github.com/snopvsreal/no1tdBrowser-engine", 440, null, 5, 4);
         Add("tdl", "Bộ tải video Douyin", "TikTokDownloader và thư viện của nó", "github.com/JoeanAmier/TikTokDownloader", 60, null, 3, 5);
         Add("models", "Model AI nghe và đọc chữ", "Whisper (nghe lời nói), RapidOCR (đọc phụ đề), nhận giọng nam / nữ", "huggingface.co", 1500, "~1,5 GB", 8, 6);

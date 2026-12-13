@@ -258,7 +258,7 @@ def _fetch_browser() -> dict:
 
 
 def _fetch_ffmpeg() -> dict:
-    rel = _gh("https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/tags/latest").json()
+    rel = _gh("https://api.github.com/repos/FFmpeg-Builds/FFmpeg-Builds/releases/tags/latest").json()
     a = next((x for x in rel.get("assets", []) if re.search(FFMPEG_ASSET, x["name"])), None)
     if not a:
         return {}
@@ -651,7 +651,7 @@ class _Hold:
 # Link tải chỉ được trỏ vào đúng kho GitHub của từng thành phần: link + mã SHA256 có thể cùng đến từ Worker
 # (dytool.no1td.app) -> Worker / tên miền bị chiếm cũng không đưa được file của kho khác (review 2026-12-02)
 ALLOWED_DL = (f"https://github.com/{REPO}/releases/download/",
-              "https://github.com/BtbN/FFmpeg-Builds/releases/download/",
+              "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/",
               f"https://codeload.github.com/{TDL_REPO}/zip/")
 
 

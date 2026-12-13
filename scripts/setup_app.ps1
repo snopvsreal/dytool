@@ -245,7 +245,7 @@ try {
     if ($ff) { $hasSubs = ((& ffmpeg -hide_banner -filters 2>&1 | Out-String) -match " subtitles ") }
     if (-not $hasSubs) {
         Write-Host "   Đang tải FFmpeg (~200 MB)…"
-        $zip = Get-GitHubAsset "https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/tags/latest" `
+        $zip = Get-GitHubAsset "https://api.github.com/repos/FFmpeg-Builds/FFmpeg-Builds/releases/tags/latest" `
             '^ffmpeg-master-latest-win64-gpl\.zip$' $env:TEMP
         $tmp = "$Root\tools\ffmpeg-tmp"
         if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp -ErrorAction Stop }

@@ -50,7 +50,7 @@ const PARTS = {
     return { version: rels[0].tag_name.replace(BROWSER_TAG, ""), page: rels[0].html_url };
   },
   async ffmpeg(env) {
-    const rel = await gh(env, "repos/BtbN/FFmpeg-Builds/releases/tags/latest");
+    const rel = await gh(env, "repos/FFmpeg-Builds/FFmpeg-Builds/releases/tags/latest");
     const a = (rel.assets || []).find((x) => FFMPEG_ASSET.test(x.name));
     if (!a) return {};
     return { date: String(a.updated_at || rel.published_at || "").slice(0, 10), url: a.browser_download_url,
