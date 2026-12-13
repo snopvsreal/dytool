@@ -5568,3 +5568,7 @@ dialog.vs-dlg::backdrop { background: #0d1311a6; backdrop-filter: blur(2px); }
    sản phẩm — dytool đậm, tên khu chữ thường màu phụ */
 .dy-corner .brand-area:not(#_) { white-space: pre; font-weight: 400; color: var(--side-t2, var(--t2)); }
 .dy-corner .area-btn .brand-chev:not(#_) { margin-left: 6px; }
+
+/* menu chọn khu: dytool Edit mở cửa sổ riêng (edit_app.py) */
+.area-menu button.am-i:not(#_) { width: 100%; border: 0; font: inherit; color: var(--t1); text-align: left; cursor: pointer; }
+.area-menu .am-out { width: 14px; height: 14px; flex: none; margin-left: auto; fill: none; stroke: var(--t3); stroke-width: 1.6; }

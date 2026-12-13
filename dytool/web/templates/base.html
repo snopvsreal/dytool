@@ -74,6 +74,11 @@
           <span class="am-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 15.5 8.5M13 6l2.5 2.5M18 3v3M16.5 4.5h3M20 9v2M19 10h2M9 3v2M8 4h2"/></svg></span>
           <span class="am-t">Create</span>
           <svg class="am-ok" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></a>
+        {# trình edit độc lập = cửa sổ + tiến trình riêng (edit_app.py), không phải 1 khu của app này #}
+        {% if has_edit() %}<button type="button" role="menuitem" class="am-i edit" hx-post="/edit/open" hx-swap="none">
+          <span class="am-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM8 6v12M16 6v12M3 10h5M3 14h5M16 10h5M16 14h5"/></svg></span>
+          <span class="am-t">Edit</span>
+          <svg class="am-out" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5h6.5V10M12 4 4 12"/></svg></button>{% endif %}
       </div>
     {% macro nav(href, label, on, key, icon, extra='') %}
       <a href="{{ href }}" class="nav-item {{ 'on' if on }} {{ extra }}" {{ 'aria-current=page' if on }} title="{{ label }}">

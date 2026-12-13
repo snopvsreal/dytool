@@ -1,0 +1,145 @@
+# Kế hoạch Trình edit dytool
+
+Bản 3, **người dùng chốt 2026-12-14**. Chưa viết code. Thay bản 2 (trình edit chỉ để sửa video máy đã edit).
+
+## Đích đến (theo lời người dùng)
+
+1. Một trình edit video **thực thụ**, dựng được từ video thô; dytool Reup / Create là nơi dùng nó.
+2. Video chủ yếu **quay từ điện thoại**. Không cần lo 4K nặng, RAW, HDR chuyên nghiệp, nhiều máy quay.
+3. Trước hết phải **ngang các trình edit khác**.
+4. Sau đó, **chất riêng = tạo mẫu edit**.
+
+## Độc lập (bắt buộc, người dùng 2026-12-14)
+
+Trình edit là một sản phẩm **tự đứng được**, không phải phần phụ của Reup / Create:
+
+- Dùng trọn vẹn khi không có kênh, không đăng nhập tài khoản nào, không AI, không mạng, máy chủ giọng nói tắt.
+- Code ở gói riêng, **không import** từ worker, store (pages / videos), dub, autoio… Reup / Create gọi sang trình edit, không có
+  chiều ngược lại. Có bài kiểm tra tự động chặn import sai chiều.
+- Dữ liệu riêng `data/projects/`, không nằm trong bảng videos. Xoá video ở Reup không làm hỏng dự án.
+- Mở được thẳng vào trình edit bằng lối tắt riêng, cửa sổ riêng, không phải đi qua Reup. Giữ khả năng tách thành app riêng sau này.
+- Bộ dựng hình, hiệu ứng, chuyển cảnh là của dytool. FFmpeg chỉ đọc / ghi file và đi kèm sẵn trong app.
+
+## Nguyên tắc
+
+- 1 bố cục cố định cho mọi video: thư viện trái, khung xem giữa, thuộc tính phải, dòng thời gian dưới.
+- Hình là chính. Tắt hết AI vẫn dùng được trọn vẹn.
+- Xem sao xuất vậy. Nền tối, góc vuông, gọn, không chú thích dài.
+- Mỗi chặng tự dùng được; người dùng thử và duyệt rồi mới sang chặng sau.
+
+## Chặng 1: Ngang các trình edit khác
+
+"Ngang" = làm được các việc hằng ngày dưới đây, không phải ngang số lượng hiệu ứng hay kho nhạc bản quyền.
+
+| Việc | Hiện tại | Cần thêm |
+|---|---|---|
+| **Dự án** | Gắn chặt với 1 video của kênh | Dự án riêng: tạo mới, mở lại, nhân bản, tìm lại file đã chuyển chỗ |
+| **Nhập video điện thoại** | H.265 không có hình trong khung xem; code chưa đọc hướng xoay | Thả cả thư mục; bản xem nhẹ tạo nền; đúng hướng xoay; tiếng khớp hình khi tốc độ khung không đều |
+| **Chọn đoạn hay** | Không có | Xem file nguồn, đánh dấu đầu / cuối rồi mới đưa vào dòng thời gian |
+| **Cắt ghép** | Tách, kéo mép, đổi thứ tự, hút, dừng hình, đảo ngược | Quét chọn, nhóm, thay nguồn giữ nguyên chỉnh sửa, kéo điểm nối, đổi thứ tự track |
+| **Khung xem** | 10 / 24 hiệu ứng, LUT, tách nền màu không hiện | Hiện đúng mọi thứ như bản xuất |
+| **Chuyển động** | Keyframe chạy đều | Nhanh dần, chậm dần, nảy; kéo keyframe trên dòng thời gian |
+| **Chữ** | 16 mẫu, 13 phông, hoạt ảnh | Gõ ngay trên hình; chép kiểu; nhập .srt; tự tạo phụ đề (model trên máy, tuỳ chọn) |
+| **Tiếng** | Âm lượng theo keyframe, khử ồn, đổi giọng, dò nhịp | Thu giọng từ micro; kéo âm lượng và mờ tiếng ngay trên đoạn |
+| **Hình** | Màu, HSL, LUT, mặt nạ, chống rung, tốc độ cong | Làm mờ / che một vùng, chữ hoặc sticker bám theo vật |
+| **Xuất** | Tới 4K; 20 đoạn 10 giây, 80 đoạn 142 giây, 1,9 GB RAM | Xuất ra file tuỳ chọn chỗ lưu; chia khúc để timeline dài không chậm |
+| **Dễ dùng** | Bấm mẫu không phản hồi, 15 nút chỉ có icon, video dọc nhỏ | Bấm 1 lần là dùng; khung xem to hơn; tab 1 hàng; kéo được mép khung |
+
+**Thứ tự làm**
+
+| Bước | Làm gì | Xong khi |
+|---|---|---|
+| **1. Bản thử dựng hình** | Bản tách riêng: 5 hiệu ứng, 3 chuyển cảnh, 1 LUT. So 1 bộ dựng chung cho xem + xuất với cách 2 bộ như hiện nay | Có số đo tốc độ + độ giống, người dùng xem video mẫu rồi chọn |
+| **2. Dự án riêng** | Trang danh sách dự án; tạo, mở lại, nhân bản, xoá; tự lưu. Dữ liệu ở `data/projects/<id>/`, tách nguyên liệu khỏi cách dựng | Tạo dự án trống, đóng app, mở lại còn nguyên. Chạy được với dữ liệu trắng: không kênh, không tài khoản, tắt mạng. Video kênh cũ vẫn mở được |
+| **3. Nhập video điện thoại** | Thả file / cả thư mục; dùng file gốc tại chỗ, không chép; bản xem nhẹ tạo nền; hướng xoay; tốc độ khung không đều; tìm lại file bị chuyển chỗ | File quay thật H.264 / H.265, dọc / ngang đều có hình, đúng chiều, tiếng khớp hình |
+| **4. Xuất ra file** | Chọn chỗ lưu, lấy từ file gốc, chia khúc khi nhiều đoạn | 80 đoạn không chậm quá tỉ lệ với 20 đoạn; từ đây đã dựng được 1 video trọn vòng |
+| **5. Dựng từ cảnh thô** | Xem nguồn, đánh dấu đầu / cuối, đưa vào dòng thời gian; quét chọn, nhóm, thay nguồn, kéo điểm nối, đổi thứ tự track | Dựng nháp 60 giây từ 10–20 cảnh chỉ bằng dytool; thao tác nào cũng hoàn tác được |
+| **6. Giao diện dễ dùng** | Bấm 1 lần là dùng, khung xem to hơn, kéo mép khung, tab 1 hàng, nút có tên, hộp Xuất rõ ràng | Vẽ bản mẫu cho duyệt trước; chạy lại bài kiểm tra giao diện, hết lỗi nặng |
+| **7. Khung xem đúng** | Chuyển mọi hiệu ứng, bộ lọc, LUT, tách nền màu, chuyển cảnh sang cách chọn ở bước 1 | So tự động khung xem với bản xuất, lệch dưới ngưỡng |
+| **8. Chữ** | Gõ trên hình, chép kiểu, nhập .srt, tự tạo phụ đề (tuỳ chọn) | Làm phụ đề cho video 60 giây không rời trình edit |
+| **9. Tiếng và chuyển động** | Thu giọng, kéo âm lượng / mờ tiếng trên đoạn, keyframe mượt | – |
+| **10. Che và bám** | Làm mờ 1 vùng, chữ / sticker bám theo vật | – |
+| **11. So với CapCut** | Phép thử bên dưới | Đạt thì sang chặng 2 |
+
+Bước 1–4 là nền, 5–7 là dựng, 8–10 là làm đẹp. Mỗi bước 1 lần duyệt, 1 commit riêng.
+
+**Chỗ đặt trong app (đề xuất):** khu thứ 3 **dytool Edit** cạnh Reup và Create ở menu chọn khu; mở video của 2 khu kia vào
+đây bằng nút Trình edit như hiện nay.
+
+**Phép thử "đã ngang chưa":** cùng 1 bộ 10–20 file quay thật, dựng cùng 1 video 60 giây bằng CapCut và dytool. Ngang khi làm
+được đủ các bước, không phải mở CapCut, và thời gian không lâu hơn quá 20 %.
+
+## Chặng 2: Chất riêng — tạo mẫu edit
+
+> Dựng đẹp một lần, thành mẫu của mình, dùng cho mọi video sau.
+
+Kiểu mẫu của CapCut điện thoại (người dùng 2026-12-14), nhưng mẫu do chính mình làm ra. Cách dùng:
+**chọn mẫu → thấy các ô trống kèm số giây → chọn video / ảnh từ máy để lấp vào → xem ngay bản hoàn chỉnh → đổi thứ tự, chọn
+lại khúc trong từng ô, sửa chữ → xuất.** Không phải đụng tới dòng thời gian; muốn chỉnh sâu thì mở ra như dự án thường.
+
+1. **Tạo từ video vừa dựng.** Bấm Tạo mẫu; đoạn video thành ô thay được, chữ thành ô gõ; nhạc, hiệu ứng, chuyển cảnh, nhịp
+   cắt giữ nguyên. Bấm vào từng thứ trên hình để đổi giữa "giữ nguyên" và "thay được".
+2. **Mẫu co giãn được.** Mỗi ô có luật khi video mới dài / ngắn hơn: cắt, đổi tốc độ, hoặc kéo dài theo video.
+3. **Dùng mẫu.** Thả video mới vào là có bản dựng đầy đủ, sửa tiếp được như dự án thường.
+4. **Mẫu nhỏ.** Không chỉ cả video: lưu riêng 1 tiêu đề, 1 đoạn mở, 1 kiểu chuyển cảnh, 1 bộ màu.
+5. **Nối dytool.** Gán mẫu cho kênh thì video Reup / Create tự áp. Cửa sổ Mẫu edit hiện có nhập chung vào đây: chỉ còn 1 khái
+   niệm mẫu trong cả app.
+6. **Để bàn sau:** gửi mẫu cho người khác bằng 1 file; sửa mẫu thì video chưa đăng đổi theo.
+
+**Chỗ khó:** video mới khác độ dài, khác tỉ lệ, chữ dài hơn mẫu. Cần thử với 5 video thật trước khi làm đủ.
+
+**Chuẩn bị từ chặng 1:** dữ liệu dự án tách "nguyên liệu" khỏi "cách dựng" ngay từ đầu, để chặng 2 không phải viết lại.
+
+## Kết quả bước 1 (2026-12-14, chưa chọn)
+
+Mã thử: `research/editor_render/` (không thuộc app). Timeline 22,5 s 1080×1920, 4 đoạn, 5 hiệu ứng, 3 chuyển cảnh, 1 LUT; GTX 1050 Ti.
+A = xem và xuất dùng chung shader; B = xuất bằng công thức FFmpeg hiện tại.
+
+| | A | B |
+|---|---|---|
+| Giống khung xem (SSIM, 10 mốc) | 0,982–0,999 | 0,734–0,998 |
+| Xuất 22,5 s, preset slow / veryfast | 30,6 / 10,5 s | 43,4 / 16,2 s |
+| 20 đoạn (55 s) veryfast: giờ, RAM đỉnh | 24,6 s, 0,8 GB | 25,2 s, 5,4 GB |
+| 80 đoạn (220 s) veryfast: giờ, RAM đỉnh | 103 s, 0,9 GB | 102 s, 7,0 GB |
+
+Khung xem phát 60 khung / giây. B so với khung xem của A nên điểm thấp gồm cả chỗ 2 bên dùng công thức khác nhau (mắt cá, gạt) —
+đó chính là loại lệch gặp phải khi giữ 2 bộ. RAM = cộng các tiến trình, B viết lại rút gọn chứ không chạy nguyên `nle.build`.
+Video mẫu là hình tạo bằng máy, chưa phải cảnh quay thật.
+
+**Dự án có sẵn trên GitHub:** ghi chú cũ "không có trình dựng web đáng dùng" không còn đúng. OpenReel (Augani/openreel-video, MIT, 6,8k sao,
+v2.0.1 ngày 2026-12-12, có tiếng Việt, có mẫu edit, bản Windows) là ứng viên thật. Trở ngại: React + WebGPU, ~4.000 file TS, gần như 1 người viết, tự ghi
+là Beta và chỉ kiểm hiệu năng trên macOS; mở trong trình duyệt của app Claude thì không có WebGPU, không giải mã H.265 (chưa thử trong
+WebView2). Loại vì giấy phép / tình trạng: Concat (AGPL), Kdenlive, Shotcut, Olive (GPL), OpenCut (đang viết lại), opencut-classic (ngừng).
+
+## Quyết định 2026-12-14: lấy OpenReel làm nền, tên **dytool Edit**
+
+Người dùng: "Dùng openreel nhưng thiết kế lại sao cho giống phong cách của dytool, sửa lại tên app thành của mình". Mã ở **`D:\dytool-edit`**,
+nhánh `dytool`, remote `upstream` = bản gốc v2.0.1 (chưa đẩy lên GitHub). Bản thử `research/editor_render` không dùng nữa, giữ làm số đo.
+
+- **Lớp riêng của dytool** để còn gộp bản mới từ upstream: `apps/web/src/dytool/` (màu, phông, tiếng Việt, mặc định lần đầu) +
+  `apps/web/vite-plugins/dytool-brand.ts` (đổi tên lúc dựng, gộp lời dịch, đóng gói FFmpeg wasm thay vì tải từ unpkg). Giữ `LICENSE` + `NOTICE.md`
+  + dòng bản quyền ở hộp Giới thiệu (MIT bắt buộc).
+- **Dựng:** `npx --no-install vite build` trong `apps/web` (Node ở `D:\dytool\tools\node`), ~70 s, ra `dist/`.
+- **Đã thử trong WebView2 trên GTX 1050 Ti:** WebGPU có, mã hoá H.264 + AAC có; nhập 2 file, chèn từ khung xem nguồn, phát, xuất 16 s Full HD
+  (cắt thẳng, không hiệu ứng) hết 3,7 s, giải mã sạch, không gọi ra ngoài mạng trong lúc thử.
+- **Cửa sổ riêng (`dytool/edit_app.py`, 2026-12-14):** `python -m dytool.edit_app` = tiến trình riêng + máy chủ nhỏ cổng cố định 8020 (dự án nằm ở
+  IndexedDB theo địa chỉ: đổi cổng là mất dự án; dữ liệu cửa sổ ở `data/edit/webview`), không import worker / store / dub. dytool chỉ bấm mở (menu chọn khu ›
+  Edit, `/edit/open`); Thoát dytool thì trình edit vẫn chạy. Giao diện lấy từ `DYTOOL_EDIT_DIST` > `tools/edit` > `..\dytool-edit\apps\web\dist`.
+- **Nhập video máy không giải mã được** (`apps/web/src/dytool/host.ts`, gọi trong `importMedia`): gửi sang `/host/convert/<id>` -> FFmpeg đổi H.264 crf 16, xoay đúng
+  chiều, khung đều, HDR về SDR; có %, huỷ được. Video 1080p 6 giây mất 3–6 giây. Bản gốc không đụng tới.
+- **Xuất:** hộp Lưu thành của Windows (`ALLOW_DOWNLOADS`). Đã thử: 4 đoạn H.265 / xoay / HDR / H.264 xoay -> 24 s Full HD, giải mã sạch. Windows đang ẩn
+  đuôi file thì hộp Lưu cũng không hiện `.mp4`. Playwright nối CDP chặn mất hộp Lưu: phải ngắt trước khi bấm Xuất.
+- **Chưa được:** lời dịch có sẵn là dịch máy (7.228 câu, mới sửa ~110 câu ở màn hình chính); một số câu chưa qua bộ dịch. AI, mặt nạ người, Whisper vẫn tải model
+  từ mạng khi bấm dùng. Kéo thả từ kho vào dòng thời gian chưa kiểm được bằng máy.
+
+**Nối với dytool:** app có cổng `window.openreel` (`apps/web/src/types/global.d.ts`): nhận file theo đường dẫn, giải mã / tạo bản nhẹ / xuất bằng FFmpeg ngoài.
+dytool đóng vai máy chủ phía sau: (1) H.265 + hộp Lưu (xong); (2) mở video Reup / Create thành dự án; (3) lồng tiếng, phụ đề, tách giọng,
+xoá chữ là nút trong trình edit; (4) Xuất xong đưa về kênh, Chờ duyệt. Trình edit vẫn chạy được khi không có dytool đứng sau.
+
+## Chưa làm
+Nhiều máy quay, HDR, kho nhạc / mẫu trực tuyến, cộng tác, đồng bộ đám mây, ra lệnh bằng lời. Ý "giữ phím khi thấy đoạn hay"
+để thử trong 1B; hợp thì giữ.
+
+## Chưa kiểm tra
+File quay thật từ điện thoại (mới thử bằng video giả lập 1080p: H.265, HLG, xoay 90°, khung không đều; trên trình edit cũ bản xem nhẹ tạo ~1 giây
+cho mỗi 10 giây video, tua 3–16 ms). Màn hình khi dự án có lồng tiếng.
