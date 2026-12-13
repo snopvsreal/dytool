@@ -8,6 +8,18 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.11.2] — 2026-12-13
+
+**Trình duyệt mang tên no1tdBrowser, có trang chủ riêng**
+
+- ✨ **Trang chủ mới `chrome://no1td`**: ô tìm Google và lối tắt tới Facebook, Business Suite, TikTok Studio, YouTube Studio, Douyin, Gmail, Google Dịch, trang kiểm tra IP và dấu vân tay… Tự theo chế độ sáng / tối. Mở hồ sơ (cửa sổ riêng hay trong app) hoặc bấm **+** › **Trang mới** là vào trang này.
+- 🎨 **Trình duyệt đổi tên thành no1tdBrowser** trong app, trên tiêu đề cửa sổ và trong Task Manager. Tiêu đề cửa sổ không còn kèm tên mẫu máy của hồ sơ.
+- 🛠️ Hồ sơ trình duyệt, proxy và tiện ích đang có tự chuyển sang thư mục mới khi mở app, không cần tạo lại.
+
+Nhân trình duyệt dựa trên [ShardBrowser](https://github.com/ProxyShard/ShardBrowser) (giấy phép MIT).
+
+---
+
 ## [0.11.1] — 2026-12-12
 
 **Nhân bản giọng từ video quay bất kỳ, kể cả video lớn**
