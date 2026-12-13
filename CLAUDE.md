@@ -6,13 +6,16 @@ trước** (`gh search repos`), so sánh sao / license / lần cập nhật cu�
 ## Chạy
 
 ```bash
-uv sync                                   # Python 3.12, môi trường: macOS arm64 + Windows x64 (xem [tool.uv])
-uv run playwright install chromium
-uv run dytool ui --autostart              # giao diện http://127.0.0.1:8000, tự bật worker
-uv run dytool douyin-login                # đăng nhập douyin.com -> lưu cookie vào config.yaml (mọi OS)
-uv run dytool fb-login                    # (cũ, 1 tài khoản) — giờ đăng nhập FB qua giao diện, mỗi tài khoản 1 phiên
-uv run dytool edit-file video.mp4         # edit thử 1 file theo config.yaml
+uv sync --extra gpu                       # Windows có card NVIDIA; không có card: --extra cpu; macOS arm64: uv sync
+uv run --no-sync playwright install chromium
+uv run --no-sync dytool ui --autostart    # giao diện http://127.0.0.1:8000, tự bật worker
+uv run --no-sync dytool douyin-login      # đăng nhập douyin.com -> lưu cookie vào config.yaml (mọi OS)
+uv run --no-sync dytool fb-login          # (cũ, 1 tài khoản) — giờ đăng nhập FB qua giao diện, mỗi tài khoản 1 phiên
+uv run --no-sync dytool edit-file video.mp4   # edit thử 1 file theo config.yaml
 ```
+**Đừng chạy `uv sync` trơn hay `uv run` thiếu `--no-sync` trên Windows**: uv đồng bộ về bản không extra → mất torch GPU.
+Máy Windows mới: `scripts\setup_app.ps1 -NoPrompt` cài đủ (uv, Python, torch, FFmpeg, ShardX, backend tải, model);
+`uv` nằm ở `tools\uv\uv.exe`, không có trong PATH — kèm `UV_PYTHON_INSTALL_DIR=.python`, `UV_CACHE_DIR=.cache\uv` như script đó.
 Tài liệu: `README.md` = giới thiệu cho người dùng (ảnh ở `docs/images/`, banner + sơ đồ vẽ bằng
 `scripts/make_readme_images.py`, ảnh trình cài = `/SNAPSHOT`, ảnh app `docs/images/app-*.png` chụp bằng **dữ liệu mẫu**
 `scripts/readme_demo.py` + `readme_shots.py` — **không chụp app thật**: lộ tên kênh / video người dùng), `docs/DEVELOPMENT.md` = chạy từ mã nguồn / CLI / build, `CHANGELOG.md` = có gì mới — **mỗi bản phát hành thêm
@@ -724,7 +727,11 @@ mại -> tự thu giọng có đồng ý; card 4 GB không train được (thuê
 
 ## Windows — điểm cần biết
 
-- Chưa từng chạy thử trên Windows: lần đầu hãy chạy `uv run dytool edit-file` với 1 video, rồi `dry_run` đăng FB.
+- App đã chạy trên Windows (10 LTSC). Máy mới: thử `uv run --no-sync dytool edit-file` với 1 video, rồi `dry_run` đăng FB.
+- **`D:\dytool` có 2 nghĩa tuỳ máy**: máy cũ = thư mục app ĐÃ CÀI (có `dytool.exe`); máy dựng 2026-12-13 (i3-10100F, GTX
+  1050 Ti) = **MÃ NGUỒN** (git, không có `dytool.exe`), `.venv` / `.python` / `tools` / `vendor` / `data` nằm ngay trong đó.
+  Ở máy mã nguồn: đừng chạy `dytool-Setup` vào thư mục này (chép đè lên code); mở app bằng lối tắt Desktop =
+  `.venv\Scripts\pythonw.exe -m dytool.desktop` (thư mục làm việc `D:\dytool`), sửa code xong phải Thoát ở khay rồi mở lại.
 - FFmpeg phải là bản **full** (Gyan.FFmpeg) để có `subtitles`/libass; font mặc định Arial.
 - **torch CPU / GPU**: pyproject có 2 extra loại trừ nhau — `cpu` (torch mới nhất từ PyPI) và `gpu` (torch **2.14** cu126
   từ download.pytorch.org: bản cuối còn chạy card Pascal GTX 10xx; torch 2.15 bỏ Maxwell / Pascal / Volta).
