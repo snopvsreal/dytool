@@ -129,8 +129,15 @@ nhánh `dytool`, remote `upstream` = bản gốc v2.0.1 (chưa đẩy lên GitHu
   chiều, khung đều, HDR về SDR; có %, huỷ được. Video 1080p 6 giây mất 3–6 giây. Bản gốc không đụng tới.
 - **Xuất:** hộp Lưu thành của Windows (`ALLOW_DOWNLOADS`). Đã thử: 4 đoạn H.265 / xoay / HDR / H.264 xoay -> 24 s Full HD, giải mã sạch. Windows đang ẩn
   đuôi file thì hộp Lưu cũng không hiện `.mp4`. Playwright nối CDP chặn mất hộp Lưu: phải ngắt trước khi bấm Xuất.
-- **Chưa được:** lời dịch có sẵn là dịch máy (7.228 câu, mới sửa ~110 câu ở màn hình chính); một số câu chưa qua bộ dịch. AI, mặt nạ người, Whisper vẫn tải model
-  từ mạng khi bấm dùng. Kéo thả từ kho vào dòng thời gian chưa kiểm được bằng máy.
+- **Lời tiếng Việt (2026-12-14, dịch lại hết):** `apps/web/src/dytool/i18n/`: `GLOSSARY.md` = bảng từ + giọng viết (thêm câu mới phải theo);
+  `vi.json` = toàn bộ ~9.200 câu; `vi-manual.json` = câu chọn tay, **thắng vi.json — sửa lời thì sửa ở đây**; `patterns.json` = câu ghép `{0}`.
+  Chữ upstream viết thẳng trong mã, không qua bộ dịch: `vite-plugins/dytool-i18n.ts` tự bọc lúc dựng bằng `show()` (chữ giữa thẻ, title / aria-label…,
+  biến truyền vào `t()`), không sửa file gốc; chữ người dùng gõ (phụ đề, bình luận…) không bị đụng. Phím kiểu Mac ⇧⌘Z hiện thành Ctrl+Shift+Z.
+  Tên file xuất giữ chữ cái khi bỏ dấu ("Video dọc mới" -> Video_doc_moi). 1 từ tiếng Anh 2 nghĩa ("Light" = Nhẹ / Sáng) thì đổi câu gốc ở 1 chỗ
+  ("Light theme"). Gộp bản upstream mới: chạy `node apps/web/src/dytool/i18n/missing.mjs` để xem câu chưa có lời dịch.
+  Bài học: dịch theo lô bằng AI có lúc **lệch dòng** (câu này mang lời câu khác) — dịch xong phải cho soát lại từng cặp Anh - Việt.
+- **Chưa được:** AI, mặt nạ người, Whisper vẫn tải model từ mạng khi bấm dùng. Kéo thả từ kho vào dòng thời gian chưa kiểm được bằng máy. Chữ mẫu trong
+  mẫu tiêu đề ("Your Title") còn tiếng Anh.
 
 **Nối với dytool:** app có cổng `window.openreel` (`apps/web/src/types/global.d.ts`): nhận file theo đường dẫn, giải mã / tạo bản nhẹ / xuất bằng FFmpeg ngoài.
 dytool đóng vai máy chủ phía sau: (1) H.265 + hộp Lưu (xong); (2) mở video Reup / Create thành dự án; (3) lồng tiếng, phụ đề, tách giọng,
