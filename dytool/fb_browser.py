@@ -1,5 +1,5 @@
 """Đăng Reels lên Facebook Page bằng trình duyệt (Playwright), không cần Graph API token.
-Trình duyệt = hồ sơ trình duyệt nhúng (nhân ShardX) gắn với tài khoản (browsers.py); phiên đăng nhập nằm trong hồ sơ đó.
+Trình duyệt = hồ sơ trình duyệt nhúng (nhân no1tdBrowser) gắn với tài khoản (browsers.py); phiên đăng nhập nằm trong hồ sơ đó.
 Đăng qua Meta Business Suite (business.facebook.com) — giao diện ổn định nhất cho Page."""
 
 import time
@@ -687,7 +687,7 @@ def publish(data_dir: Path, video: Path, caption: str, cfg: dict, dry_run: bool 
             with page.expect_file_chooser(timeout=60_000) as fc:
                 _btn(page, L_ADD_VIDEO).first.click()
             # gắn file chỉ xong khi Facebook xử lý xong sự kiện chọn file: video ~20 MB mất ~35 s (đo trên nhân
-            # ShardX) — mặc định 30 s của Playwright làm lỗi "FileChooser.set_files: Timeout 30000ms exceeded"
+            # no1tdBrowser) — mặc định 30 s của Playwright làm lỗi "FileChooser.set_files: Timeout 30000ms exceeded"
             # file > 40 MB: qua CDP bằng đường dẫn (Playwright chặn gửi file > 50 MB tới trình duyệt nối qua CDP)
             browsers.set_files(page, fc.value.element, video, timeout=600_000)
             progress.step("Tải video lên Facebook")

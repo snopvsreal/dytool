@@ -7,8 +7,8 @@
 const CACHE_SECONDS = 300;
 const REPO = "snopvsreal/dytool";
 const TDL_REPO = "JoeanAmier/TikTokDownloader";
-const SHARDX_REPO = "snopvsreal/shardx-engine";
-const SHARDX_PREFIX = "shardx-";
+const BROWSER_REPO = "snopvsreal/no1tdBrowser-engine";
+const BROWSER_TAG = /^(no1tdbrowser|shardx)-/;      // tag kiểu mới | kiểu cũ
 const FFMPEG_ASSET = /^ffmpeg-master-latest-win64-gpl\.zip$/;
 const APP_ASSET = /^dytool-app-[\d.]+\.zip$/;
 const SETUP_ASSET = /^dytool-Setup-[\d.]+\.exe$/;
@@ -42,12 +42,12 @@ const PARTS = {
              msg: (c.commit?.message || "").split("\n")[0].slice(0, 120),
              page: `https://github.com/${TDL_REPO}/commits/master` };
   },
-  async shardx(env) {
-    const rels = (await gh(env, `repos/${SHARDX_REPO}/releases?per_page=30`))
-      .filter((x) => String(x.tag_name || "").startsWith(SHARDX_PREFIX) && !x.draft);
+  async browser(env) {
+    const rels = (await gh(env, `repos/${BROWSER_REPO}/releases?per_page=30`))
+      .filter((x) => BROWSER_TAG.test(String(x.tag_name || "")) && !x.draft);
     if (!rels.length) return {};
     rels.sort((a, b) => String(b.published_at || "").localeCompare(String(a.published_at || "")));
-    return { version: rels[0].tag_name.slice(SHARDX_PREFIX.length), page: rels[0].html_url };
+    return { version: rels[0].tag_name.replace(BROWSER_TAG, ""), page: rels[0].html_url };
   },
   async ffmpeg(env) {
     const rel = await gh(env, "repos/BtbN/FFmpeg-Builds/releases/tags/latest");

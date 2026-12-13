@@ -964,7 +964,7 @@
       if (!m) { m = document.createElement('div'); m.id = 'dy-pane-menu'; m.setAttribute('role', 'menu'); document.body.appendChild(m); }
       m.dataset.from = 'new'; m._btn = btn; m.innerHTML = '';
       const web = (u) => () => window.__dyOpenLink?.(u, 0, true);   // "+" = luôn tab mới
-      const items = [['h', 'Trình duyệt'], ['Trang mới', web('https://www.google.com/')], ['Douyin', web('https://www.douyin.com/')],
+      const items = [['h', 'Trình duyệt'], ['Trang mới', web('chrome://no1td/')], ['Douyin', web('https://www.douyin.com/')],
         ['Facebook', web('https://www.facebook.com/')], ['TikTok', web('https://www.tiktok.com/')], null,
         ['h', 'Hoạt động'], ['Đang chạy', () => window.__dyAct?.('run')], ['Nhật ký', () => window.__dyAct?.('log')],
         ['Cập nhật', () => window.__dyAct?.('upd')]];
@@ -1199,7 +1199,7 @@
     });
   }
   // TRÌNH DUYỆT TRONG KHUNG BÊN PHẢI (người dùng 2026-12-07 "tích hợp trình duyệt sang tab bên phải giống Claude"):
-  // hồ sơ ShardX chạy ẩn ở máy chủ (browser_view.py); khung nhận hình trang qua WebSocket, vẽ lên <canvas>, gửi lại
+  // hồ sơ no1tdBrowser chạy ẩn ở máy chủ (browser_view.py); khung nhận hình trang qua WebSocket, vẽ lên <canvas>, gửi lại
   // chuột / phím / cuộn / chữ. Mỗi hồ sơ 1 tab (tab ảo như video). Gõ chữ qua 1 ô ẩn (textarea) để bộ gõ tiếng Việt
   // (Unikey, Telex) chạy đúng: chữ = Input.insertText, phím điều khiển (Backspace, Enter, mũi tên, Ctrl+…) = phím thật.
   if (!window.__dyBview) {
@@ -1435,7 +1435,7 @@
     window.__dyOpenLink = (url, hint, fresh) => fetch('/browsers/link', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url, page: hint || 0 }) })
       .then(r => r.ok ? r.json() : r.text().then(t => { throw new Error(t || 'Không mở được link'); }))
-      .then(j => open(j.pid, j.name, url, false, !!fresh))
+      .then(j => open(j.pid, j.name, url === 'chrome://no1td/' ? '' : url, false, !!fresh))      // '' = máy chủ mở trang chủ
       .catch(e => window.__dyToast ? window.__dyToast(e.message || String(e)) : alert(e.message || e));
     document.addEventListener('click', (e) => {
       if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;

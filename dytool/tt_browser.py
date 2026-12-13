@@ -372,7 +372,7 @@ def _set_cover(page, cover: Path, shot: Path | None = None) -> None:
 
 def _set_video(page, path: str, tries: int = 3) -> None:
     """Thay tiktok_uploader._set_video: đưa video qua browsers.set_files — video > 50 MB không bị Playwright chặn
-    ("Cannot transfer files larger than 50Mb…", trình duyệt ShardX nối qua CDP). Còn lại giống hàm gốc."""
+    ("Cannot transfer files larger than 50Mb…", trình duyệt no1tdBrowser nối qua CDP). Còn lại giống hàm gốc."""
     from playwright.sync_api import TimeoutError as PWTimeout
     from tiktok_uploader import config
     from tiktok_uploader.upload import FailedToUpload

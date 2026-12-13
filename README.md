@@ -127,7 +127,7 @@ Cả hai dùng chung **Giọng nói** (đọc văn bản, nhân bản giọng, s
 
 ### 👥 Tài khoản & trình duyệt
 - Mọi tài khoản ở 1 trang: Douyin, Facebook, TikTok, AI (Claude / Codex / Gemini CLI), ElevenLabs, Hugging Face
-- Mỗi tài khoản 1 **hồ sơ trình duyệt** riêng (nhân ShardX, dấu vân tay, proxy tĩnh / xoay)
+- Mỗi tài khoản 1 **hồ sơ trình duyệt** riêng (no1tdBrowser, dấu vân tay, proxy tĩnh / xoay)
 - **Trình duyệt ngay trong app**: link mở ở tab bên phải bằng đúng hồ sơ của tài khoản
 - Đăng nhập do bạn tự làm — dytool không đọc mật khẩu; passkey qua Windows Hello
 - **Tự cập nhật trong app**, sao lưu / khôi phục, dọn dung lượng, điều khiển từ điện thoại trong mạng nhà
@@ -152,7 +152,7 @@ Cả hai dùng chung **Giọng nói** (đọc văn bản, nhân bản giọng, s
 1. Tải **[`dytool-Setup-<phiên bản>.exe`](https://github.com/snopvsreal/dytool/releases/latest)** và chạy —
    không cần quyền admin, cài vào `C:\dytool`.
    > Windows SmartScreen có thể cảnh báo vì file chưa ký số: bấm **More info → Run anyway**.
-2. Trình cài tự tải Python, thư viện AI, FFmpeg, trình duyệt ShardX, bộ tải Douyin và model giọng nói.
+2. Trình cài tự tải Python, thư viện AI, FFmpeg, trình duyệt no1tdBrowser, bộ tải Douyin và model giọng nói.
    Lần đầu mất **15–30 phút** (cần mạng ổn định); thứ máy đã có thì bỏ qua.
 3. Mở **dytool** từ Desktop / Start Menu. Màn hình khởi động tự bật sẵn bộ tải Douyin và máy chủ giọng nói.
 
@@ -235,7 +235,7 @@ xem [hướng dẫn cho lập trình viên](docs/DEVELOPMENT.md).
 | Tách giọng | [facebookresearch/demucs](https://github.com/facebookresearch/demucs) (MIT) |
 | Đọc phụ đề trên video | [RapidAI/RapidOCR](https://github.com/RapidAI/RapidOCR) (Apache-2.0) |
 | Nhận giọng nam / nữ | [JaesungHuh/voice-gender-classifier](https://github.com/JaesungHuh/voice-gender-classifier) (MIT) |
-| Trình duyệt | [ProxyShard/ShardBrowser](https://github.com/ProxyShard/ShardBrowser) — SDK ShardX (MIT) |
+| Trình duyệt no1tdBrowser | Dựa trên [ProxyShard/ShardBrowser](https://github.com/ProxyShard/ShardBrowser) — SDK ShardX (MIT) |
 | Đăng TikTok | [wkaisertexas/tiktok-uploader](https://github.com/wkaisertexas/tiktok-uploader) (MIT) |
 | Xoá chữ trên video | [researchmm/STTN](https://github.com/researchmm/STTN) (MIT) |
 | Phóng to video | [xinntao/Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) (BSD-3) |

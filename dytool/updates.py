@@ -10,7 +10,7 @@ Thành phần (`PARTS`):
   dùng trình cài như trước (`/SILENT /RELAUNCH`).
 - Backend tải Douyin (vendor/TikTokDownloader): commit mới nhất nhánh master (cùng nguồn với setup_app.ps1), giữ
   Volume/ (cài đặt, cookie) + .venv cũ, `uv sync` lại; lỗi thì giữ bản cũ. Bản đang có ghi ở `.dytool-rev.json`.
-- Nhân trình duyệt ShardX: `browsers.install_engine` (bản sao GitHub, SHA256).
+- Nhân trình duyệt no1tdBrowser: `browsers.install_engine` (bản sao GitHub, SHA256).
 - FFmpeg (tools/ffmpeg, bản BtbN): tải lại bản `latest`, SHA256.
 - AI CLI (Claude / Codex / Gemini dytool tự cài): `npm install @latest` (`ai.install`).
 - Model giọng nói: ghim bản (voice_model.py) — chỉ hiện trạng thái / tải nếu thiếu.
@@ -60,7 +60,7 @@ FFMPEG_STALE_DAYS = 30          # BtbN build mỗi ngày -> chỉ báo "có bả
 PARTS = {
     "dytool": {"name": "dytool", "desc": "Ứng dụng chính"},
     "tdl": {"name": "Backend tải Douyin", "desc": "TikTokDownloader"},
-    "shardx": {"name": "Nhân trình duyệt", "desc": "ShardX"},
+    "browser": {"name": "Nhân trình duyệt", "desc": "no1tdBrowser"},
     "ffmpeg": {"name": "FFmpeg", "desc": "Xử lý video"},
     "ai-claude": {"name": "Claude CLI", "desc": "AI"},
     "ai-codex": {"name": "Codex CLI", "desc": "AI"},
@@ -169,7 +169,7 @@ def _tdl_installed() -> dict:
     return _read_json(TDL_REV) or {"sha": "", "date": ""}
 
 
-def _shardx_installed() -> str | None:
+def _browser_installed() -> str | None:
     from .browsers import SDK_DIR
     m = _read_json(SDK_DIR / "manifest.json")
     v = m.get("installed_chromium_version")
@@ -250,14 +250,11 @@ def _fetch_tdl() -> dict:
             "page": f"https://github.com/{TDL_REPO}/commits/master"}
 
 
-def _fetch_shardx() -> dict:
-    from .browsers import MIRROR_REPO, TAG_PREFIX
+def _fetch_browser() -> dict:
+    from .browsers import MIRROR_REPO, latest_release
     rels = _gh(f"https://api.github.com/repos/{MIRROR_REPO}/releases?per_page=30").json()
-    rels = [x for x in rels if str(x.get("tag_name", "")).startswith(TAG_PREFIX) and not x.get("draft")]
-    if not rels:
-        return {}
-    rel = max(rels, key=lambda x: x.get("published_at") or "")
-    return {"version": rel["tag_name"][len(TAG_PREFIX):], "page": rel.get("html_url")}
+    hit = latest_release(rels)
+    return {"version": hit[1], "page": hit[0].get("html_url")} if hit else {}
 
 
 def _fetch_ffmpeg() -> dict:
@@ -294,9 +291,9 @@ def _from_worker(keys: set[str]) -> set[str]:
     except Exception:       # noqa: BLE001 — Worker cũng lỗi: giữ kết quả cũ
         return got
     for key in keys:
-        info = parts.get(key)
+        info = parts.get(key) or (parts.get("shardx") if key == "browser" else None)   # Worker bản cũ gọi là shardx
         try:
-            ok = isinstance(info, dict) and bool(info) and (bool(info.get("version")) if key in ("dytool", "shardx") else True)
+            ok = isinstance(info, dict) and bool(info) and (bool(info.get("version")) if key in ("dytool", "browser") else True)
             if key == "dytool" and ok:
                 ok = all(re.fullmatch(r"[0-9a-f]{64}|", (info.get(a) or {}).get("sha256", ""))
                          for a in ("app", "setup"))
@@ -316,7 +313,7 @@ def check(force: bool = False) -> None:
     if force and time.time() - _checked["at"] < MIN_FORCE_GAP:
         return
     # hỏi thẳng GitHub trước (người dùng 2026-12-04); phần nào GitHub giới hạn lượt hỏi / lỗi -> hỏi Worker Cloudflare
-    jobs = {"dytool": _fetch_dytool, "tdl": _fetch_tdl, "shardx": _fetch_shardx, "ffmpeg": _fetch_ffmpeg}
+    jobs = {"dytool": _fetch_dytool, "tdl": _fetch_tdl, "browser": _fetch_browser, "ffmpeg": _fetch_ffmpeg}
     for p in ("claude", "codex", "gemini"):
         if _ai_pkg_version(p):
             jobs[f"ai-{p}"] = (lambda p=p: _fetch_npm(p))
@@ -339,7 +336,7 @@ def check(force: bool = False) -> None:
         t.start()
     for t in ts:
         t.join(40)
-    via_worker = _from_worker(failed & {"dytool", "tdl", "shardx", "ffmpeg"})
+    via_worker = _from_worker(failed & {"dytool", "tdl", "browser", "ffmpeg"})
     for key in via_worker:
         failed.discard(key)
         errs.pop(key, None)
@@ -541,12 +538,12 @@ def status() -> list[dict]:
 
     # nhân trình duyệt
     try:
-        cur_s = _shardx_installed()
+        cur_s = _browser_installed()
     except Exception:
         cur_s = None
-    new_s = _latest.get("shardx")
+    new_s = _latest.get("browser")
     has = bool(cur_s and new_s and new_s.get("version") and new_s["version"] != cur_s)
-    row("shardx", cur=cur_s, new=new_s and new_s.get("version"), has_update=has, can=has or not cur_s,
+    row("browser", cur=cur_s, new=new_s and new_s.get("version"), has_update=has, can=has or not cur_s,
         page=new_s and new_s.get("page"), action="Cập nhật" if cur_s else "Tải nhân",
         note="" if cur_s else "Chưa có trên máy")
 
@@ -919,14 +916,14 @@ def _do_tdl(worker) -> None:
 
 
 # ---------- nhân trình duyệt ----------
-def _do_shardx(worker) -> None:
+def _do_browser(worker) -> None:
     from . import browsers
     if getattr(browsers, "_opened", None):
         raise RuntimeError("đang mở trình duyệt từ trang Trình duyệt — đóng hết rồi cập nhật")
     with _Hold(worker, wait=120):
-        _set("shardx", "downloading", "Đang tải nhân trình duyệt (~200 MB)…")
+        _set("browser", "downloading", "Đang tải nhân trình duyệt (~200 MB)…")
         browsers.install_engine()
-    _set("shardx", "done", f"Nhân trình duyệt: {_shardx_installed() or 'xong'}")
+    _set("browser", "done", f"Nhân trình duyệt: {_browser_installed() or 'xong'}")
 
 
 # ---------- FFmpeg ----------
@@ -986,8 +983,8 @@ def _runner(key: str, worker):
         return lambda: _do_dytool(worker)
     if key == "tdl":
         return lambda: _do_tdl(worker)
-    if key == "shardx":
-        return lambda: _do_shardx(worker)
+    if key == "browser":
+        return lambda: _do_browser(worker)
     if key == "ffmpeg":
         return lambda: _do_ffmpeg(worker)
     if key.startswith("ai-"):

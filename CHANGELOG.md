@@ -608,7 +608,7 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 - ✨ **Giọng nói — 3 tab mới**: *Đọc hàng loạt* (mỗi dòng 1 file + file ghép + .zip), *Lồng tiếng video* (video tiếng
   Trung bất kỳ trên máy, theo Cài đặt kênh), *Giọng → chữ* (.txt + .srt). Thêm ~600 ngôn ngữ OmniVoice.
-- ✨ **Trình duyệt ShardX**: dấu vân tay Windows, macOS, Linux và Android; mục **Khởi động** mới (tần số quét, QUIC,
+- ✨ **Trình duyệt no1tdBrowser**: dấu vân tay Windows, macOS, Linux và Android; mục **Khởi động** mới (tần số quét, QUIC,
   ẩn tên hồ sơ, WebRTC…).
 
 ## [0.3.5] — 2026-11-25

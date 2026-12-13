@@ -5,7 +5,7 @@ giao diện app) ở Chromium ẨN của Playwright, đúng 1080×1920, rồi v�
 Page.captureScreenshot) -> đẩy ảnh vào FFmpeg qua ống. `seek` tất định (đã thử 240 lần tua ngẫu nhiên, chụp lại giống
 từng byte) nên chụp lần lượt = đúng video. Khung đứng yên (`moving(t)` false) không chụp lại: gửi lại ảnh trước.
 
-Trình duyệt: Chromium của Playwright (máy phát triển) -> Edge (Windows có sẵn) -> nhân ShardX của dytool. Không
+Trình duyệt: Chromium của Playwright (máy phát triển) -> Edge (Windows có sẵn) -> nhân no1tdBrowser của dytool. Không
 `connect_over_cdp`: tiến trình riêng, đóng khi xong.
 """
 from __future__ import annotations
@@ -39,7 +39,7 @@ def _page_html() -> str:
 
 
 def _launch(pw, log=None):
-    """Chromium ẩn: bản của Playwright, không có thì Edge, rồi nhân ShardX (bản cài cho người dùng không tải
+    """Chromium ẩn: bản của Playwright, không có thì Edge, rồi nhân no1tdBrowser (bản cài cho người dùng không tải
     Chromium của Playwright)."""
     errs = []
     tries = [("Chromium", {})]
@@ -48,7 +48,7 @@ def _launch(pw, log=None):
         from .. import browsers
         exe = next(iter(sorted(browsers.SDK_DIR.glob("ShardX-*/chrome.exe"))), None)
         if exe:
-            tries.append(("ShardX", {"executable_path": str(exe)}))
+            tries.append((browsers.ENGINE_NAME, {"executable_path": str(exe)}))
     except Exception:       # noqa: BLE001
         pass
     for name, kw in tries:

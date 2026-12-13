@@ -2,13 +2,12 @@
 # Chạy lại bất cứ lúc nào để sửa / cập nhật: Start Menu > dytool > "Cài đặt lại thư viện".
 # File lưu UTF-8 CÓ BOM + CRLF: Windows PowerShell 5.1 chỉ đọc đúng chữ có dấu khi có BOM.
 #
-# Mọi thứ nằm trong thư mục cài (ổ C:): Python (.python), thư viện (.venv), nhân trình duyệt (data\shardx),
+# Mọi thứ nằm trong thư mục cài (ổ C:): Python (.python), thư viện (.venv), nhân trình duyệt (data\no1tdbrowser),
 # FFmpeg (tools\ffmpeg), backend tải Douyin (vendor). Không dùng AppData vì có máy Windows chặn chạy exe ở đó.
 param(
     [switch]$Launch,     # cài xong thì mở dytool
     [switch]$NoPrompt,   # không hỏi gì
     [switch]$Wizard,     # chạy ẩn trong trình cài: tiến độ đọc từ các dòng "▸ N/7", không hỏi gì
-    [switch]$WithShardBrowser,   # bỏ (trình duyệt đã nhúng sẵn) — giữ để trình cài cũ truyền vào không lỗi
     [switch]$WithVoiceStudio,    # bỏ (lồng tiếng đã nhúng OmniVoice) — giữ để trình cài cũ truyền vào không lỗi
     [switch]$Machine     # chạy dưới cửa sổ cài dytool-Setup.exe: in thêm dòng "@@p|đã tải|tổng|tên" để vẽ tiến độ tải
 )
@@ -261,13 +260,13 @@ try {
     }
     Ok ((& ffmpeg -hide_banner -version | Select-Object -First 1) -replace "Copyright.*", "")
 
-    # ---------- 4. Trình duyệt (nhân ShardX nhúng qua SDK shardx, không cần app ShardBrowser) ----------
-    Say "4/7  Trình duyệt (nhân ShardX ~200 MB)"
-    # Tải sẵn vào data\shardx để lần đầu bấm Đăng nhập không phải chờ. Lỗi (mạng…) chỉ cảnh báo: dytool tự tải lại
+    # ---------- 4. Trình duyệt (nhân no1tdBrowser nhúng qua SDK shardx, không cần app ShardBrowser) ----------
+    Say "4/7  Trình duyệt (no1tdBrowser ~200 MB)"
+    # Tải sẵn vào data\no1tdbrowser để lần đầu bấm Đăng nhập không phải chờ. Lỗi (mạng…) chỉ cảnh báo: dytool tự tải lại
     # khi mở app
     & uv run --no-sync python -c "from dytool import browsers; browsers.install_engine(); print('engine ok')" 2>&1 |
         ForEach-Object { "   $_" } | Out-Host
-    if ($LASTEXITCODE -eq 0) { Ok "Nhân trình duyệt sẵn sàng (data\shardx)" }
+    if ($LASTEXITCODE -eq 0) { Ok "Nhân trình duyệt sẵn sàng (data\no1tdbrowser)" }
     else { Warn "Chưa tải được nhân trình duyệt — dytool sẽ tự tải lại khi mở app" }
 
     # ---------- 5. Backend tải Douyin (TikTokDownloader) ----------

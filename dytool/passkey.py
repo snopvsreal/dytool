@@ -1,7 +1,7 @@
 """Passkey (WebAuthn) cho trình duyệt trong khung bên phải (người dùng 2026-12-12: "hỗ trợ quét passkey trong trình
 duyệt đó" — đăng nhập Google bằng passkey trong khung bị kẹt ở "Verifying it's you…").
 
-Hồ sơ ShardX trong khung chạy ẨN: Chromium ẩn KHÔNG có giao diện WebAuthn — navigator.credentials.get() chờ mãi, không
+Hồ sơ no1tdBrowser trong khung chạy ẨN: Chromium ẩn KHÔNG có giao diện WebAuthn — navigator.credentials.get() chờ mãi, không
 báo lỗi (đã đo 2026-12-12). Cách làm: thay navigator.credentials.get / create trong trang ĐANG XEM bằng hàm gửi yêu cầu
 về dytool (Runtime.addBinding), dytool gọi API WebAuthn của Windows (webauthn.dll, qua thư viện fido2 của Yubico,
 BSD-2) -> hộp "Windows Security" THẬT hiện lên trên cửa sổ dytool: Windows Hello (PIN / vân tay / khuôn mặt), khoá

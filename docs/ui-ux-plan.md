@@ -117,7 +117,7 @@ Cài đặt ra khỏi màn 1280 × 720.
 | Lồng tiếng 1 file ngoài | Việc mới, Giọng nói › Lồng tiếng video | **Studio giọng › Lồng tiếng file** | Việc mới (khu Reup) |
 | Đọc văn bản / hàng loạt / sách nói / truyện / theo mô tả | 5 tab Giọng nói | **Studio giọng › Đọc** (1 trang, chọn kiểu: 1 đoạn · Nhiều dòng · Sách · Truyện nhiều giọng) | Việc mới |
 | Giọng đã lưu / Thư viện / Phát âm / ElevenLabs / Lịch sử | 5 tab Giọng nói | **Studio giọng › Kho giọng** (tab: Giọng của tôi · Giọng có sẵn · ElevenLabs · Phát âm) + **Lịch sử** | — |
-| Máy chủ giọng nói (bật / tắt, model, thiết bị GPU / CPU, nhật ký) | Giọng nói › Trạng thái + Cài đặt › AI & giọng nói | **Cài đặt › Máy & dịch vụ** (cùng backend tải Douyin, nhân ShardX, FFmpeg) | chấm trạng thái trong Hoạt động |
+| Máy chủ giọng nói (bật / tắt, model, thiết bị GPU / CPU, nhật ký) | Giọng nói › Trạng thái + Cài đặt › AI & giọng nói | **Cài đặt › Máy & dịch vụ** (cùng backend tải Douyin, nhân no1tdBrowser, FFmpeg) | chấm trạng thái trong Hoạt động |
 | Tài khoản FB / TikTok, đăng nhập Douyin, proxy Douyin | Tài khoản | **Kết nối › Tài khoản** | — |
 | Hồ sơ trình duyệt, proxy, tiện ích, thùng rác | Trình duyệt (mục menu riêng) | **Kết nối › Trình duyệt** | khung phải trình duyệt vẫn mở từ link |
 | AI CLI, ElevenLabs key, Telegram, Điện thoại | Cài đặt › Chung / AI | **Kết nối › Dịch vụ ngoài** | — |

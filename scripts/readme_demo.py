@@ -4,7 +4,7 @@
   uv run --no-sync python scripts/readme_demo.py . <thư mục tạm> serve   # app mẫu ở http://127.0.0.1:8010
   uv run --no-sync python scripts/readme_shots.py <thư mục ảnh>          # chụp (Playwright), rồi thu về 1920px
                                                                           # vào docs/images/app-*.png
-Bản mẫu không tải nhân ShardX, không lấy ảnh / link Facebook, không bật chạy tự động.
+Bản mẫu không tải nhân no1tdBrowser, không lấy ảnh / link Facebook, không bật chạy tự động.
 """
 import json
 import re
@@ -181,7 +181,7 @@ def serve():
     ver = re.search(r'^version = "([^"]+)"', (REPO / "pyproject.toml").read_text(encoding="utf-8"), re.M).group(1)
     updates.installed = lambda app="dytool": ver                 # .venv có thể còn metadata bản cũ
     from dytool.worker import Worker
-    browsers.install_engine_background = lambda *a, **k: None     # không tải nhân ShardX
+    browsers.install_engine_background = lambda *a, **k: None     # không tải nhân no1tdBrowser
     avatars.refresh_fb_background = lambda *a, **k: None          # không lấy ảnh Facebook
     Worker.start_sync = lambda self: None                         # không lấy link bài
     from dytool.web.app import create_app

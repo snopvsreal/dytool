@@ -58,7 +58,7 @@ nohup caffeinate -i uv run dytool ui --autostart > data/ui.log 2>&1 &   # chạy
 | `data/app.db` | SQLite: tài khoản, kênh, nguồn, video, nhật ký |
 | `data/raw`, `data/edited` | Video gốc / đã edit |
 | `data/accounts/<id>/` | Trạng thái từng tài khoản (hồ sơ trình duyệt gắn với tài khoản) |
-| `data/shardx/` | Nhân trình duyệt ShardX + hồ sơ, proxy |
+| `data/no1tdbrowser/` | Nhân trình duyệt no1tdBrowser (SDK ShardX) + hồ sơ, proxy |
 | `data/models/omnivoice`, `data/voice/` | Model giọng nói + giọng đã lưu, lịch sử |
 
 `config.yaml` và `data/` chứa cookie / phiên đăng nhập — **không đưa lên git**.

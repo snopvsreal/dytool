@@ -234,7 +234,7 @@ class Engine
         Add("uv", "Trình quản lý Python (uv)", "Cài Python và thư viện đúng phiên bản", "astral.sh", 40, null, 1, 1);
         Add("py", "Python 3.12 và thư viện AI", "PyTorch, Whisper, Demucs, OmniVoice… (có card NVIDIA thì bản GPU) + Visual C++ Runtime nếu máy chưa có", "pypi.org · download.pytorch.org · microsoft.com", 3500, "1–3,5 GB", 25, 2);
         Add("ffmpeg", "FFmpeg", "Cắt ghép video, ghi phụ đề", "github.com/BtbN/FFmpeg-Builds", 200, null, 3, 3);
-        Add("shardx", "Trình duyệt ShardX", "Mở Facebook / TikTok để đăng bài", "github.com/snopvsreal/shardx-engine", 440, null, 5, 4);
+        Add("browser", "Trình duyệt no1tdBrowser", "Mở Facebook / TikTok để đăng bài", "github.com/snopvsreal/no1tdBrowser-engine", 440, null, 5, 4);
         Add("tdl", "Bộ tải video Douyin", "TikTokDownloader và thư viện của nó", "github.com/JoeanAmier/TikTokDownloader", 60, null, 3, 5);
         Add("models", "Model AI nghe và đọc chữ", "Whisper (nghe lời nói), RapidOCR (đọc phụ đề), nhận giọng nam / nữ", "huggingface.co", 1500, "~1,5 GB", 8, 6);
         Add("voice", "Model giọng nói OmniVoice", "Đọc lời lồng tiếng Việt", "huggingface.co/k2-fsa/OmniVoice", 3270, "3,3 GB", 20, 7);
@@ -258,7 +258,7 @@ class Engine
                     if (s.Have) s.HaveText = "chỉ tải phần thay đổi";
                     break;
                 case "ffmpeg": s.Have = File.Exists(Path.Combine(Dir, @"tools\ffmpeg\bin\ffmpeg.exe")); break;
-                case "shardx": s.Have = Directory.Exists(Path.Combine(Dir, @"data\shardx")); if (s.Have) s.HaveText = "chỉ tải bản mới nếu có"; break;
+                case "browser": s.Have = Directory.Exists(Path.Combine(Dir, @"data\no1tdbrowser")) || Directory.Exists(Path.Combine(Dir, @"data\shardx")); if (s.Have) s.HaveText = "chỉ tải bản mới nếu có"; break;
                 case "tdl": s.Have = Directory.Exists(Path.Combine(Dir, @"vendor\TikTokDownloader\.venv")); break;
                 case "models":
                     // Whisper đã có (trong thư mục cài — dytool/portable.py — hoặc bộ nhớ chung của bản cài cũ)

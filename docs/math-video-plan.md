@@ -344,7 +344,7 @@ tiếp khi bạn xem và thấy mượt. Mỗi bước có cách thử riêng, x
 
 **Trạng thái P1.2 (2026-12-11): đã làm.** `dytool/made/mathvid.py` `render(scene, out, fps, audio=None,
 on_progress)`: trang sân khấu tạm (file://, chỉ katex + mathfx) trong Chromium ẩn 1080×1920 (Chromium của Playwright ->
-Edge -> nhân ShardX: bản cài cho người dùng không có Chromium của Playwright), mỗi khung `moving(t)` + `seek(t)` -> CDP
+Edge -> nhân no1tdBrowser: bản cài cho người dùng không có Chromium của Playwright), mỗi khung `moving(t)` + `seek(t)` -> CDP
 `Page.captureScreenshot` JPEG q95 -> FFmpeg image2pipe -> H.264 crf 16 `aq-mode=3`, đổi dải màu JPEG (đầy đủ) về TV
 bt709 (để nguyên thì yuvj420p — điện thoại hiểu sai dải màu). Khung đứng yên dùng lại ảnh trước (~1/3 số khung).
 Đo 6 cảnh mẫu: 55–67 ms / khung, 1,7–2× thời gian thực (60 khung/s ~3,3×); so khung video với PNG chụp thẳng: PSNR

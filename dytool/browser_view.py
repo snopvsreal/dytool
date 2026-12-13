@@ -1,6 +1,6 @@
 """Trình duyệt trong khung bên phải (người dùng 2026-12-07: "tích hợp trình duyệt sang phần tab bên phải giống Claude").
 
-Hồ sơ ShardX chạy ẨN (headless=new — giữ nguyên cookie, proxy, dấu vân tay của hồ sơ), dytool nối vào cổng điều khiển
+Hồ sơ no1tdBrowser chạy ẨN (headless=new — giữ nguyên cookie, proxy, dấu vân tay của hồ sơ), dytool nối vào cổng điều khiển
 CDP của nó: hình trang (Page.startScreencast, JPEG) chuyển qua WebSocket tới khung, chuột / phím / cuộn / gõ chữ từ khung
 chuyển lại bằng Input.dispatch*. Hồ sơ đang mở sẵn (cửa sổ thật, hoặc worker đang đăng bài) -> nối vào phiên đó, không
 mở lần 2. Đóng tab = tắt hồ sơ nếu chính khung mở nó và không còn việc tự động nào đang dùng.
@@ -332,9 +332,9 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False) -> No
             await attach(tid)
             if first_url:
                 await cdp.send("Page.navigate", {"url": _norm_url(first_url)}, sid=st["sid"])
-            elif not hold and (not st["url"] or st["url"] in ("about:blank", "chrome://newtab/", "chrome://new-tab-page/")):
-                # hold: tiến trình đăng nhập đang điều khiển tab này — không chen trang Google (ngắt goto của nó)
-                await cdp.send("Page.navigate", {"url": "https://www.google.com/"}, sid=st["sid"])
+            elif not hold and (not st["url"] or st["url"] in ("about:blank", *browsers.NEW_TABS)):
+                # hold: tiến trình đăng nhập đang điều khiển tab này — không chen trang chủ (ngắt goto của nó)
+                await cdp.send("Page.navigate", {"url": browsers.home_url() or "https://www.google.com/"}, sid=st["sid"])
             await say(t="status", msg="")
 
             async def inputs():

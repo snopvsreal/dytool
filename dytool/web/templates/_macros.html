@@ -1,4 +1,4 @@
-{# Macro dùng chung — import kèm "with context" để đọc biến shard của trang #}
+{# Macro dùng chung — import kèm "with context" để đọc biến browser_info của trang #}
 
 {# trạng thái trống dùng chung: {% call empty('video', 'Chưa có video') %}1 câu hướng dẫn{% endcall %}
    tone: '' | 'ok' | 'info'; act: HTML nút (tuỳ chọn); sm: bản gọn (trong thẻ / cột hẹp) #}
@@ -30,11 +30,11 @@
   <summary class="muted" style="cursor:pointer">Hồ sơ trình duyệt:
     {% if ch.profile_id %}<b>{{ ch.profile_name or ch.profile_id }}</b>{% else %}{{ later }}{% endif %} · Đổi</summary>
   <div class="row" style="margin-top:8px; flex-wrap:wrap; gap:8px">
-    {% if shard.profiles %}
+    {% if browser_info.profiles %}
     <form method="post" action="{{ action }}" class="row" style="flex-wrap:nowrap; gap:6px">
       <label for="{{ fid }}" class="sr-only">Chọn hồ sơ có sẵn</label>
       <select id="{{ fid }}" name="choice" style="min-height:28px; padding:2px 8px; font-size:13px">
-        {% for pf in shard.profiles %}
+        {% for pf in browser_info.profiles %}
           <option value="{{ pf.id }}|{{ pf.name }}" {{ 'selected' if ch.profile_id == pf.id }}>{{ pf.name }}{{ ' (đang mở)' if pf.running }}</option>
         {% endfor %}
       </select>
@@ -51,12 +51,12 @@
 {# Chọn / tạo hồ sơ trình duyệt — chỉ phần form (trang Tài khoản đặt trong ô "Hồ sơ & proxy" của từng dòng) #}
 {% macro profile_pick(action, new_action, ch, fid) %}
 <div class="pf-pick">
-  {% if shard.profiles %}
+  {% if browser_info.profiles %}
   <form method="post" action="{{ action }}" class="pf-pick-f">
     <label for="{{ fid }}" class="pf-pick-l">Hồ sơ trình duyệt</label>
     <select id="{{ fid }}" name="choice">
       {% if not ch.profile_id %}<option value="" selected disabled>Tự tạo khi bấm Đăng nhập</option>{% endif %}
-      {% for pf in shard.profiles %}
+      {% for pf in browser_info.profiles %}
         <option value="{{ pf.id }}|{{ pf.name }}" {{ 'selected' if ch.profile_id == pf.id }}>{{ pf.name }}{{ ' (đang mở)' if pf.running }}</option>
       {% endfor %}
     </select>

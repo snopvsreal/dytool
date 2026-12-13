@@ -186,7 +186,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         from .. import updates
         updates.start_background_checks()   # hỏi GitHub có bản mới của dytool / VoiceStudio (6 giờ / lần)
     from .. import browsers
-    # tải sẵn / cập nhật nhân trình duyệt ShardX (lần đầu ~200 MB). Ngoài khối autostart: app desktop tạo giao diện với
+    # tải sẵn / cập nhật nhân trình duyệt no1tdBrowser (lần đầu ~200 MB). Ngoài khối autostart: app desktop tạo giao diện với
     # autostart=False (tự bật worker riêng)
     browsers.install_engine_background()
     # chỉ phục vụ video đã edit (xem trước ở Duyệt video). KHÔNG mount cả data/: trong đó có app.db,
@@ -339,7 +339,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     def health() -> dict:
         """Backend tải + VoiceStudio có đang chạy. 2 kiểm tra chạy song song, chờ kết nối 0.3 s, nhớ 3 s
         (thanh trạng thái hỏi mỗi 5 s trên mọi trang — trước mất ~4 s / lần khi 2 dịch vụ đang tắt)."""
-        # Có kết quả cũ thì trả ngay, hỏi lại ở luồng nền: lúc máy bận (đang đăng bài, ShardX tải video lên) mỗi lần hỏi
+        # Có kết quả cũ thì trả ngay, hỏi lại ở luồng nền: lúc máy bận (đang đăng bài, trình duyệt tải video lên) mỗi lần hỏi
         # chờ tới 3 s -> các yêu cầu tự làm mới dồn lại, bấm gì cũng phải chờ = app như bị đơ.
         if health_cache.get("v") is not None:
             if time.time() - health_cache["at"] >= 3 and not health_cache.get("busy"):
@@ -2476,7 +2476,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         relogin = {a["id"] for a in accs if browsers.had_old_profile(store.account_dir(data, a["id"]))}
         from .. import browser_mgr
         from ..cookies import cookie_status
-        return render(request, "accounts.html", accounts=accs, pages=pages, mirrors=mirrors, shard=_shard_info(),
+        return render(request, "accounts.html", accounts=accs, pages=pages, mirrors=mirrors, browser_info=_browser_info(),
                       choices=choices, relogin=relogin,
                       # Douyin (nguồn video) cũng là 1 tài khoản: đăng nhập + proxy tìm / tải (trước ở Cài đặt + Proxy)
                       douyin=cookie_status(cfg["douyin"].get("cookie", "")), dy_logging_in=_alive("douyin"),
@@ -2497,8 +2497,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         return {"hf_has_token": has, "hf_account": acc if has else "", "hf_g_ready": vm.G.ready(),
                 "hf_login_alive": _alive("hf")}
 
-    def _shard_info() -> dict:
-        """Trình duyệt nhúng (SDK ShardX) cho trang Tài khoản (ô đổi hồ sơ) và trang Cài đặt (nhân, hồ sơ Douyin).
+    def _browser_info() -> dict:
+        """Trình duyệt nhúng (SDK no1tdBrowser) cho trang Tài khoản (ô đổi hồ sơ) và trang Cài đặt (nhân, hồ sơ Douyin).
         Chỉ đọc file — không chạm mạng, trang mở tức thì."""
         from .. import browsers
         return {"profiles": browsers.list_profiles(), "douyin": browsers.get_choice(data),
@@ -2514,7 +2514,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         from .. import services, updates
         from ..cookies import cookie_status
         # tăng tốc AI: đọc phiên bản torch (bản "+cu…" = có CUDA), không import torch (không khởi động CUDA / tốn VRAM)
-        return render(request, "settings.html", shard=_shard_info(),
+        return render(request, "settings.html", browser_info=_browser_info(),
                       douyin=cookie_status(cfg["douyin"].get("cookie", "")), dy_logging_in=_alive("douyin"),
                       version=updates.installed("dytool"), root=str(ROOT), data_dir=str(data),
                       config_file=str(ROOT / config_path), accel=accel,
@@ -2548,7 +2548,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     import threading as _th
     _th.Thread(target=_read_accel, daemon=True).start()
 
-    # ---------------- Trình duyệt nhúng (SDK ShardX) ----------------
+    # ---------------- Trình duyệt nhúng (SDK no1tdBrowser) ----------------
     # ---------------- Hồ sơ trình duyệt (trang quản lý, giống app ShardBrowser) ----------------
     def _profile_usage() -> dict[str, list[str]]:
         """id hồ sơ -> tài khoản / Douyin đang dùng nó."""
@@ -2924,7 +2924,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         except Exception:
             body = {}
         url = str(body.get("url") or "")[:2000]
-        if not re.match(r"https?://", url, re.I):
+        if not re.match(r"https?://", url, re.I) and url != "chrome://no1td/":
             return PlainTextResponse("Link không hợp lệ", 400)
         try:
             hint = int(body.get("page") or 0) or None
@@ -2990,10 +2990,10 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
 
     @app.post("/browsers/{pid}/launch")
     def browsers_launch_opts(pid: str, screen_mode: str = Form(""), quic: str = Form("auto"),
-                             hide_name: str = Form(""), android_media: str = Form(""), webrtc_ip: str = Form(""),
+                             android_media: str = Form(""), webrtc_ip: str = Form(""),
                              refresh_rate: str = Form("")):
         from .. import browser_mgr
-        return _bop(lambda: browser_mgr.save_launch(pid, screen_mode, quic, bool(hide_name), bool(android_media),
+        return _bop(lambda: browser_mgr.save_launch(pid, screen_mode, quic, bool(android_media),
                                                     webrtc_ip, refresh_rate),
                     f"/browsers/{pid}?saved=launch#khoi-dong")
 
@@ -3093,7 +3093,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
 
     @app.post("/accounts/{aid}/browser/new")
     def new_account_profile(aid: int):
-        """Tạo hồ sơ mới thay cho hồ sơ đang gắn (hồ sơ cũ vẫn giữ trong data/shardx/profiles, chọn lại được)."""
+        """Tạo hồ sơ mới thay cho hồ sơ đang gắn (hồ sơ cũ vẫn giữ trong data/no1tdbrowser/profiles, chọn lại được)."""
         from .. import browsers
         acc = store.one("SELECT * FROM accounts WHERE id=?", (aid,))
         if acc:

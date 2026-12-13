@@ -359,7 +359,7 @@ def convert(data: bytes, fmt: str, work: Path) -> bytes:
 
 
 # ---------------- Đăng nhập ElevenLabs -> tool tự tạo + lấy API key ----------------
-# Người dùng TỰ đăng nhập trong cửa sổ trình duyệt (hồ sơ ShardX riêng `data/elevenlabs/browser.json`) — dytool không
+# Người dùng TỰ đăng nhập trong cửa sổ trình duyệt (hồ sơ no1tdBrowser riêng `data/elevenlabs/browser.json`) — dytool không
 # nhận / không lưu mật khẩu (như đăng nhập Douyin / Facebook). Đăng nhập xong: mở Developers › API Keys, bấm Create API
 # Key, đặt tên "dytool <ngày>", bấm Create; key đầy đủ chỉ hiện 1 lần -> đọc từ phản hồi mạng của trang (hoặc chữ trong
 # hộp vừa hiện). Giao diện ElevenLabs đổi mà tool không tự bấm được thì người dùng bấm Create API Key, tool vẫn tự lấy.

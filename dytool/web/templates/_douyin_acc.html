@@ -12,21 +12,21 @@
       <div class="acc-meta">
         {%- if douyin.logged_in and douyin.days_left is not none %}<span{% if warn_days %} class="acc-warn"{% endif %}>còn {{ douyin.days_left }} ngày</span>{% endif %}
         <span>Proxy: {% set px = proxies|selectattr('id', 'equalto', douyin_net.proxy_id)|first %}{{ (px.label or mask(px.url)) if px else 'không dùng' }}</span>
-        <span>Hồ sơ: {{ shard.douyin.profile_name or 'chưa có' }}</span>
+        <span>Hồ sơ: {{ browser_info.douyin.profile_name or 'chưa có' }}</span>
       </div>
     </div>
     <div class="acc-act">
-      {% if not douyin.logged_in or shard.douyin_old %}
+      {% if not douyin.logged_in or browser_info.douyin_old %}
       <form method="post" action="/services/douyin-login"><button class="btn sm primary" {{ 'disabled' if dy_logging_in }}>Đăng nhập</button></form>
       {% endif %}
       <details class="acc-more">
         <summary class="btn sm icon ghost" aria-label="Thao tác khác cho Douyin" title="Thao tác khác">
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></summary>
         <div class="acc-menu" role="menu">
-          {% if douyin.logged_in and not shard.douyin_old %}
+          {% if douyin.logged_in and not browser_info.douyin_old %}
           <form method="post" action="/services/douyin-login"><button role="menuitem" {{ 'disabled' if dy_logging_in }}>Đăng nhập lại</button></form>
           {% endif %}
-          {% if shard.douyin.profile_id %}<a role="menuitem" href="/browsers/{{ shard.douyin.profile_id }}">Cài đặt hồ sơ trình duyệt</a>{% endif %}
+          {% if browser_info.douyin.profile_id %}<a role="menuitem" href="/browsers/{{ browser_info.douyin.profile_id }}">Cài đặt hồ sơ trình duyệt</a>{% endif %}
           <button type="button" role="menuitem" data-acc-cfg="cfg-douyin">Đổi hồ sơ &amp; proxy…</button>
           <button type="button" role="menuitem" hx-post="/captcha/float/demo" hx-target="#cf-demo-msg">Hướng dẫn captcha</button>
         </div>
@@ -35,7 +35,7 @@
   </div>
   <div id="cf-demo-msg" role="status"></div>
   <div class="lp-slot" hx-get="/partials/login/douyin" hx-trigger="load, every 1s [!document.hidden]" hx-swap="innerHTML"></div>
-  {% if shard.douyin_old %}<p class="acc-note" role="status">Cần đăng nhập Douyin lại 1 lần.</p>{% endif %}
+  {% if browser_info.douyin_old %}<p class="acc-note" role="status">Cần đăng nhập Douyin lại 1 lần.</p>{% endif %}
   <div class="acc-cfg" id="cfg-douyin" hidden>
     <form method="post" action="/browsers/proxies/douyin" class="pf-pick-f" hx-disabled-elt="find button">
       <input type="hidden" name="back" value="/accounts#douyin">
@@ -49,6 +49,6 @@
       <button class="btn sm">Lưu</button>
       {% if not proxies %}<a class="btn sm ghost" href="/browsers/proxies">Thêm proxy</a>{% endif %}
     </form>
-    {{ profile_pick('/settings/douyin-browser', '/settings/douyin-browser/new', shard.douyin, 'br-douyin') }}
+    {{ profile_pick('/settings/douyin-browser', '/settings/douyin-browser/new', browser_info.douyin, 'br-douyin') }}
   </div>
 </section>

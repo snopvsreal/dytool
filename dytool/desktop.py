@@ -25,7 +25,7 @@ TITLE = _instance.TITLE
 
 
 def _prepare_env() -> None:
-    """Môi trường giống run_ui.bat: PATH có ffmpeg/uv, ghi log khi chạy bằng pythonw. Trình duyệt = nhân ShardX nhúng (browsers.py)."""
+    """Môi trường giống run_ui.bat: PATH có ffmpeg/uv, ghi log khi chạy bằng pythonw. Trình duyệt = nhân no1tdBrowser nhúng (browsers.py)."""
     os.chdir(ROOT)
     extra = [ROOT / "tools" / "ffmpeg" / "bin", Path.home() / ".local" / "bin"]   # bản cài kèm / bản đã chép
     os.environ["PATH"] = os.pathsep.join(str(p) for p in extra if p.exists()) + os.pathsep + os.environ.get("PATH", "")

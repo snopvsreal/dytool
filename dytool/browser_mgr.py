@@ -2,7 +2,7 @@
 kho proxy (dán nhiều dòng, kiểm tra IP / nước / UDP), cài đặt riêng từng hồ sơ (ghi chú, nhãn, proxy, WebRTC, tiện ích,
 bookmark, tham số khởi động), dấu vân tay (chọn mẫu / làm mới, nhiễu), cookie nhập / xuất, nhân bản, thùng rác.
 
-Dữ liệu (đều trong data/shardx — data/ không lên git):
+Dữ liệu (đều trong data/no1tdbrowser — data/ không lên git):
 - profiles/<id>/dytool.json   cài đặt dytool của hồ sơ (xem browsers.read_meta)
 - proxies.json                [{id, url, label, check: {...}}]  (url có thể chứa mật khẩu proxy)
 - extensions/<id Web Store>/  tiện ích đã giải nén (tải .crx từ máy chủ cập nhật chính thức của Google)
@@ -449,9 +449,9 @@ def save_network(pid: str, proxy_id: str, webrtc: str) -> None:
     write_meta(pid, proxy_id=proxy_id, webrtc=webrtc if webrtc in WEBRTC else "auto")
 
 
-def save_launch(pid: str, screen_mode: str, quic: str, hide_name: bool, android_media: bool, webrtc_ip: str,
+def save_launch(pid: str, screen_mode: str, quic: str, android_media: bool, webrtc_ip: str,
                 refresh_rate: str) -> None:
-    """Tuỳ chọn khởi động của nhân ShardX: cách dựng màn hình, QUIC, ẩn tên hồ sơ, codec Android, IP công khai cho
+    """Tuỳ chọn khởi động của nhân no1tdBrowser: cách dựng màn hình, QUIC, codec Android, IP công khai cho
     WebRTC, tần số quét màn hình (ghi vào dấu vân tay — trang web đo bằng requestAnimationFrame)."""
     import ipaddress
     ip = webrtc_ip.strip()
@@ -464,7 +464,7 @@ def save_launch(pid: str, screen_mode: str, quic: str, hide_name: bool, android_
     if rr and not (rr.isdecimal() and 24 <= int(rr) <= 480):
         raise BrowserError("Tần số quét phải từ 24 đến 480 Hz (để trống = 60 Hz như phần lớn máy)")
     write_meta(pid, screen_mode=screen_mode if screen_mode in browsers.SCREEN_MODES else None,
-               quic=quic if quic in ("on", "off") else None, hide_name=True if hide_name else None,
+               quic=quic if quic in ("on", "off") else None,
                android_media=True if android_media else None, webrtc_ip=ip or None)
     s = browsers.sdk()
     prof = s.open_profile(browsers.profile_dir(pid).name)
@@ -577,7 +577,7 @@ def clone(pid: str) -> dict:
                                 refresh_rate=int(rr) if rr else None)
     new = c["profile_id"]
     keep = {k: meta[k] for k in ("notes", "tags", "proxy_id", "webrtc", "extensions", "bookmarks", "extra_args",
-                                 "screen_mode", "quic", "hide_name", "android_media", "webrtc_ip")
+                                 "screen_mode", "quic", "android_media", "webrtc_ip")
             if k in meta}
     write_meta(new, **keep)
     tpl = cfg.get("name") or ""
@@ -745,7 +745,7 @@ def list_extensions() -> list[dict]:
 
 def add_extension(src: str) -> dict:
     """Dán link Chrome Web Store hoặc mã tiện ích (32 chữ a–p). Tải .crx từ máy chủ cập nhật chính thức của Google,
-    giải nén vào data/shardx/extensions/<mã>. Đã có -> tải lại (cập nhật)."""
+    giải nén vào data/no1tdbrowser/extensions/<mã>. Đã có -> tải lại (cập nhật)."""
     import io
     import struct
     import zipfile

@@ -1,9 +1,9 @@
-"""Trình duyệt của dytool = nhân ShardX của ShardBrowser, chạy NHÚNG qua SDK Python chính thức `shardx`
+"""Trình duyệt của dytool (tên hiển thị: no1tdBrowser) = nhân ShardX của ShardBrowser, chạy NHÚNG qua SDK Python chính thức `shardx`
 (github.com/ProxyShard/ShardBrowser/tree/main/sdks/python, MIT). Không cần cài / mở app ShardBrowser nữa.
 
-- Nhân trình duyệt + thư viện dấu vân tay: SDK tự tải từ CDN của ShardBrowser về data/shardx (lần đầu ~200 MB, sau
+- Nhân trình duyệt + thư viện dấu vân tay: SDK tự tải từ CDN của ShardBrowser về data/no1tdbrowser (lần đầu ~200 MB, sau
   đó tự cập nhật). Đặt ở C:\\dytool\\data chứ không phải AppData: máy người dùng chặn chạy exe trong AppData.
-- Mỗi tài khoản Facebook / TikTok (và đăng nhập Douyin) có 1 hồ sơ riêng: data/shardx/profiles/<id>/ (dấu vân tay
+- Mỗi tài khoản Facebook / TikTok (và đăng nhập Douyin) có 1 hồ sơ riêng: data/no1tdbrowser/profiles/<id>/ (dấu vân tay
   cố định + cookie). dytool chỉ gọi SDK (create_profile / launch), không tự viết logic giả dấu vân tay.
 - Mở hồ sơ: SDK chạy nhân với cổng CDP -> Playwright connect_over_cdp. Hồ sơ đang mở sẵn (cửa sổ đăng nhập chưa
   đóng) -> nối vào phiên đó, không mở lần 2.
@@ -22,7 +22,23 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 FILE = "browser.json"
 ENGINE = "sdk"
-SDK_DIR = ROOT / "data" / "shardx"
+ENGINE_NAME = "no1tdBrowser"      # chữ shardx / ShardX còn lại trong code = tên thật của SDK và file nó tải
+
+
+def _data_dir() -> Path:
+    """data/no1tdbrowser. Bản trước để ở data/shardx -> đổi tên cả thư mục 1 lần (giữ hồ sơ, đăng nhập, proxy). Đang có
+    trình duyệt mở trong đó thì Windows không cho đổi -> dùng tạm chỗ cũ, lần mở app sau đổi tiếp."""
+    new, old = ROOT / "data" / "no1tdbrowser", ROOT / "data" / "shardx"
+    if not new.exists() and old.is_dir():
+        try:
+            old.rename(new)
+        except OSError:
+            if not new.exists():          # tiến trình khác vừa đổi xong thì new đã có
+                return old
+    return new
+
+
+SDK_DIR = _data_dir()
 PROFILES_DIR = SDK_DIR / "profiles"
 META = "dytool.json"          # tên hồ sơ do dytool đặt, nằm cạnh profile.json của SDK
 
@@ -63,7 +79,7 @@ def sdk():
             try:
                 from shardx import ShardX
             except ImportError as e:
-                raise BrowserError(f"Thiếu thư viện shardx — bấm Cài lại thư viện ở trang Cài đặt ({e})") from e
+                raise BrowserError(f"Thiếu thư viện {ENGINE_NAME} — bấm Cài lại thư viện ở trang Cài đặt ({e})") from e
             _sdk = ShardX(cache_dir=str(SDK_DIR), profiles_dir=str(PROFILES_DIR))
             _use_mirror(_sdk.runtime)
         return _sdk
@@ -71,24 +87,37 @@ def sdk():
 
 # ---------------- nguồn tải nhân: bản sao trên GitHub của mình ----------------
 # SDK mặc định tải runtime.json từ GitHub ProxyShard + file zip từ kho R2 của họ, không kiểm tra mã băm. dytool thay
-# 3 chỗ tải (_fetch_manifest / _download / _install_fingerprints) để lấy từ bản phát hành tag `shardx-…` của
+# 3 chỗ tải (_fetch_manifest / _download / _install_fingerprints) để lấy từ bản phát hành (TAG_PREFIXES) của
 # MIRROR_REPO (GitHub Actions trong kho đó tự tạo khi ShardBrowser ra nhân mới), BẮT BUỘC khớp SHA256 GitHub công bố (asset.digest). Phần giải nén,
 # thay nhân an toàn, ghi phiên bản vẫn là của SDK. runtime.json chép nguyên -> nhân đã có trên máy không tải lại.
-MIRROR_REPO = "snopvsreal/shardx-engine"
-TAG_PREFIX = "shardx-"
+MIRROR_REPO = "snopvsreal/no1tdBrowser-engine"
+TAG_PREFIXES = ("no1tdbrowser-", "shardx-")       # tag bản phát hành: kiểu mới, kiểu cũ
+
+
+def asset_name(assets: dict, key: str) -> str:
+    """Tên file trong bản phát hành cho file `key` của SDK: kho đặt "no1tdBrowser-Windows.zip", bản phát hành cũ giữ
+    "ShardX-Windows.zip"."""
+    new = key.replace("ShardX-", f"{ENGINE_NAME}-", 1)
+    return new if new in assets else key
+
+
+def latest_release(rels: list) -> tuple[dict, str] | None:
+    """(bản phát hành nhân mới nhất, phiên bản lấy từ tag) trong danh sách GitHub trả về."""
+    found = [(x, str(x.get("tag_name", ""))[len(p):]) for x in rels for p in TAG_PREFIXES
+             if str(x.get("tag_name", "")).startswith(p) and not x.get("draft")]
+    return max(found, key=lambda t: t[0].get("published_at") or "") if found else None
 
 
 def _mirror_assets() -> dict:
-    """{tên file: asset} của bản phát hành `shardx-…` mới nhất trong MIRROR_REPO."""
+    """{tên file: asset} của bản phát hành nhân mới nhất trong MIRROR_REPO."""
     import httpx
     r = httpx.get(f"https://api.github.com/repos/{MIRROR_REPO}/releases?per_page=30", follow_redirects=True,
                   headers={"Accept": "application/vnd.github+json"}, timeout=httpx.Timeout(20, connect=10))
     r.raise_for_status()
-    rels = [x for x in r.json() if str(x.get("tag_name", "")).startswith(TAG_PREFIX) and not x.get("draft")]
-    if not rels:
+    hit = latest_release(r.json())
+    if not hit:
         raise BrowserError(f"Chưa có bản sao nhân trình duyệt nào trên github.com/{MIRROR_REPO}")
-    rel = max(rels, key=lambda x: x.get("published_at") or "")
-    return {a["name"]: a for a in rel.get("assets", [])}
+    return {a["name"]: a for a in hit[0].get("assets", [])}
 
 
 def _fetch_verified(asset: dict, dest: Path) -> Path:
@@ -143,7 +172,7 @@ def _use_mirror(rt) -> None:
             return {}
 
     def download(arch, dest: Path, unpacks: bool = False):
-        a = assets().get(arch.key)
+        a = assets().get(asset_name(assets(), arch.key))
         if not a:
             raise BrowserError(f"Bản sao trên github.com/{MIRROR_REPO} thiếu {arch.key}")
         tmp = _fetch_verified(a, dest / f".{arch.key}.tmp")
@@ -153,7 +182,7 @@ def _use_mirror(rt) -> None:
     def install_fingerprints() -> None:
         # như Runtime._install_fingerprints của SDK, chỉ khác nguồn tải
         from shardx.runtime import FINGERPRINTS_ARCHIVE, FINGERPRINTS_TOP_DIR, RETIRED_TEMPLATES
-        a = assets().get(FINGERPRINTS_ARCHIVE.key)
+        a = assets().get(asset_name(assets(), FINGERPRINTS_ARCHIVE.key))
         if not a:
             raise BrowserError(f"Bản sao trên github.com/{MIRROR_REPO} thiếu {FINGERPRINTS_ARCHIVE.key}")
         staging = rt.fingerprints_dir / ".staging"
@@ -172,6 +201,31 @@ def _use_mirror(rt) -> None:
     rt._fetch_manifest = fetch_manifest
     rt._download = download
     rt._install_fingerprints = install_fingerprints
+    sdk_install = rt.install
+
+    def install(force: bool = False) -> None:      # SDK cũng gọi hàm này mỗi lần mở hồ sơ
+        sdk_install(force)
+        _brand(rt.binary_path.parent)
+    rt.install = install
+
+
+_brand_lock = threading.Lock()
+_brand_retry = 0.0
+
+
+def _brand(tree: Path) -> None:
+    """Đặt tên no1tdBrowser cho nhân vừa cài (engine_brand.py). Không đặt được (nhân đang chạy) thì vẫn dùng bình
+    thường, 10 phút sau thử lại."""
+    global _brand_retry
+    from . import engine_brand
+    with _brand_lock:
+        if engine_brand.done(tree) or time.time() < _brand_retry:
+            return
+        try:
+            engine_brand.apply(tree)
+        except Exception as e:
+            _brand_retry = time.time() + 600
+            print(f"Chưa đặt được tên {ENGINE_NAME} cho nhân trình duyệt: {e}", flush=True)
 
 
 def engine_installed() -> bool:
@@ -185,7 +239,7 @@ def install_engine() -> None:
         with _quiet():
             s.runtime.install()
     except Exception as e:
-        raise BrowserError(f"Không tải được nhân trình duyệt ShardX: {e}") from e
+        raise BrowserError(f"Không tải được nhân trình duyệt {ENGINE_NAME}: {e}") from e
 
 
 _install_thread: threading.Thread | None = None     # luồng tải nhân lúc mở app (màn hình khởi động chờ luồng này)
@@ -207,7 +261,7 @@ def install_engine_background() -> threading.Thread:
             browser_mgr.templates()
         except Exception:
             pass
-    _install_thread = threading.Thread(target=run, daemon=True, name="shardx-install")
+    _install_thread = threading.Thread(target=run, daemon=True, name="browser-install")
     _install_thread.start()
     return _install_thread
 
@@ -450,7 +504,8 @@ SCREEN_MODES = {"profile": "Đúng màn hình của mẫu máy", "cap_to_host": 
 def _launch_kwargs(pid: str) -> dict:
     """Cài đặt riêng của hồ sơ -> tham số sdk.launch: proxy, WebRTC, tiện ích, tham số thêm; ghi bookmark."""
     meta = read_meta(pid)
-    kw: dict = {"webrtc": meta.get("webrtc") or "auto"}
+    # hide_profile_name: không thì nhân ghi "ShardX (<tên mẫu máy>) — " vào đầu tiêu đề cửa sổ
+    kw: dict = {"webrtc": meta.get("webrtc") or "auto", "hide_profile_name": True}
     url = _proxy_url(meta)
     if url:
         try:
@@ -472,13 +527,11 @@ def _launch_kwargs(pid: str) -> dict:
         args.append("--load-extension=" + ",".join(exts))
     if args:
         kw["extra_args"] = args
-    # tuỳ chọn khởi động của nhân ShardX (trang hồ sơ › Khởi động)
+    # tuỳ chọn khởi động của nhân (trang hồ sơ › Khởi động)
     if meta.get("screen_mode") in SCREEN_MODES:
         kw["screen_mode"] = meta["screen_mode"]
     if meta.get("quic") in ("on", "off"):
         kw["quic"] = meta["quic"] == "on"
-    if meta.get("hide_name"):
-        kw["hide_profile_name"] = True
     if meta.get("android_media"):
         kw["android_media"] = True
     if meta.get("webrtc_ip") and kw["webrtc"] != "block":
@@ -580,7 +633,7 @@ def profile_details(only: str | None = None) -> list[dict]:
                     "timezone": cfg.get("timezone") or "", "webgpu": bool((cfg.get("webgpu") or {}).get("limits")),
                     "refresh_rate": scr.get("refresh_rate") or 0, "dpr": scr.get("device_pixel_ratio") or 1,
                     "screen_mode": meta.get("screen_mode") or "", "quic": meta.get("quic") or "auto",
-                    "hide_name": bool(meta.get("hide_name")), "android_media": bool(meta.get("android_media")),
+                    "android_media": bool(meta.get("android_media")),
                     "webrtc_ip": meta.get("webrtc_ip") or ""})
     return out
 
@@ -591,6 +644,55 @@ def _claims_mobile(cfg: dict) -> bool:
         return Profile(cfg).claims_mobile
     except Exception:
         return False
+
+
+NEW_TABS = ("chrome://newtab/", "chrome://new-tab-page/")
+_home: tuple[float, str] = (0.0, "")
+
+
+def home_url() -> str:
+    """Địa chỉ trang chủ của nhân đang cài; nhân chưa đổi được địa chỉ -> ""."""
+    global _home
+    dll = SDK_DIR / "ShardX-Windows" / "chrome.dll"
+    try:
+        at = dll.stat().st_mtime
+        if _home[0] != at:
+            import mmap
+
+            from . import engine_brand
+            with dll.open("rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
+                _home = at, engine_brand.HOME_URL if engine_brand.has_new_address(m) else ""
+    except OSError:
+        return ""
+    return _home[1]
+
+
+def _go_home(pid: str) -> None:
+    """Cửa sổ vừa mở còn ở tab trống -> vào trang chủ. Nhân chỉ tự vào trang chủ lần đầu của hồ sơ; địa chỉ chrome:// qua
+    dòng lệnh bị bỏ qua, còn trang khởi động trong Preferences được Chromium bảo vệ nên ghi tay không ăn."""
+    import time as _t
+    import urllib.parse
+    import urllib.request
+
+    from websockets.sync.client import connect
+    try:
+        url = home_url()
+        for _ in range(30 if url else 0):
+            ws = _running_cdp(_profile_dir(pid))
+            if ws:
+                port = urllib.parse.urlparse(ws).port
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=3) as r:
+                    pages = [t for t in json.load(r) if t.get("type") == "page"]
+                if pages:
+                    for t in pages[:1]:
+                        if t["url"] in NEW_TABS:
+                            with connect(t["webSocketDebuggerUrl"], open_timeout=5, close_timeout=2) as c:
+                                c.send(json.dumps({"id": 1, "method": "Page.navigate", "params": {"url": url}}))
+                                c.recv(timeout=5)
+                    return
+            _t.sleep(0.3)
+    except Exception as e:                       # chỉ là trang mở đầu — không được làm hỏng việc mở hồ sơ
+        print("Không mở được trang chủ:", e, flush=True)
 
 
 def open_window(pid: str) -> None:
@@ -609,6 +711,7 @@ def open_window(pid: str) -> None:
         raise
     except Exception as e:
         raise BrowserError(f"Không mở được hồ sơ: {e}") from e
+    threading.Thread(target=_go_home, args=(pid,), daemon=True, name="browser-home").start()
 
 
 def close_window(pid: str) -> None:
@@ -836,7 +939,7 @@ def _attach_ws(s, pid: str, choice: dict, headless: bool):
             pass
     if not sess.cdp_url:
         sess.stop()
-        raise BrowserError("Nhân trình duyệt ShardX không mở cổng điều khiển (CDP) — thử lại, hoặc Cài lại thư viện")
+        raise BrowserError(f"Nhân trình duyệt {ENGINE_NAME} không mở cổng điều khiển (CDP) — thử lại, hoặc Cài lại thư viện")
     return sess.cdp_url, sess
 
 
@@ -929,7 +1032,7 @@ def work_page(ctx):
 
 
 # ---------- đưa file vào ô chọn file (input[type=file]) ----------
-# Trình duyệt ShardX được điều khiển qua CDP (connect_over_cdp) -> Playwright coi là "trình duyệt ở máy khác" và GỬI CẢ
+# Trình duyệt được điều khiển qua CDP (connect_over_cdp) -> Playwright coi là "trình duyệt ở máy khác" và GỬI CẢ
 # NỘI DUNG file qua kết nối, giới hạn 50 MB: video dài (người dùng 2026-12-02, video 1:16) lỗi "Cannot transfer files
 # larger than 50Mb to a browser not co-located with the server". Trình duyệt chạy CÙNG máy -> chỉ cần đưa ĐƯỜNG DẪN:
 # lệnh CDP DOM.setFileInputFiles (trình duyệt tự đọc file, không giới hạn dung lượng, vẫn phát sự kiện input / change).

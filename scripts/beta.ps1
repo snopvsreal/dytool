@@ -82,9 +82,9 @@ if ($FreshData -or -not (Test-Path "$data\app.db")) {
         }
     }
     HardLinkTree "$Main\data\models" "$data\models"
-    foreach ($d in @("ShardX-Windows", "fingerprints", "widevine-cdm")) { HardLinkTree "$Main\data\shardx\$d" "$data\shardx\$d" }
+    foreach ($d in @("ShardX-Windows", "fingerprints", "widevine-cdm")) { HardLinkTree "$Main\data\no1tdbrowser\$d" "$data\no1tdbrowser\$d" }
     foreach ($f in @("manifest.json", "widevine-cdm.checked")) {
-        if (Test-Path "$Main\data\shardx\$f") { Copy-Item "$Main\data\shardx\$f" "$data\shardx\$f" }
+        if (Test-Path "$Main\data\no1tdbrowser\$f") { Copy-Item "$Main\data\no1tdbrowser\$f" "$data\no1tdbrowser\$f" }
     }
     Write-Host "  xong: $data"
 } else {
