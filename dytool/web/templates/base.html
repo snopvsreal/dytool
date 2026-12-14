@@ -1207,7 +1207,7 @@
         const k = s.w ? s.w / bm.width : 1;
         s.cv.style.width = Math.round(bm.width * k) + 'px'; s.cv.style.height = Math.round(bm.height * k) + 'px';
         s.cv.getContext('2d').drawImage(bm, 0, 0); bm.close();
-      }).catch(() => {});
+      }).catch(() => {}).finally(() => send(s, { t: 'drawn' }));      // máy chủ chờ tin này rồi mới gửi ảnh kế
     };
     const sizeOf = (s) => { const r = s.scr.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; };
     const connect = (s, url) => {

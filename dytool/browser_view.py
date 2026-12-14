@@ -129,6 +129,9 @@ class _CDP:
             self.wait.pop(n, None)
 
 
+FLY = 2             # số ảnh trên đường tới khung cùng lúc
+
+
 async def serve(client, pid: str, first_url: str = "", hold: bool = False) -> None:
     """Phục vụ 1 khung (WebSocket của trang dytool) cho tới khi khung đóng."""
     import websockets
@@ -302,16 +305,26 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False) -> No
                             await say(t="error", msg="Trang đã đóng")
 
             fr_ev = asyncio.Event()
+            room, flying = asyncio.Event(), [0]      # ảnh đã gửi mà khung chưa vẽ xong (tối đa FLY)
 
             async def sender():
                 while True:
+                    # chờ khung vẽ xong mới gửi tiếp: đẩy liên tục thì lúc máy bận ảnh cũ xếp hàng -> trễ hơn 1 giây (đo 2026-12-14).
+                    # Khung đang ẩn không vẽ: 1 giây / ảnh cho đỡ tốn máy
+                    if flying[0] >= FLY:
+                        room.clear()
+                        try:
+                            await asyncio.wait_for(room.wait(), 1)
+                        except asyncio.TimeoutError:
+                            flying[0] = 0
                     await fr_ev.wait()
                     fr_ev.clear()
                     f, st["frame"] = st.get("frame"), None
                     if not f:
                         continue
-                    await client.send_bytes(base64.b64decode(f[0]))
+                    flying[0] += 1
                     await say(t="meta", w=f[1], h=f[2])
+                    await client.send_bytes(base64.b64decode(f[0]))
 
             rtask = asyncio.create_task(reader())
             stask = asyncio.create_task(sender())
@@ -341,6 +354,10 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False) -> No
                 while True:
                     m = await client.receive_json()
                     t, sid = m.get("t"), st["sid"]
+                    if t == "drawn":
+                        flying[0] = max(0, flying[0] - 1)
+                        room.set()
+                        continue
                     if not sid:
                         continue
                     mods = int(m.get("mods") or 0)
