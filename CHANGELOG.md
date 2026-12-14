@@ -14,8 +14,8 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 - ✨ **Trang chủ mới**: mở app là vào đây, một màn riêng với 3 chức năng chính Reup, Create, Edit.
 - ✨ **Edit nằm ngay trong dytool**: không còn mở cửa sổ riêng. Sang trang khác thì dự án và video đang xuất vẫn chạy tiếp. Dự án cũ tự chuyển vào lần đầu mở Edit.
-- 🎨 **Một menu cho cả app**: không còn đổi qua lại giữa Reup và Create. Trang nào cũng có cùng một menu. Các trang của Create thành hàng tab.
-- ✨ **Ẩn mục không dùng** ở Cài đặt › Chung › Mục trên menu. Ẩn Reup thì lời nhắc Douyin, Chạy tự động cũng ẩn theo; kênh và video vẫn giữ nguyên.
+- 🎨 **Mỗi chức năng một menu riêng**: Reup và Create chỉ hiện mục của mình, cùng nhóm Dùng chung (Giọng nói, Tài khoản, Trình duyệt). Edit chỉ còn biểu tượng dytool ở góc và thanh menu riêng trên cùng. Bấm biểu tượng để về Trang chủ.
+- ✨ **Ẩn mục không dùng** ở Cài đặt › Chung › Chức năng. Ẩn Reup thì lời nhắc Douyin, Chạy tự động cũng ẩn theo; kênh và video vẫn giữ nguyên.
 - ✨ **Lồng tiếng video không cần kênh**: chọn *Không theo kênh* là dịch, lồng tiếng và làm phụ đề ngay.
 - ⚡ **Mở app là dùng ngay**: bỏ màn hình khởi động, không nạp sẵn giọng nói. Giọng nói chỉ bật ở lần đọc / lồng tiếng đầu tiên và tự tắt khi rảnh.
 - 🎨 Hướng dẫn › Bắt đầu chia phần dùng chung và phần của Reup.

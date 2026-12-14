@@ -16,8 +16,8 @@
 
 ## ✨ dytool là gì?
 
-**dytool** là app desktop cho Windows. Mở app là vào **Trang chủ**: ba chức năng chính Reup, Create, Edit. Cả app dùng
-một menu; mục nào không dùng thì ẩn ở Cài đặt.
+**dytool** là app desktop cho Windows. Mở app là vào **Trang chủ**: ba chức năng chính Reup, Create, Edit. Mỗi
+chức năng có menu riêng; cái nào không dùng thì ẩn ở Cài đặt.
 
 | | Làm gì |
 |---|---|

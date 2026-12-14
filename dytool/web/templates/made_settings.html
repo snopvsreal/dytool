@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Cài đặt video · Create{% endblock %}
-{% block crumb %}<b>Create</b>{% endblock %}
+{% block crumb %}<b>Cài đặt video</b>{% endblock %}
 {% block main_class %}fit{% endblock %}
 {% block body %}
 {# dytool Create › Cài đặt video: áp cho mọi video tự tạo (data/made/settings.json), tự lưu #}
-<div class="head mk-head">{% include "_made_tabs.html" %}<h1 class="sr-only">Cài đặt video</h1></div>
+<div class="head mk-head"><div><h1>Cài đặt video</h1></div></div>
 <div class="fit-fill" data-keep-scroll="mk-set">
 <form class="mk-set" hx-post="/made/settings" hx-trigger="change delay:300ms, keyup changed delay:600ms" hx-swap="none">
   <section class="set-sec"><h2>Giọng đọc</h2>

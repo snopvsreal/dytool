@@ -31,9 +31,9 @@
 <div class="app {{ 'bare' if bare }}" data-css="{{ css_v() }}" data-rev="{{ data_rev }}">
   {% if not bare %}
   <nav class="side" aria-label="Menu chính">
-    {# 1 MENU CỐ ĐỊNH cho cả app (người dùng 2026-12-14: "app cứ phân mảnh ra, muốn thành 1 app liền mạch"): không còn khu / đổi khu,
-       menu giống hệt ở mọi trang. Mục nào không dùng thì ẩn ở Cài đặt › Chung › Mục trên menu (areas.py). Trang con của 1 mục =
-       hàng tab trong trang (_made_tabs.html, _ch_ptabs.html), không thêm vào menu. #}
+    {# MỖI APP 1 MENU (người dùng 2026-12-14: "mỗi app 1 thanh menu riêng cũng được"): Reup / Create có menu của mình, trang Edit không có
+       menu trái (thanh menu riêng trên thanh trên). Dưới là nhóm Dùng chung, giống nhau ở mọi app; mở trang Dùng chung thì giữ menu của app vừa
+       dùng (`cur_app`, app.render: "reup" | "make" | "" = vào thẳng từ Trang chủ). Đổi app = bấm dytool / Trang chủ. #}
     {% set p = request.url.path %}
     <div class="brand" translate="no">
       {# HÀNG TRÊN CÙNG GÓC TRÁI kiểu Claude (người dùng 2026-12-07: "khi thu gọn các nút ở hàng trên, giữ nguyên cùng icon
@@ -66,8 +66,8 @@
         {% if has_edit() %}<a role="menuitem" href="/edit">Dựng video</a>{% endif %}
         <a role="menuitem" href="/voicestudio?tab=dubfile">Lồng tiếng 1 file</a>
         <a role="menuitem" href="/voicestudio?tab=speak">Đọc văn bản thành giọng</a>
-        {% if area_on('make') %}<a role="menuitem" href="/made/new">Tạo video toán</a>{% endif %}
-        {% if area_on('reup') %}<a role="menuitem" href="/accounts">Thêm kênh</a>{% endif %}
+        {% if area_on('make') and cur_app != 'reup' %}<a role="menuitem" href="/made/new">Tạo video toán</a>{% endif %}
+        {% if area_on('reup') and cur_app != 'make' %}<a role="menuitem" href="/accounts">Thêm kênh</a>{% endif %}
       </div>
     </details>
     {# Tìm ở menu trái ngay dưới Việc mới (như Claude; người dùng 2026-12-07 "đổi tìm kiếm về lại thanh bên trái") #}
@@ -76,7 +76,7 @@
       <span class="label">Tìm</span></button>
     {{ nav('/', 'Trang chủ', p == '/', None,
            '<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/>') }}
-    {% if area_on('reup') %}
+    {% if cur_app == 'reup' %}
     <p class="nav-sec">Reup</p>
     {% call nav('/reup', 'Hôm nay', p == '/reup', 1,
            '<circle cx="12" cy="12" r="3.8"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6 18 18M6 18l1.4-1.4M16.6 7.4 18 6"/>') %}
@@ -100,17 +100,31 @@
     </div>
     {{ nav('/channels', 'Tất cả kênh', p.startswith('/channels'), None, '<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>', 'nav-all-ch') }}
 
-    {% endif %}
-    <p class="nav-sec">Tạo</p>
-    {% if area_on('make') %}{% call nav('/made', 'Create', p.startswith('/made'), None, '<path d="M5 19V5h14v14z"/><path d="M8.5 9.5h3M10 8v3M13 10h3M8.5 15h3M13 14l3 3M16 14l-3 3"/>') %}
+    {% elif cur_app == 'make' %}
+    <p class="nav-sec">Create</p>
+    {{ nav('/made', 'Tổng quan', p == '/made', None,
+           '<path d="M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z"/>') }}
+    {% call nav('/made/ideas', 'Ý tưởng', p.startswith('/made/ideas'), None,
+           '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>') %}
+      {% if made_nav and made_nav.ideas %}<span class="badge">{{ made_nav.ideas }}<span class="sr-only"> ý tưởng chưa dùng</span></span>{% endif %}
+    {% endcall %}
+    {{ nav('/made/new', 'Tạo video', (p.startswith('/made/new') or p.startswith('/made/algebra')), None,
+           '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M12 8.5v7M8.5 12h7"/>') }}
+    {% call nav('/made/library', 'Thư viện', p.startswith('/made/library'), None,
+           '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="m10 9 5 3-5 3z"/>') %}
       {% if made_nav and made_nav.err %}<span class="badge err">{{ made_nav.err }}<span class="sr-only"> video lỗi</span></span>
       {% elif made_nav and made_nav.work %}<span class="badge">{{ made_nav.work }}<span class="sr-only"> video đang tạo</span></span>{% endif %}
-    {% endcall %}{% endif %}
-    {% if has_edit() %}{{ nav('/edit', 'Edit', p == '/edit', None, '<path d="M3 6h18v12H3zM8 6v12M16 6v12M3 10h5M3 14h5M16 10h5M16 14h5"/>') }}{% endif %}
+    {% endcall %}
+    <p class="nav-sec">Nội dung</p>
+    {{ nav('/made/formats', 'Dạng bài', p.startswith('/made/formats'), None,
+           '<path d="M5 19V5h14v14z"/><path d="M8.5 9.5h3M10 8v3M13 10h3M8.5 15h3M13 14l3 3M16 14l-3 3"/>') }}
+    {{ nav('/made/settings', 'Cài đặt video', p.startswith('/made/settings'), None,
+           '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>') }}
+    {% endif %}
+
+    <p class="nav-sec">Dùng chung</p>
     {{ nav('/voicestudio', 'Giọng nói', p.startswith('/voicestudio'), None,
            '<path d="M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3z"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>') }}
-
-    <p class="nav-sec">Hệ thống</p>
     {{ nav('/accounts', 'Tài khoản', p.startswith('/accounts'), 4,
            '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5c.8-3.1 3-4.8 5.5-4.8s4.7 1.7 5.5 4.8"/><circle cx="17" cy="9.5" r="2.4"/><path d="M15.9 14.8c2 .3 3.5 1.7 4.1 4"/>') }}
     {{ nav('/browsers', 'Trình duyệt', p.startswith('/browsers'), 5,
@@ -510,8 +524,6 @@
       if (document.querySelector('main.home-screen')) window.__dyPaneTabs?.hide?.();     // màn trang chủ chiếm cả cửa sổ
       if (!!s !== inside) {
         inside = !!s;
-        // vào Edit: menu trái thu thành cột icon cho rộng chỗ dựng; ra thì về như người dùng để
-        if (root.dataset.layout !== 'classic') root.classList.toggle('side-min', inside || localStorage.getItem('dy-side-min') === '1');
         root.classList.toggle('dy-edit', inside);
         if (inside) window.__dyPaneTabs?.hide?.();
       }

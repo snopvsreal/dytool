@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Thư viện · Create{% endblock %}
-{% block crumb %}<b>Create</b>{% endblock %}
+{% block crumb %}<b>Thư viện</b>{% endblock %}
 {% block main_class %}fit{% endblock %}
 {% block body %}
 {# dytool Create › Thư viện: mọi video đã / đang tạo — lọc dạng / trạng thái / tìm, xem 1 video bên phải #}
-<div class="head mk-head">{% include "_made_tabs.html" %}<h1 class="sr-only">Thư viện</h1>
+<div class="head mk-head"><div><h1>Thư viện</h1></div>
   <div class="row"><a class="btn primary" href="/made/new">Tạo video</a></div></div>
 <form class="mk-filter" method="get" action="/made/library">
   <div class="mk-chips">

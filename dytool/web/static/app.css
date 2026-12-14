@@ -5608,20 +5608,8 @@ main.home-screen:not(#_) { display: grid; max-width: none; height: calc(100vh - 
 .nav-run.noauto .nr-sw { display: none; }
 #areas-box:not(#_) { margin: 0; }
 
-/* ==== 1 MENU CỐ ĐỊNH (2026-12-14, người dùng "muốn thành 1 app liền mạch") + hàng tab trong trang .pg-tabs ==== */
+/* ==== MENU TRÁI của từng app (2026-12-14) ==== */
 @media (max-height: 760px) and (min-width: 901px) { html:not([data-layout=classic]):not(.side-min) nav.side { --ni-h: 30px; } }
-.pg-tabs { display: flex; flex: 0 1 auto; min-width: 0; gap: 24px; overflow-x: auto; scrollbar-width: none; }
-.pg-tabs::-webkit-scrollbar { display: none; }
-.pg-tabs a { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 38px; color: var(--t2); font-size: 14.5px; line-height: 22px;
-  text-decoration: none; border-bottom: 2px solid transparent; }
-.pg-tabs a:hover { color: var(--t1); }
-.pg-tabs a.on { color: var(--t1); font-weight: 600; border-bottom-color: var(--primary); }
-.pg-tabs a:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
-.pg-tabs .num { font-size: 12px; font-weight: 500; color: var(--t3); }
-main > .head.mk-head:has(> .pg-tabs) { align-items: center; min-height: 47px; box-sizing: border-box; flex: none; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
-main > .head.mk-head:has(> .pg-tabs) > .pg-tabs { align-self: flex-end; margin-bottom: -1px; }
-main > .head.mk-head:has(> .pg-tabs) > .row { flex: none; padding-bottom: 8px; }
-main > .head.mk-head:has(> .pg-tabs) + .mk-chat-wrap:not(#_) { height: auto; flex: 1 1 0; min-height: 0; }
 
 /* ==== DYTOOL EDIT TRONG DYTOOL (trang /edit, khung iframe ngoài <body>) ==== */
 main.ed-page:not(#_) { display: flex; max-width: none; height: calc(100vh - var(--pg-tb, 44px)); padding: 0; margin: 0; overflow: hidden; box-sizing: border-box; }
@@ -5634,4 +5622,11 @@ html.in-app #ed-drag { display: block; }
 html.dy-pane-drag #ed-frame { pointer-events: none; }
 .ed-msg { margin: auto; max-width: 420px; padding: 24px; text-align: center; }
 .ed-msg p { margin: 8px 0 16px; color: var(--t2); }
-html.dy-edit-bar.side-min .dy-corner:not(#_) { background: linear-gradient(to right, var(--side-bg) 64px, transparent 64px); border-bottom: 0; }
+/* trang Edit không có menu trái, góc trên chỉ còn biểu tượng dytool (bấm = Trang chủ) — người dùng 2026-12-14 */
+.app:has(main.ed-page) { grid-template-columns: minmax(0, 1fr) !important; }
+.app:has(main.ed-page) .content { border: 0; }
+.app:has(main.ed-page) > nav.side:not(#_) { position: fixed; left: 0; top: 0; width: 0; height: 0; min-height: 0; padding: 0; border: 0; overflow: visible; visibility: hidden; z-index: 60; }
+.app:has(main.ed-page) .dy-corner:not(#_) { visibility: visible; width: 52px; padding: 0; justify-content: center; background: none; border: 0; }
+.app:has(main.ed-page) .dy-corner :is(.side-fold, .tb-hist, .brand-name):not(#_) { display: none !important; }
+.app:has(main.ed-page) .dy-corner :is(.area-btn, .brand-logo):not(#_) { margin: 0; padding: 0; }
+.app:has(main.ed-page) .topbar > .tb-left:not(#_) { padding-left: 36px; }

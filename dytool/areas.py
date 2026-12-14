@@ -1,7 +1,7 @@
-"""Mục trên menu người dùng ẩn / hiện được (người dùng 2026-12-14: "dytool là app tổng hợp multimedia, reup chỉ là 1 tính năng"; sau đó
+"""Chức năng người dùng ẩn / hiện được (người dùng 2026-12-14: "dytool là app tổng hợp multimedia, reup chỉ là 1 tính năng"; sau đó
 "muốn nó thành 1 app kiểu liền mạch" -> bỏ khu / đổi khu, cả app 1 menu cố định).
 
-"reup" = nhóm Reup (Hôm nay, Lịch đăng, Video, kênh), "make" = Create (video toán). Cài đặt › Chung › Mục trên menu (data/areas.json, mặc
+"reup" = nhóm Reup (Hôm nay, Lịch đăng, Video, kênh), "make" = Create (video toán). Cài đặt › Chung › Chức năng (data/areas.json, mặc
 định hiện). Ẩn Reup: không bật máy tải Douyin, không nhắc đăng nhập Douyin, không chạy tự động; dữ liệu kênh / video giữ nguyên, bài đã
 bấm Đăng / đặt lịch vẫn được gửi."""
 from __future__ import annotations

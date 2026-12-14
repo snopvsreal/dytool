@@ -331,11 +331,27 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             ctx.setdefault("sysst", sys_ctx()["sys"])
         if not name.startswith("_") and _areas.on("make") or request.url.path.startswith("/made"):
             ctx.setdefault("made_nav", _made_nav())
-        return tpl.TemplateResponse(request, name, {"worker": worker, "navc": store.counts(),
+        # menu trái của app nào (base.html): theo trang; trang dùng chung (Giọng nói, Tài khoản, Cài đặt…) giữ app vừa dùng
+        path, cur = request.url.path, None
+        if path.startswith("/made"):
+            cur = "make"
+        elif path.startswith(("/reup", "/calendar", "/queue", "/channels", "/pages/")):
+            cur = "reup"
+        elif path in ("/", "/edit"):
+            cur = ""
+        keep = cur is None
+        if keep:
+            cur = request.cookies.get("dy-app", "")
+        if cur not in ("reup", "make") or not _areas.on(cur):
+            cur = ""
+        resp = tpl.TemplateResponse(request, name, {"worker": worker, "navc": store.counts(), "cur_app": cur,
                                                     "run_task": progress.snapshot(), "bg": bg_jobs(), "last": run_last(),
                                                     "nav_pages": plan.nav_pages(store),
                                                     "data_rev": data_stamp(),
                                                     "setup_failed": _setup_failed(), **ctx})
+        if not keep and not name.startswith("_") and request.method == "GET":
+            resp.set_cookie("dy-app", cur, samesite="lax")
+        return resp
 
     @app.post("/settings/reinstall-libs")
     def reinstall_libs():
@@ -1826,7 +1842,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         if worker.running:
             worker.stop()               # worker.stop / start tự ghi nhật ký
         elif not _areas.on("reup"):
-            return PlainTextResponse("Chạy tự động là của Reup, mục này đang ẩn. Hiện lại ở Cài đặt › Chung › Mục trên menu.", 400)
+            return PlainTextResponse("Chạy tự động là của Reup, mục này đang ẩn. Hiện lại ở Cài đặt › Chung › Chức năng.", 400)
         else:
             worker.start()
             if not worker.running:      # bật không được (dytool khác đang chạy…) — worker.start đã ghi lý do

@@ -1,11 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Ý tưởng · Create{% endblock %}
-{% block crumb %}<b>Create</b>{% endblock %}
+{% block crumb %}<b>Ý tưởng</b>{% endblock %}
 {% block main_class %}fit{% endblock %}
 {% block body %}
 {# dytool Create › Ý tưởng = khung chat với AI CLI (người dùng 2026-12-10 "giao diện giống khung chat như các app AI").
    Trái: trò chuyện mới, Đã lưu, các cuộc trò chuyện · phải: hội thoại + ô soạn (made/chat.py) #}
-<div class="head mk-head">{% include "_made_tabs.html" %}</div>
 <div class="mk-chat-wrap">
   <aside class="mk-chats" data-keep-scroll="mk-chats">
     <a class="btn mk-newchat" href="/made/ideas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Trò chuyện mới</a>

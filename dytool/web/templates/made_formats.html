@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Dạng bài · Create{% endblock %}
-{% block crumb %}<b>Create</b>{% endblock %}
+{% block crumb %}<b>Dạng bài</b>{% endblock %}
 {% block main_class %}fit{% endblock %}
 {% block body %}
 {# dytool Create › Dạng bài: mọi dạng / kiểu backend dựng được, ảnh mẫu thật, số video đã tạo, tạo nhanh 1 video #}
-<div class="head mk-head">{% include "_made_tabs.html" %}<h1 class="sr-only">Dạng bài</h1></div>
+<div class="head mk-head"><div><h1>Dạng bài</h1></div></div>
 <div class="fit-fill mk-formats" data-keep-scroll="mk-formats">
   {% for fk, f in formats.items() %}
   <section class="mk-fsec" id="f-{{ fk }}">
