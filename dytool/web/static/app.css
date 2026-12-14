@@ -5315,6 +5315,7 @@ html.dy-pane-drag #ed-frame { pointer-events: none; }
 .is-wait .sb-dot, .sb-sys.warn .sb-dot { background: var(--warn); }
 .is-err .sb-dot, .sb-sys.err .sb-dot { background: var(--err); }
 .is-ok .sb-dot { background: var(--ok); }
+.is-idle.is-auto .sb-dot { background: var(--primary); }
 .is-err .sb-t > b { color: var(--err); }
 .sb-sys { flex: none; margin-left: auto; }
 .sb-x { flex: none; display: grid; place-items: center; width: 24px; padding: 0; border: 0; background: none; color: var(--t2); cursor: pointer; }
@@ -5329,9 +5330,7 @@ html.dy-loading .dybar::before { content: ""; position: absolute; left: 0; top: 
 @media (prefers-reduced-motion: reduce) { .sb-bar > span, html.dy-loading .dybar::before { animation: none !important; } }
 main.home-screen:not(#_), main.ed-page:not(#_) { height: calc(100vh - var(--pg-tb, 44px) - var(--pg-b, 28px)); }
 
-/* công tắc Chạy tự động trong menu Reup + đầu mục Reup của khung Hoạt động */
-.nav-auto { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
-.na-ic { flex: none; display: grid; place-items: center; width: 18px; height: 18px; }
+/* công tắc Chạy tự động ở mục Reup của ô chi tiết / khung Hoạt động */
 .na-sw { position: relative; display: block; flex: none; width: 20px; height: 12px; box-sizing: border-box; border: 1.5px solid var(--t3); transition: background-color .15s, border-color .15s; }
 .na-sw::after { content: ""; position: absolute; top: 1.5px; left: 1.5px; width: 6px; height: 6px; background: var(--t3); transition: transform .15s; }
 [aria-checked=true] .na-sw { background: var(--primary); border-color: var(--primary); }

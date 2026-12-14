@@ -3564,7 +3564,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             {"key": "voice", "done": voice_model.ready(), "title": "Tải model giọng nói", "optional": True,
              "sub": "Để đọc văn bản, lồng tiếng, đổi giọng — 3,3 GB, tải 1 lần.", "href": "/voicestudio?tab=server", "btn": "Mở Giọng nói"},
             {"key": "run", "done": bool(worker.running), "title": "Bật Chạy tự động",
-             "sub": "Bấm biểu tượng Chạy tự động ngay trên Cài đặt ở menu trái, rồi bật công tắc: dytool tự quét, tải, edit, lồng tiếng rồi đưa video vào Chờ duyệt.",
+             "sub": "Bấm ô Reup ở thanh dưới đáy cửa sổ, rồi bật công tắc Chạy tự động: dytool tự quét, tải, edit, lồng tiếng rồi đưa video vào Chờ duyệt.",
              "href": None, "btn": None},
             {"key": "review", "done": n("SELECT COUNT(*) n FROM videos WHERE status IN "
                                         "('approved','publish_now','schedule_pending','scheduled','uploaded')") > 0,

@@ -50,7 +50,7 @@
   </div>
   {% endif %}
   {% else %}
-  <p class="rp-idle">{% if a.note %}<b class="{{ a.note.tone }}">{{ a.note.head }}</b> · {{ a.note.text }}{% else %}{{ a.idle }}{% endif %}</p>
+  <p class="rp-idle">{% if a.note %}<b class="{{ a.note.tone }}">{{ a.note.head }}</b> · {{ a.note.text }}{% if a.note.vview %} <button type="button" class="btn sm" data-vview="{{ a.note.vview }}">Mở video</button>{% endif %}{% else %}{{ a.idle }}{% endif %}</p>
   {% endfor %}
   {% if a.recent %}
   <div class="rp-sub-h"><span>Gần đây</span></div>

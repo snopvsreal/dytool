@@ -87,11 +87,7 @@
                 '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="m10 9 5 3-5 3z"/>') %}
       {% if navc.get('failed') %}<span class="badge err">{{ navc.failed }}<span class="sr-only"> video lỗi</span></span>{% endif %}
     {% endcall %}
-    {# Chạy tự động chỉ là của Reup -> công tắc nằm trong menu Reup (người dùng 2026-12-14); việc đang làm báo ở thanh dưới đáy #}
-    <button type="button" class="nav-item nav-auto" id="nav-auto" role="switch" aria-checked="{{ 'true' if worker.running else 'false' }}" title="Chạy tự động"
-            hx-post="/worker/toggle" hx-target="#runcard" hx-swap="innerHTML" hx-disabled-elt="this"
-            data-off="Tắt chạy tự động? Việc đang làm vẫn chạy cho xong; sau đó Reup không tự quét, edit, đăng thêm." data-confirm-ok="Tắt tự động">
-      <span class="na-ic" aria-hidden="true"><span class="na-sw"></span></span><span class="label">Chạy tự động</span></button>
+    {# không có nút Chạy tự động ở menu (người dùng 2026-12-15): công tắc ở ô Reup của thanh dưới đáy #}
     {# nhóm KÊNH: chữ "Kênh" = link trang Tất cả kênh (người dùng 2026-12-12: "bấm vào chữ kênh là ra tất cả kênh, sao lại làm thêm
        cái nút") — không có mục "Tất cả kênh" riêng. Menu thu gọn (chữ nhóm ẩn): nút "…" .nav-all-ch #}
     <div class="nav-sec nav-sec-row"><a href="/channels" class="nav-sec-link {{ 'on' if p.startswith('/channels') }}"
@@ -330,7 +326,7 @@
       if (nav && nnav) {
         // chỉ thay menu khi nó thật sự đổi (số đếm, kênh…): thay vô cớ = link đang bấm biến mất
         // bỏ nút thu gọn menu khỏi phép so (syncFold đổi title / aria của nút trên máy -> menu luôn "khác" bản máy chủ)
-        const sig = (el) => { const c = el.cloneNode(true); c.querySelectorAll('[data-side-fold], #nav-auto, #tb-hist').forEach(b => b.remove());
+        const sig = (el) => { const c = el.cloneNode(true); c.querySelectorAll('[data-side-fold], #tb-hist').forEach(b => b.remove());
           return c.innerHTML.replace(/\s+/g, ' '); };
         if (sig(nav) !== sig(nnav)) htmx.swap(nav, nnav.outerHTML, { swapStyle: 'outerHTML' });
       }
@@ -1900,14 +1896,7 @@
       if (e.target.id === 'runpop') { e.target.close(); return; }
       const k = e.target.closest?.('[data-act-app]'); if (k) { want = k.dataset.actApp; setTimeout(jump, 60); }
     });
-    // công tắc Chạy tự động (menu Reup) theo trạng thái thật ở thanh dưới đáy; chỉ hỏi lại lúc TẮT
-    const sync = () => {
-      const n = document.getElementById('nav-auto'), v = document.querySelector('#runcard [data-auto]')?.dataset.auto; if (!n || v === undefined) return;
-      n.setAttribute('aria-checked', v === '1' ? 'true' : 'false');
-      if (v === '1') n.setAttribute('hx-confirm', n.dataset.off); else n.removeAttribute('hx-confirm');
-    };
-    document.addEventListener('htmx:afterSettle', (e) => { sync(); if (e.target?.id === 'runpop-body') { jump(); htmx.trigger('#runcard', 'dy-bar'); } });
-    sync();
+    document.addEventListener('htmx:afterSettle', (e) => { if (e.target?.id === 'runpop-body') { jump(); htmx.trigger('#runcard', 'dy-bar'); } });
   }
   // nút Quay lại / Tới ở đầu thanh trên
   if (!window.__dyHist) {

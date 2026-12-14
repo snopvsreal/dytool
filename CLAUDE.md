@@ -801,7 +801,7 @@ mại -> tự thu giọng có đồng ý; card 4 GB không train được (thuê
   `_vs_tasks` / `_vs_jobs`, việc của Edit. **Nguồn việc nền mới: thêm vào activity.py, đừng làm thanh tiến độ riêng.** **Bấm ô = ô chi tiết nổi ngay trên nó** (`#sb-pop`, `__dySbPop`,
   `/partials/progress?only=<khoá>`: việc đang chạy, gần đây, dừng / tạm dừng / thử lại; người dùng 2026-12-14 hỏi ngay khi thiếu, vì trình edit vốn có); nút
   Xem tất cả = khung Hoạt động (`_progress.html`, mỗi app 1 mục `#act-<khoá>`). Edit tự báo: dytool-edit `src/dytool/embed.ts` -> `POST /host/tasks` (sổ việc `task-registry`),
-  thanh riêng của nó bị ẩn khi nhúng. Công tắc Chạy tự động = `#nav-auto` trong menu Reup (`__dyAuto` đồng bộ theo `[data-auto]` của thanh).
+  thanh riêng của nó bị ẩn khi nhúng. Công tắc Chạy tự động CHỈ ở ô chi tiết Reup (+ khung Hoạt động); nút ở menu Reup đã bỏ (người dùng 2026-12-15), ô Reup ghi "Tự động bật / tắt" lúc rảnh và luôn mở ô chi tiết.
   ĐÃ BỎ: icon `#nav-run`, ô nổi `#nr-pop`, thanh giữa thanh trên `.run-top`, `_runcard*.html`, `_nrpop.html` — ghi chú cũ về chúng là lịch sử.
   Thanh cao 28px, đáy `.content` = đỉnh thanh: chiều cao theo cửa sổ phải trừ cả `--pg-tb` lẫn `--pg-b`.
 - **dytool Edit nằm TRONG dytool** (người dùng: "xuất hiện luôn trong dytool chứ không mở cửa sổ mới nữa"; tiến trình + cửa sổ riêng cổng
@@ -819,7 +819,7 @@ mại -> tự thu giọng có đồng ý; card 4 GB không train được (thuê
 - Dự án Edit ở IndexedDB của hồ sơ `data/webview`. Lần đầu mở Edit: `edit_store.move_old` lấy dự án từ cửa sổ riêng cũ
   (`data/edit/webview`, giữ nguyên) qua `edit_app --dump` -> `restore/`; dấu `data/edit/inside.json`. Đã thử với dữ liệu thật: 2 dự án, 5 file, 5 s.
 - `areas.py` = mục ẩn / hiện được: `reup`, `make` (Create); `data/areas.json`, Cài đặt › Chung › Chức năng. Ẩn Reup: ẩn khỏi Trang chủ /
-  menu / Tìm / Hướng dẫn, dừng và không bật được Chạy tự động (công tắc biến mất cùng menu Reup), không bật máy tải Douyin; dữ liệu
+  menu / Tìm / Hướng dẫn, dừng và không bật được Chạy tự động (công tắc biến mất cùng ô Reup), không bật máy tải Douyin; dữ liệu
   giữ nguyên, bài đã bấm Đăng / đặt lịch vẫn gửi. Lời nhắc Douyin / AI / model chỉ hiện khi `uses_reup()` (hiện VÀ có kênh).
 - Lồng tiếng 1 file: `pid=0` = không theo kênh (`Worker.PLAIN`).
 - Thử trên máy mã nguồn: sửa trong git worktree (app người dùng chạy thẳng từ `D:\dytool`, sửa mẫu trang ở đó là vỡ cửa sổ đang mở);

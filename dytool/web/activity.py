@@ -45,7 +45,7 @@ def build(*, areas: dict, has_edit: bool, worker, task: dict | None, last: dict 
         segs[key] = {"key": key, "name": name, "state": "idle", "idle": idle, "tasks": [], "note": None, "recent": []}
 
     if areas.get("reup"):
-        seg("reup", "Reup", "Chờ việc mới" if worker.running else "Đang rảnh")
+        seg("reup", "Reup", "Tự động bật · chờ việc mới" if worker.running else "Tự động tắt")
     if areas.get("make"):
         seg("make", "Create")
     if has_edit:

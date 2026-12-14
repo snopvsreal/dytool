@@ -1,11 +1,10 @@
 {# THANH TRẠNG THÁI dưới đáy cửa sổ (#runcard, hỏi 2 s / lần): mỗi app 1 ô cố định ghi đang làm gì — web/activity.py.
-   Bấm ô = ô chi tiết #sb-pop ngay trên nó (_progress.html?only=). data-auto: công tắc Chạy tự động ở menu Reup đọc (base.html __dyAuto) #}
+   Bấm ô = ô chi tiết #sb-pop ngay trên nó (_progress.html?only=); ô Reup luôn mở ô chi tiết vì công tắc Chạy tự động nằm ở đó. #}
 {% macro tick(s) %}<span class="sb-n" data-tick="{{ s }}">{{ s // 60 }}:{{ '%02d'|format(s % 60) }}</span>{% endmacro %}
-<span hidden data-auto="{{ 1 if worker.running else 0 }}"></span>
 <div class="sb-apps">
 {% for s in acts %}{% set t = s.first %}
-<div class="sb-app is-{{ s.state }}">
-  {% if not t and s.note and s.note.vview %}<button type="button" class="sb-b" id="sb-{{ s.key }}" data-vview="{{ s.note.vview }}" title="Mở video">
+<div class="sb-app is-{{ s.state }}{{ ' is-auto' if s.key == 'reup' and worker.running }}">
+  {% if not t and s.note and s.note.vview and s.key != 'reup' %}<button type="button" class="sb-b" id="sb-{{ s.key }}" data-vview="{{ s.note.vview }}" title="Mở video">
   {% else %}<button type="button" class="sb-b" id="sb-{{ s.key }}" data-sb-pop="{{ s.key }}" aria-haspopup="dialog" title="{{ s.name }}: {% if t %}{{ t.title }}{% if t.step %} · {{ t.step }}{% endif %}{% if t.page %} · {{ t.page }}{% endif %}{% elif s.note %}{{ s.note.head }} · {{ s.note.text }}{% else %}{{ s.idle|lower }}{% endif %}">{% endif %}
     <span class="sb-dot" aria-hidden="true"></span><b>{{ s.name }}</b>
     {% if t %}<span class="sb-t">{{ t.title }}{% if t.step %}<span class="sb-m"> · {{ t.step }}</span>{% endif %}{% if t.page %}<span class="sb-m"> · {{ t.page }}</span>{% endif %}</span>
