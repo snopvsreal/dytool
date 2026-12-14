@@ -84,7 +84,7 @@ def banner() -> None:
            font=font("Regular", 17), fill=T2)
 
     x, y = 76 * S, 300 * S
-    for text, dot in (("App Windows 10 / 11", SKY), ("dytool Edit", (110, 170, 250)), ("dytool Create", (240, 160, 70)), ("dytool Reup", TEAL),
+    for text, dot in (("App Windows 10 / 11", SKY), ("Dựng video", (110, 170, 250)), ("Video toán", (240, 160, 70)), ("Đăng kênh", TEAL),
                       ("Giọng nói AI", (170, 140, 250)), ("Tự cập nhật", (120, 200, 120))):
         x += chip(d, x, y, text, dot) + 12 * S
 

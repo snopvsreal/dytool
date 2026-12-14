@@ -1,15 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Tổng quan · dytool Create{% endblock %}
-{% block crumb %}<b>Tổng quan</b>{% endblock %}
+{% block title %}Tổng quan · Video toán{% endblock %}
+{% block crumb %}<b>Video toán</b>{% endblock %}
 {% block main_class %}fit{% endblock %}
 {% block body %}
 {# dytool Create › Tổng quan (người dùng 2026-12-10 "thiết kế cả mục Create") — số liệu, đang tạo, video mới, ý tưởng hay #}
-<div class="head mk-head">
-  <div><h1>Tổng quan</h1>
-    <p class="sub">{% if working %}Đang tạo {{ working|length }} video{% elif n_done %}{{ n_done }} video đã tạo{% else %}Chưa có video nào{% endif %}
-      {%- if n_new_ideas %} · {{ n_new_ideas }} ý tưởng chưa dùng{% endif %}</p></div>
+<div class="head mk-head">{% include "_made_tabs.html" %}<h1 class="sr-only">Tổng quan</h1>
   <div class="row">
-    <a class="btn" href="/made/ideas">Nghĩ ý tưởng</a>
     <a class="btn primary" href="/made/new">Tạo video</a>
   </div>
 </div>

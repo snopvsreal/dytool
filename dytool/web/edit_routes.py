@@ -167,15 +167,15 @@ def register(app: FastAPI, tpl, store, data: Path, worker, video_job, made) -> N
             vid = ask["vid"]
             m = made.meta(vid)
             if not m or m.get("status") != "done":
-                raise ValueError("Video này không còn ở dytool Create")
+                raise ValueError("Video này không còn ở Video toán")
             if edit_link.newer(ask, sig) and not force:
                 raise Newer(NEWER_MSG.replace("edit lại", "tạo lại"))
             d = made.dir(vid)
             edit_link.put_back(key, sig, d / "video.mp4", d / edit_link.MARK, False)
             info = edit_link._probe(d / "video.mp4")
             made._write(vid, duration=round(info["dur"], 1), size=(d / "video.mp4").stat().st_size)
-            edit_link.say(key, sig, True, "Đã thay video trong Thư viện của dytool Create.")
-            return "Đã thay video trong Thư viện của dytool Create."
+            edit_link.say(key, sig, True, "Đã thay video trong Thư viện của Video toán.")
+            return "Đã thay video trong Thư viện của Video toán."
         pid, vid = int(ask["pid"]), str(ask["vid"])
         if working(pid, vid):
             take_later(pid, vid, key, sig, force)

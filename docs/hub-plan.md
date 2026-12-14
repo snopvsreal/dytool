@@ -3,6 +3,7 @@
 Duyệt 2026-12-14 ("Rồi làm thôi"). **Đợt 1 đã viết xong**; đợt 2–5 chưa làm.
 
 Khác bản đề xuất: mở app không chờ và không nạp giọng nói (người dùng yêu cầu lúc duyệt); lồng tiếng không cần kênh làm sớm ở đợt 1;
+**bỏ hẳn khu làm việc, cả app 1 menu cố định** (người dùng xem bản có khu rồi chê phân mảnh — phần 2 dưới đây là đề xuất cũ);
 máy mới không hỏi "bạn dùng để làm gì" — Reup bật sẵn nhưng chưa có kênh thì không nhắc gì về Douyin.
 
 Lời người dùng: "Tôi muốn dytool thành 1 app tổng hợp tất cả về multimedia chứ không còn chỉ là app reup. reup chỉ là 1 tính năng thôi."
@@ -109,6 +110,6 @@ Không đụng tới ở cả 5 đợt: cách đăng bài, chống đăng trùng
 
 ## 6. Mặc định đang chọn (đổi được)
 
-- Reup và Create bật sẵn trên mọi máy, tắt ở Cài đặt › Chung › Khu làm việc.
+- Reup và Create bật sẵn trên mọi máy, ẩn ở Cài đặt › Chung › Mục trên menu.
 - App luôn mở ở Trang chủ, không nhớ khu lần trước.
 - Giữ tên dytool.

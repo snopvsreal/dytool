@@ -16,17 +16,17 @@
 
 ## ✨ dytool là gì?
 
-**dytool** là app desktop cho Windows. Mở app là vào **Trang chủ**: mọi công cụ, kết quả gần đây và các khu làm việc. Khu
-nào không dùng thì tắt ở Cài đặt.
+**dytool** là app desktop cho Windows. Mở app là vào **Trang chủ**: mọi công cụ, kết quả gần đây và việc đang chờ. Cả app dùng
+một menu; mục nào không dùng thì ẩn ở Cài đặt.
 
 | | Làm gì |
 |---|---|
 | **Giọng nói** | Lồng tiếng video, đọc văn bản, giọng → chữ và phụ đề, đổi giọng, nhân bản giọng, sách nói |
-| **dytool Edit** | Dựng video nhiều lớp trong cửa sổ riêng: cắt ghép, chữ, hiệu ứng, sửa từng câu lồng tiếng |
-| **dytool Create** | Tự tạo video toán từ đầu: sinh đề, kiểm tra lại đáp án, lời giải hoạt họa, giọng đọc |
-| **dytool Reup** | Tìm video Douyin đang hot, xoá chữ Trung, dịch, lồng tiếng Việt, duyệt rồi đăng theo lịch lên Facebook / TikTok |
+| **Dựng video** | Dựng video nhiều lớp trong cửa sổ riêng: cắt ghép, chữ, hiệu ứng, sửa từng câu lồng tiếng |
+| **Video toán** | Tự tạo video toán từ đầu: sinh đề, kiểm tra lại đáp án, lời giải hoạt họa, giọng đọc |
+| **Kênh** | Tìm video Douyin đang hot, xoá chữ Trung, dịch, lồng tiếng Việt, duyệt rồi đăng theo lịch lên Facebook / TikTok |
 
-**Tài khoản** và **Trình duyệt** nhiều hồ sơ dùng chung cho mọi khu. Dây chuyền của Reup:
+**Tài khoản** và **Trình duyệt** nhiều hồ sơ dùng chung cho cả app. Dây chuyền reup của Kênh:
 
 <p align="center">
   <img src="docs/images/pipeline.png" alt="Quét › Tải › Edit › Lồng tiếng › Duyệt › Đăng" width="100%">
@@ -40,22 +40,22 @@ nào không dùng thì tắt ở Cài đặt.
 
 <p align="center">
   <img src="docs/images/app-home.png" alt="Trang chủ dytool" width="100%">
-  <br><sub><b>Trang chủ</b> — công cụ, kết quả gần đây, các khu làm việc</sub>
+  <br><sub><b>Trang chủ</b> — công cụ, kết quả gần đây, việc đang chờ</sub>
 </p>
 
 <p align="center">
-  <img src="docs/images/app-today.png" alt="Trang Hôm nay của Reup" width="100%">
-  <br><sub><b>Reup › Hôm nay</b> — video chờ duyệt, chờ edit, lịch đăng hôm nay và các kênh, gọn trong 1 màn hình</sub>
+  <img src="docs/images/app-today.png" alt="Trang Hôm nay" width="100%">
+  <br><sub><b>Hôm nay</b> — video chờ duyệt, chờ edit, lịch đăng hôm nay và các kênh, gọn trong 1 màn hình</sub>
 </p>
 
 <table>
 <tr>
 <td width="50%"><img src="docs/images/app-review.png" alt="Duyệt video ở bảng bên phải"></td>
-<td width="50%"><img src="docs/images/app-create.png" alt="dytool Create — video toán tự dựng"></td>
+<td width="50%"><img src="docs/images/app-create.png" alt="Video toán tự dựng"></td>
 </tr>
 <tr>
 <td align="center"><sub><b>Duyệt</b> — video mở ở bảng bên phải: xem, sửa caption, cover, intro / outro, chọn giờ đăng</sub></td>
-<td align="center"><sub><b>dytool Create</b> — video toán hoạt họa tự dựng, ý tưởng, dạng bài</sub></td>
+<td align="center"><sub><b>Video toán</b> — video hoạt họa tự dựng, ý tưởng, dạng bài</sub></td>
 </tr>
 <tr>
 <td><img src="docs/images/app-calendar.png" alt="Lịch đăng 7 ngày"></td>
@@ -109,7 +109,7 @@ nào không dùng thì tắt ở Cài đặt.
 </td>
 <td valign="top">
 
-### 🧮 Create — video toán tự dựng
+### 🧮 Video toán tự dựng
 - **Toán tư duy**: quy luật dãy số, mẹo tính nhẩm, phương trình hình khối, toán đố có lời
 - **Giải toán hoạt họa**: phương trình, bất phương trình (trục số), hằng đẳng thức, phân thức, GTNN / GTLN, "Tìm chỗ sai"
 - Công thức **biến hình từng bước** (KaTeX); dán ảnh đề có sẵn, sửa từng bước trước khi dựng
@@ -176,7 +176,7 @@ dữ liệu (`data\`, `config.yaml`). Lỗi thư viện: Start Menu › **dytool
 
 ## ⚡ Bắt đầu trong 5 phút
 
-Chỉ cần đọc văn bản, giọng → chữ hay dựng video thì chọn công cụ ở Trang chủ là dùng được. Các bước dưới đây dành cho **Reup**:
+Chỉ cần đọc văn bản, giọng → chữ hay dựng video thì chọn công cụ ở Trang chủ là dùng được. Các bước dưới đây dành cho việc **reup và đăng kênh**:
 
 1. **Tài khoản › AI** — bấm *Cài* rồi *Đăng nhập* 1 trong Claude / Codex / Gemini CLI (đăng nhập bằng tài khoản, không
    cần API key). AI dùng để dịch, viết caption, chọn cover và nghĩ ý tưởng.
@@ -185,9 +185,9 @@ Chỉ cần đọc văn bản, giọng → chữ hay dựng video thì chọn c�
    các Page của bạn.
 4. Mở **kênh** ở menu trái → tab **Cài đặt**: thêm nguồn (từ khoá tiếng Việt hoặc link kênh Douyin), chọn kiểu edit,
    giọng đọc, khung giờ đăng, rồi bật kênh.
-5. Bật **Chạy tự động** ở cuối menu. Video edit xong hiện ở **Reup › Hôm nay** — duyệt là xong.
+5. Bật **Chạy tự động** ở cuối menu. Video edit xong hiện ở trang **Hôm nay** — duyệt là xong.
 
-Muốn dựng video toán: bấm chữ **dytool** ở góc trên trái → **Create** → **Tạo video**.
+Muốn dựng video toán: **Video toán** ở menu trái → **Tạo video**.
 
 Trong app có trang **Hướng dẫn**: các bước trên tự đánh dấu khi bạn làm xong, kèm hướng dẫn chi tiết từng tính năng.
 

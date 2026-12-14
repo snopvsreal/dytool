@@ -5605,6 +5605,26 @@ nav.side button.nav-edit:not(#_):hover { background: var(--hover); }
 .nav-run .nr-act { display: none; fill: none; stroke: var(--t3); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .nav-run.noauto .nr-act { display: block; }
 .nav-run.noauto .nr-sw { display: none; }
-/* menu dài (Create: thêm Trang chủ 2026-12-14) ở cửa sổ thấp: thu hàng lại để Cài đặt / Hướng dẫn luôn thấy */
-@media (max-height: 760px) and (min-width: 901px) { html:not([data-layout=classic]):not(.side-min) nav.side.area-make { --ni-h: 30px; } }
 #areas-box:not(#_) { margin: 0; }
+
+/* ==== 1 MENU CỐ ĐỊNH (2026-12-14, người dùng "muốn thành 1 app liền mạch") + hàng tab trong trang .pg-tabs ==== */
+@media (max-height: 760px) and (min-width: 901px) { html:not([data-layout=classic]):not(.side-min) nav.side { --ni-h: 32px; } }
+.pg-tabs { display: flex; flex: 0 1 auto; min-width: 0; gap: 24px; overflow-x: auto; scrollbar-width: none; }
+.pg-tabs::-webkit-scrollbar { display: none; }
+.pg-tabs a { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 38px; color: var(--t2); font-size: 14.5px; line-height: 22px;
+  text-decoration: none; border-bottom: 2px solid transparent; }
+.pg-tabs a:hover { color: var(--t1); }
+.pg-tabs a.on { color: var(--t1); font-weight: 600; border-bottom-color: var(--primary); }
+.pg-tabs a:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.pg-tabs .num { font-size: 12px; font-weight: 500; color: var(--t3); }
+main > .head.mk-head:has(> .pg-tabs) { align-items: center; min-height: 47px; box-sizing: border-box; flex: none; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+main > .head.mk-head:has(> .pg-tabs) > .pg-tabs { align-self: flex-end; margin-bottom: -1px; }
+main > .head.mk-head:has(> .pg-tabs) > .row { flex: none; padding-bottom: 8px; }
+.hub .vh-cols.is-one { grid-template-columns: minmax(0, 1fr); width: 100%; max-width: 760px; margin: 0 auto; }
+.hub-w { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 6px 8px; box-sizing: border-box; border-bottom: 1px solid var(--line);
+  color: var(--t2); font-size: 13.5px; text-decoration: none; }
+.hub-w:hover { background: var(--tile); color: var(--t1); }
+.hub-w b { flex: none; min-width: 32px; font-size: 20px; line-height: 28px; font-weight: 600; color: var(--t1); }
+.hub-w.bad b { color: var(--err); }
+.hub-w svg { margin-left: auto; fill: none; stroke: var(--t3); stroke-width: 1.5; }
+main > .head.mk-head:has(> .pg-tabs) + .mk-chat-wrap:not(#_) { height: auto; flex: 1 1 0; min-height: 0; }

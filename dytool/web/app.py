@@ -318,7 +318,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     def uses_reup() -> bool:
         """Đang thật sự dùng Reup (khu bật + có kênh) -> mới nhắc Douyin, video lỗi…"""
         return _areas.on("reup") and store.one("SELECT 1 FROM pages LIMIT 1") is not None
-    tpl.env.globals.update(area_on=_areas.on, uses_reup=uses_reup, area_of=lambda request: _area(request))
+    tpl.env.globals.update(area_on=_areas.on, uses_reup=uses_reup)
 
     def render(request: Request, name: str, **ctx):
         # navc: số video theo trạng thái cho huy hiệu trên menu (Chờ duyệt / Lỗi)
@@ -329,7 +329,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         # trạng thái hệ thống cho thanh giữa (trang đầy đủ + thanh / hộp Chạy tự động; partial khác không cần)
         if not name.startswith("_") or name in ("_runcard.html", "_progress.html"):
             ctx.setdefault("sysst", sys_ctx()["sys"])
-        if not name.startswith("_") and _area(request) in ("make", "hub") or request.url.path.startswith("/made"):
+        if not name.startswith("_") and _areas.on("make") or request.url.path.startswith("/made"):
             ctx.setdefault("made_nav", _made_nav())
         return tpl.TemplateResponse(request, name, {"worker": worker, "navc": store.counts(),
                                                     "run_task": progress.snapshot(), "bg": bg_jobs(), "last": run_last(),
@@ -1763,7 +1763,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         from . import hub
         on = _areas.load()
         made_nav = _made_nav() if on["make"] else {}
-        return render(request, "home.html", made_nav=made_nav, spaces=hub.spaces(store, on, made_nav, tpl.env.globals["has_edit"]()),
+        return render(request, "home.html", made_nav=made_nav, waiting=hub.waiting(store, on, made_nav),
                       recent=hub.recent(store, app.state.made, on, tpl.env.globals["thumb_url"], status_vi))
 
     @app.get("/reup", response_class=HTMLResponse)
@@ -1830,7 +1830,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         if worker.running:
             worker.stop()               # worker.stop / start tự ghi nhật ký
         elif not _areas.on("reup"):
-            return PlainTextResponse("Chạy tự động là của khu Reup, khu này đang tắt. Bật lại ở Cài đặt › Chung › Khu làm việc.", 400)
+            return PlainTextResponse("Chạy tự động là của nhóm Kênh, nhóm này đang ẩn. Hiện lại ở Cài đặt › Chung › Mục trên menu.", 400)
         else:
             worker.start()
             if not worker.running:      # bật không được (dytool khác đang chạy…) — worker.start đã ghi lý do
@@ -1841,22 +1841,18 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         return runcard(request)
 
     # ---------------- Hộp Tìm: tìm / lệnh nhanh ----------------
-    def _area(request: Request) -> str:
-        """Khu của trang đang xem: "hub" | "reup" | "make" (areas.of, cookie dy-area)."""
-        return _areas.of(request.url.path, request.cookies.get("dy-area"))
-
     @app.post("/settings/area", response_class=HTMLResponse)
     async def area_set(request: Request):
-        """Bật / tắt khu Reup, Create (Cài đặt › Chung, Trang chủ). Tắt Reup = dừng luôn chạy tự động."""
+        """Ẩn / hiện nhóm Kênh, mục Video toán trên menu (Cài đặt › Chung). Ẩn Kênh = dừng luôn chạy tự động."""
         form = await request.form()
         key, on = str(form.get("key", "")), form.get("on") == "1"
         if key not in _areas.NAMES:
-            return PlainTextResponse("Không có khu này", 400)
+            return PlainTextResponse("Không có mục này", 400)
         _areas.set_on(key, on)
         _sys_cache["v"] = None
         if key == "reup" and not on and worker.running:
             worker.stop()
-        store.log(f"{'Bật' if on else 'Tắt'} khu {_areas.NAMES[key]}")
+        store.log(f"{'Hiện' if on else 'Ẩn'} {_areas.NAMES[key]} trên menu")
         return tpl.TemplateResponse(request, "_areas.html", {})
 
     @app.get("/partials/palette", response_class=HTMLResponse)
@@ -1864,39 +1860,33 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         from . import plan
         from ..store import fold
         ql = fold(q.strip())
-        area, on = _area(request), _areas.load()
+        on = _areas.load()
         hub = [("Trang chủ", "/", "Trang"), ("Đọc văn bản thành giọng", "/voicestudio?tab=speak", "Lệnh"),
                ("Lồng tiếng 1 file video", "/voicestudio?tab=dubfile", "Lệnh"), ("Giọng → chữ, phụ đề", "/voicestudio?tab=stt", "Lệnh"),
                ("Đổi giọng", "/voicestudio?tab=convert", "Lệnh"), ("Sách nói", "/voicestudio?tab=book", "Lệnh"),
                ("Giọng nói", "/voicestudio", "Trang")]
         reup = [("Hôm nay", "/reup", "Trang"), ("Duyệt video", "/reup#cho-duyet", "Trang"), ("Lịch đăng", "/calendar", "Trang"),
-                ("Video", "/queue", "Trang"), ("Video lỗi", "/queue?status=failed", "Trang"),
+                ("Video kênh", "/queue", "Trang"), ("Kênh", "/channels", "Trang"), ("Video lỗi", "/queue?status=failed", "Trang"),
                 ("Đăng nhập Douyin", "/accounts#douyin", "Lệnh")]
-        create = [("Tổng quan · dytool Create", "/made", "Trang"), ("Tạo video", "/made/new", "Lệnh"),
-                  ("Ý tưởng · nghĩ bằng AI", "/made/ideas", "Trang"), ("Thư viện video tự tạo", "/made/library", "Trang"),
-                  ("Dạng bài", "/made/formats", "Trang"), ("Cài đặt video tự tạo", "/made/settings", "Trang")]
+        create = [("Video toán", "/made", "Trang"), ("Tạo video toán", "/made/new", "Lệnh"),
+                  ("Ý tưởng video toán · nghĩ bằng AI", "/made/ideas", "Trang"), ("Thư viện video toán", "/made/library", "Trang"),
+                  ("Dạng bài toán", "/made/formats", "Trang"), ("Cài đặt video toán", "/made/settings", "Trang")]
         both = [("Tài khoản", "/accounts", "Trang"), ("Trình duyệt · hồ sơ", "/browsers", "Trang"),
                 ("Proxy", "/browsers/proxies", "Trang"), ("Cài đặt", "/settings", "Trang"),
                 ("Hướng dẫn sử dụng", "/guide", "Trang"), ("Bắt đầu · thiết lập lần đầu", "/guide#bat-dau", "Trang"),
                 ("Thêm tài khoản / kênh", "/accounts", "Lệnh"), ("Cài / đăng nhập AI (Claude, Codex, Gemini)", "/accounts#ai", "Lệnh"),
                 ("Cập nhật dytool, backend tải, trình duyệt…", "/settings?upd=1", "Lệnh")]
-        # khu nào thì tìm đồ của khu đó; Trang chủ tìm mọi khu đang bật
-        make, find_reup = area in ("make", "hub") and on["make"], area in ("reup", "hub") and on["reup"]
-        cmds = hub + (reup if find_reup else []) + (create if make else []) + both
-        if area == "reup":
-            cmds = reup + hub + both
-        elif area == "make":
-            cmds = create + hub + both
+        cmds = hub + (reup if on["reup"] else []) + (create if on["make"] else []) + both
         items = [{"label": l, "href": h, "kind": k} for l, h, k in cmds if not ql or ql in fold(l)]
-        for p in plan.nav_pages(store) if on["reup"] or area != "hub" else []:      # kênh dùng chung Reup, Create
+        for p in plan.nav_pages(store) if on["reup"] else []:
             if not ql or ql in fold(p["name"]):
                 items.append({"label": p["name"], "href": f"/pages/{p['id']}", "kind": "Kênh", "color": p["color"]})
-        if len(ql) >= 2 and make:
+        if len(ql) >= 2 and on["make"]:
             for it in request.app.state.made.items():
                 lab = f"{(it.get('idea') or {}).get('title') or it.get('name') or 'Video'} · {it.get('summary') or ''}"
                 if ql in fold(lab + " " + (it.get("caption") or "")):
                     items.append({"label": lab[:80], "href": f"/made/library?v={it['id']}", "kind": "Video tự tạo"})
-        if len(ql) >= 2 and find_reup:
+        if len(ql) >= 2 and on["reup"]:
             c, a = search_cond(q)
             for v in store.q("SELECT v.id, v.page_id, v.desc, v.desc_vi, v.caption, v.status, p.name page_name, p.platform "
                              "FROM videos v JOIN pages p ON p.id=v.page_id WHERE " + c +
@@ -3590,7 +3580,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         # 2 nhóm: dùng chung (AI, giọng nói) và Reup (chỉ khi khu đang bật)
         common = sorted((s for s in steps if s["key"] in ("ai", "voice")), key=lambda s: bool(s.get("optional")))
         steps = [{**s, "grp": "dytool"} for s in common] + (
-            [{**s, "grp": "Reup"} for s in steps if s["key"] not in ("ai", "voice")] if _areas.on("reup") else [])
+            [{**s, "grp": "Kênh"} for s in steps if s["key"] not in ("ai", "voice")] if _areas.on("reup") else [])
         need = [s for s in steps if not s.get("optional")]
         return render(request, "guide.html", steps=steps, done_n=sum(s["done"] for s in need), total=len(need))
 

@@ -1,6 +1,6 @@
-{# Cài đặt › Chung › Khu làm việc (areas.py). POST /settings/area trả lại khối này; menu trái vẽ lại bằng __dyLiveNow #}
+{# Cài đặt › Chung › Mục trên menu (areas.py). POST /settings/area trả lại khối này; menu trái vẽ lại bằng __dyLiveNow #}
 <div id="areas-box" class="row" style="gap:20px">
-  {% for key, name in [('reup', 'Reup'), ('make', 'Create')] %}
+  {% for key, name in [('reup', 'Kênh'), ('make', 'Video toán')] %}
   <form hx-post="/settings/area" hx-target="#areas-box" hx-swap="outerHTML" hx-trigger="change">
     <input type="hidden" name="key" value="{{ key }}">
     <label class="check" style="margin:0"><input type="checkbox" name="on" value="1" {{ 'checked' if area_on(key) }}>

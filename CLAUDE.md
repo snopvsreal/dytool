@@ -759,16 +759,21 @@ mại -> tự thu giọng có đồng ý; card 4 GB không train được (thuê
   app chính: backend tải Douyin cổng 5555, máy chủ giọng nói 3910, GPU. Đóng beta trước khi cập nhật app chính (khoá file
   trong `.venv` dùng chung).
 
-## Khu làm việc + Trang chủ (2026-12-14, kế hoạch 5 đợt ở docs/hub-plan.md, đợt 1 xong)
+## Một menu cố định + Trang chủ (2026-12-14, kế hoạch 5 đợt ở docs/hub-plan.md, đợt 1 xong)
 
-- Người dùng: "dytool thành 1 app tổng hợp tất cả về multimedia, reup chỉ là 1 tính năng". Thay các ghi chú cũ nói `/` = Hôm nay
-  và chỉ có 2 khu: **`/` = Trang chủ** (`home.html`, dữ liệu `web/hub.py` — chỉ đọc CSDL / file nhỏ), **Hôm nay = `/reup`**
-  (`today.html`; link cũ `/?v=`, `/?msg=` tự chuyển). Khu gốc `hub` + Reup + Create; dytool Edit là app riêng.
-- `areas.py` = nơi DUY NHẤT quyết định trang thuộc khu nào (`of`, cookie `dy-area`) và khu nào đang bật (`data/areas.json`, mặc định
-  bật; Cài đặt › Chung › Khu làm việc, hoặc nút Bật ở Trang chủ; `POST /settings/area`). Trang mới của 1 khu: thêm vào `areas.of`.
-- Tắt Reup: ẩn khỏi menu / Tìm / Hướng dẫn, dừng và không bật được Chạy tự động (icon menu thành "Hoạt động", lớp `noauto`), không
-  bật máy tải Douyin; dữ liệu giữ nguyên, bài đã bấm Đăng / đặt lịch vẫn gửi. Lời nhắc Douyin / AI / model chỉ hiện khi `uses_reup()`
-  (khu bật VÀ có kênh). Template dùng `area_on('reup')`, `uses_reup()`.
+- Người dùng: "dytool thành 1 app tổng hợp tất cả về multimedia, reup chỉ là 1 tính năng", rồi xem bản có khu: "app cứ phân mảnh ra,
+  tôi muốn thành 1 app kiểu liền mạch". **ĐÃ BỎ khu / đổi khu** (bấm chữ dytool = về Trang chủ, không còn `#area-menu`, cookie
+  `dy-area`, tên dytool Reup / dytool Create trên giao diện) — mọi ghi chú cũ về 2 khu không còn đúng. Cả app 1 menu GIỐNG HỆT ở mọi
+  trang: Việc mới · Tìm · Trang chủ | Tạo: Dựng video (dytool Edit), Giọng nói, Video toán (`/made`) | Kênh: Hôm nay (`/reup`), Lịch
+  đăng, Video kênh (`/queue`), kênh ghim | Hệ thống: Tài khoản, Trình duyệt | Chạy tự động, Cài đặt, Hướng dẫn. Tính năng mới = 1 mục
+  hoặc 1 tab trong trang; đừng làm menu đổi theo trang. Trang con của Video toán = hàng tab `_made_tabs.html` (`.pg-tabs`).
+- **`/` = Trang chủ** (`home.html`, `web/hub.py`: gần đây + đang chờ — chỉ đọc CSDL / file nhỏ), **Hôm nay = `/reup`** (`today.html`;
+  link cũ `/?v=`, `/?msg=` tự chuyển).
+- `areas.py` = mục ẩn / hiện được: `reup` (nhóm Kênh), `make` (Video toán); `data/areas.json`, Cài đặt › Chung › Mục trên menu. Ẩn Kênh:
+  ẩn khỏi menu / Tìm / Hướng dẫn, dừng và không bật được Chạy tự động (icon thành "Hoạt động", lớp `noauto`), không bật máy tải Douyin;
+  dữ liệu giữ nguyên, bài đã bấm Đăng / đặt lịch vẫn gửi. Lời nhắc Douyin / AI / model chỉ hiện khi `uses_reup()` (hiện VÀ có kênh).
+- dytool Edit vẫn là cửa sổ riêng: người dùng đòi độc lập; mở trong khung của dytool thì dự án (IndexedDB theo hồ sơ WebView) không thấy
+  nhau và cần COOP / COEP ở cả 2 phía.
 - Lồng tiếng 1 file: `pid=0` = không theo kênh (`Worker.PLAIN`).
 - Thử trên máy mã nguồn: sửa trong git worktree (app người dùng chạy thẳng từ `D:\dytool`, sửa mẫu trang ở đó là vỡ cửa sổ đang mở);
   Chromium của Playwright chưa cài -> `launch(channel="msedge")`.

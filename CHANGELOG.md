@@ -10,13 +10,14 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ## Chưa phát hành
 
-**dytool thành app multimedia — Reup là một khu trong đó**
+**dytool thành một app multimedia liền mạch**
 
-- ✨ **Trang chủ mới**: mở app là thấy mọi công cụ (dựng video, lồng tiếng, giọng → chữ, đọc văn bản, đổi giọng, nhân bản giọng, sách nói, video toán), kết quả gần đây và các khu làm việc.
-- ✨ **Bật / tắt từng khu** ở Cài đặt › Chung › Khu làm việc. Tắt Reup thì menu, hộp Tìm, Hướng dẫn và lời nhắc chỉ còn phần bạn dùng; kênh và video vẫn giữ nguyên.
+- ✨ **Trang chủ mới**: mở app là thấy mọi công cụ (dựng video, lồng tiếng, giọng → chữ, đọc văn bản, đổi giọng, nhân bản giọng, sách nói, video toán), kết quả gần đây và việc đang chờ.
+- 🎨 **Một menu cho cả app**: không còn đổi qua lại giữa Reup và Create. Dựng video, Giọng nói, Video toán, Kênh, Tài khoản nằm chung một menu, trang nào cũng giống nhau. Các trang của Video toán thành hàng tab.
+- ✨ **Ẩn mục không dùng** ở Cài đặt › Chung › Mục trên menu. Ẩn Kênh thì lời nhắc Douyin, Chạy tự động cũng ẩn theo; kênh và video vẫn giữ nguyên.
 - ✨ **Lồng tiếng video không cần kênh**: chọn *Không theo kênh* là dịch, lồng tiếng và làm phụ đề ngay.
 - ⚡ **Mở app là dùng ngay**: bỏ màn hình khởi động, không nạp sẵn giọng nói. Giọng nói chỉ bật ở lần đọc / lồng tiếng đầu tiên và tự tắt khi rảnh.
-- 🎨 Trang Hôm nay nằm trong khu **Reup**. Hướng dẫn › Bắt đầu chia phần dùng chung và phần của Reup.
+- 🎨 Hướng dẫn › Bắt đầu chia phần dùng chung và phần của Kênh.
 
 ---
 

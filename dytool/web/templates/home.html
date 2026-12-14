@@ -4,8 +4,7 @@
 {% block main_class %}fit{% endblock %}
 {% block body %}
 {# Trang chủ dytool (người dùng 2026-12-14: "app tổng hợp tất cả về multimedia, reup chỉ là 1 tính năng"; docs/hub-plan.md đợt 1):
-   công cụ của mọi khu · kết quả gần đây · tình hình từng khu (bật / tắt ngay tại đây). Dữ liệu: web/hub.py. Cùng khuôn với trang
-   chủ Giọng nói (.vh). Đợt 2 thêm ô thả file ở đầu trang. #}
+   công cụ · kết quả gần đây · việc đang chờ (ẩn khi không có). Dữ liệu: web/hub.py. Đợt 2 thêm ô thả file ở đầu trang. #}
 {% set tools = [
   ('/voicestudio?tab=dubfile', 'Lồng tiếng video', '<rect x="2" y="5" width="14" height="14"/><path d="m16 10 6-3v10l-6-3"/>'),
   ('/voicestudio?tab=stt', 'Giọng → chữ', '<rect x="3" y="5" width="18" height="14"/><path d="M7 15h4M14 15h3M7 11h2M12 11h5"/>'),
@@ -15,8 +14,7 @@
   ('/voicestudio?tab=book', 'Sách nói', '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>')] %}
 {% macro tile(label, icon) %}<span class="vh-ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{ icon|safe }}</svg></span><span>{{ label }}</span>{% endmacro %}
 {% set ic = {'edit': '<path d="M3 6h18v12H3zM8 6v12M16 6v12M3 10h5M3 14h5M16 10h5M16 14h5"/>',
-             'make': '<path d="M4 20 15.5 8.5M13 6l2.5 2.5M18 3v3M16.5 4.5h3M20 9v2M19 10h2M9 3v2M8 4h2"/>',
-             'reup': '<path d="M4 9a5 5 0 0 1 5-5h8M14 1.5 17 4l-3 2.5M20 15a5 5 0 0 1-5 5H7M10 22.5 7 20l3-2.5"/>'} %}
+             'make': '<path d="M5 19V5h14v14z"/><path d="M8.5 9.5h3M10 8v3M13 10h3M8.5 15h3M13 14l3 3M16 14l-3 3"/>'} %}
 <div class="vh hub fit-fill" data-keep-scroll="hub">
   <h1 class="vh-hi">Bạn muốn làm gì?</h1>
 
@@ -26,7 +24,7 @@
     {% if area_on('make') %}<a class="vh-tool" href="/made/new">{{ tile('Video toán', ic.make) }}</a>{% endif %}
   </nav>
 
-  <div class="vh-cols">
+  <div class="vh-cols {{ 'is-one' if not waiting }}">
     <section class="vh-sec" aria-labelledby="hub-rec">
       <div class="vh-sh"><h2 id="hub-rec">Gần đây</h2></div>
       {% for r in recent %}
@@ -43,18 +41,11 @@
       {% endfor %}
     </section>
 
-    <section class="vh-sec" aria-labelledby="hub-sp">
-      <div class="vh-sh"><h2 id="hub-sp">Khu làm việc</h2></div>
-      {% for s in spaces %}
-      <div class="vh-row hub-row {{ 'is-off' if not s.on }}">
-        <span class="vh-ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{ ic[s.key]|safe }}</svg></span>
-        <div class="vh-rm"><p>{{ s.name }}</p><span class="trunc">{{ s.say }}</span></div>
-        {% if not s.on %}<button type="button" class="btn sm" data-area-on hx-post="/settings/area" hx-vals='{"key": "{{ s.key }}", "on": "1"}' hx-swap="none" hx-disabled-elt="this">Bật</button>
-        {% elif s.key == 'edit' %}<button type="button" class="btn sm" hx-post="/edit/open" hx-swap="none" hx-disabled-elt="this">Mở</button>
-        {% else %}<a class="btn sm" href="{{ s.href }}">Mở</a>{% endif %}
-      </div>
-      {% endfor %}
-    </section>
+    {% if waiting %}<section class="vh-sec" aria-labelledby="hub-w">
+      <div class="vh-sh"><h2 id="hub-w">Đang chờ</h2></div>
+      {% for w in waiting %}<a class="hub-w {{ 'bad' if w.bad }}" href="{{ w.href }}"><b class="num">{{ w.n }}</b><span>{{ w.t }}</span>
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></a>{% endfor %}
+    </section>{% endif %}
   </div>
 </div>
 <script>

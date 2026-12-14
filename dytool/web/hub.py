@@ -1,4 +1,4 @@
-"""Dữ liệu Trang chủ dytool (`/`): kết quả gần đây của mọi khu + tình hình từng khu. Chỉ đọc nhanh (CSDL, file nhỏ) — không
+"""Dữ liệu Trang chủ dytool (`/`): kết quả gần đây của cả app + việc đang chờ. Chỉ đọc nhanh (CSDL, file nhỏ) — không
 gọi máy chủ giọng nói, không mở tiến trình ngoài: đây là trang hiện ra ngay khi mở app."""
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ def recent(store, made, areas: dict, thumb_url, status_vi, n: int = 8) -> list[d
     if areas.get("make") and made:
         for m in [m for m in made.items() if m.get("status") == "done"][:n]:
             out.append({"kind": "made", "title": (m.get("idea") or {}).get("title") or m.get("name") or "Video tự tạo",
-                        "sub": "Create", "at": m.get("finished") or m.get("created") or 0,
+                        "sub": "Video toán", "at": m.get("finished") or m.get("created") or 0,
                         "thumb": f"/made/{m['id']}/file/cover.jpg", "href": f"/made/library?v={m['id']}"})
     from .. import vs_api
     for h in vs_api._local_json("history.json", []):
@@ -42,19 +42,19 @@ def recent(store, made, areas: dict, thumb_url, status_vi, n: int = 8) -> list[d
     return sorted(out, key=lambda x: x["at"], reverse=True)[:n]
 
 
-def spaces(store, areas: dict, made_nav: dict, has_edit: bool) -> list[dict]:
-    """Các khu làm việc + 1 dòng tình hình thật (không mô tả)."""
-    c = store.counts()
-    pages = store.one("SELECT COUNT(*) n, SUM(enabled) e FROM pages")
-    if c.get("failed") or c.get("review"):
-        reup = " · ".join(x for x in (f"{c['review']} video chờ duyệt" if c.get("review") else "",
-                                      f"{c['failed']} video lỗi" if c.get("failed") else "") if x)
-    else:
-        reup = f"{pages['e'] or 0}/{pages['n']} kênh đang bật" if pages["n"] else "Chưa có kênh"
-    m = made_nav or {}
-    make = " · ".join(x for x in (f"{m['work']} video đang tạo" if m.get("work") else "",
-                                  f"{m['err']} video lỗi" if m.get("err") else "",
-                                  f"{m['ideas']} ý tưởng chưa dùng" if m.get("ideas") else "") if x) or "Chưa có video đang tạo"
-    out = [{"key": "edit", "name": "Edit", "say": "Cửa sổ riêng", "on": True}] if has_edit else []
-    return out + [{"key": "make", "name": "Create", "say": make if areas["make"] else "Đang tắt", "on": areas["make"], "href": "/made"},
-                  {"key": "reup", "name": "Reup", "say": reup if areas["reup"] else "Đang tắt", "on": areas["reup"], "href": "/reup"}]
+def waiting(store, areas: dict, made_nav: dict) -> list[dict]:
+    """Cột Đang chờ: chỉ việc có thật, số > 0 (bấm = mở đúng chỗ)."""
+    out = []
+    if areas.get("reup"):
+        from . import plan
+        c = store.counts()
+        left = [x for x in plan.today_items(store) if x["cls"] != "ok"]
+        out += [{"n": c.get("review", 0), "t": "video chờ duyệt", "href": "/reup#cho-duyet"},
+                {"n": c.get("failed", 0), "t": "video lỗi", "href": "/queue?status=failed", "bad": True},
+                {"n": len(left), "t": "bài còn đăng hôm nay", "href": "/calendar"}]
+    if areas.get("make"):
+        m = made_nav or {}
+        out += [{"n": m.get("work", 0), "t": "video toán đang tạo", "href": "/made/library?st=work"},
+                {"n": m.get("err", 0), "t": "video toán lỗi", "href": "/made/library?st=error", "bad": True},
+                {"n": m.get("ideas", 0), "t": "ý tưởng chưa dùng", "href": "/made/ideas?c=saved"}]
+    return [x for x in out if x["n"]]

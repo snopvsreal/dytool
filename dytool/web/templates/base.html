@@ -30,26 +30,19 @@
 {# bare = cửa sổ phụ (Cài đặt kênh): chỉ phần nội dung, không menu trái / thanh trên / thanh trạng thái / nút cửa sổ #}
 <div class="app {{ 'bare' if bare }}" data-css="{{ css_v() }}" data-rev="{{ data_rev }}">
   {% if not bare %}
-  <nav class="side area-{{ area_of(request) }}" aria-label="Menu chính">
-    {# KHU LÀM VIỆC (người dùng 2026-12-14: "dytool là app tổng hợp multimedia, reup chỉ là 1 tính năng"; docs/hub-plan.md): khu gốc
-       "hub" = Trang chủ + công cụ, rồi Reup (video Douyin: Hôm nay / Lịch / Video / Kênh) và Create (video tự dựng), 2 khu này bật / tắt
-       được (areas.py). Trang thuộc khu nào: areas.of; trang dùng chung giữ khu đang chọn (cookie dy-area). Đổi khu = bấm biểu tượng /
-       chữ dytool. #}
+  <nav class="side" aria-label="Menu chính">
+    {# 1 MENU CỐ ĐỊNH cho cả app (người dùng 2026-12-14: "app cứ phân mảnh ra, muốn thành 1 app liền mạch"): không còn khu / đổi khu,
+       menu giống hệt ở mọi trang. Mục nào không dùng thì ẩn ở Cài đặt › Chung › Mục trên menu (areas.py). Trang con của 1 mục =
+       hàng tab trong trang (_made_tabs.html, _ch_ptabs.html), không thêm vào menu. #}
     {% set p = request.url.path %}
-    {% set area = area_of(request) %}
-    <script>document.cookie = 'dy-area={{ area }}; path=/; max-age=31536000; samesite=lax';</script>
     <div class="brand" translate="no">
       {# HÀNG TRÊN CÙNG GÓC TRÁI kiểu Claude (người dùng 2026-12-07: "khi thu gọn các nút ở hàng trên, giữ nguyên cùng icon
          app"): [icon app][thu / mở menu][‹][›] cố định ở góc trên trái — y hệt nhau khi menu mở lẫn thu, chỉ phần menu bên
          dưới co lại. Phiên bản cạnh chữ dytool (menu mở; người dùng 2026-12-08) + chú thích icon. Thu gọn: hàng thành dải liền với thanh trên (kẻ ngang hết, không vạch dọc). #}
       <div class="dy-corner">
-        {% set area_t = {'make': 'Create', 'reup': 'Reup'}.get(area, '') %}
-        <button type="button" class="area-btn" id="area-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="area-menu"
-                title="dytool{{ ' ' ~ area_t if area_t }} — bấm để đổi khu">
-          <i class="brand-logo" data-tip="dytool{{ ' ' ~ area_t if area_t }}{{ ' · ' ~ instance_name if instance_name }}"><img src="/static/icon.png?v=b" alt="">{% if instance_name %}<b class="brand-dot" title="{{ instance_name }}"></b>{% endif %}</i>
-          <span class="brand-name">dytool{% if area_t %}<span class="brand-area"> {{ area_t }}</span>{% endif %}
-            <svg class="brand-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg></span>
-        </button>
+        <a href="/" class="area-btn" title="Trang chủ">
+          <i class="brand-logo" data-tip="dytool{{ ' · ' ~ instance_name if instance_name }}"><img src="/static/icon.png?v=b" alt="">{% if instance_name %}<b class="brand-dot" title="{{ instance_name }}"></b>{% endif %}</i>
+          <span class="brand-name">dytool</span></a>
         <button type="button" class="side-fold" data-side-fold aria-label="Thu gọn menu" title="Thu gọn menu"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="2" y="3" width="12" height="10"/><path d="M6.5 3v10"/></svg></button>
         <div class="tb-hist" id="tb-hist" hx-preserve="true">
           <button type="button" class="tb-hb" data-hist="back" aria-label="Trang trước" title="Trang trước (Alt+←)">
@@ -58,28 +51,6 @@
             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></button>
         </div>
       </div>
-      </div>
-      {# đổi khu = bấm biểu tượng / chữ dytool (người dùng 2026-12-12: "không thích cái công tắc, bấm vào biểu tượng dytool
-         để thay đổi cho gọn" — công tắc Reup | Create đợt A đã bỏ) #}
-      <div class="area-menu" id="area-menu" role="menu" aria-label="Chọn khu làm việc" hidden>
-        <a href="/" role="menuitemradio" aria-checked="{{ 'true' if area == 'hub' else 'false' }}" class="am-i hub {{ 'on' if area == 'hub' }}">
-          <span class="am-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20h-5.5v-6h-5v6H4z"/></svg></span>
-          <span class="am-t">Trang chủ</span>
-          <svg class="am-ok" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></a>
-        {% if area_on('reup') or area == 'reup' %}<a href="/reup" role="menuitemradio" aria-checked="{{ 'true' if area == 'reup' else 'false' }}" class="am-i reup {{ 'on' if area == 'reup' }}">
-          <span class="am-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9a5 5 0 0 1 5-5h8M14 1.5 17 4l-3 2.5M20 15a5 5 0 0 1-5 5H7M10 22.5 7 20l3-2.5"/></svg></span>
-          <span class="am-t">Reup</span>
-          {% if navc.get('review') %}<span class="am-n num" title="{{ navc.review }} video chờ duyệt">{{ navc.review }}</span>{% endif %}
-          <svg class="am-ok" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></a>{% endif %}
-        {% if area_on('make') or area == 'make' %}<a href="/made" role="menuitemradio" aria-checked="{{ 'true' if area == 'make' else 'false' }}" class="am-i make {{ 'on' if area == 'make' }}">
-          <span class="am-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 15.5 8.5M13 6l2.5 2.5M18 3v3M16.5 4.5h3M20 9v2M19 10h2M9 3v2M8 4h2"/></svg></span>
-          <span class="am-t">Create</span>
-          <svg class="am-ok" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></a>{% endif %}
-        {# trình edit độc lập = cửa sổ + tiến trình riêng (edit_app.py), không phải 1 khu của app này #}
-        {% if has_edit() %}<button type="button" role="menuitem" class="am-i edit" hx-post="/edit/open" hx-swap="none">
-          <span class="am-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM8 6v12M16 6v12M3 10h5M3 14h5M16 10h5M16 14h5"/></svg></span>
-          <span class="am-t">Edit</span>
-          <svg class="am-out" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5h6.5V10M12 4 4 12"/></svg></button>{% endif %}
       </div>
     {% macro nav(href, label, on, key, icon, extra='') %}
       <a href="{{ href }}" class="nav-item {{ 'on' if on }} {{ extra }}" {{ 'aria-current=page' if on }} title="{{ label }}">
@@ -91,14 +62,12 @@
       <summary class="nav-item" title="Việc mới"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
         <span class="label">Việc mới</span></summary>
       <div class="nav-new-pop" role="menu" aria-label="Việc mới">
-        {# chỉ việc TẠO cái mới, theo khu (kế hoạch UI/UX đợt A); công cụ giọng có nhà ở Giọng nói #}
-        {% if area == 'make' %}<a role="menuitem" href="/made/new">Tạo video</a>
-        <a role="menuitem" href="/made/ideas">Hỏi AI ý tưởng</a>
-        {% elif area == 'reup' %}<a role="menuitem" href="/accounts">Thêm kênh</a>
-        <a role="menuitem" href="/channels">Thêm nguồn cho kênh…</a>{% endif %}
-        {% if area == 'hub' and has_edit() %}<button type="button" role="menuitem" hx-post="/edit/open" hx-swap="none">Dựng video</button>{% endif %}
-        {% if area != 'make' %}<a role="menuitem" href="/voicestudio?tab=dubfile">Lồng tiếng 1 file</a>{% endif %}
+        {# chỉ việc TẠO cái mới #}
+        {% if has_edit() %}<button type="button" role="menuitem" hx-post="/edit/open" hx-swap="none">Dựng video</button>{% endif %}
+        <a role="menuitem" href="/voicestudio?tab=dubfile">Lồng tiếng 1 file</a>
         <a role="menuitem" href="/voicestudio?tab=speak">Đọc văn bản thành giọng</a>
+        {% if area_on('make') %}<a role="menuitem" href="/made/new">Tạo video toán</a>{% endif %}
+        {% if area_on('reup') %}<a role="menuitem" href="/accounts">Thêm kênh</a>{% endif %}
       </div>
     </details>
     {# Tìm ở menu trái ngay dưới Việc mới (như Claude; người dùng 2026-12-07 "đổi tìm kiếm về lại thanh bên trái") #}
@@ -107,68 +76,34 @@
       <span class="label">Tìm</span></button>
     {{ nav('/', 'Trang chủ', p == '/', None,
            '<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/>') }}
-    {% set voice_ic = '<path d="M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3z"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>' %}
-    {% if area == 'hub' %}
-    <p class="nav-sec">Công cụ</p>
-    {{ nav('/voicestudio', 'Giọng nói', p.startswith('/voicestudio'), None, voice_ic) }}
-    <p class="nav-sec">Khu làm việc</p>
-    {% if has_edit() %}<button type="button" class="nav-item nav-edit" title="Edit (cửa sổ riêng)" hx-post="/edit/open" hx-swap="none">
+    <p class="nav-sec">Tạo</p>
+    {% if has_edit() %}<button type="button" class="nav-item nav-edit" title="Dựng video" hx-post="/edit/open" hx-swap="none">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM8 6v12M16 6v12M3 10h5M3 14h5M16 10h5M16 14h5"/></svg>
-      <span class="label">Edit</span></button>{% endif %}
-    {% if area_on('make') %}{% call nav('/made', 'Create', False, None, '<path d="M4 20 15.5 8.5M13 6l2.5 2.5M18 3v3M16.5 4.5h3M20 9v2M19 10h2M9 3v2M8 4h2"/>') %}
-      {% if made_nav and made_nav.err %}<span class="badge err">{{ made_nav.err }}<span class="sr-only"> video lỗi</span></span>{% endif %}
-    {% endcall %}{% endif %}
-    {% if area_on('reup') %}{% call nav('/reup', 'Reup', False, None, '<path d="M4 9a5 5 0 0 1 5-5h8M14 1.5 17 4l-3 2.5M20 15a5 5 0 0 1-5 5H7M10 22.5 7 20l3-2.5"/>') %}
-      {% if navc.get('review') %}<span class="badge">{{ navc.review }}<span class="sr-only"> video chờ duyệt</span></span>{% endif %}
+      <span class="label">Dựng video</span></button>{% endif %}
+    {{ nav('/voicestudio', 'Giọng nói', p.startswith('/voicestudio'), None,
+           '<path d="M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3z"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>') }}
+    {% if area_on('make') %}{% call nav('/made', 'Video toán', p.startswith('/made'), None, '<path d="M5 19V5h14v14z"/><path d="M8.5 9.5h3M10 8v3M13 10h3M8.5 15h3M13 14l3 3M16 14l-3 3"/>') %}
+      {% if made_nav and made_nav.err %}<span class="badge err">{{ made_nav.err }}<span class="sr-only"> video lỗi</span></span>
+      {% elif made_nav and made_nav.work %}<span class="badge">{{ made_nav.work }}<span class="sr-only"> video đang tạo</span></span>{% endif %}
     {% endcall %}{% endif %}
 
-    {% elif area == 'reup' %}
-    <p class="nav-sec">Làm việc</p>
+    {% if area_on('reup') %}
+    {# nhóm KÊNH: chữ "Kênh" = link trang Tất cả kênh (người dùng 2026-12-12: "bấm vào chữ kênh là ra tất cả kênh, sao lại làm thêm
+       cái nút") — không có mục "Tất cả kênh" riêng. Menu thu gọn (chữ nhóm ẩn): nút "…" .nav-all-ch #}
+    <div class="nav-sec nav-sec-row"><a href="/channels" class="nav-sec-link {{ 'on' if p.startswith('/channels') }}"
+        {{ 'aria-current=page' if p.startswith('/channels') }} title="Tất cả kênh: bật / tắt, ghim kênh">Kênh
+        {%- if nav_pages %} <span class="nav-count num">{{ nav_pages|selectattr('enabled')|list|length }}/{{ nav_pages|length }}</span>{% endif %}
+        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></a></div>
     {% call nav('/reup', 'Hôm nay', p == '/reup', 1,
            '<circle cx="12" cy="12" r="3.8"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6 18 18M6 18l1.4-1.4M16.6 7.4 18 6"/>') %}
       {% if navc.get('review') %}<span class="badge">{{ navc.review }}<span class="sr-only"> video chờ duyệt</span></span>{% endif %}
     {% endcall %}
     {{ nav('/calendar', 'Lịch đăng', p.startswith('/calendar'), 2,
            '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>') }}
-    {% call nav('/queue', 'Video', p.startswith('/queue'), 3,
+    {% call nav('/queue', 'Video kênh', p.startswith('/queue'), 3,
                 '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="m10 9 5 3-5 3z"/>') %}
       {% if navc.get('failed') %}<span class="badge err">{{ navc.failed }}<span class="sr-only"> video lỗi</span></span>{% endif %}
     {% endcall %}
-
-    {% else %}
-    {# khu Sản xuất: video dựng từ đầu bằng code (made/), dữ liệu riêng data/made/ — mỗi dạng video 1 mục #}
-    {# dytool Create (người dùng 2026-12-10 "thiết kế cả mục Create"): mỗi trang 1 mục, xem web/made_routes.py #}
-    <p class="nav-sec">Sáng tạo</p>
-    {{ nav('/made', 'Tổng quan', p == '/made', None,
-           '<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>') }}
-    {% call nav('/made/ideas', 'Ý tưởng', p.startswith('/made/ideas'), None,
-           '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>') %}
-      {% if made_nav and made_nav.ideas %}<span class="badge">{{ made_nav.ideas }}<span class="sr-only"> ý tưởng chưa dùng</span></span>{% endif %}
-    {% endcall %}
-    {{ nav('/made/new', 'Tạo video', (p.startswith('/made/new') or p.startswith('/made/algebra')), None,
-           '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M12 8.5v7M8.5 12h7"/>') }}
-    {% call nav('/made/library', 'Thư viện', p.startswith('/made/library'), None,
-           '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="m10 9 5 3-5 3z"/>') %}
-      {% if made_nav and made_nav.err %}<span class="badge err">{{ made_nav.err }}<span class="sr-only"> video lỗi</span></span>
-      {% elif made_nav and made_nav.work %}<span class="badge">{{ made_nav.work }}<span class="sr-only"> video đang tạo</span></span>{% endif %}
-    {% endcall %}
-    <p class="nav-sec">Nội dung</p>
-    {{ nav('/made/formats', 'Dạng bài', p.startswith('/made/formats'), None,
-           '<path d="M5 19V5h14v14z"/><path d="M8.5 9.5h3M10 8v3M13 10h3M8.5 15h3M13 14l3 3M16 14l-3 3"/>') }}
-    {{ nav('/made/settings', 'Cài đặt video', p.startswith('/made/settings'), None,
-           '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>') }}
-    {% endif %}
-
-    {# KÊNH = 1 nhóm riêng trong menu, có ở CẢ 2 khu (người dùng 2026-12-12: "menu kênh phải là 1 cái riêng trên thanh menu,
-       và có cả ở phần create"): Tất cả kênh (/channels: bật / tắt, ghim) + kênh đã ghim (không giới hạn) + kênh đang mở.
-       Trang kênh là trang dùng chung — không đổi khu. #}
-    {% if area != 'hub' %}
-    {# chữ "Kênh" = link trang Tất cả kênh (người dùng 2026-12-12: "bấm vào chữ kênh là ra tất cả kênh, sao lại làm thêm
-       cái nút") — không có mục "Tất cả kênh" riêng. Menu thu gọn (chữ nhóm ẩn): nút "…" .nav-all-ch #}
-    <div class="nav-sec nav-sec-row"><a href="/channels" class="nav-sec-link {{ 'on' if p.startswith('/channels') }}"
-        {{ 'aria-current=page' if p.startswith('/channels') }} title="Tất cả kênh: bật / tắt, ghim kênh">Kênh
-        {%- if nav_pages %} <span class="nav-count num">{{ nav_pages|selectattr('enabled')|list|length }}/{{ nav_pages|length }}</span>{% endif %}
-        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></a></div>
     {% from "_ch_live.html" import nav_chan %}
     <div class="nav-chans" id="nav-pins">
     {% for ch in nav_pages if ch.pinned or p == '/pages/' ~ ch.id or p.startswith('/pages/' ~ ch.id ~ '/') %}{{ nav_chan(ch, on=(p == '/pages/' ~ ch.id or p.startswith('/pages/' ~ ch.id ~ '/'))) }}{% endfor %}
@@ -181,7 +116,6 @@
            '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5c.8-3.1 3-4.8 5.5-4.8s4.7 1.7 5.5 4.8"/><circle cx="17" cy="9.5" r="2.4"/><path d="M15.9 14.8c2 .3 3.5 1.7 4.1 4"/>') }}
     {{ nav('/browsers', 'Trình duyệt', p.startswith('/browsers'), 5,
            '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M3 9h18"/><circle cx="12" cy="14.3" r="2.6"/>') }}
-    {% if area != 'hub' %}{{ nav('/voicestudio', 'Giọng nói', p.startswith('/voicestudio'), None, voice_ic) }}{% endif %}
     {# Cài đặt + Hướng dẫn nằm đáy menu (như Claude) #}
     <div class="nav-foot">
     {% if not classic %}
@@ -388,7 +322,7 @@
     });
     const typing = (a) => a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) &&
       !['checkbox', 'radio', 'button', 'submit', 'range', 'color', 'file', 'hidden'].includes(a.type);
-    const busy = () => typing(document.activeElement) || dirty || document.getElementById('palette')?.open || window.__dyAreaOpen?.() ||
+    const busy = () => typing(document.activeElement) || dirty || document.getElementById('palette')?.open ||
       document.getElementById('dy-confirm')?.open || !!document.querySelector('#chset[open]:not(.dy-pane-bg), #bset[open]:not(.dy-pane-bg), #runpop[open][data-tab=upd]:not(.dy-pane-bg)') ||
       !!document.querySelector('main dialog[open]:not(.dy-pane-bg)') ||
       [...document.querySelectorAll('main video')].some(v => !v.paused) ||
@@ -424,7 +358,7 @@
       const app = document.querySelector('.app'); if (app) app.dataset.rev = doc.querySelector('.app')?.dataset.rev || v;
     };
     document.addEventListener('htmx:afterRequest', (e) => {       // bật / tắt khu (Cài đặt, Trang chủ): vẽ lại menu ngay
-      if (e.detail.successful && e.detail.requestConfig?.path === '/settings/area') setTimeout(() => window.__dyLiveNow(), 450);   // 400 ms sau khi nhả chuột busy() mới hết
+      if (e.detail.successful && e.detail.requestConfig?.path === '/settings/area') setTimeout(() => { htmx.ajax('GET', '/partials/runcard', { target: '#runcard', swap: 'innerHTML' }).then(() => window.__dyLiveNow()); }, 450);   // 400 ms sau khi nhả chuột busy() mới hết
     });
     window.__dyLiveNow = () => { dirty = false; refresh(''); };    // vẽ lại ngay (vd. vừa xoá video)
     let inflight = false;       // mạng / máy chậm: không chồng lượt hỏi + vẽ lại (bản cũ về sau đè bản mới)
@@ -552,48 +486,6 @@
     document.addEventListener('click', (e) => { if (e.target.closest?.('.vs-nav a')) later(true); });
     new MutationObserver(() => later(true)).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     later(true);
-  }
-  // menu chọn khu (biểu tượng app / chữ dytool): mở ngay dưới nút, Esc / bấm ngoài / ↑ ↓ (người dùng 2026-12-10).
-  // Sửa 2026-12-12 (người dùng: "bấm một lúc xong tự ẩn mất"): trước đóng ở MỌI htmx:beforeSwap — các ô tự hỏi 2–5 s / lần
-  // (thanh Chạy tự động, dịch vụ…) làm menu tự tắt; cập nhật trực tiếp vẽ lại menu trái thì có 2 #area-menu, getElementById
-  // lấy nhầm bản ẩn. Giờ: nhớ đúng bản đang mở (cur), chỉ đóng khi chuyển trang (boosted / thay body), cập nhật trực tiếp
-  // hoãn khi menu đang mở (busy()), mở lại luôn dùng bản mới nhất trong menu trái (số chờ duyệt đúng).
-  if (!window.__dyAreaMenu2) {
-    window.__dyAreaMenu2 = true;
-    let cur = null;
-    const btn = () => document.getElementById('area-btn');
-    const close = (focus) => { if (!cur) return; cur.hidden = true; cur = null;
-      const b = btn(); b?.setAttribute('aria-expanded', 'false'); if (focus) b?.focus(); };
-    const open = () => { const b = btn(); if (!b) return;
-      // bản mới nhất nằm trong menu trái (vừa vẽ lại) thì dùng nó, bỏ bản cũ đã chuyển ra body; không có thì mở lại bản ở body
-      const fresh = document.querySelector('nav.side #area-menu');
-      if (fresh) document.querySelectorAll('body > #area-menu').forEach(x => x.remove());
-      const m = fresh || document.querySelector('body > #area-menu'); if (!m) return;
-      if (m.parentElement !== document.body) document.body.appendChild(m);              // trong menu trái bị cắt (nav overflow)
-      const r = b.getBoundingClientRect(); m.style.left = Math.max(8, r.left) + 'px'; m.style.top = (r.bottom + 8) + 'px';
-      m.hidden = false; cur = m; b.setAttribute('aria-expanded', 'true');
-      (m.querySelector('.am-i.on') || m.querySelector('.am-i'))?.focus(); };
-    window.__dyAreaOpen = () => !!cur;
-    document.addEventListener('click', (e) => {
-      if (e.target.closest?.('#area-btn')) { e.preventDefault(); cur ? close() : open(); return; }
-      if (!cur) return;
-      if (!e.target.closest?.('#area-menu') || e.target.closest('.am-i')) close();
-    });
-    document.addEventListener('keydown', (e) => {
-      if (!cur) return;
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); return; }
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault();
-        const it = [...cur.querySelectorAll('.am-i')], i = it.indexOf(document.activeElement);
-        it[(i + (e.key === 'ArrowDown' ? 1 : it.length - 1)) % it.length]?.focus(); }
-    }, true);
-    window.addEventListener('resize', () => close());
-    document.addEventListener('htmx:beforeSwap', (e) => {
-      const t = e.detail.target; if (e.detail.boosted || t === document.body || t?.tagName === 'MAIN') close(); });
-    document.addEventListener('htmx:afterSettle', () => {
-      // chỉ bỏ bản cũ ở body khi menu trái đã có bản mới — không thì bỏ mất menu duy nhất, bấm lại không mở được (2026-12-12)
-      if (document.querySelector('nav.side #area-menu'))
-        document.querySelectorAll('body > #area-menu').forEach(m => { if (m !== cur) m.remove(); });
-      if (cur && !document.body.contains(cur)) { cur = null; btn()?.setAttribute('aria-expanded', 'false'); } });
   }
   if (!window.__dySideTip) {
     window.__dySideTip = true;

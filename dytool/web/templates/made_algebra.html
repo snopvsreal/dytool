@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% block title %}Giải toán hoạt họa · dytool Create{% endblock %}
-{% block crumb %}<b>Giải toán hoạt họa</b>{% endblock %}
+{% block title %}Giải toán hoạt họa · Video toán{% endblock %}
+{% block crumb %}<b>Video toán</b>{% endblock %}
 {% block main_class %}fit{% endblock %}
 {% block body %}
 {# P1.6 (docs/math-video-plan.md): màn duyệt trước khi dựng — sinh đề (mức / dạng / bẫy / mã đề), sửa biểu thức + lời
    từng bước (kiểm chứng lại ngay bằng sympy), xem trước bằng chính MathFX với nhịp ƯỚC LƯỢNG (chưa đọc giọng), rồi
    Dựng video -> hàng chờ Studio -> Thư viện. #}
-<div class="head mk-head"><div><h1>Giải toán hoạt họa</h1></div>
+<div class="head mk-head">{% include "_made_tabs.html" %}<h1 class="sr-only">Giải toán hoạt họa</h1>
   <div class="row"><a class="btn" href="/made/new?f=algebra">Dạng bài khác</a></div></div>
 <div class="fit-fill-row alg">
   <div class="alg-col alg-edit" data-keep-scroll="alg-edit">
