@@ -1,13 +1,12 @@
 {# Khung Hoạt động › Đang chạy (#runpop, base.html; hỏi lại 2 s / lần khi mở): mỗi app 1 mục, ghi đủ việc đang làm (web/activity.py),
    cuối là Hệ thống. Nút gửi về closest [data-rp-body] (?where=pop | khoá app). #}
 {% macro dur(s) %}{% if s >= 60 %}{{ (s // 60)|int }} phút {{ (s % 60)|int }}s{% else %}{{ s|int }}s{% endif %}{% endmacro %}
-{% set pre, where = ('p-', only) if only else ('', 'pop') %}
-{% macro can(t) %}{% for c, name in (('pause', 'Tạm dừng'), ('resume', 'Chạy tiếp'), ('retry', 'Thử lại'), ('cancel', 'Dừng')) if c in (t.can or []) %}<button type="button" class="btn sm" id="{{ pre }}{{ c }}-{{ t.id }}" data-ed-task="{{ t.id }}" data-ed-do="{{ c }}">{{ name }}</button>{% endfor %}{% endmacro %}
-{% for a in acts if not only or a.key == only %}
-<section class="rp-sec rp-app is-{{ a.state }}" id="{{ pre }}act-{{ a.key }}" aria-labelledby="{{ pre }}act-h-{{ a.key }}">
-  <div class="rp-sec-h"><h3 id="{{ pre }}act-h-{{ a.key }}"><span class="sb-dot" aria-hidden="true"></span>{{ a.name }}</h3>
+{% macro can(t) %}{% for c, name in (('pause', 'Tạm dừng'), ('resume', 'Chạy tiếp'), ('retry', 'Thử lại'), ('cancel', 'Dừng')) if c in (t.can or []) %}<button type="button" class="btn sm" id="{{ c }}-{{ t.id }}" data-ed-task="{{ t.id }}" data-ed-do="{{ c }}">{{ name }}</button>{% endfor %}{% endmacro %}
+{% for a in acts %}
+<section class="rp-sec rp-app is-{{ a.state }}" id="act-{{ a.key }}" aria-labelledby="act-h-{{ a.key }}">
+  <div class="rp-sec-h"><h3 id="act-h-{{ a.key }}"><span class="sb-dot" aria-hidden="true"></span>{{ a.name }}</h3>
     {% if a.key == 'reup' and area_on('reup') %}
-    <button type="button" class="rp-auto" id="{{ pre }}rp-auto" role="switch" aria-checked="{{ 'true' if worker.running else 'false' }}" hx-post="/worker/toggle?where={{ where }}"
+    <button type="button" class="rp-auto" id="rp-auto" role="switch" aria-checked="{{ 'true' if worker.running else 'false' }}" hx-post="/worker/toggle?where=pop"
             hx-target="closest [data-rp-body]" hx-swap="innerHTML" hx-disabled-elt="this"
             {% if worker.running %}hx-confirm="Tắt chạy tự động? Việc đang làm vẫn chạy cho xong; sau đó Reup không tự quét, edit, đăng thêm." data-confirm-ok="Tắt tự động"{% endif %}>Chạy tự động<span class="na-sw" aria-hidden="true"></span></button>
     {% endif %}</div>
@@ -22,7 +21,7 @@
     </div>
     {% if task.stopping %}<span class="pill warn">Đang dừng…</span>
     {% elif task.no_return %}<span class="pill" title="Đã bấm đăng trên nền tảng — chờ biết bài đã lên chưa rồi mới dừng được">Đang bấm đăng</span>
-    {% else %}<button type="button" class="btn sm run-stop" hx-post="/worker/cancel?where={{ where }}" hx-target="closest [data-rp-body]" data-confirm-ok="Dừng"
+    {% else %}<button type="button" class="btn sm run-stop" hx-post="/worker/cancel?where=pop" hx-target="closest [data-rp-body]" data-confirm-ok="Dừng"
         hx-swap="innerHTML" hx-disabled-elt="this"
         hx-confirm="Dừng {{ task.title|lower }}{% if t.page %} ({{ t.page }}){% endif %}? {{ {'edit': 'Video về Đã tải; làm lại thì bước đã xong được dùng lại. ', 'download': 'Video về Tìm thấy, tải lại sau. ', 'upload': 'Video về Chờ duyệt, chưa đăng gì. '}.get(task.kind, '') }}{{ 'Chạy tự động cũng tắt.' if worker.running }}">
         <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9"/></svg>Dừng</button>{% endif %}
@@ -83,7 +82,6 @@
   {% endif %}
 </section>
 {% endfor %}
-{% if not only %}
 <section class="rp-sec rp-sys" aria-labelledby="rp-sys-h">
   <div class="rp-sec-h"><h3 id="rp-sys-h">Hệ thống</h3></div>
   <div class="rp-sys-list">
@@ -91,6 +89,3 @@
     {% if n_updates %}<a class="sb-item sb-alert" href="/settings?upd=1" data-upd-open><span class="dot warn"></span>{{ n_updates }} bản cập nhật</a>{% endif %}
   </div>
 </section>
-{% else %}
-<div class="sb-pop-f"><button type="button" class="btn sm" data-act="run" data-act-app="{{ only }}">Xem tất cả</button></div>
-{% endif %}

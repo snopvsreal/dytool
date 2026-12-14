@@ -799,7 +799,7 @@ mại -> tự thu giọng có đồng ý; card 4 GB không train được (thuê
   `/partials/runcard` 2 s / lần), 1 ô cố định cho Reup · Create · Edit · Giọng nói (+ Cập nhật khi đang tải). Dữ liệu = `web/activity.py` `build()`:
   việc worker (`progress.snapshot`, kind "made" = Create, "Lồng tiếng file" = Giọng nói), hàng chờ Studio, AI nghĩ ý tưởng (tên luồng made-chat),
   `_vs_tasks` / `_vs_jobs`, việc của Edit. **Nguồn việc nền mới: thêm vào activity.py, đừng làm thanh tiến độ riêng.** **Bấm ô = ô chi tiết nổi ngay trên nó** (`#sb-pop`, `__dySbPop`,
-  `/partials/progress?only=<khoá>`: việc đang chạy, gần đây, dừng / tạm dừng / thử lại; người dùng 2026-12-14 hỏi ngay khi thiếu, vì trình edit vốn có); nút
+  `/partials/progress?only=<khoá>` = `_sb_pop.html`, lớp `.sp-*` (vẽ lại 2026-12-15: 1 lề trái, mỗi ý 1 lần, không hiệu ứng quay vì 1,5 s vẽ lại 1 lần): việc đang chạy, gần đây, dừng / tạm dừng / thử lại; người dùng 2026-12-14 hỏi ngay khi thiếu, vì trình edit vốn có); nút
   Xem tất cả = khung Hoạt động (`_progress.html`, mỗi app 1 mục `#act-<khoá>`). Edit tự báo: dytool-edit `src/dytool/embed.ts` -> `POST /host/tasks` (sổ việc `task-registry`),
   thanh riêng của nó bị ẩn khi nhúng. Công tắc Chạy tự động CHỈ ở ô chi tiết Reup (+ khung Hoạt động); nút ở menu Reup đã bỏ (người dùng 2026-12-15), ô Reup ghi "Tự động bật / tắt" lúc rảnh và luôn mở ô chi tiết.
   ĐÃ BỎ: icon `#nav-run`, ô nổi `#nr-pop`, thanh giữa thanh trên `.run-top`, `_runcard*.html`, `_nrpop.html` — ghi chú cũ về chúng là lịch sử.

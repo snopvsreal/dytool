@@ -124,7 +124,8 @@ def build(*, areas: dict, has_edit: bool, worker, task: dict | None, last: dict 
                "Đã dừng" if raw_last["stopped"] else (m.get("error") if m else (last or {}).get("detail")) if bad else raw_last["page"] if not m else "")
     if last:                            # edit / đăng video (app.run_last)
         note(_owner("edit", last["title"]), {"muted": "ok"}.get(last["tone"], last["tone"]), last["head"],
-             " · ".join(x for x in (last["title"], last["page"]) if x), id=last["id"] if last["tone"] == "err" else None, vview=last.get("vview"))
+             " · ".join(x for x in (last["title"], last["page"]) if x), id=last["id"] if last["tone"] == "err" else None, vview=last.get("vview"),
+             detail=last.get("detail"))
     elif raw_last and raw_last["kind"] == "made":
         age, m = now - raw_last["at"], (studio.meta(raw_last["video"]) or {}) if studio is not None else {}
         if m.get("status") == "error" and not raw_last["stopped"] and age < ERR_S:

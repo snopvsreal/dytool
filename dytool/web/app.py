@@ -309,7 +309,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         from . import plan
         from .. import progress
         # thanh trạng thái dưới đáy vẽ sẵn ngay trong trang (khung rỗng rồi mới hỏi /partials/runcard thì chuyển trang bị nháy)
-        if not name.startswith("_") or name in ("_statusbar.html", "_progress.html"):
+        if not name.startswith("_") or name in ("_statusbar.html", "_progress.html", "_sb_pop.html"):
             ctx.setdefault("sysst", sys_ctx()["sys"])
             ctx.setdefault("task", progress.snapshot())
             ctx["acts"] = acts(ctx["task"])
@@ -1965,7 +1965,9 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         """only = khoá 1 app: ô chi tiết trên thanh trạng thái. Khung Hoạt động › Đang chạy: từng app đang làm gì + việc Reup sẽ làm tiếp (tắt Chạy tự động vẫn liệt kê)."""
         from . import plan
         sc = sys_ctx()
-        return render(request, "_progress.html", only=only, colors={p["name"]: p["color"] for p in plan.nav_pages(store)},
+        n = lambda q: store.one(q)["n"]
+        more = {"n_on": n("SELECT COUNT(*) n FROM pages WHERE enabled=1"), "n_review": n("SELECT COUNT(*) n FROM videos WHERE status='review'")} if only else {}
+        return render(request, "_sb_pop.html" if only else "_progress.html", only=only, **more, colors={p["name"]: p["color"] for p in plan.nav_pages(store)},
                       upcoming=worker.upcoming(limit=4 if only else 8), backlog=worker.backlog(), now=time.time(), sysst=sc["sys"],
                       **{k: sc[k] for k in ("health", "todo", "douyin", "dy_logging_in", "n_updates")})
 
@@ -5272,7 +5274,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                 pass
         for n in ("base.html", "_macros.html", "home.html", "queue.html", "page.html", "channels.html", "calendar.html", "accounts.html",
                   "settings.html", "browsers.html", "voicestudio.html", "guide.html", "_statusbar.html",
-                  "_progress.html", "_video_view.html"):
+                  "_progress.html", "_sb_pop.html", "_video_view.html"):
             try:
                 tpl.env.get_template(n)
             except Exception:
