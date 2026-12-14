@@ -66,7 +66,7 @@
         {% if has_edit() %}<a role="menuitem" href="/edit">Dựng video</a>{% endif %}
         <a role="menuitem" href="/voicestudio?tab=dubfile">Lồng tiếng 1 file</a>
         <a role="menuitem" href="/voicestudio?tab=speak">Đọc văn bản thành giọng</a>
-        {% if area_on('make') and cur_app != 'reup' %}<a role="menuitem" href="/made/new">Tạo video toán</a>{% endif %}
+        {% if area_on('make') and cur_app != 'reup' %}<a role="menuitem" href="/made">Tạo video</a>{% endif %}
         {% if area_on('reup') and cur_app != 'make' %}<a role="menuitem" href="/accounts">Thêm kênh</a>{% endif %}
       </div>
     </details>
@@ -102,24 +102,13 @@
 
     {% elif cur_app == 'make' %}
     <p class="nav-sec">Create</p>
-    {{ nav('/made', 'Tổng quan', p == '/made', None,
-           '<path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5.5h4V20"/>') }}
-    {% call nav('/made/ideas', 'Ý tưởng', p.startswith('/made/ideas'), None,
-           '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>') %}
-      {% if made_nav and made_nav.ideas %}<span class="badge">{{ made_nav.ideas }}<span class="sr-only"> ý tưởng chưa dùng</span></span>{% endif %}
-    {% endcall %}
-    {{ nav('/made/new', 'Tạo video', (p.startswith('/made/new') or p.startswith('/made/algebra') or p.startswith('/made/hyper')), None,
+    {{ nav('/made', 'Tạo video', p == '/made' or p.startswith('/made/new') or p.startswith('/made/algebra') or p.startswith('/made/ideas') or p.startswith('/made/settings'), None,
            '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M12 8.5v7M8.5 12h7"/>') }}
-    {% call nav('/made/library', 'Thư viện', p.startswith('/made/library'), None,
+    {% call nav('/made/library', 'Thư viện', p.startswith('/made/library') or p.startswith('/made/p/'), None,
            '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="m10 9 5 3-5 3z"/>') %}
       {% if made_nav and made_nav.err %}<span class="badge err">{{ made_nav.err }}<span class="sr-only"> video lỗi</span></span>
       {% elif made_nav and made_nav.work %}<span class="badge">{{ made_nav.work }}<span class="sr-only"> video đang tạo</span></span>{% endif %}
     {% endcall %}
-    <p class="nav-sec">Nội dung</p>
-    {{ nav('/made/formats', 'Dạng bài', p.startswith('/made/formats'), None,
-           '<path d="M5 19V5h14v14z"/><path d="M8.5 9.5h3M10 8v3M13 10h3M8.5 15h3M13 14l3 3M16 14l-3 3"/>') }}
-    {{ nav('/made/settings', 'Cài đặt video', p.startswith('/made/settings'), None,
-           '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>') }}
     {% endif %}
 
     <p class="nav-sec">Dùng chung</p>

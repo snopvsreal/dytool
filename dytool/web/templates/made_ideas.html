@@ -1,23 +1,23 @@
 {% extends "base.html" %}
 {% block title %}Ý tưởng · Create{% endblock %}
-{% block crumb %}<b>Ý tưởng</b>{% endblock %}
+{% block crumb %}<a href="/made">Tạo video</a> <span aria-hidden="true">/</span> <b>Ý tưởng đã lưu</b>{% endblock %}
 {% block main_class %}fit{% endblock %}
 {% block body %}
 {# dytool Create › Ý tưởng = khung chat với AI CLI (người dùng 2026-12-10 "giao diện giống khung chat như các app AI").
    Trái: trò chuyện mới, Đã lưu, các cuộc trò chuyện · phải: hội thoại + ô soạn (made/chat.py) #}
-<div class="mk-chat-wrap">
-  <aside class="mk-chats" data-keep-scroll="mk-chats">
-    <a class="btn mk-newchat" href="/made/ideas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Trò chuyện mới</a>
+<div class="mk-chat-wrap{{ ' solo' if not chats }}">
+  {% if chats %}<aside class="mk-chats" data-keep-scroll="mk-chats">
+    <a class="btn mk-newchat" href="/made"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Tạo video</a>
     <a class="mk-citem {{ 'on' if view == 'saved' }}" href="/made/ideas?c=saved">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg>
       <span>Ý tưởng đã lưu</span><b class="num">{{ ideas_total }}</b></a>
-    {% if chats %}<p class="mk-chats-h">Trò chuyện</p>{% endif %}
+    {% if chats %}<p class="mk-chats-h">Trò chuyện cũ</p>{% endif %}
     {% for c in chats %}
     <a class="mk-citem {{ 'on' if chat and chat.id == c.id }}" href="/made/ideas?c={{ c.id }}" title="{{ c.title }}">
       <i id="mk-cs-{{ c.id }}" class="mk-cs">{% if c.pending %}<span class="spin" aria-hidden="true"></span>{% endif %}</i>
       <span>{{ c.title }}</span>{% if c.n_ideas %}<b class="num">{{ c.n_ideas }}</b>{% endif %}</a>
     {% endfor %}
-  </aside>
+  </aside>{% endif %}
 
   {% if view == 'saved' %}
   <section class="mk-saved" data-keep-scroll="made-ideas">
@@ -33,20 +33,6 @@
               hx-confirm="Xoá cuộc trò chuyện này? Ý tưởng đã lưu vẫn giữ." data-confirm-ok="Xoá">Xoá</button>
     </div>
     <div class="mk-scroll" id="mk-scroll" data-keep-scroll="mk-chat">{% include "_made_chat.html" %}</div>
-    {% else %}
-    <div class="mk-scroll mk-hello" id="mk-scroll">
-      <h1>Hôm nay làm video gì?</h1>
-      <div class="mk-sugg">
-        {% for t in ["Vì sao trời xanh mà hoàng hôn lại đỏ? Nghĩ 5 câu hỏi kiểu đó",
-                     'Mẹo tính nhẩm khiến người lớn cũng bất ngờ',
-                     "Chuyện lạ lịch sử Việt Nam kể trong 45 giây",
-                     "Đoán con vật qua 3 manh mối, càng về sau càng dễ",
-                     "Toán đố bối cảnh đi chợ Tết, có cái bẫy bất ngờ",
-                     "Nhận lương xong tiền đi đâu? Video biểu đồ dễ hiểu"] %}
-        <button type="button" class="mk-sugg-b" data-sugg="{{ t }}">{{ t }}</button>
-        {% endfor %}
-      </div>
-    </div>
     {% endif %}
     <form class="mk-compose" id="mk-compose" hx-post="/made/ideas/send"
           {% if chat %}hx-target="#mk-msgs" hx-swap="outerHTML"{% else %}hx-swap="none"{% endif %}

@@ -1,58 +1,61 @@
 {% extends "base.html" %}
-{% block title %}Tổng quan · Create{% endblock %}
-{% block crumb %}<b>Tổng quan</b>{% endblock %}
-{% block main_class %}fit{% endblock %}
+{% block title %}Tạo video · Create{% endblock %}
+{% block crumb %}<b>Tạo video</b>{% endblock %}
+{% block main_class %}mk-start{% endblock %}
 {% block body %}
-{# dytool Create › Tổng quan (người dùng 2026-12-10 "thiết kế cả mục Create") — số liệu, đang tạo, video mới, ý tưởng hay #}
-<div class="head mk-head"><div><h1>Tổng quan</h1></div>
-  <div class="row">
-    <a class="btn primary" href="/made/new">Tạo video</a>
+{# Trang đầu dytool Create: 1 ô nhập -> dự án /made/p/<id>; mẫu (cách kể / dạng toán); dự án gần đây #}
+<h1>Hôm nay làm video gì?</h1>
+<form class="ask" id="ask" hx-post="/made/start" hx-swap="none" hx-disabled-elt="find .ask-go, find .ask-talk">
+  <label class="sr-only" for="ask-t">Chủ đề video</label>
+  <textarea id="ask-t" name="text" rows="3" maxlength="2000" required placeholder="Gõ chủ đề hoặc dán đề toán">{{ topic }}</textarea>
+  <input type="hidden" name="way" id="ask-way">
+  <div class="ask-bar">
+    <button type="button" class="pj-tag" id="ask-tag" hidden title="Bỏ chọn mẫu"></button>
+    <select name="secs" aria-label="Độ dài">{% for k, n in lengths.items() %}<option value="{{ k }}" {{ 'selected' if k == 45 }}>{{ n }}</option>{% endfor %}</select>
+    <select name="look" aria-label="Phong cách hình">{% for k, n in looks.items() %}<option value="{{ k }}">{{ n if k else 'Phong cách' }}</option>{% endfor %}</select>
+    {% if provs|length > 1 %}<select name="provider" aria-label="AI">{% for p in provs %}<option value="{{ p.key }}" {{ 'selected' if p.active }}>{{ p.name }}</option>{% endfor %}</select>{% endif %}
+    <span class="ask-sp"></span>
+    {% if not provs %}<a class="btn sm" href="/accounts#ai">Đăng nhập AI</a>{% endif %}
+    <button class="btn sm ask-talk" type="submit" name="go" value="talk" {% if not provs %}disabled title="Chưa đăng nhập AI nào"{% endif %}>Nghĩ ý tưởng</button>
+    <button class="btn sm primary ask-go" type="submit" name="go" value="write" {% if not provs %}disabled title="Chưa đăng nhập AI nào"{% endif %}>Soạn kịch bản</button>
   </div>
+</form>
+{% include "_made_hyper_setup.html" %}
+
+<div class="mk-sec-h"><h2>Bắt đầu từ mẫu</h2></div>
+<div class="tpl">
+  <button type="button" data-way="clue" data-ph="Con gì có tới 3 trái tim?"><span class="tp tp-clue"><b>Con gì<br>có 3 tim?</b><small>Manh mối 1/3</small></span>Manh mối</button>
+  <button type="button" data-way="ab" data-ph="Đi bộ 30 phút hay chạy 10 phút tốt hơn?"><span class="tp tp-ab"><b>A</b><i></i><b>B</b></span>A hay B</button>
+  <button type="button" data-way="explain" data-ph="Vì sao trời xanh mà hoàng hôn lại đỏ?"><span class="tp tp-ex"><svg viewBox="0 0 90 160" aria-hidden="true"><circle cx="45" cy="62" r="17"/><path d="M45 30v9M45 85v9M13 62h9M68 62h9M22 39l7 7M61 78l7 7M68 39l-7 7M29 78l-7 7M12 122h66M24 132h42"/></svg></span>Giải thích</button>
+  <button type="button" data-way="wrong" data-ph="Ai cũng tin dơi bị mù, thật ra thì sao?"><span class="tp tp-wr"><b>Dơi bị mù</b><em>SAI</em></span>Tìm chỗ sai</button>
+  <button type="button" data-way="story" data-ph="Chuyện chiếc xe đạp đầu tiên về làng"><span class="tp tp-st"><b>Ngày xưa,<br>ở một<br>ngôi làng…</b></span>Kể chuyện</button>
+  {% for k, n in [('seq', 'Quy luật số'), ('mental', 'Tính nhẩm'), ('shapes', 'Hình khối'), ('word', 'Toán đố'), ('algebra', 'Giải toán')] %}
+  <a href="{{ '/made/algebra' if k == 'algebra' else '/made/new?f=' ~ k }}"><span class="tp"><img src="/made/sample/{{ k }}/{{ (math[k].kinds|list|first) or '_' }}.jpg" alt="" loading="lazy"></span>{{ n }}</a>
+  {% endfor %}
 </div>
-<div class="mk-stats">
-  <a href="/made/library?st=done"><b class="num">{{ n_done }}</b><span>Video đã tạo</span></a>
-  <a href="/made/library?st=work"><b class="num">{{ working|length }}</b><span>Đang tạo / chờ</span></a>
-  <a href="/made/ideas"><b class="num">{{ n_new_ideas }}</b><span>Ý tưởng chưa dùng</span></a>
-  <a href="/made/library?st=error" class="{{ 'bad' if n_err }}"><b class="num">{{ n_err }}</b><span>Lỗi</span></a>
-</div>
-<div class="fit-fill-row mk-home">
-  <section class="mk-col" data-keep-scroll="mk-home-l">
-    {% include "_made_working.html" %}
-    <div class="mk-sec-h"><h2>Video mới</h2>{% if recent %}<a href="/made/library">Thư viện</a>{% endif %}</div>
-    {% if recent %}
-    <div class="mk-grid">
-      {% for m in recent %}
-      <a class="mk-tile" href="/made/library?v={{ m.id }}" title="{{ (m.idea.title if m.idea) or m.name }}">
-        <img src="/made/{{ m.id }}/file/cover.jpg?t={{ m.updated|int }}" alt="" loading="lazy">
-        <span class="mk-tile-t">{{ (m.idea.title if m.idea) or m.name }}</span>
-        <span class="mk-tile-s">{{ formats.get(m.format or 'seq', {}).name }}{% if m.duration %} · {{ m.duration|round|int }} s{% endif %}</span>
-      </a>
-      {% endfor %}
-    </div>
-    {% else %}
-    <div class="mk-empty"><b>Chưa có video nào</b><a class="btn primary" href="/made/new">Tạo video đầu tiên</a></div>
-    {% endif %}
-  </section>
-  <aside class="mk-col mk-side" data-keep-scroll="mk-home-r">
-    <div class="mk-sec-h"><h2>Ý tưởng hay</h2><a href="/made/ideas">Tất cả</a></div>
-    {% for x in top_ideas %}
-    <div class="mk-idea">
-      <div><b>{{ x.title }}</b>
-        <span>{{ formats[x.format].name }}{% if x.score %} · {{ x.score }}/10{% endif %}</span></div>
-      <form hx-post="/made/ideas/{{ x.id }}/make" hx-swap="none"><input type="hidden" name="where" value="home">
-        <button class="btn sm" type="submit">Tạo</button></form>
-    </div>
-    {% else %}
-    <div class="mk-empty sm"><b>Chưa có ý tưởng</b><a class="btn sm" href="/made/ideas">Nghĩ ý tưởng</a></div>
-    {% endfor %}
-    <div class="mk-sec-h"><h2>Dạng bài</h2><a href="/made/formats">Xem mẫu</a></div>
-    {% for fk, f in formats.items() if fk not in ('new', 'hyper') %}
-    <a class="mk-frow" href="/made/new?f={{ fk }}">
-      <img src="/made/sample/{{ fk }}/{{ (f.kinds|list|first) or '_' }}.jpg" alt="" loading="lazy">
-      <span><b>{{ f.name }}</b><small>{{ f.kinds|length or 3 }} kiểu · {{ by_fmt.get(fk, 0) }} video</small></span>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
-    </a>
-    {% endfor %}
-  </aside>
-</div>
+
+<div class="mk-sec-h"><h2>Gần đây</h2>
+  <span class="rec-l">{% if n_ideas %}<a href="/made/ideas">Ý tưởng đã lưu <span class="num">{{ n_ideas }}</span></a>{% endif %}
+  <a href="/made/settings">Cài đặt video</a> <a href="/made/library">Thư viện</a></span></div>
+{% include "_made_recent.html" %}
+<script>
+(() => {
+  const f = document.getElementById('ask'), t = document.getElementById('ask-t'), way = document.getElementById('ask-way'), tag = document.getElementById('ask-tag');
+  if (!f || f.dataset.on) return;
+  f.dataset.on = '1';
+  const ph = t.placeholder, cards = [...document.querySelectorAll('.tpl [data-way]')];
+  const pick = (b) => {
+    way.value = b ? b.dataset.way : ''; tag.hidden = !b; t.placeholder = b ? b.dataset.ph : ph;
+    if (b) tag.textContent = b.lastChild.textContent.trim() + ' ×';
+    cards.forEach(x => x.setAttribute('aria-pressed', x === b));
+    t.focus();
+  };
+  cards.forEach(b => b.addEventListener('click', () => pick(way.value === b.dataset.way ? null : b)));
+  tag.addEventListener('click', () => pick(null));
+  t.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && t.value.trim()) { e.preventDefault(); f.requestSubmit(f.querySelector('.ask-go')); }
+  });
+  if (innerWidth > 900) t.focus({preventScroll: true});
+})();
+</script>
 {% endblock %}

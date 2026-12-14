@@ -1,0 +1,161 @@
+{# Các mảnh của màn dự án (project_routes.py). Trang vẽ lần đầu và lượt cập nhật dùng CHUNG macro này; oob = thay mảnh tại chỗ #}
+
+{% macro msgs(c, oob=False) %}
+<div id="pj-msgs" class="pj-msgs" data-sig="{{ c.sig.msgs }}" aria-live="polite" {% if oob %}hx-swap-oob="true"{% endif %}>
+  {% set idx = {} %}{% for x in (c.sc.scenes if c.sc else []) %}{% set _ = idx.update({x.id: loop.index}) %}{% endfor %}
+  {% for x in c.msgs %}
+  {% if x.role == 'user' %}
+  <div class="pj-me">{% if x.scene %}<span class="pj-tag">{{ 'Cảnh ' ~ idx[x.scene] if x.scene in idx else 'Cảnh đã xoá' }}</span> {% endif %}{{ x.text }}</div>
+  {% else %}
+  <div class="pj-ai">
+    {% if x.state == 'pending' %}<p class="pj-think"><span class="spin" aria-hidden="true"></span>Đang nghĩ <span class="num" data-tick="{{ (c.now - x.at)|int }}"></span></p>
+    {% else %}
+    <p {% if x.state == 'error' and x.text != 'Đã dừng.' %}class="err"{% endif %}>{{ x.text }}</p>
+    {% if x.state == 'error' and loop.last %}<button type="button" class="btn sm" hx-post="/made/p/{{ c.m.id }}/retry" hx-target="#pj-act" hx-swap="outerHTML" {{ 'disabled' if c.busy }}>Thử lại</button>{% endif %}
+    {% for i in x.ideas or [] %}
+    <div class="pj-idea">
+      <button type="button" class="pj-idea-go" hx-post="/made/p/{{ c.m.id }}/idea/{{ i.iid }}/use" hx-target="#pj-act" hx-swap="outerHTML"
+              {{ 'disabled' if c.busy }} title="Soạn kịch bản từ ý này"><b>{{ i.title }}</b>{% if i.desc or i.angle %}<span>{{ i.desc or i.angle }}</span>{% endif %}</button>
+      <button type="button" class="pj-keep" hx-post="/made/p/{{ c.m.id }}/idea/{{ i.iid }}/save" hx-target="#pj-act" hx-swap="outerHTML" aria-label="Lưu ý tưởng" title="Lưu ý tưởng"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 4.5h10v15l-5-3.5-5 3.5z"/></svg></button>
+    </div>
+    {% endfor %}
+    {% endif %}
+  </div>
+  {% endif %}
+  {% endfor %}
+  {% if c.m.status == 'writing' %}
+  <div class="pj-ai"><p class="pj-think"><span class="spin" aria-hidden="true"></span>Đang soạn kịch bản <span class="num" data-tick="{{ (c.now - (c.m.writing_at or c.now))|int }}"></span></p></div>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro mid(c, formats, levels, oob=False) %}
+{% set m, sc = c.m, c.sc %}
+<section id="pj-mid" class="pj-mid" data-sig="{{ c.sig.mid }}" data-rev="{{ m.rev or 0 }}" {% if c.busy %}data-locked{% endif %} {% if oob %}hx-swap-oob="true"{% endif %}>
+{% if not c.hy %}
+  <div class="pj-bar"><b>Bài toán</b>{% if m.level %}<span class="pj-bar-r">{{ levels.get(m.level, '') }}</span>{% endif %}</div>
+  <div class="pj-scroll pj-math" data-keep-scroll="pj-mid">
+    <dl>
+      <dt>Dạng</dt><dd>{{ formats.get(m.format or 'seq', {}).name }}{% if m.name %} · {{ m.name }}{% endif %}</dd>
+      {% if m.idea %}<dt>Ý tưởng</dt><dd>{{ m.idea.title }}</dd>{% endif %}
+      <dt>Đề</dt><dd class="num">{% if m.summary %}{{ m.summary }}{% elif m.terms %}{{ m.terms[:-1]|join(', ') }}, ?{% else %}Chưa sinh{% endif %}</dd>
+      {% if m.answer is defined and m.answer is not none %}<dt>Đáp án</dt><dd class="num"><b>{{ m.answer }}</b></dd>{% endif %}
+      {% if m.rule %}<dt>{{ 'Bẫy' if m.format == 'algebra' else 'Cách giải' }}</dt><dd>{{ m.rule }}</dd>{% endif %}
+      {% if m.code %}<dt>Mã đề</dt><dd class="num">{{ m.code }}</dd>{% endif %}
+      {% if m.voice %}<dt>Giọng</dt><dd>{{ m.voice }}</dd>{% endif %}
+    </dl>
+    {% if m.format == 'algebra' and (m.code or m.summary) %}<a class="btn" href="/made/algebra?{{ ('code=' ~ m.code|urlencode) if m.code else ('q=' ~ m.summary|urlencode) }}">Sửa đề này</a>{% endif %}
+  </div>
+{% elif not sc %}
+  <div class="pj-bar"><b>Kịch bản</b></div>
+  <div class="pj-none">{% if m.status == 'writing' %}<span class="spin" aria-hidden="true"></span><span>Đang soạn kịch bản</span>
+    {% else %}<button type="button" class="btn {{ '' if c.msgs and c.msgs[-1].ideas else 'primary' }}" hx-post="/made/p/{{ m.id }}/write" hx-target="#pj-act" hx-swap="outerHTML" {{ 'disabled' if c.busy }}>Soạn kịch bản</button>{% endif %}</div>
+{% else %}
+  <div class="pj-bar" role="tablist">
+    <button type="button" role="tab" data-pj-tab="sc">Kịch bản</button>
+    <button type="button" role="tab" data-pj-tab="facts">Dữ kiện{% if c.facts %} <span class="num">{{ c.facts|length }}</span>{% endif %}</button>
+    <button type="button" role="tab" data-pj-tab="set">Cài đặt</button>
+    <span class="pj-bar-r num" id="pj-est">{{ sc.scenes|length }} cảnh · {{ c.secs }} giây</span>
+  </div>
+  <div class="pj-scroll" data-pj-panel="sc" data-keep-scroll="pj-mid">
+    <ol class="pj-scenes" id="pj-scenes">
+      {% for x in sc.scenes %}
+      <li class="pj-scene" data-id="{{ x.id }}">
+        <button type="button" class="pj-th" data-pj-pick>{% if c.has_thumbs and x.id in c.tm %}<img src="/made/{{ m.id }}/file/thumbs/{{ x.id }}.jpg?v={{ m.ver or 0 }}" alt="">{% endif %}<span class="num">{{ loop.index }}</span></button>
+        <div class="pj-txt">
+          <textarea data-k="say" rows="1" maxlength="400" aria-label="Lời đọc" {{ 'readonly' if c.busy }}>{{ x.say }}</textarea>
+          <textarea data-k="show" rows="1" maxlength="600" aria-label="Hình" placeholder="Hình trong cảnh này" {{ 'readonly' if c.busy }}>{{ x.show }}</textarea>
+        </div>
+        <button type="button" class="pj-x" data-pj-del aria-label="Xoá cảnh" title="Xoá cảnh" {{ 'disabled' if c.busy }}><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      </li>
+      {% endfor %}
+    </ol>
+    <button type="button" class="btn sm pj-add" data-pj-add {{ 'disabled' if c.busy }}>Thêm cảnh</button>
+  </div>
+  <div class="pj-scroll" data-pj-panel="facts" data-keep-scroll="pj-facts">
+    {% if c.facts %}<ul class="hy-facts">
+      {% for f in c.facts %}<li><p>{{ f.claim }}</p>
+        <div>{% if f.url %}<a href="{{ f.url }}" rel="noreferrer" title="{{ f.label }}">{{ f.label }}</a>{% elif f.label %}<span>{{ f.label }}</span>{% endif %}
+          {% if not f.sure %}<span class="pill warn">Chưa chắc</span>{% endif %}</div></li>{% endfor %}
+    </ul>{% else %}<p class="made-empty">Không có dữ kiện cần kiểm</p>{% endif %}
+  </div>
+  <div class="pj-scroll pj-set" data-pj-panel="set">
+    <label>Tiêu đề<input type="text" data-k="title" maxlength="120" value="{{ sc.title }}" {{ 'readonly' if c.busy }}></label>
+    <label>Phong cách hình<select data-k="look" {{ 'disabled' if c.busy }}>{% for k, n in c.looks.items() %}<option value="{{ k }}" {{ 'selected' if k == (sc.look or '') }}>{{ n }}</option>{% endfor %}</select></label>
+    {% if c.provs %}<label>AI<select name="provider" hx-post="/made/p/{{ m.id }}/provider" hx-trigger="change" hx-target="#pj-act" hx-swap="outerHTML">
+      {% for p in c.provs %}<option value="{{ p.key }}" {{ 'selected' if p.key == ((m.ask or {}).provider or c.active) }}>{{ p.name }}</option>{% endfor %}</select></label>{% endif %}
+    <a href="/made/settings">Giọng đọc, chữ in mờ, phụ đề</a>
+  </div>
+{% endif %}
+</section>
+{% endmacro %}
+
+{% macro menu(c, oob=False) %}
+{% set m = c.m %}
+  <div id="pj-menu" class="pj-oh" data-sig="{{ c.sig.menu }}" {% if oob %}hx-swap-oob="true"{% endif %}>
+    {% if m.vers and m.vers|length %}
+    <details class="pj-more"><summary class="btn sm">Bản {{ m.ver }}<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="m3.5 6 4.5 4.5L12.5 6"/></svg></summary>
+      <div class="pj-pop" role="menu">{% for v in m.vers|reverse %}
+        <button type="button" role="menuitem" {% if v.n == m.ver %}aria-current="true"{% endif %} {{ 'disabled' if c.busy or v.n == m.ver }} data-pj-go="v{{ v.n }}" hx-post="/made/p/{{ m.id }}/restore/{{ v.n }}" hx-trigger="go" hx-target="#pj-act" hx-swap="outerHTML"
+                {% if c.dirty %}hx-confirm="Về bản {{ v.n }} và bỏ các sửa chưa dựng?" data-confirm-ok="Về bản {{ v.n }}"{% endif %}>
+          <b>Bản {{ v.n }}</b><span>{{ v.label or vnt(v.at, '%H:%M · %d/%m') }}</span></button>{% endfor %}</div></details>
+    {% endif %}
+    <details class="pj-more pj-menu"><summary class="btn sm" aria-label="Thao tác khác" title="Thao tác khác"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18" cy="12" r="1"/></svg></summary>
+      <div class="pj-pop" role="menu">
+        <button type="button" role="menuitem" {{ 'disabled' if not c.video }} data-save-post="/made/{{ m.id }}/save-file?what=cover" data-save-get="/made/{{ m.id }}/file/cover.jpg?dl=1">Lưu ảnh cover…</button>
+        <button type="button" role="menuitem" data-pj-go="fresh" hx-post="/made/p/{{ m.id }}/build" hx-vals='{"fresh": 1}' hx-trigger="go" hx-target="#pj-act" hx-swap="outerHTML" {{ 'disabled' if c.busy or (c.hy and not c.video) }}>{{ 'Vẽ lại từ đầu' if c.hy else 'Tạo lại cùng đề' }}</button>
+        <button type="button" role="menuitem" class="danger" hx-post="/made/{{ m.id }}/delete?back=lib" hx-swap="none" hx-confirm="Xoá dự án này và mọi bản video của nó?" data-confirm-ok="Xoá" {{ 'disabled' if m.status == 'running' }}>Xoá dự án</button>
+      </div></details>
+  </div>
+{% endmacro %}
+
+{% macro vid(c, oob=False) %}
+{% set m = c.m %}
+<div id="pj-vid" class="pj-vid" data-sig="{{ c.sig.vid }}" {% if oob %}hx-swap-oob="true"{% endif %}>
+  <div class="pj-frame">
+    {% if c.video %}<video src="/made/{{ m.id }}/file/video.mp4?{{ ('v=' ~ m.ver) if m.ver else ('t=' ~ (m.size or 0)) }}" poster="/made/{{ m.id }}/file/cover.jpg?t={{ m.size or 0 }}" preload="metadata" playsinline></video>
+    {% else %}<div class="pj-blank">{% if c.working %}<span class="spin" aria-hidden="true"></span>{% else %}Chưa có video{% endif %}</div>{% endif %}
+  </div>
+  <div class="pj-ctl">
+    <button type="button" data-pj-play aria-label="Phát" {{ 'disabled' if not c.video }}><svg class="i-play" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg><svg class="i-pause" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8.5 6v12M15.5 6v12"/></svg></button>
+    <div class="pj-ticks" data-total="{{ m.duration or 0 }}">{% if c.video %}
+      {% for id, t in c.tm.items() %}<button type="button" data-pj-at="{{ t[0] }}" data-end="{{ t[1] }}" data-scene="{{ id }}" style="flex-grow: {{ [t[1] - t[0], 0.3]|max }}" aria-label="Cảnh {{ loop.index }}"><i></i></button>
+      {% else %}<button type="button" data-pj-at="0" data-end="{{ m.duration or 1 }}" style="flex-grow: 1" aria-label="Tua"><i></i></button>{% endfor %}{% endif %}</div>
+    <span class="num" data-pj-time>{{ '0:00 / %d:%02d'|format((m.duration or 0)|int // 60, (m.duration or 0)|int % 60) if c.video else '0:00' }}</span>
+  </div>
+</div>
+{% endmacro %}
+
+{% macro cap(c, oob=False) %}
+<form id="pj-cap" class="pj-cap" data-sig="{{ c.sig.cap }}" hx-post="/made/{{ c.m.id }}/caption" hx-trigger="change from:find textarea" hx-swap="none" {% if oob %}hx-swap-oob="true"{% endif %}>
+  <label class="sr-only" for="pj-cap-t">Caption</label>
+  <textarea id="pj-cap-t" name="caption" rows="3" maxlength="2200" placeholder="Caption" {{ 'readonly' if c.talking or c.m.status == 'writing' }}>{{ c.m.caption or '' }}</textarea>
+</form>
+{% endmacro %}
+
+{% macro act(c, has_edit) %}
+{% set m = c.m %}
+<div id="pj-act" class="pj-act" {% if c.busy %}data-busy hx-get="/made/p/{{ m.id }}/state" hx-trigger="every 2s[!document.hidden]" hx-swap="outerHTML"{% endif %}>
+  <div class="pj-st">
+  {% if m.status == 'queued' %}<span class="spin" aria-hidden="true"></span><span>Chờ tới lượt dựng</span>
+  {% elif m.status == 'running' %}<span class="spin" aria-hidden="true"></span>
+    <span class="pj-st-t">{% if c.task and c.task.stopping %}Đang dừng{% elif c.task and c.task.stages and c.task.stage_at >= 0 %}{{ c.task.stages[c.task.stage_at].name }} · {{ c.task.stage_at + 1 }}/{{ c.task.stages|length }}{% else %}Đang dựng{% endif %}</span>
+    {% if c.task %}<span class="num" data-tick="{{ c.task.elapsed|int }}"></span>
+    <button type="button" class="btn sm" hx-post="/worker/cancel" hx-swap="none" {{ 'disabled' if c.task.stopping }}>Dừng</button>{% endif %}
+  {% elif m.status == 'error' and not c.hy %}<span class="err">{{ m.error }}</span>
+  {% elif c.dirty and not c.busy %}<i class="pj-dot" aria-hidden="true"></i><span>Kịch bản đã đổi so với video</span>
+  {% endif %}</div>
+  {% if c.hf and not c.hf.installed %}{% with hf = c.hf %}{% include "_made_hyper_setup.html" %}{% endwith %}{% endif %}
+  <div class="pj-go">
+    {% if c.hy %}
+    <button type="button" class="btn {{ 'primary' if c.dirty or not c.video }}" data-pj-go="build" hx-post="/made/p/{{ m.id }}/build" hx-trigger="go" hx-target="#pj-act" hx-swap="outerHTML"
+            {% if not c.sc %}disabled title="Chưa có kịch bản"{% elif c.busy %}disabled title="Đang làm việc trước"{% elif not c.hf.installed %}disabled title="Chưa cài HyperFrames"{% endif %}>{{ 'Dựng lại' if c.video else 'Dựng video' }}</button>
+    {% elif m.status == 'error' %}
+    <button type="button" class="btn primary" hx-post="/made/p/{{ m.id }}/build" hx-target="#pj-act" hx-swap="outerHTML">Tạo lại</button>
+    {% endif %}
+    <button type="button" class="btn {{ 'primary' if c.video and not c.dirty }}" {% if not c.video %}disabled title="Chưa có video"{% endif %}
+            data-save-post="/made/{{ m.id }}/save-file" data-save-get="/made/{{ m.id }}/file/video.mp4?dl=1">Lưu video…</button>
+    {% if has_edit %}<button type="button" class="btn" hx-post="/made/{{ m.id }}/edit-app" hx-swap="none" {% if m.status != 'done' or not c.video %}disabled title="{{ 'Đang làm việc trước' if c.busy else 'Chưa có video' }}"{% endif %}>Mở trong Edit</button>{% endif %}
+  </div>
+</div>
+{% endmacro %}

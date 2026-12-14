@@ -1,24 +1,12 @@
-{# Danh sách video tự tạo — có video đang chờ / đang tạo thì tự hỏi lại 3 s / lần #}
-<div id="made-list" class="made-list" data-sel="{{ sel_id }}" data-qs="{{ qs }}"
-     {% if busy %}hx-get="/made/list?{{ qs }}" hx-trigger="every 3s[!document.hidden]" hx-swap="outerHTML"
-     hx-vals='js:{sel: document.getElementById("made-list")?.dataset.sel || ""}'{% endif %}>
+{# Lưới dự án ở Thư viện — có việc đang chờ / đang làm thì tự hỏi lại 3 s / lần #}
+<div id="made-list" class="lib" {% if busy %}hx-get="/made/list?{{ qs }}" hx-trigger="every 3s[!document.hidden]" hx-swap="outerHTML"{% endif %}>
   {% for m in items %}
-    {% set st = ST.get(m.status, ('', 'off')) %}
-    <button type="button" class="made-card {{ 'on' if m.id == sel_id }}" data-id="{{ m.id }}"
-            hx-get="/made/{{ m.id }}" hx-target="#made-detail">
-      <span class="made-thumb">
-        {% if m.status == 'done' %}<img src="/made/{{ m.id }}/file/cover.jpg?t={{ m.updated|int }}" alt="" loading="lazy">
-        {% elif m.status == 'running' %}<span class="spin" aria-hidden="true"></span>
-        {% endif %}
-      </span>
-      <span class="made-info">
-        <b>{{ (m.idea.title if m.idea) or m.name or (formats.get(m.format or 'seq', {}).name) or 'Đề ngẫu nhiên' }}</b>
-        <span class="num">{% if m.summary %}{{ m.summary }}{% elif m.terms %}{{ m.terms[:-1]|join(', ') }}, ?{% else %}{{ formats.get(m.format or 'seq', {}).name or '—' }}{% endif %}</span>
-        <span class="pill {{ st[1] }}">{{ st[0] }}{% if m.status == 'done' and m.duration %} · {{ m.duration|round|int }} s{% endif %}</span>
-        {% if m.status == 'error' %}<span class="made-err">{{ m.error }}</span>{% endif %}
-      </span>
-    </button>
-  {% else %}
-    <p class="made-empty">Không có video nào</p>
-  {% endfor %}
+  {% set st = ST.get(m.status, ('', 'off')) %}
+  <a class="lib-i" href="/made/p/{{ m.id }}">
+    <span class="lib-c">{% if m.size %}<img src="/made/{{ m.id }}/file/cover.jpg?t={{ m.size }}" alt="" loading="lazy">{% else %}<span>{{ m.name or 'Đề ngẫu nhiên' }}</span>{% endif %}
+      {% if m.duration %}<small class="num">{{ '%d:%02d'|format(m.duration|int // 60, m.duration|int % 60) }}</small>{% endif %}</span>
+    <b>{{ (m.idea.title if m.idea) or m.name or 'Đề ngẫu nhiên' }}</b>
+    {% if m.status == 'done' %}<span>{{ formats.get(m.format or 'seq', {}).name }}</span>{% else %}<span class="pill {{ st[1] }}">{{ st[0] }}</span>{% endif %}
+  </a>
+  {% else %}<p class="made-empty">Không có video nào</p>{% endfor %}
 </div>

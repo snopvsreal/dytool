@@ -3,7 +3,7 @@
 Người dùng 2026-12-15: "hyperframes này hay, tôi muốn nó thành 1 phần của create" + "không bỏ chức năng bằng python" ->
 dạng "hyper" đứng CẠNH các dạng toán (formats.py, algebra/), không thay gì của chúng.
 
-Đường đi: mô tả -> `write_script` (AI soạn lời từng cảnh, người dùng sửa ở /made/hyper) -> giọng OmniVoice -> `author` (AI viết
+Đường đi: mô tả -> `write_script` (AI soạn lời từng cảnh, người dùng sửa ở /made/p/<mã>) -> giọng OmniVoice -> `author` (AI viết
 HTML + chuyển động) -> `check` (HyperFrames tự soi) -> AI sửa -> `render`. Sửa sau: `revise` (nói bằng lời) -> dựng lại.
 
 - AI chỉ viết 4 phần (nền, từng cảnh, CSS, JS); khung trang, font, giọng, phụ đề, mốc giờ do `assemble` ghép. Mốc giờ nằm ở
@@ -233,14 +233,22 @@ def _json_block(text: str) -> dict:
 
 
 def clean_script(d: dict) -> dict:
-    """Chuẩn hoá kịch bản (từ AI hoặc từ form): bỏ cảnh trống, đánh số lại, cắt độ dài."""
+    """Chuẩn hoá kịch bản (từ AI hoặc từ form): bỏ cảnh trống, cắt độ dài. Mã cảnh giữ cố định; cảnh mới nhận mã chưa từng dùng
+    ("last" = số lớn nhất đã cấp): xoá rồi thêm cảnh không lấy nhầm hình của cảnh cũ."""
     txt = lambda v, n: " ".join(str(v or "").split())[:n]        # noqa: E731
-    scenes = [{"say": txt(x.get("say"), 400), "show": txt(x.get("show"), 600)} for x in (d.get("scenes") or []) if isinstance(x, dict)]
-    scenes = [x for x in scenes if x["say"]][:24]
+    scenes = [{"id": str(x.get("id") or ""), "say": txt(x.get("say"), 400), "show": txt(x.get("show"), 600)} for x in (d.get("scenes") or []) if isinstance(x, dict)]
+    scenes = [x for x in scenes if x["say"]][:MAX_SCENES]
+    last = max([int(d.get("last") or 0)] + [int(x["id"][1:]) for x in scenes if re.fullmatch(r"s\d{1,4}", x["id"])])
+    seen: set = set()
+    for x in scenes:
+        if not re.fullmatch(r"s\d{1,4}", x["id"]) or x["id"] in seen:
+            last += 1
+            x["id"] = f"s{last}"
+        seen.add(x["id"])
     facts = [{"claim": txt(f.get("claim"), 240), "source": txt(f.get("source"), 400), "sure": bool(f.get("sure", True))}
              for f in (d.get("facts") or []) if isinstance(f, dict) and f.get("claim")][:12]
     return {"title": txt(d.get("title"), 120), "way": d.get("way") if d.get("way") in WAYS else "",
-            "scenes": [dict(x, id=f"s{i + 1}") for i, x in enumerate(scenes)], "facts": facts, "caption": txt(d.get("caption"), 600)}
+            "scenes": scenes, "last": last, "facts": facts, "caption": txt(d.get("caption"), 600)}
 
 
 def syllables(text: str) -> int:
@@ -510,8 +518,10 @@ KỊCH BẢN ({tm['total']:.0f} giây):
     return parse_parts(ai.ask(prompt, provider, timeout=1200), [s["id"] for s in tm["scenes"]])
 
 
-def revise(sc: dict, tm: dict, parts: dict, want: str, provider: str | None = None, images: list[Path] | None = None) -> dict:
-    """Sửa phần hình theo yêu cầu (người dùng nói, hoặc danh sách lỗi soi được). AI trả lại phần nào đổi thì thay phần đó."""
+def revise(sc: dict, tm: dict, parts: dict, want: str, provider: str | None = None, images: list[Path] | None = None,
+           scene: str = "") -> dict:
+    """Sửa phần hình theo yêu cầu (người dùng nói, hoặc danh sách lỗi soi được). AI trả lại phần nào đổi thì thay phần đó.
+    scene = chỉ nhận HTML mới của cảnh này (người dùng chọn 1 cảnh rồi mới bảo sửa)."""
     from .. import ai
     ids = [s["id"] for s in tm["scenes"]]
     prompt = f"""Đây là phần hình của video dọc "{sc['title']}" (HTML / SVG / CSS + GSAP). Sửa đúng theo yêu cầu, giữ nguyên những gì không được nhắc tới.
@@ -532,19 +542,25 @@ bằng "=== END". Không lời giải thích, không ```. Không có gì cần s
     txt = ai.ask(prompt, provider, timeout=1200, images=images)
     if re.fullmatch(r"\W*OK\W*", txt.strip(), re.I):
         return parts
-    got: dict = {"BACKGROUND": parts["BACKGROUND"], "CSS": parts["CSS"], "JS": parts["JS"], "scenes": dict(parts["scenes"])}
+    got: dict = {"BACKGROUND": parts["BACKGROUND"], "CSS": parts["CSS"], "JS": parts["JS"],
+                 "scenes": {i: parts["scenes"].get(i, "") for i in ids}}
     n = 0
     for m in re.finditer(r"^===\s*(BACKGROUND|CSS|JS|SCENE\s+(s\d+))\s*=*\s*$\n(.*?)(?=^===\s*(?:BACKGROUND|CSS|JS|SCENE|END)\b|\Z)", txt, re.S | re.M):
         body = re.sub(r"^\s*```\w*\s*\n|\n\s*```\s*$", "", m.group(3).strip("\n")).strip()
         if m.group(2):
-            if m.group(2) not in ids:
+            if m.group(2) not in ids or (scene and m.group(2) != scene):
                 continue
             got["scenes"][m.group(2)] = body
+        elif scene and m.group(1) == "BACKGROUND":           # nền dùng chung mọi cảnh
+            continue
         else:
             got[m.group(1)] = body
         n += 1
     if not n:
         raise HyperError("AI trả lời không đúng dạng — thử lại")
+    empty = [i for i in ids if not got["scenes"][i]]
+    if empty:
+        raise HyperError("AI chưa vẽ cảnh " + ", ".join(empty))
     return _clean(got)
 
 
@@ -569,6 +585,48 @@ def look_key(sc: dict) -> str:
     """Dấu nhận biết phần HÌNH của kịch bản: chỉ đổi lời đọc thì giữ hình cũ, không gọi AI vẽ lại."""
     import hashlib
     return hashlib.md5(json.dumps([sc.get("look") or "", [x["show"] for x in sc["scenes"]]], ensure_ascii=False).encode()).hexdigest()
+
+
+def swap_in(tmp: Path, dst: Path) -> None:
+    """tmp.replace(dst), thử lại vài giây: trình phát đang đọc file cũ thì Windows chưa cho thay."""
+    for k in range(20):
+        try:
+            tmp.replace(dst)
+            return
+        except PermissionError:
+            if k == 19:
+                raise
+            time.sleep(0.25)
+
+
+MAX_SCENES = 24
+
+
+def script_key(sc: dict) -> str:
+    """Dấu nhận biết mọi thứ làm đổi VIDEO (lời, hình, thứ tự cảnh, phong cách) — tiêu đề, caption không tính."""
+    import hashlib
+    rows = [sc.get("look") or "", [[x.get("id") or "", x["say"], x["show"]] for x in sc.get("scenes") or []]]
+    return hashlib.md5(json.dumps(rows, ensure_ascii=False).encode()).hexdigest()
+
+
+def _diff(sc: dict, old: dict) -> tuple[str, set]:
+    """Phần HÌNH của kịch bản đổi gì so với bản đang có -> (yêu cầu cho AI, các cảnh đổi); "" = không đổi, kể cả khi chỉ đảo
+    thứ tự cảnh. "*" trong tập = đổi cả video."""
+    shows, now = old.get("shows"), {x["id"]: x["show"] for x in sc["scenes"]}
+    if shows is None:                                        # bản vẽ từ trước khi ghi "shows"
+        same = old.get("key") == look_key(sc)
+        return ("", set()) if same else ("Kịch bản vừa đổi phần HÌNH — vẽ lại những cảnh không còn khớp với mục HÌNH.", {"*"})
+    rows, hit = [], {i for i in {**shows, **now} if shows.get(i) != now.get(i)}
+    for i, t in now.items():
+        if i not in shows:
+            rows.append(f"Cảnh {i} MỚI THÊM: viết đủ phần SCENE {i} và chuyển động của nó trong JS.")
+        elif shows[i] != t:
+            rows.append(f"Cảnh {i}: mục HÌNH vừa đổi, vẽ lại cảnh này cho khớp.")
+    rows += [f"Cảnh {i} đã BỎ: xoá mọi chỗ nhắc tới #{i} và S.{i} trong JS và CSS." for i in shows if i not in now]
+    if (old.get("look") or "") != (sc.get("look") or ""):
+        rows.append(f"Đổi phong cách hình cả video sang: {LOOKS.get(sc.get('look') or '', '')}.")
+        hit.add("*")
+    return "\n".join(rows), hit
 
 
 def _bg(fn):
@@ -617,28 +675,31 @@ def _strip(pics: list[Path], out: Path) -> list[Path]:
 
 def build(sc: dict, d: Path, cfg: dict, opts: dict, want: str = "", on_note=None) -> dict:
     """Kịch bản đã duyệt -> d/video.mp4 + cover.jpg. want = yêu cầu sửa bằng lời (có bản hình cũ thì chỉ sửa bản đó).
-    opts: voice, watermark, subs, fps, review, provider. -> {"duration", "warnings"}"""
+    opts: voice, watermark, subs, fps, review, provider, fresh (bỏ hình cũ), scene (chỉ sửa cảnh này).
+    Xong mới thay video / cover / mốc giờ / ảnh cảnh đang có: lỗi, Dừng thì bản cũ còn nguyên. -> {"duration", "warnings"}"""
     from .. import dub, progress
     from . import render as R
     proj = d / "hf"
     (proj / "assets").mkdir(parents=True, exist_ok=True)
-    pf, kf = d / "parts.json", look_key(sc)
-    old = json.loads(pf.read_text("utf-8")) if pf.is_file() else None
+    pf, shows = d / "parts.json", {x["id"]: x["show"] for x in sc["scenes"]}
+    old = json.loads(pf.read_text("utf-8")) if pf.is_file() and not opts.get("fresh") else None
     ids = [x["id"] for x in sc["scenes"]]
-    if old and sorted(old["parts"]["scenes"]) != sorted(ids):
-        old = None                                            # thêm / bớt cảnh: vẽ lại
+    if old and len(set(ids) & set(old["parts"]["scenes"])) * 2 < len(ids):
+        old = None                                            # hơn nửa số cảnh là mới: vẽ lại cả video
+    one = opts.get("scene") if opts.get("scene") in ids else ""
     prov = opts.get("provider") or None
     est = plan_times(sc, [syllables(x["say"]) / 4.9 for x in sc["scenes"]])
     fresh = old is None
-    changed = bool(old and old["key"] != kf)
+    diff, hit = _diff(sc, old) if old else ("", set())
+    changed, tag = bool(diff), one
+    if hit - {one}:                                          # còn cảnh khác cũng vừa đổi: phải nhận cả phần vẽ của chúng
+        one = ""
     ask = None
     if fresh:                                                 # AI vẽ song song lúc máy đọc giọng: mốc giờ là biến, ghép sau
         ask = _bg(lambda: author(sc, est, sc.get("look") or "", prov))
     elif changed or want:
-        w = want
-        if changed:
-            w = (w + "\n" if w else "") + "Kịch bản vừa đổi phần HÌNH — vẽ lại những cảnh không còn khớp với mục HÌNH trong kịch bản dưới đây."
-        ask = _bg(lambda: revise(sc, est, old["parts"], w, prov))
+        w = "\n".join(x for x in (f"Riêng cảnh {tag}: {want}" if want and tag else want, diff, f"CHỈ sửa cảnh {one}, các cảnh khác giữ nguyên." if one else "") if x)
+        ask = _bg(lambda: revise(sc, est, old["parts"], w, prov, scene=one))
     progress.step("Bật giọng nói")
     files = _voice(sc, d, cfg, opts.get("voice") or "")
     durs = [dub._duration(f) for f in files]
@@ -666,7 +727,7 @@ def build(sc: dict, d: Path, cfg: dict, opts: dict, want: str = "", on_note=None
         txt = (REVIEW if fresh else REVIEW + "\nGiữ nguyên yêu cầu vừa sửa: " + (want or "theo kịch bản")) + (
             "\nMáy soi được:\n" + issues_text(rows) if rows else "")
         try:
-            new = _bg(lambda: revise(sc, tm, parts, txt, prov, images=pics))()
+            new = _bg(lambda: revise(sc, tm, parts, txt, prov, images=pics, scene=one))()
             progress.step("Soi lại")
             nr = look_at(new)
             if bad(nr) <= bad(rows):
@@ -681,33 +742,44 @@ def build(sc: dict, d: Path, cfg: dict, opts: dict, want: str = "", on_note=None
             rows = look_at(parts)
     if bad(rows):
         progress.step("AI sửa lỗi hình")
-        new = _bg(lambda: revise(sc, tm, parts, "Sửa hết các lỗi máy soi được:\n" + issues_text(rows), prov))()
+        new = _bg(lambda: revise(sc, tm, parts, "Sửa hết các lỗi máy soi được:\n" + issues_text(rows), prov, scene=one))()
         nr = look_at(new)
         if bad(nr) < bad(rows):
             parts, rows = new, nr
         else:
             look_at(parts)
-    def keep() -> None:
-        if old and ask:
-            (d / "parts.prev.json").write_text(json.dumps(old, ensure_ascii=False), "utf-8")
-        pf.write_text(json.dumps({"key": kf, "parts": parts}, ensure_ascii=False, indent=1), "utf-8")
-    if fresh:                                                # bản vẽ đầu: giữ ngay (Dừng lúc xuất thì lần sau không vẽ lại)
-        keep()
+    data = json.dumps({"look": sc.get("look") or "", "shows": shows, "parts": parts}, ensure_ascii=False, indent=1)
+
+    def put(f: Path, text: str) -> None:                     # ghi qua file tạm: không bao giờ có file dở
+        t = f.with_name(f.name + ".tmp")
+        t.write_text(text, "utf-8")
+        t.replace(f)
+    if not (d / "video.mp4").is_file():                      # video đầu tiên: giữ hình ngay (Dừng lúc xuất thì lần sau không vẽ lại)
+        put(pf, data)
     progress.step("Dựng video")
-    tmp = d / "video.part.mp4"
+    tmp, new_t = d / "video.part.mp4", d / "thumbs.part"
     render(proj, tmp, fps=int(opts.get("fps") or 30), on_progress=lambda pc: progress.detail(f"{pc}%"))
     progress.step("Làm cover")
-    a = tm["scenes"][0]                                      # khung không phụ đề, giữa cảnh 1 (tiêu đề đã hiện đủ)
+    a = tm["scenes"][0]                                      # khung không phụ đề: giữa cảnh 1 = cover, 70 % mỗi cảnh = ảnh cảnh
     assemble(proj, parts, tm, dict(o, subs=False))
     try:
         from PIL import Image
-        with Image.open(snapshots(proj, [a["at"] + (a["end"] - a["at"]) * 0.45], d / "snap")[0]) as im:
-            im.convert("RGB").save(d / "cover.jpg", quality=92)
+        pics = snapshots(proj, [round(a["at"] + (a["end"] - a["at"]) * 0.45, 2), *mids], d / "snap")
+        shutil.rmtree(new_t, ignore_errors=True)
+        new_t.mkdir()
+        with Image.open(pics[0]) as im:
+            im.convert("RGB").save(d / "cover.part.jpg", quality=92)
+        for i, p in zip(ids, pics[1:]):
+            with Image.open(p) as im:
+                im.convert("RGB").resize((180, 320)).save(new_t / f"{i}.jpg", quality=86)
     finally:
         assemble(proj, parts, tm, o)
-    tmp.replace(d / "video.mp4")
-    if not fresh:                                            # bản sửa: chỉ thay khi video mới đã xong (Dừng / lỗi -> còn nguyên bản cũ)
-        keep()
+    swap_in(tmp, d / "video.mp4")                            # thay video TRƯỚC: chỗ duy nhất có thể hỏng vì file đang mở
+    put(pf, data)
+    put(d / "tm.json", json.dumps(tm, ensure_ascii=False))
+    swap_in(d / "cover.part.jpg", d / "cover.jpg")
+    shutil.rmtree(d / "thumbs", ignore_errors=True)
+    new_t.rename(d / "thumbs")
     for n in ("snap", "snap2"):
         shutil.rmtree(d / n, ignore_errors=True)
     return {"duration": tm["total"], "warnings": [r["msg"] for r in rows if r["level"] == "error"][:3]}

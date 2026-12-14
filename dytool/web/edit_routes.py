@@ -316,7 +316,7 @@ def register(app: FastAPI, tpl, store, data: Path, worker, video_job, made, rend
         if not ask or Path(ask["data"]) != Path(data):
             return PlainTextResponse("Không còn video này ở dytool.", 400)
         if ask["kind"] == "made":
-            url = f"/made/library?v={ask['vid']}"
+            url = f"/made/p/{ask['vid']}"
             js = f"window.__dyGo({json.dumps(url)})"
         else:
             k = f"{int(ask['pid'])}:{ask['vid']}"

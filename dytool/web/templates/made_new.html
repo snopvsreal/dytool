@@ -1,12 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Tạo video · Create{% endblock %}
-{% block crumb %}<b>Tạo video</b>{% endblock %}
+{% block crumb %}<a href="/made">Tạo video</a> <span aria-hidden="true">/</span> <b>Bài toán</b>{% endblock %}
 {% block main_class %}fit{% endblock %}
 {% block body %}
 {# dytool Create › Tạo video: chọn dạng (thẻ có ảnh mẫu) → kiểu → độ khó → số video. Ảnh xem trước đổi theo lựa chọn #}
-<div class="head mk-head"><div><h1>Tạo video</h1></div>
-  <div class="row"><a class="btn" href="/made/ideas">Tạo từ ý tưởng AI</a></div></div>
-{% set ntab = 'math' %}{% include "_made_new_tabs.html" %}
+<div class="head mk-head"><div><h1>Bài toán</h1></div></div>
 <div class="fit-fill-row mk-new">
   <form class="mk-col mk-new-form" id="mk-new" hx-post="/made/create" hx-swap="none" data-keep-scroll="mk-new">
     <input type="hidden" name="go" value="library">

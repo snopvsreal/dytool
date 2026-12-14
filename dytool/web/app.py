@@ -1865,9 +1865,9 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         reup = [("Tổng quan Reup", "/reup", "Trang"), ("Duyệt video", "/reup#cho-duyet", "Trang"), ("Lịch đăng", "/calendar", "Trang"),
                 ("Video", "/queue", "Trang"), ("Kênh", "/channels", "Trang"), ("Video lỗi", "/queue?status=failed", "Trang"),
                 ("Đăng nhập Douyin", "/accounts#douyin", "Lệnh")]
-        create = [("Create", "/made", "Trang"), ("Tạo video toán", "/made/new", "Lệnh"),
-                  ("Ý tưởng video toán · nghĩ bằng AI", "/made/ideas", "Trang"), ("Thư viện video toán", "/made/library", "Trang"),
-                  ("Dạng bài toán", "/made/formats", "Trang"), ("Cài đặt video toán", "/made/settings", "Trang")]
+        create = [("Tạo video · Create", "/made", "Trang"), ("Thư viện Create", "/made/library", "Trang"),
+                  ("Tạo video toán", "/made/new?f=seq", "Lệnh"), ("Giải toán hoạt họa", "/made/algebra", "Lệnh"),
+                  ("Ý tưởng đã lưu", "/made/ideas", "Trang"), ("Cài đặt video Create", "/made/settings", "Trang")]
         both = [("Tài khoản", "/accounts", "Trang"), ("Trình duyệt · hồ sơ", "/browsers", "Trang"),
                 ("Proxy", "/browsers/proxies", "Trang"), ("Cài đặt", "/settings", "Trang"),
                 ("Hướng dẫn sử dụng", "/guide", "Trang"), ("Bắt đầu · thiết lập lần đầu", "/guide#bat-dau", "Trang"),
@@ -1882,7 +1882,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             for it in request.app.state.made.items():
                 lab = f"{(it.get('idea') or {}).get('title') or it.get('name') or 'Video'} · {it.get('summary') or ''}"
                 if ql in fold(lab + " " + (it.get("caption") or "")):
-                    items.append({"label": lab[:80], "href": f"/made/library?v={it['id']}", "kind": "Video tự tạo"})
+                    items.append({"label": lab[:80], "href": f"/made/p/{it['id']}", "kind": "Video tự tạo"})
         if len(ql) >= 2 and on["reup"]:
             c, a = search_cond(q)
             for v in store.q("SELECT v.id, v.page_id, v.desc, v.desc_vi, v.caption, v.status, p.name page_name, p.platform "

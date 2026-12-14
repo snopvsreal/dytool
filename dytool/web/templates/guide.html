@@ -401,33 +401,28 @@
 
   {% call topic('tu-tao', 'Video tự tạo', 'dựng video từ đầu — tách riêng khỏi video reup Douyin', ptab) %}
   <ul>
-    <li>Bấm <a href="/made">Create</a> ở Trang chủ. Menu trái có:
-      <a href="/made">Tổng quan</a> (số video, đang tạo, video mới, ý tưởng hay) ·
-      <a href="/made/ideas">Ý tưởng</a> · <a href="/made/new">Tạo video</a> · <a href="/made/library">Thư viện</a>
-      (lọc theo dạng / trạng thái, tìm, xem từng video) · <a href="/made/formats">Dạng bài</a> (ảnh mẫu từng kiểu, tạo
-      nhanh 1 video) · <a href="/made/settings">Cài đặt video</a>.</li>
-    <li><b>Tạo video › Theo mô tả</b> (mọi chủ đề): gõ câu hỏi hoặc mô tả, chọn cách kể, phong cách hình, độ dài rồi
-      <b>Soạn kịch bản</b>. Màn duyệt có lời đọc và hình của từng cảnh, caption, dữ kiện kèm nguồn để bạn đối chiếu
-      (dữ kiện AI không chắc có nhãn "Chưa chắc"); sửa tới đâu tự lưu tới đó. <b>Dựng video</b>: đọc giọng, AI vẽ hình,
-      tự soi lỗi rồi xuất video — khoảng 10 phút cho video 30 giây. Ở Thư viện: <b>Sửa bằng lời</b> ("nền sáng hơn",
-      "cảnh 3 chậm lại"), <b>Sửa kịch bản</b>, <b>Về bản trước</b>. Chỉ đổi lời đọc thì giữ nguyên hình, dựng nhanh.
-      Cần đăng nhập 1 AI (Tài khoản › AI) và cài HyperFrames 1 lần (nút ở trang Tạo video, khoảng 120 MB).</li>
-    <li><b>Tạo video › Bài toán</b>: chọn dạng bài — Quy luật dãy số, Mẹo tính nhẩm, Phương trình hình khối, Toán đố có lời —
-      rồi kiểu, độ khó, số video. dytool tự sinh đề, tính đáp án và kiểm tra lại bằng cách khác, đọc lời giải bằng giọng
+    <li>Bấm <a href="/made">Create</a> ở Trang chủ. Menu trái có <a href="/made">Tạo video</a> và
+      <a href="/made/library">Thư viện</a>.</li>
+    <li><b>Tạo video</b>: gõ chủ đề, chọn độ dài rồi <b>Soạn kịch bản</b>, hoặc <b>Nghĩ ý tưởng</b> để AI gợi ý trước.
+      Bấm một mẫu ở dưới để chọn cách kể. Dán một phương trình thì vào thẳng phần giải toán.</li>
+    <li>Mỗi video là một màn: <b>trò chuyện</b> bên trái, <b>kịch bản từng cảnh</b> ở giữa, <b>video</b> bên phải.
+      Chữ sửa tới đâu tự lưu tới đó. Bấm số cảnh để video nhảy tới cảnh ấy; khi đó câu bạn nhắn chỉ sửa cảnh đó.
+      Nhắn "nền sáng hơn", "thêm một ví dụ"… thì AI sửa kịch bản hoặc hình; nhắn câu hỏi thì AI chỉ trả lời.</li>
+    <li><b>Dựng video</b>: đọc giọng, AI vẽ hình, tự soi lỗi rồi xuất video, khoảng 10 phút cho video 30 giây. Chỉ đổi
+      lời đọc thì giữ nguyên hình, dựng nhanh hơn. Sửa chữ xong thấy "Kịch bản đã đổi so với video" thì bấm Dựng lại.
+      Mỗi lần dựng là một bản, về lại bản cũ ở nút <b>Bản …</b> trên video. Dữ kiện có nguồn để bạn đối chiếu.
+      Cần đăng nhập 1 AI (Tài khoản › AI) và cài HyperFrames 1 lần (khoảng 120 MB).</li>
+    <li><b>Bài toán</b>: bấm một mẫu toán ở trang Tạo video (Quy luật số, Tính nhẩm, Hình khối, Toán đố, Giải toán) rồi chọn kiểu, độ khó, số video. dytool tự sinh đề, tính đáp án và kiểm tra lại bằng cách khác, đọc lời giải bằng giọng
       nói của bạn, rồi dựng video dọc 1080×1920: câu mở gây tò mò → đề → đếm ngược cho người xem đoán → từng bước giải →
       đáp án → lời mời bình luận. Bài toán đố: đề hiện ngay từ đầu (số gạch chân vàng), đọc câu mở rồi đọc đề,
       đề và lời giải căn theo cùng một lề trái.</li>
-    <li><b>Ý tưởng</b> là khung chat với Claude / Codex / Gemini CLI (cài ở Tài khoản › AI): gõ bạn muốn làm video gì,
-      hỏi tiếp, bảo AI đổi hướng — AI nhớ cả cuộc trò chuyện. Ý tưởng hiện thành thẻ: <b>Tạo video</b> (dạng dytool
-      dựng được — đề, số liệu, lời giải vẫn do dytool sinh và kiểm tra) hoặc <b>Lưu</b>. Ý tưởng ngoài
-      các dạng toán là thẻ "Theo mô tả": bấm Tạo video thì AI soạn kịch bản cho bạn duyệt.
-      Các cuộc trò chuyện ở cột trái; ý tưởng đã lưu ở mục <b>Ý tưởng đã lưu</b>.</li>
+    <li>Ý tưởng hay thì bấm <b>Lưu</b> trên thẻ; xem lại ở <a href="/made/ideas">Ý tưởng đã lưu</a>.</li>
     <li>Video tự tạo <b>không</b> vào danh sách Video / Chờ duyệt của các kênh reup, không tự đăng. Xem, sửa caption,
       <b>Lưu video về máy</b> / <b>Lưu cover</b> rồi đăng nơi bạn muốn.</li>
     <li>Cài đặt video (tự lưu): giọng đọc (Giọng đã lưu ở trang Giọng nói), tên kênh in mờ, hashtag, chữ cuối video,
       số giây đếm ngược, tiếng hiệu ứng.</li>
     <li>Việc tạo dùng chung máy chủ giọng nói + card đồ hoạ, nên xếp hàng sau việc edit đang chạy; tiến độ hiện ở
-      Chạy tự động, bấm Dừng được. <b>Tạo lại</b> = cùng đề, đọc và dựng lại (sau khi đổi giọng / cài đặt).</li>
+      thanh dưới đáy, bấm Dừng được. Đổi giọng / cài đặt rồi thì bấm <b>Dựng lại</b> (bài toán: nút ⋯ › <b>Tạo lại cùng đề</b>).</li>
   </ul>
   {% endcall %}
 

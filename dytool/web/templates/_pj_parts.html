@@ -1,0 +1,10 @@
+{% import "_pj.html" as P with context %}
+{% if only == 'menu' %}{{ P.menu(c) }}{% elif only == 'act' %}{{ P.act(c, has_edit()) }}{% else %}
+{{ P.act(c, has_edit()) }}
+<b id="pj-name" hx-swap-oob="true">{{ (c.m.idea.title if c.m.idea) or c.m.name or 'Video toán' }}</b>
+{% if 'msgs' in show and c.hy %}{{ P.msgs(c, true) }}{% endif %}
+{% if 'mid' in show %}{{ P.mid(c, formats, levels, true) }}{% endif %}
+{% if 'menu' in show %}{{ P.menu(c, true) }}{% endif %}
+{% if 'vid' in show %}{{ P.vid(c, true) }}{% endif %}
+{% if 'cap' in show %}{{ P.cap(c, true) }}{% endif %}
+{% endif %}

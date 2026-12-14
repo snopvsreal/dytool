@@ -20,3 +20,10 @@ Hình phác: `docs/mockups/create-v2.html` (3 màn: trang đầu, dự án theo 
 2. Phát HTML có giọng, tua theo cảnh, xuất MP4 khi cần.
 3. Toán đơn / lô, file HTML, mẫu số liệu, bộ nhận diện.
 4. Gửi vào Chờ duyệt của kênh — CẦN người dùng đồng ý (trước đây muốn video tự tạo tách khỏi reup).
+
+## Kết quả đợt 1 (2026-12-15)
+
+Xong trên nhánh `hub-shell`: trang đầu, menu 2 mục, Thư viện dạng lưới, màn dự án 3 cột, các bản video. Thử thật bằng Codex CLI
+trên GTX 1050 Ti: nghĩ 3 ý tưởng 20 giây, soạn kịch bản 42 giây, dựng lần đầu 14,5 phút (27 giây video; Codex soát mã chạy song
+song lúc đầu), nhắn sửa hình 1 cảnh 6 phút và chỉ phần vẽ của cảnh đó đổi. Dựng lại khi không đổi gì vẫn mất 6 phút 20 giây:
+đợt 2 (xem HTML ngay, xuất MP4 khi cần) là chỗ để bớt chờ.

@@ -1,0 +1,227 @@
+{% extends "base.html" %}
+{% import "_pj.html" as P with context %}
+{% block title %}{{ c.m.name or 'Video' }} · Create{% endblock %}
+{% block crumb %}<a href="/made/library">Thư viện</a> <span aria-hidden="true">/</span> <b id="pj-name">{{ (c.m.idea.title if c.m.idea) or c.m.name or 'Video toán' }}</b>{% endblock %}
+{% block main_class %}fit pj-main{% endblock %}
+{% block body %}
+{# Màn dự án Create: trò chuyện | kịch bản | video (project_routes.py, made/project.py). data-live-hold: tự cập nhật riêng, không vẽ lại cả trang #}
+<div class="pj {{ 'no-chat' if not c.hy }}" id="pj" data-id="{{ c.m.id }}" data-tab="sc" data-syl="{{ c.syl }}" data-live-hold>
+  {% if c.hy %}
+  <section class="pj-chat" aria-label="Trò chuyện">
+    <div class="pj-scroll" id="pj-chat-scroll">{{ P.msgs(c) }}</div>
+    <form class="pj-say" id="pj-say" hx-post="/made/p/{{ c.m.id }}/chat" hx-trigger="go" hx-target="#pj-act" hx-swap="outerHTML">
+      <input type="hidden" name="scene" id="pj-scene">
+      <label class="sr-only" for="pj-text">Nhắn cho AI</label>
+      <textarea id="pj-text" name="text" rows="2" maxlength="2000" placeholder="Nhắn cho AI…"></textarea>
+      <div><button type="button" class="pj-tag" id="pj-tag" hidden title="Bỏ chọn cảnh"></button>
+        <button type="submit" class="btn sm primary" id="pj-send" disabled>Gửi</button></div>
+    </form>
+  </section>
+  {% endif %}
+  {{ P.mid(c, formats, levels) }}
+  <section class="pj-out" aria-label="Video">
+    {{ P.menu(c) }}
+    {{ P.vid(c) }}
+    {{ P.cap(c) }}
+    {{ P.act(c, has_edit()) }}
+  </section>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('pj');
+  if (!root || root.dataset.on) return;
+  root.dataset.on = '1';
+  const $ = (i) => document.getElementById(i), id = root.dataset.id, url = '/made/p/' + id;
+  const all = (q, r = root) => [...r.querySelectorAll(q)];
+  let sel = '';                                                   // cảnh đang chọn
+  const busy = () => $('pj-act')?.hasAttribute('data-busy');
+
+  // ------------------------------------------------ chữ ký từng mảnh gửi kèm mọi yêu cầu của màn này
+  root.addEventListener('htmx:configRequest', (e) => {
+    const sig = {};
+    for (const k of ['msgs', 'mid', 'menu', 'vid', 'cap']) sig[k] = $('pj-' + k)?.dataset.sig || '';
+    e.detail.headers['X-Pj-Sig'] = JSON.stringify(sig);
+  });
+
+  // caption đang gõ dở: việc khác xong thì đừng thay ô này
+  root.addEventListener('htmx:oobBeforeSwap', (e) => {
+    const t = e.detail.target?.id === 'pj-cap' && $('pj-cap-t');
+    if (t && t.value !== t.defaultValue) e.detail.shouldSwap = false;
+  });
+  root.addEventListener('htmx:beforeRequest', (e) => { if (e.detail.elt.id === 'pj-cap') $('pj-cap').sent = $('pj-cap-t').value; });
+  root.addEventListener('htmx:afterRequest', (e) => {
+    const f = $('pj-cap');
+    if (e.detail.elt === f && e.detail.successful) $('pj-cap-t').defaultValue = f.sent;
+  });
+
+  // ------------------------------------------------ kịch bản: ô tự cao, tự lưu
+  const fit = (t) => { t.style.height = 'auto'; if (t.scrollHeight) t.style.height = t.scrollHeight + 'px'; };
+  const mid = () => $('pj-mid');
+  const read = () => {
+    const g = (k) => mid().querySelector('[data-k="' + k + '"]:not(.pj-txt *)')?.value ?? '';
+    return {title: g('title'), look: g('look'), scenes: all('.pj-scene', mid()).map(li => ({id: li.dataset.id || '',
+      say: li.querySelector('[data-k=say]').value, show: li.querySelector('[data-k=show]').value}))};
+  };
+  let timer = 0, last = '', chain = Promise.resolve(true);
+  const put = async (must) => {
+    const m = mid();
+    if (!$('pj-scenes') || m.hasAttribute('data-locked')) return true;
+    const li = all('.pj-scene', m), data = read(), body = JSON.stringify(data);
+    if (body === last) return true;
+    const blank = data.scenes.findIndex(x => x.id && !x.say.trim());   // đang xoá trắng để gõ lại: chờ, đừng lưu mất cảnh
+    if (blank >= 0) { if (must) { window.__dyToast?.('Cảnh ' + (blank + 1) + ' chưa có lời đọc'); li[blank].querySelector('textarea').focus(); } return !must; }
+    const r = await fetch(url + '/script', {method: 'POST', keepalive: true, headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({...data, rev: +m.dataset.rev})}).catch(() => null);
+    if (!r || !r.ok) { window.__dyToast?.(r ? await r.text() : 'Chưa lưu được, kiểm tra app còn chạy'); return false; }
+    const j = await r.json();
+    if (!root.isConnected) return true;
+    m.dataset.rev = j.rev; m.dataset.sig = j.sig.mid;
+    let k = 0;                                                    // cảnh vừa thêm nhận mã từ máy chủ (cảnh chưa có lời thì chưa được lưu)
+    data.scenes.forEach((x, i) => { if (x.say.trim()) li[i].dataset.id = x.id = j.ids[k++] || ''; });
+    last = JSON.stringify(data);                                  // đúng phần ĐÃ gửi: chữ gõ trong lúc chờ vẫn tính là chưa lưu
+    $('pj-name').textContent = j.name;
+    if (!busy()) for (const [p, h] of [['pj-act', j.html.act], ['pj-menu', j.html.menu]]) {
+      const el = $(p);
+      if (el && !el.querySelector('details[open]')) { el.outerHTML = h; htmx.process($(p)); }
+    }
+    if (JSON.stringify(read()) !== last) { if (must) return put(must); later(); }
+    return true;
+  };
+  const save = (must) => { clearTimeout(timer); chain = chain.then(() => put(must), () => put(must)); return chain; };
+  const later = () => { clearTimeout(timer); timer = setTimeout(save, 700); };
+  const est = () => {
+    const li = all('.pj-scene', mid()); let s = 1.55;
+    li.forEach((x, i) => {
+      x.querySelector('.pj-th .num').textContent = i + 1;
+      const n = (x.querySelector('[data-k=say]').value.match(/[\p{L}\p{N}]+/gu) || []).length;
+      if (n) s += n / +root.dataset.syl + 0.3;
+      x.querySelector('[data-pj-del]').disabled = mid().hasAttribute('data-locked') || li.length <= 2;
+    });
+    if ($('pj-est')) $('pj-est').textContent = li.length + ' cảnh · ' + Math.round(s) + ' giây';
+  };
+
+  // ------------------------------------------------ chọn cảnh <-> video
+  const video = () => $('pj-vid').querySelector('video');
+  const tick = (i) => $('pj-vid').querySelector('.pj-ticks [data-scene="' + i + '"]');
+  const seek = (t) => { const v = video(); if (v) { v.currentTime = t; draw(v); } };
+  const pick = (i, jump = true, scroll = false) => {
+    sel = i || '';
+    const li = all('.pj-scene', mid());
+    li.forEach(x => x.classList.toggle('on', !!sel && x.dataset.id === sel));
+    const n = li.findIndex(x => x.dataset.id === sel), tag = $('pj-tag');
+    if (n < 0) sel = '';
+    if (tag) { tag.hidden = !sel; tag.textContent = sel ? 'Cảnh ' + (n + 1) + ' ×' : ''; tag.setAttribute('aria-label', 'Bỏ chọn cảnh ' + (n + 1)); $('pj-scene').value = sel; }
+    if (!sel) return;
+    if (scroll) li[n].scrollIntoView({block: 'nearest'});
+    const t = tick(sel), v = video();
+    if (jump && t && v && (v.currentTime < +t.dataset.pjAt || v.currentTime >= +t.dataset.end)) seek(+t.dataset.pjAt + 0.05);
+  };
+  const clock = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  const draw = (v) => {
+    all('.pj-ticks button').forEach(b => {
+      const a = +b.dataset.pjAt, e = +b.dataset.end;
+      b.firstElementChild.style.transform = 'scaleX(' + Math.max(0, Math.min(1, (v.currentTime - a) / (e - a || 1))) + ')';
+    });
+    const d = v.duration || +root.querySelector('.pj-ticks').dataset.total || 0;
+    root.querySelector('[data-pj-time]').textContent = clock(v.currentTime) + ' / ' + clock(d);
+  };
+  const toggle = () => { const v = video(); if (v) v.paused ? v.play().catch(() => {}) : v.pause(); };
+  for (const ev of ['timeupdate', 'play', 'pause', 'ended', 'loadedmetadata']) root.addEventListener(ev, (e) => {
+    if (!e.target.matches?.('video')) return;
+    root.classList.toggle('playing', !e.target.paused && !e.target.ended); draw(e.target);
+  }, true);
+
+  root.addEventListener('click', (e) => {
+    const b = e.target.closest('button, video');
+    all('details.pj-more[open]').forEach(d => { if (!d.contains(e.target) || e.target.closest('.pj-pop')) d.open = false; });
+    if (!b) return;
+    if (b.matches('[data-pj-play], video')) return toggle();
+    if (b.matches('[data-pj-tab]')) { root.dataset.tab = b.dataset.pjTab; return tabs(); }
+    if (b.matches('[data-pj-at]')) {
+      const r = b.getBoundingClientRect(), a = +b.dataset.pjAt;
+      seek(a + (+b.dataset.end - a) * Math.max(0, Math.min(1, (e.clientX - r.left) / (r.width || 1))) || a);
+      if (b.dataset.scene) pick(b.dataset.scene, false, true);
+      return;
+    }
+    if (b.matches('[data-pj-pick]')) { const i = b.closest('li').dataset.id; return pick(i === sel ? '' : i); }
+    if (b.id === 'pj-tag') { pick(''); return $('pj-text').focus(); }
+    if (b.matches('[data-pj-del]')) {
+      const li = b.closest('li'); if (li.dataset.id === sel) pick('');
+      li.remove(); est(); return save();
+    }
+    if (b.matches('[data-pj-add]')) {
+      if (all('.pj-scene').length >= 24) { window.__dyToast?.('Mỗi video tối đa 24 cảnh'); return; }
+      const a = all('.pj-scene', mid()), li = a[a.length - 1].cloneNode(true);
+      li.dataset.id = ''; li.classList.remove('on'); li.querySelector('img')?.remove();
+      all('textarea', li).forEach(t => { t.value = ''; });
+      $('pj-scenes').append(li); all('textarea', li).forEach(fit); est();
+      return li.querySelector('textarea').focus();
+    }
+    if (b.matches('[data-pj-go]')) {                              // lưu nốt chữ đang gõ rồi mới dựng / về bản cũ (nút có thể vừa được vẽ lại)
+      const k = b.dataset.pjGo;
+      return save(true).then(ok => { const x = ok && root.querySelector('[data-pj-go="' + k + '"]'); if (x && !x.disabled) htmx.trigger(x, 'go'); });
+    }
+  });
+  root.addEventListener('focusin', (e) => {
+    const li = e.target.closest?.('.pj-scene');
+    if (li && li.dataset.id && e.target.matches('textarea') && li.dataset.id !== sel) pick(li.dataset.id, video()?.paused);
+  });
+  root.addEventListener('input', (e) => {
+    const t = e.target;
+    if (t.id === 'pj-text') return ready();
+    if (!t.matches('[data-k]')) return;
+    if (t.matches('textarea')) { fit(t); est(); }
+    later();
+  });
+  root.addEventListener('change', (e) => { if (e.target.matches('select[data-k]')) save(); });
+
+  // ------------------------------------------------ ô nhắn
+  const ready = () => { const s = $('pj-send'); if (s) { s.disabled = busy() || !$('pj-text').value.trim(); s.title = busy() ? 'Đang làm việc trước' : '';
+    $('pj-text').placeholder = $('pj-scenes') ? 'Đổi câu mở, thêm cảnh, sửa hình…' : 'Nhắn cho AI…'; } };
+  const say = $('pj-say');
+  say?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if ($('pj-send').disabled) return;
+    $('pj-send').disabled = true;
+    if (await save(true)) htmx.trigger(say, 'go'); else ready();
+  });
+  say?.addEventListener('htmx:afterRequest', (e) => {
+    if (e.target !== say) return;
+    if (e.detail.successful) { $('pj-text').value = ''; }
+    ready();
+  });
+  $('pj-text')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); say.requestSubmit(); }
+  });
+
+  // ------------------------------------------------ mảnh vừa được thay -> dựng lại trạng thái phía trang
+  const tabs = () => {
+    all('[data-pj-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.pjTab === root.dataset.tab));
+    all('[data-pj-panel]').forEach(p => { p.hidden = p.dataset.pjPanel !== root.dataset.tab; });
+    all('.pj-scene textarea').forEach(fit);
+  };
+  const down = () => { const s = $('pj-chat-scroll'); if (s) s.scrollTop = s.scrollHeight; };
+  const setup = (what) => {
+    if (what === 'pj-mid') { tabs(); if ($('pj-scenes')) { est(); last = JSON.stringify(read()); } pick(sel, false); }
+    if (what === 'pj-msgs') down();
+    if (what === 'pj-vid') root.classList.remove('playing');
+    ready();
+  };
+  const swapped = (e) => {
+    if (!root.isConnected) return document.body.removeEventListener('htmx:oobAfterSwap', swapped);
+    setup(e.detail.target?.id || e.target?.id);
+  };
+  document.body.addEventListener('htmx:oobAfterSwap', swapped);
+  root.addEventListener('htmx:afterSettle', ready);
+  // chữ chưa kịp lưu (700 ms) mà sang trang khác: gửi nốt
+  const leave = (e) => {
+    if (!root.isConnected) return document.body.removeEventListener('htmx:beforeRequest', leave);
+    if (!root.contains(e.target)) save();
+  };
+  document.body.addEventListener('htmx:beforeRequest', leave);
+  addEventListener('resize', () => { if (root.isConnected) all('.pj-scene textarea').forEach(fit); });
+  setup('pj-mid'); down();
+  document.fonts?.ready.then(() => all('.pj-scene textarea').forEach(fit));
+})();
+</script>
+{% endblock %}
