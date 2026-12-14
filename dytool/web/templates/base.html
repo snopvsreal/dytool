@@ -1874,11 +1874,13 @@
     const P = () => document.getElementById('sb-pop'), B = () => key && document.getElementById('sb-' + key);
     const mark = () => document.querySelectorAll('#runcard [data-sb-pop]').forEach((b) => b.setAttribute('aria-expanded', b.dataset.sbPop === key ? 'true' : 'false'));
     const place = () => { const p = P(), b = B(); if (!p || !b) return; p.style.left = Math.max(8, Math.min(b.getBoundingClientRect().left, innerWidth - p.offsetWidth - 8)) + 'px'; };
-    const load = () => htmx.ajax('GET', '/partials/progress?only=' + key, { target: '#sb-pop', swap: 'innerHTML' });
+    // source riêng: để mặc định (body) thì xếp hàng chung với yêu cầu khác của trang, có lúc bị bỏ -> bấm không thấy ô
+    const load = (k) => htmx.ajax('GET', '/partials/progress?only=' + k, { source: '#sb-pop', target: '#sb-pop', swap: 'innerHTML' })
+      .then(() => { const p = P(); if (p && key === k && p.hidden && p.innerHTML) { p.hidden = false; place(); } });
     const close = () => { key = ''; const p = P(); if (p) { p.hidden = true; p.innerHTML = ''; } mark(); };
     window.__dySbPop = (k) => {
       if (!k || k === key) { close(); return; }
-      key = k; mark(); load().then(() => { const p = P(); if (p && key === k) { p.hidden = false; place(); } });
+      key = k; mark(); load(k);
     };
     document.addEventListener('click', (e) => {
       const b = e.target.closest?.('[data-sb-pop]'); if (b) { window.__dySbPop(b.dataset.sbPop); return; }
@@ -1888,7 +1890,7 @@
     addEventListener('message', (e) => { if (e.origin === location.origin && e.data?.dy === 'down' && key) close(); });     // bấm vào trình edit (khung cách ly, tự báo) = bấm ngoài
     addEventListener('resize', place);
     document.addEventListener('htmx:afterSettle', (e) => { if (key && P()?.hidden && !P().innerHTML && e.target === document.body) key = ''; if (e.target?.id === 'runcard') { mark(); place(); } });
-    setInterval(() => { if (key && !document.hidden && !P()?.hidden && !document.getElementById('dy-confirm')?.open) load(); }, 1500);
+    setInterval(() => { if (key && !document.hidden && !document.getElementById('dy-confirm')?.open) load(key); }, 1500);
   }
   // Khung Hoạt động: bấm ra ngoài (bố cục cũ, nền mờ) = đóng; bấm 1 ô ở thanh dưới đáy = mở rồi cuộn tới app đó
   if (!window.__dyAuto) {

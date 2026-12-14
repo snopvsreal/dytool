@@ -1,4 +1,4 @@
-{# 1 app đang làm gì (a = 1 mục của web/activity.py), dùng chung cho ô nổi trên thanh dưới (_sb_pop.html, pre = "p-", where = khoá app) và
+{# 1 app đang làm gì (a = 1 mục của web/activity.py), dùng chung cho ô nổi trên thanh dưới (_sb_pop.html, pre = "p-", where = "all") và
    khung Hoạt động › Đang chạy (_progress.html, pre = "", where = "pop"). Hỏi lại 1,5-2 s / lần nên KHÔNG dùng hiệu ứng quay (vẽ lại là giật).
    Mọi thứ 1 lề trái, mỗi ý nói 1 lần (vẽ lại 2026-12-15). Lớp CSS: .sp-* #}
 {% macro dur(s) %}{{ (s // 60)|int }}:{{ '%02d'|format((s % 60)|int) }}{% endmacro %}
@@ -8,8 +8,7 @@
 {% if not bare %}<header class="sp-h"><h3>{{ a.name }}</h3>
   {% if reup %}
   <button type="button" class="sp-auto" id="{{ pre }}rp-auto" role="switch" aria-checked="{{ 'true' if worker.running else 'false' }}" hx-post="/worker/toggle?where={{ where }}"
-          hx-target="closest [data-rp-body]" hx-swap="innerHTML" hx-disabled-elt="this"
-          {% if worker.running %}hx-confirm="Tắt chạy tự động? Việc đang làm vẫn chạy cho xong; sau đó Reup không tự quét, edit, đăng thêm." data-confirm-ok="Tắt chạy tự động"{% endif %}>Chạy tự động<span class="na-sw" aria-hidden="true"></span></button>
+          hx-target="closest [data-rp-body]" hx-swap="innerHTML" hx-disabled-elt="this">Chạy tự động<span class="na-sw" aria-hidden="true"></span></button>
   {% elif not a.tasks and not a.note %}<span class="sp-state">{{ a.idle }}</span>{% endif %}
 </header>{% endif %}
 
@@ -18,7 +17,8 @@
   <div class="sp-now">
     <div class="sp-main"><b>{{ t.title }}</b>
       {% if t.main and (t.page or task.video) %}<span class="sp-sub">{% if t.page %}{{ chan(t.page) }}{% endif %}{% if task.video %}<span class="trunc">{{ task.caption[:120] if task.caption else 'Video ' ~ task.video }}</span>{% endif %}</span>
-      {% elif t.step and not t.main %}<span class="sp-sub">{{ t.step }}</span>{% endif %}</div>
+      {% elif t.step and not t.main %}<span class="sp-sub">{{ t.step }}</span>{% endif %}
+      {% if t.main and tight and t.step %}<span class="sp-sub">{{ t.step }}{% if t.count %} · bước {{ t.count }}{% endif %}</span>{% endif %}</div>
     {% if t.secs is not none %}<span class="sp-time num" data-tick="{{ t.secs }}">{{ dur(t.secs) }}</span>{% endif %}
     {% if t.main %}
       {% if task.stopping %}<span class="sp-sub">Đang dừng…</span>
@@ -28,7 +28,7 @@
         hx-confirm="Dừng {{ task.title|lower }}{% if t.page %} ({{ t.page }}){% endif %}? {{ {'edit': 'Video về Đã tải; làm lại thì bước đã xong được dùng lại. ', 'download': 'Video về Tìm thấy, tải lại sau. ', 'upload': 'Video về Chờ duyệt, chưa đăng gì. '}.get(task.kind, '') }}{{ 'Chạy tự động cũng tắt.' if worker.running }}">Dừng</button>{% endif %}
     {% else %}{{ can(t) }}{% endif %}
   </div>
-  {% if t.main and (task.stages or task.steps) %}
+  {% if t.main and (task.stages or task.steps) and not tight %}
   <ol class="sp-steps">
     {% for g in (task.stages or task.steps) %}{% set st = g.state or ('run' if g.running else 'done') %}
     <li class="is-{{ st }}"><span class="sp-ic">{% if st == 'done' %}<svg viewBox="0 0 16 16" width="14" height="14" aria-label="Xong"><path d="m3.5 8.5 3 3 6-7"/></svg>{% else %}<i aria-label="{{ {'run': 'Đang làm', 'skip': 'Bỏ qua'}.get(st, 'Chưa tới') }}"></i>{% endif %}</span>
@@ -45,10 +45,11 @@
   <div class="sp-main"><b class="{{ a.note.tone }}">{{ a.note.head }}</b><span class="sp-sub">{{ a.note.text }}</span>
     {% if a.note.detail %}<span class="sp-sub sp-why">{{ a.note.detail }}</span>{% endif %}</div>
   {% if a.note.vview %}<button type="button" class="btn sm" id="{{ pre }}note-v" data-vview="{{ a.note.vview }}">Mở video</button>{% endif %}
+  {% if a.note.id %}<button type="button" class="btn sm" id="{{ pre }}note-x" hx-post="/worker/last/dismiss?id={{ a.note.id }}" hx-target="#runcard" hx-swap="innerHTML">Bỏ qua</button>{% endif %}
 </div></section>
 {% endif %}
 
-{% if reup %}
+{% if reup and not tight %}
 <dl class="sp-nums">
   {% for n, label in ((backlog.new, 'Chờ tải'), (backlog.downloaded, 'Chờ edit'), (n_review, 'Chờ duyệt')) %}<div class="{{ 'zero' if not n }}"><dd class="num">{{ n }}</dd><dt>{{ label }}</dt></div>{% endfor %}
 </dl>
@@ -56,7 +57,7 @@
 {% if upcoming %}
 <section class="sp-sec"><h4>{{ 'Tiếp theo' if worker.running else 'Sẽ làm khi bật chạy tự động' }}</h4>
   <ul class="sp-list">
-    {% for u in (upcoming[:2] if a.tasks and pre else upcoming) %}
+    {% for u in (upcoming[:2] if brief else upcoming) %}
     <li><span class="sp-main"><span class="sp-line"><span>{{ u.act }}</span>{{ chan(u.page) }}</span>{% if u.desc %}<span class="sp-sub trunc">{{ u.desc }}</span>{% endif %}</span>
       <span class="sp-time num">{% if u.act == 'Quét nguồn' %}{% if u.when <= now %}đến hạn{% else %}{{ [((u.when - now) // 60)|int, 1]|max }} phút nữa{% endif %}{% elif u.when %}{{ vnt(u.when, '%H:%M %d/%m') }}{% endif %}</span></li>
     {% endfor %}
@@ -65,7 +66,7 @@
 {% endif %}
 
 {% set done = a.recent[1:] if (reup and a.note and not a.tasks) else a.recent %}
-{% if done %}
+{% if done and not brief %}
 <section class="sp-sec"><h4>Gần đây</h4>
   <ul class="sp-list">
     {% for r in done[:6] %}

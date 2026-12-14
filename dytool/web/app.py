@@ -306,13 +306,14 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
 
     def render(request: Request, name: str, **ctx):
         # navc: số video theo trạng thái cho huy hiệu trên menu (Chờ duyệt / Lỗi)
-        from . import plan
+        from . import activity, plan
         from .. import progress
         # thanh trạng thái dưới đáy vẽ sẵn ngay trong trang (khung rỗng rồi mới hỏi /partials/runcard thì chuyển trang bị nháy)
         if not name.startswith("_") or name in ("_statusbar.html", "_progress.html", "_sb_pop.html"):
             ctx.setdefault("sysst", sys_ctx()["sys"])
             ctx.setdefault("task", progress.snapshot())
             ctx["acts"] = acts(ctx["task"])
+            ctx["bar"] = activity.bar(ctx["acts"], worker.running)
         if not name.startswith("_") and _areas.on("make") or request.url.path.startswith("/made"):
             ctx.setdefault("made_nav", _made_nav())
         # menu trái của app nào (base.html): theo trang; trang dùng chung (Giọng nói, Tài khoản, Cài đặt…) giữ app vừa dùng
@@ -3575,7 +3576,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             {"key": "voice", "done": voice_model.ready(), "title": "Tải model giọng nói", "optional": True,
              "sub": "Để đọc văn bản, lồng tiếng, đổi giọng — 3,3 GB, tải 1 lần.", "href": "/voicestudio?tab=server", "btn": "Mở Giọng nói"},
             {"key": "run", "done": bool(worker.running), "title": "Bật Chạy tự động",
-             "sub": "Bấm ô Reup ở thanh dưới đáy cửa sổ, rồi bật công tắc Chạy tự động: dytool tự quét, tải, edit, lồng tiếng rồi đưa video vào Chờ duyệt.",
+             "sub": "Bấm thanh dưới đáy cửa sổ, rồi bật công tắc Chạy tự động: dytool tự quét, tải, edit, lồng tiếng rồi đưa video vào Chờ duyệt.",
              "href": None, "btn": None},
             {"key": "review", "done": n("SELECT COUNT(*) n FROM videos WHERE status IN "
                                         "('approved','publish_now','schedule_pending','scheduled','uploaded')") > 0,

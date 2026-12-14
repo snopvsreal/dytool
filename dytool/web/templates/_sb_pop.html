@@ -1,3 +1,10 @@
-{# Ô chi tiết của 1 app, nổi trên thanh dưới đáy (#sb-pop, base.html __dySbPop) #}
-{% for a in acts if a.key == only %}{% with pre = 'p-', where = only %}{% include "_act_app.html" %}{% endwith %}{% endfor %}
-<button type="button" class="sp-all" data-act="run" data-act-app="{{ only }}">Xem tất cả<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></button>
+{# Ô nổi trên thanh dưới đáy (#sb-pop, base.html __dySbPop): MỌI việc đang chạy của các app, app rảnh không liệt kê; Reup luôn có mặt vì giữ
+   công tắc Chạy tự động (đang rảnh thì xếp cuối). brief: bỏ Gần đây, cắt Tiếp theo — đủ hết ở khung Hoạt động (Xem tất cả). #}
+{% set idle_reup = acts|selectattr('key', 'equalto', 'reup')|rejectattr('tasks')|rejectattr('note')|list if area_on('reup') else [] %}
+{# app khác cũng đang chạy -> mỗi việc rút còn tên + bước hiện tại + vạch tiến độ, để mọi việc vừa trong ô, không phải cuộn #}
+{% set multi = acts|rejectattr('key', 'equalto', 'reup')|selectattr('tasks')|list|length > 0 %}
+{% set ns = namespace(n=0) %}
+{% for a in acts if a.tasks or a.note %}{% set ns.n = ns.n + 1 %}<section class="sp-app" aria-label="{{ a.name }}">{% with pre = 'p-', where = 'all', brief = true, tight = multi %}{% include "_act_app.html" %}{% endwith %}</section>{% endfor %}
+{% for a in idle_reup %}{% set ns.n = ns.n + 1 %}<section class="sp-app" aria-label="{{ a.name }}">{% with pre = 'p-', where = 'all', brief = true, tight = multi %}{% include "_act_app.html" %}{% endwith %}</section>{% endfor %}
+{% if not ns.n %}<p class="sp-none">Không có việc nào đang chạy</p>{% endif %}
+<button type="button" class="sp-all" data-act="run">Xem tất cả<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></button>

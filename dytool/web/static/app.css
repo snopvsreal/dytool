@@ -5332,9 +5332,14 @@ html.dy-pane-drag #ed-frame { pointer-events: none; }
 .dybar { grid-column: 1 / -1; grid-row: 2; display: flex; align-items: stretch; height: 28px; min-width: 0; overflow: hidden; box-sizing: border-box;
   background: var(--side-bg); border-top: 1px solid var(--line); font-size: 12px; line-height: 16px; color: var(--t2); user-select: none; position: relative; z-index: 7; }
 .sb-apps { display: flex; flex: 1 1 auto; min-width: 0; }
-.sb-app { position: relative; display: flex; flex: 0 1 auto; min-width: 0; border-right: 1px solid var(--line); }
-.sb-app.is-run, .sb-app.is-err, .sb-app.is-ok { flex-shrink: 1; max-width: 560px; }
-.sb-app.is-idle { flex-shrink: 0; }
+.sb-all { display: flex; align-items: stretch; min-width: 0; padding: 0; border: 0; border-right: 1px solid var(--line); background: none; color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
+.sb-all:hover, .sb-all[aria-expanded=true] { background: var(--hover); }
+.sb-all:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.sb-app { position: relative; display: flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; max-width: 560px; padding: 0 12px; }
+.sb-app + .sb-app { border-left: 1px solid var(--line); }
+.sb-app b { flex: none; font-weight: 600; color: var(--t1); }
+.sb-up { flex: none; align-self: center; margin: 0 10px 0 -4px; fill: none; stroke: var(--t3); stroke-width: 1.5; }
+.sb-all[aria-expanded=true] .sb-up { transform: rotate(180deg); }
 .sb-b { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 0 12px; border: 0; background: none; color: inherit; font: inherit;
   text-decoration: none; white-space: nowrap; cursor: pointer; }
 .sb-b:hover { background: var(--hover); }
@@ -5352,14 +5357,10 @@ html.dy-pane-drag #ed-frame { pointer-events: none; }
 .is-idle.is-auto .sb-dot { background: var(--primary); }
 .is-err .sb-t > b { color: var(--err); }
 .sb-sys { flex: none; margin-left: auto; }
-.sb-x { flex: none; display: grid; place-items: center; width: 24px; padding: 0; border: 0; background: none; color: var(--t2); cursor: pointer; }
-.sb-x:hover { background: var(--hover); color: var(--t1); }
-.sb-x svg { fill: none; stroke: currentColor; stroke-width: 1.5; }
 .sb-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; overflow: hidden; background: var(--line); pointer-events: none; }
 .sb-bar > span { position: absolute; top: 0; bottom: 0; left: 0; width: 30%; background: var(--primary); }
 .sb-bar:not(.det) > span { animation: rt-slide 1.6s ease-in-out infinite; }
 html.dy-loading .dybar::before { content: ""; position: absolute; left: 0; top: -1px; height: 2px; width: 30%; background: var(--primary); animation: rt-slide 1.6s ease-in-out infinite; }
-@media (max-width: 1100px) { .sb-app.is-idle .sb-t { display: none; } .sb-b { padding: 0 10px; } }
 @media (max-width: 700px) { .sb-app .sb-m { display: none; } }
 @media (prefers-reduced-motion: reduce) { .sb-bar > span, html.dy-loading .dybar::before { animation: none !important; } }
 main.home-screen:not(#_), main.ed-page:not(#_) { height: calc(100vh - var(--pg-tb, 44px) - var(--pg-b, 28px)); }
@@ -5379,7 +5380,9 @@ main.home-screen:not(#_), main.ed-page:not(#_) { height: calc(100vh - var(--pg-t
 .sb-pop[hidden] { display: none; }
 /* bên trong ô (_sb_pop.html): 1 lề trái 16px, chữ 13 / phụ 12.5, màu nhấn chỉ ở công tắc + bước đang làm */
 .sb-pop { width: 380px; font-size: 13px; line-height: 20px; color: var(--t1); }
-.sp-h { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; height: 48px; padding: 0 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.sp-app + .sp-app { border-top: 1px solid var(--line-strong); }
+.sp-none { margin: 0; padding: 16px; color: var(--t2); }
+.sp-h { display: flex; align-items: center; justify-content: space-between; height: 48px; padding: 0 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
 .sp-h + .sp-all { border-top: 0; }
 .sp-h h3 { margin: 0; font-size: 15px; line-height: 20px; font-weight: 600; }
 .sp-state, .sp-sub, .sp-time { color: var(--t2); font-size: 12.5px; line-height: 18px; font-weight: 400; }
