@@ -756,6 +756,7 @@
           + '<div class="dpa-url" role="textbox" aria-readonly="true" aria-label="Địa chỉ"></div>'
           + '<a class="dpa-prof" href="/browsers"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="5.5" r="2.6"/><path d="M2.8 13.5c.6-2.6 2.7-4 5.2-4s4.6 1.4 5.2 4"/></svg><span></span></a>'
           + '<form class="dpa-form"><input class="dpa-in" name="u" type="text" spellcheck="false" autocomplete="off" aria-label="Địa chỉ trang" placeholder="Tìm hoặc nhập địa chỉ"></form>'
+          + '<button type="button" class="dpa-b dpa-dl" data-pa="dl" aria-label="Tải xuống" title="Tải xuống" aria-haspopup="dialog" hidden>' + ic('M8 2.5v7.5M4.8 7 8 10.2 11.2 7M3 13.2h10') + '</button>'
           + '<button type="button" class="dpa-b dpa-more" data-pa="more" aria-label="Thêm" title="Thêm" aria-haspopup="menu" aria-expanded="false">'
           + '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="3.5" cy="8" r="1.1"/><circle cx="8" cy="8" r="1.1"/><circle cx="12.5" cy="8" r="1.1"/></svg></button>';
         document.body.appendChild(a);
@@ -802,6 +803,7 @@
       const b = e.target.closest?.('#dy-pane-addr [data-pa]'); if (!b || b.disabled) return;
       const d = pane(); if (!d) return;
       if (b.dataset.pa === 'more') { paneMenu(b, d); return; }
+      if (b.dataset.pa === 'dl') { window.__dyBvDl?.(); return; }
       if (d.id === 'bview') { window.__dyBvCmd?.(b.dataset.pa); return; }
       if (d.id === 'vview') window.__dyOpenView?.(curKey(d));
       else if (d.id === 'chset' && d.dataset.key) window.__dyOpenChSet?.(d.dataset.key);
@@ -827,7 +829,8 @@
         items.push(['Chép mã video', () => { navigator.clipboard?.writeText(k.split(':')[1]).then(() => window.__dyToast?.('Đã chép mã video ' + k.split(':')[1], true)); }]);
       }
       if (d.id === 'bview' && d.dataset.key) { items.push(['Cài đặt hồ sơ', () => window.__dyOpenBset?.(d.dataset.key.split('~')[0])]);
-        items.push(['Chép địa chỉ trang', () => window.__dyBvCmd?.('copy')]); }
+        items.push(['Chép địa chỉ trang', () => window.__dyBvCmd?.('copy')]);
+        items.push(['Tìm trong trang', () => window.__dyBvCmd?.('find')]); }
       if (items.length) items.push(null);
       items.push([html.classList.contains('dy-pane-max') ? 'Thu lại khung' : 'Mở rộng khung', () => window.__dyPaneMax?.(!html.classList.contains('dy-pane-max'))]);
       items.push(null);
@@ -1211,7 +1214,7 @@
         pf.title = 'Đang dùng hồ sơ trình duyệt: ' + (s.name || s.pid) + ' — bấm để mở cài đặt hồ sơ'; }
       const b = a.querySelector('[data-pa=back]'), f = a.querySelector('[data-pa=fwd]');
       if (b) b.disabled = !s.back; if (f) f.disabled = !s.fwd;
-      a.classList.toggle('loading', !!s.loading);
+      a.classList.toggle('loading', !!s.loading); dlBtn();
     };
     window.__dyBvAddr = addr;
     const draw = (s) => {
@@ -1246,6 +1249,8 @@
         if (hit?.matches('dialog:modal') || (q[0] <= r.left && q[1] <= r.top && q[2] >= r.right && q[3] >= r.bottom)) return null;
         out.push(q); if (out.length > 20) return null;
       }
+      // hộp dytool nằm trong chính ô trang (tìm trong trang, xin quyền, hộp nhắc)
+      s.scr.querySelectorAll('.bv-card:not([hidden])').forEach(e => out.push(box(e)));
       // thông báo nổi, nhãn tên mục: không nhận chuột nên elementFromPoint không thấy
       document.querySelectorAll('#dy-toast.show, #side-tip').forEach(e => { const q = box(e);
         if (e.checkVisibility?.({ visibilityProperty: true }) !== false && q[2] > r.left && q[0] < r.right && q[3] > r.top && q[1] < r.bottom) out.push(q); });
@@ -1301,7 +1306,7 @@
         else if (m.t === 'newtab') newTab(s, m);
         else if (m.t === 'closed') closeTab(s);
         else if (m.t === 'key') bvKey(s, m.k);
-        else if (m.t === 'loading') { s.loading = m.on; addr(); }
+        else if (m.t === 'loading') { s.loading = m.on; addr(); if (!m.on) findRun(s); }
         else if (m.t === 'passkey') {   // hộp passkey của Windows (passkey.py) — báo ngay trên đầu tab
           clearTimeout(s.pkT); const b = s.pk, t = b.querySelector('span');
           b.className = 'bv-pk ' + m.st; b.hidden = m.st === 'off';
@@ -1309,11 +1314,129 @@
             : m.st === 'ok' ? 'Đã xác nhận passkey' : 'Passkey chưa xong — thử lại hoặc chọn cách đăng nhập khác trên trang';
           if (m.st === 'ok') s.pkT = setTimeout(() => { b.hidden = true; }, 2000);
         }
+        else if (m.t === 'find') findCard(s, m);
+        else if (m.t === 'ask') askCard(s, m);
+        else if (m.t === 'dialog') dlgCard(s, m);
+        else if (m.t === 'dialog-at') { s.dlgAt = m; dlgPlace(s); }
+        else if (m.t === 'dl') dlGot(s, m);
+        else if (m.t === 'toast') window.__dyToast?.(m.msg);
         else if (m.t === 'native') { s.nat = m.on; s.natSig = ''; s.el.classList.toggle('nat', m.on); natSoon(); }
         else if (m.t === 'status') { setMsg(s, m.msg); natSoon(); }
         else if (m.t === 'error') setMsg(s, m.msg, true);
       };
-      ws.onclose = () => { if (s.ws === ws) { s.ws = null; s.nat = false; s.el.classList.remove('nat'); if (S[s.tk] === s && s.msg.hidden) setMsg(s, 'Mất kết nối với hồ sơ', true); } };
+      ws.onclose = () => { if (s.ws === ws) { s.ws = null; s.scr.querySelectorAll('.bv-card').forEach(x => x.remove()); s.nat = false; s.el.classList.remove('nat'); if (S[s.tk] === s && s.msg.hidden) setMsg(s, 'Mất kết nối với hồ sơ', true); } };
+    };
+    // HỘP CỦA TRÌNH DUYỆT VẼ THEO DYTOOL (native_ui.py, người dùng 2026-12-15): hộp gốc vẫn mở phía sau, khung khoét chỗ của nó ra
+    const svg = (d) => '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="' + d + '"/></svg>';
+    const card = (s, cls, role) => { let e = s.scr.querySelector('.' + cls); if (e) return e;
+      e = document.createElement('div'); e.className = 'bv-card ' + cls; e.setAttribute('role', role); e.hidden = true; s.scr.appendChild(e); return e; };
+    const btn = (label, cls, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = label; b.addEventListener('click', fn); return b; };
+    const line = (cls, txt) => { const p = document.createElement('p'); p.className = cls; p.textContent = txt; return p; };
+    // tìm trong trang: dytool tự tìm (page_find.py), không mở thanh của nhân
+    const findRun = (s, act) => { const e = s.scr.querySelector('.bv-find'); if (e && !e.hidden) send(s, { t: 'find', act: act || 'run', q: e.querySelector('input').value }); };
+    const findShut = (s) => { const e = s.scr.querySelector('.bv-find'); if (!e || e.hidden) return; e.hidden = true; send(s, { t: 'find', act: 'close' }); natSoon(); takeFocus(s); };
+    const findOpen = (s) => {
+      const e = card(s, 'bv-find', 'search');
+      if (!e.firstChild) {
+        e.setAttribute('aria-label', 'Tìm trong trang');
+        e.innerHTML = '<input type="text" aria-label="Tìm trong trang" placeholder="Tìm trong trang" spellcheck="false" autocomplete="off"><span class="bvf-n" aria-live="polite"></span>';
+        const inp = e.firstChild; let t = 0;
+        inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => findRun(s), 90); });
+        inp.addEventListener('keydown', (ev) => { if (ev.isComposing) return;
+          if (ev.key === 'Enter' || ev.key === 'F3') { ev.preventDefault(); ev.stopPropagation(); clearTimeout(t); findRun(s, inp.value !== e.dataset.q ? 'run' : ev.shiftKey ? 'prev' : 'next'); }
+          else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); findShut(s); } });
+        [['prev', 'Kết quả trước', 'M3.5 10 8 5.5l4.5 4.5'], ['next', 'Kết quả sau', 'M3.5 6 8 10.5 12.5 6'], ['close', 'Đóng', 'M4 4l8 8M12 4l-8 8']].forEach(([act, n, d]) => {
+          const b = btn('', 'dpa-b', () => { if (act === 'close') findShut(s); else { findRun(s, act); inp.focus(); } });
+          b.innerHTML = svg(d); b.title = n; b.setAttribute('aria-label', n); b.dataset.find = act; if (act !== 'close') b.disabled = true; e.appendChild(b); });
+      }
+      e.hidden = false; natSoon(); const inp = e.firstChild; inp.focus(); inp.select(); if (inp.value) findRun(s);
+    };
+    const findCard = (s, m) => {
+      const e = s.scr.querySelector('.bv-find'); if (!e || e.hidden) return;
+      const v = e.firstChild.value, n = e.querySelector('.bvf-n'), none = !!v && !m.n; e.dataset.q = m.q;
+      n.textContent = !v ? '' : none ? 'Không thấy' : m.i + '/' + m.n + (m.more ? '+' : ''); n.classList.toggle('no', none);
+      e.querySelectorAll('[data-find=prev], [data-find=next]').forEach(b => { b.disabled = !m.n; });
+    };
+    // xin quyền + hộp chỉ có chữ và nút
+    const askCard = (s, m) => {
+      const e = card(s, 'bv-ask', 'alertdialog');
+      if (!m.on) { if (+e.dataset.id === m.id) { e.hidden = true; natSoon(); } return; }
+      const ans = (i) => () => { send(s, { t: 'ask', id: m.id, i }); e.hidden = true; natSoon(); takeFocus(s); };
+      e.dataset.id = m.id; e.setAttribute('aria-label', m.title);
+      const x = btn('', 'dpa-b bvc-x', ans(-1)); x.innerHTML = svg('M4 4l8 8M12 4l-8 8'); x.title = 'Để sau'; x.setAttribute('aria-label', 'Để sau');
+      const f = document.createElement('div'); f.className = 'bvc-f';
+      f.append(...m.btn.map((n, i) => btn(n, 'btn sm' + (i ? '' : ' primary'), ans(i))));
+      e.replaceChildren(line('bvc-h', m.title), x, ...m.lines.map(l => line('bvc-m', l)), f);
+      e.hidden = false; natSoon();
+    };
+    // alert / confirm / prompt / rời trang
+    const dlgPlace = (s) => { const e = s.scr.querySelector('.bv-dlg'), r = s.dlgAt, k = devicePixelRatio; if (!e) return;
+      const W = s.scr.clientWidth, w = r ? r.w / k : Math.min(482, W);
+      Object.assign(e.style, { left: (r ? r.x / k : (W - w) / 2) + 'px', top: '0px', width: w + 'px', minHeight: r ? (r.y + r.h) / k + 'px' : '140px' }); natSoon(); };
+    const dlgCard = (s, m) => {
+      const e = card(s, 'bv-dlg', 'alertdialog');
+      if (!m.on) { e.hidden = true; s.dlgAt = null; natSoon(); return; }
+      const bu = m.kind === 'beforeunload', inp = m.kind === 'prompt' ? document.createElement('input') : null;
+      const ans = (ok) => () => { send(s, { t: 'dialog', ok, text: inp ? inp.value : '' }); e.hidden = true; natSoon(); takeFocus(s); };
+      const f = document.createElement('div'); f.className = 'bvc-f';
+      f.append(btn(bu ? 'Rời trang' : m.kind === 'alert' ? 'Đã hiểu' : 'Đồng ý', 'btn sm primary', ans(true)));
+      if (m.kind !== 'alert') f.append(btn(bu ? 'Ở lại' : 'Huỷ', 'btn sm', ans(false)));
+      const h = bu ? 'Rời trang này?' : (m.host || 'Trang này') + (m.kind === 'prompt' ? ' hỏi' : ' nhắn');
+      e.replaceChildren(line('bvc-h', h), line('bvc-m', bu ? 'Những gì bạn vừa sửa có thể chưa được lưu.' : m.msg), ...(inp ? [inp] : []), f);
+      e.setAttribute('aria-label', h);
+      if (inp) { inp.type = 'text'; inp.value = m.text; inp.setAttribute('aria-label', m.msg || h);
+        inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') ans(true)(); else if (ev.key === 'Escape') { ev.stopPropagation(); ans(false)(); } }); }
+      e.hidden = false; dlgPlace(s);
+      if (inp) { send(s, { t: 'host' }); setTimeout(() => { inp.focus(); inp.select(); }, 150); } else if (!s.nat) f.firstChild.focus();
+    };
+    // TẢI XUỐNG: nút ở thanh địa chỉ + danh sách file của lần mở này
+    const DL = {};                       // pid -> { mã -> file }
+    const mb = (n) => n >= 1073741824 ? (n / 1073741824).toFixed(1).replace('.', ',') + ' GB' : n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : n + ' byte';
+    const dlPop = () => document.getElementById('dy-dl');
+    let dlT = 0;
+    const dlBtn = () => {
+      const b = document.querySelector('#dy-pane-addr .dpa-dl'), s = active(); if (!b) return;
+      const L = Object.values(s && DL[s.pid] || {}), run = L.filter(x => x.state === 'inProgress');
+      b.hidden = !L.length; b.classList.toggle('run', !!run.length); b.setAttribute('aria-expanded', String(!!dlPop() && !dlPop().hidden));
+      const tot = run.reduce((a, x) => a + x.total, 0); b.style.setProperty('--p', tot ? run.reduce((a, x) => a + x.got, 0) / tot : 0);
+      if (b.hidden && dlPop()) dlPop().hidden = true;
+    };
+    const dlDraw = () => {
+      const p = dlPop(), s = active(); if (!p || p.hidden || !s) return;
+      const L = Object.values(DL[s.pid] || {}).reverse(), box = p.querySelector('.dld-l');
+      L.forEach((x, i) => {
+        let r = box.querySelector('[data-id="' + CSS.escape(x.id) + '"]');
+        if (!r) { r = document.createElement('div'); r.className = 'dld-r'; r.dataset.id = x.id; r.innerHTML = '<div class="dld-n"></div><div class="dld-s"></div><div class="dld-b"><i></i></div><div class="dld-a"></div>'; }
+        if (box.children[i] !== r) box.insertBefore(r, box.children[i] || null);
+        const run = x.state === 'inProgress', ok = x.state === 'completed';
+        r.querySelector('.dld-n').textContent = x.name; r.querySelector('.dld-n').title = x.path || x.name;
+        r.querySelector('.dld-s').textContent = run ? (x.total ? mb(x.got) + ' / ' + mb(x.total) : mb(x.got)) : ok ? mb(x.total || x.got) : 'Đã dừng';
+        r.querySelector('.dld-b').hidden = !run; r.querySelector('.dld-b i').style.transform = 'scaleX(' + (x.total ? x.got / x.total : 0) + ')';
+        if (r.dataset.st !== x.state) { r.dataset.st = x.state; const go = (act) => () => send(active() || s, { t: 'dl', act, id: x.id });
+          r.querySelector('.dld-a').replaceChildren(...(run ? [btn('Dừng', 'btn sm', go('cancel'))] : ok ? [btn('Mở', 'btn sm', go('open')), btn('Mở thư mục', 'btn sm', go('folder'))] : [])); }
+      });
+      [...box.children].forEach(r => { if (!L.some(x => x.id === r.dataset.id)) r.remove(); });
+    };
+    const dlShow = (on) => {
+      let p = dlPop(); const b = document.querySelector('#dy-pane-addr .dpa-dl');
+      if (on && b && !b.hidden) {
+        if (!p) { p = document.createElement('div'); p.id = 'dy-dl'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Tải xuống'); p.innerHTML = '<div class="dld-h">Tải xuống</div><div class="dld-l"></div>'; document.body.appendChild(p); }
+        const r = b.getBoundingClientRect(); p.hidden = false; p.style.top = r.bottom + 4 + 'px'; p.style.right = Math.max(4, innerWidth - r.right) + 'px';
+        p.style.zIndex = String(Math.max(60, +(dlg()?.style.zIndex || 0) + 1)); dlDraw();
+      } else if (p) p.hidden = true;
+      clearTimeout(dlT); dlBtn(); natSoon();
+    };
+    window.__dyBvDl = () => dlShow(!dlPop() || dlPop().hidden);
+    document.addEventListener('pointerdown', (e) => { if (dlPop() && !dlPop().hidden && !e.target.closest?.('#dy-dl, .dpa-dl')) dlShow(false); }, true);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dlPop() && !dlPop().hidden) { e.stopPropagation(); dlShow(false); } }, true);
+    const dlGot = (s, m) => {
+      const L = DL[s.pid] = DL[s.pid] || {}, was = L[m.d.id]; L[m.d.id] = m.d;
+      if (active() !== s) return;
+      dlBtn();
+      if (m.old) return;
+      if (!was || (was.state === 'inProgress' && m.d.state === 'completed')) dlShow(true);
+      dlDraw();
+      if (m.d.state !== 'inProgress') { clearTimeout(dlT); dlT = setTimeout(() => { if (dlPop() && !dlPop().matches(':hover')) dlShow(false); }, 5000); }
     };
     const make = (tk, name, url, hold, tid) => {
       const pid = pidOf(tk);
@@ -1391,6 +1514,7 @@
       const PT = window.__dyPaneTabs, n = /^tab(\d)$/.exec(k);
       if (k === 'new') { open(s.pid, s.name, '', false, true); const a = active(); if (a) a.wantAddr = true; addrFocus(); return; }
       if (k === 'addr') { addrFocus(); return; }
+      if (k === 'find') { findOpen(s); return; }
       if (k === 'reload' || k === 'back' || k === 'fwd') { document.querySelector('#dy-pane-addr [data-pa=' + k + ']')?.click(); return; }
       if (k === 'max') { window.__dyPaneMax?.(!document.documentElement.classList.contains('dy-pane-max')); return; }
       if (k === 'close') closeTab(s);
@@ -1402,7 +1526,7 @@
       const s = active(); if (!s || !s.nat || !e.target.closest?.('#dy-pane-addr, #bview')) return;
       const c = e.ctrlKey && !e.altKey, key = e.key.toLowerCase();
       const k = c && key === 'tab' ? (e.shiftKey ? 'prev' : 'next') : c && (key === 't' || key === 'n') ? 'new' : c && key === 'w' ? 'close'
-        : c && key === 'l' ? 'addr' : c && /^[1-8]$/.test(key) ? 'tab' + key : c && key === '9' ? 'last' : key === 'f11' ? 'max'
+        : c && key === 'l' ? 'addr' : c && key === 'f' ? 'find' : c && /^[1-8]$/.test(key) ? 'tab' + key : c && key === '9' ? 'last' : key === 'f11' ? 'max'
         : key === 'f5' || (c && key === 'r') ? 'reload' : e.altKey && key === 'arrowleft' ? 'back' : e.altKey && key === 'arrowright' ? 'fwd' : '';
       if (key === 'escape' && e.target.matches('.dpa-in')) { e.preventDefault(); e.stopPropagation(); e.target.blur(); addr(); takeFocus(s); return; }
       if (k) { e.preventDefault(); e.stopPropagation(); bvKey(s, k); }
@@ -1480,6 +1604,7 @@
       const s = active(); if (!s) return;
       if (c === 'copy') { if (s.url) navigator.clipboard?.writeText(s.url).then(() => window.__dyToast?.('Đã chép địa chỉ', true)); return; }
       if (c === 'reload' && !s.ws) { connect(s, s.url); return; }
+      if (c === 'find') { if (s.nat) send(s, { t: 'host' }); setTimeout(() => findOpen(s), 60); return; }
       send(s, { t: c === 'reload' && s.loading ? 'stop' : c });
     };
     document.addEventListener('submit', (e) => {

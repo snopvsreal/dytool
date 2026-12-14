@@ -128,7 +128,7 @@ _ALT, _CTRL, _SHIFT = 1, 2, 4
 _HOTKEYS = [(_CTRL, 0x54, "new"), (_CTRL, 0x4E, "new"), (_CTRL | _SHIFT, 0x4E, "new"), (_CTRL, 0x57, "close"), (_CTRL, 0x73, "close"), (_CTRL | _SHIFT, 0x57, "close"),
             (_CTRL, 0x4C, "addr"), (_ALT, 0x44, "addr"), (0, 0x75, "addr"),
             (_CTRL, 0x09, "next"), (_CTRL, 0x22, "next"), (_CTRL | _SHIFT, 0x09, "prev"), (_CTRL, 0x21, "prev"),
-            *[(_CTRL, 0x30 + n, f"tab{n}") for n in range(1, 9)], (_CTRL, 0x39, "last"), (0, 0x7A, "max"), (_ALT, 0x73, "quit")]
+            *[(_CTRL, 0x30 + n, f"tab{n}") for n in range(1, 9)], (_CTRL, 0x39, "last"), (_CTRL, 0x46, "find"), (_CTRL, 0x47, "find"), (0, 0x72, "find"), (0, 0x7A, "max"), (_ALT, 0x73, "quit")]
 WM_HOTKEY, WM_CLOSE, WM_POKE = 0x0312, 0x0010, 0x8000 + 1
 EVENT_SYSTEM_FOREGROUND = 3
 _keys = {"tid": 0}
@@ -155,15 +155,16 @@ def _front() -> "Pane | None":
 def _keys_run() -> None:
     u, _ = _api()
     _keys["tid"] = ctypes.windll.kernel32.GetCurrentThreadId()
-    on = [False]
+    on = [None]             # None = không giữ phím nào; True / False = đang giữ, có / không kèm phím tìm
 
     def sync():
-        want = _front() is not None
+        p = _front()
+        want = (p.top() not in p.nofind) if p else None
         if want == on[0]:
             return
         on[0] = want
-        for i, (mod, vk, _n) in enumerate(_HOTKEYS):
-            if want:
+        for i, (mod, vk, name) in enumerate(_HOTKEYS):
+            if want is not None and (want or name != "find"):
                 u.RegisterHotKey(None, i + 1, mod, vk)      # app khác đã giữ tổ hợp đó -> thôi, nhân tự xử lý
             else:
                 u.UnregisterHotKey(None, i + 1)
@@ -183,7 +184,7 @@ def _keys_run() -> None:
                 if name == "quit":
                     u.PostMessageW(_host["form"], WM_CLOSE, 0, 0)       # Alt+F4 trong trang = của dytool (thu xuống khay)
                     continue
-                if name in ("addr", "new"):
+                if name in ("addr", "new", "find"):
                     focus_host()
                 p.key(name)
             elif m.message == WM_POKE:
@@ -253,6 +254,9 @@ class Pane:
         self.owned = False
         self.wants: dict = {}               # tab -> {x, y, w, h: điểm ảnh thật trong trang; show; holes: [(l, t, r, b)]}
         self.keys: dict = {}                # tab -> hàm nhận phím tắt (gọi từ luồng phím)
+        self.masks: set = set()              # tab đang có hộp nhắc -> giấu ngay chỗ nhân vẽ hộp, trước khi khung báo lỗ
+        self.nofind: set = set()            # tab mà trang tự lo Ctrl+F
+        self.says: dict = {}                # tab -> hàm gửi tin về khung (native_ui.py: hộp xin quyền, thanh tìm)
         self.gone = False                   # cửa sổ đã bị đóng
         self.wake = threading.Event()
         self.stop = False
@@ -281,12 +285,24 @@ class Pane:
     def want(self) -> dict | None:
         return next((w for w in reversed(list(self.wants.values())) if w["show"]), None)
 
+    def top(self):
+        """Tab đang xem."""
+        return next((t for t, w in reversed(list(self.wants.items())) if w["show"]), None)
+
     def key(self, name: str) -> None:
         """Phím tắt bấm lúc đang ở trong trang -> tab đang xem xử lý."""
         for tab, w in reversed(list(self.wants.items())):
             if w["show"] and tab in self.keys:
                 self.keys[tab](name)
                 return
+
+    def tell(self, m: dict, every: bool = False) -> None:
+        """Tin cho tab đang xem (every: mọi tab chung cửa sổ, vd. hộp đã đóng)."""
+        for tab, w in reversed(list(self.wants.items())):
+            if (every or w["show"]) and tab in self.says:
+                self.says[tab](m)
+                if not every:
+                    return
 
     def focus(self) -> None:
         self._focus = True
@@ -324,6 +340,7 @@ class Pane:
         u.ShowWindow(h, SW_HIDE)
         self._old_style = u.GetWindowLongPtrW(h, GWL_STYLE)
         u.SetWindowLongPtrW(h, GWL_STYLE, self._old_style & ~(WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX))
+        u.SetWindowLongPtrW(h, GWL_EXSTYLE, u.GetWindowLongPtrW(h, GWL_EXSTYLE) & ~WS_EX_TOOLWINDOW)    # native_ui đặt lúc vừa tạo
         u.SetWindowLongPtrW(h, GWLP_OWNER, _host["form"])
         # bóng đổ + viền của Windows vẽ quanh CẢ cửa sổ (không theo vùng hiện) -> tắt, không thì lộ quanh khung
         ctypes.windll.dwmapi.DwmSetWindowAttribute(W.HWND(h), 2, ctypes.byref(ctypes.c_int(1)), 4)    # NCRENDERING_POLICY = DISABLED
@@ -332,6 +349,8 @@ class Pane:
         self._above()
         self.hwnd, self.owned, self._key, self._shown = h, True, None, False
         _poke_keys()
+        from . import native_ui
+        native_ui.watch(h)
 
     def _above(self) -> None:
         """Nhận chủ không tự đổi thứ tự trước sau -> đặt ngay trên cửa sổ dytool (không vọt lên trước app khác)."""
@@ -417,16 +436,26 @@ class Pane:
             if u.GetForegroundWindow() in (_host["form"], h):
                 u.SetForegroundWindow(h)
 
+    def _mask(self, w: dict) -> tuple | None:
+        if self.top() not in self.masks:
+            return None
+        u, _ = _api()
+        k = u.GetDpiForWindow(self.hwnd) / 96
+        half, mid = round(min(482 * k, w["w"]) / 2), w["w"] // 2        # hộp nhắc của nhân: rộng 450 + bóng, giữa đỉnh trang
+        return (mid - half, 0, mid + half, round(140 * k))
+
     def _region(self, w: dict, ins: tuple) -> None:
         u, g = _api()
         L, T, _r, _b = ins
-        key = (w["w"], w["h"], ins, tuple(w["holes"]))
+        m = self._mask(w)
+        holes = [*w["holes"], *([m] if m and not w["holes"] else [])]      # khung đã báo lỗ thật thì thôi che cả dải
+        key = (w["w"], w["h"], ins, tuple(holes))
         box = W.RECT()
         kind = u.GetWindowRgnBox(self.hwnd, ctypes.byref(box))      # nhân có lúc tự bỏ vùng hiện (đổi giao diện Windows…)
         if key == self._key and kind > 1:
             return
         rgn = g.CreateRectRgn(L, T, L + w["w"], T + w["h"])
-        for a, b, c, d in w["holes"]:
+        for a, b, c, d in holes:
             hole = g.CreateRectRgn(L + a, T + b, L + c, T + d)
             g.CombineRgn(rgn, rgn, hole, RGN_DIFF)
             g.DeleteObject(hole)

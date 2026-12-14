@@ -17,14 +17,17 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import json
+import os
 import re
+import subprocess
 import threading
 import time
 import urllib.parse
 import urllib.request
 
-from . import browsers, native_pane, passkey
+from . import browsers, native_pane, native_ui, page_find, passkey
 from .browsers import BrowserError
 
 _viewers: dict[str, int] = {}
@@ -54,7 +57,8 @@ def ensure(pid: str) -> str:
                 # không ghim được thì chiếu ảnh từ cửa sổ ngoài màn hình: nhân không được coi nó là bị che (thôi vẽ, khung trắng)
                 off = [f"--window-position={native_pane.OFFSCREEN},{native_pane.OFFSCREEN}", "--disable-backgrounding-occluded-windows"]
                 kw["extra_args"] = [*kw.get("extra_args", []), "--window-size=1280,800", *(off if real else [])]
-                sess = s.launch(s.open_profile(pid), cdp=True, headless=not real, **kw)
+                with native_ui.launching() if real else contextlib.nullcontext():
+                    sess = s.launch(s.open_profile(pid), cdp=True, headless=not real, **kw)
         except BrowserError:
             raise
         except Exception as e:
@@ -163,6 +167,36 @@ def _rect_of(m: dict) -> dict:
             "holes": [tuple(n(v) for v in h[:4]) for h in (m.get("holes") or [])[:24] if isinstance(h, list) and len(h) >= 4]}
 
 
+_dls: dict = {}         # hồ sơ -> {mã: file tải xuống trong lần mở này}
+
+
+def _download(pid: str, meth: str, p: dict) -> dict:
+    """Tin tải xuống của nhân -> dòng trong danh sách của khung."""
+    all_ = _dls.setdefault(pid, {})
+    d = all_.setdefault(p.get("guid"), {"id": p.get("guid"), "name": "", "got": 0, "total": 0, "state": "inProgress", "path": ""})
+    if meth == "Browser.downloadWillBegin":
+        d["name"] = p.get("suggestedFilename") or "file"
+    else:
+        d.update(got=p.get("receivedBytes") or 0, total=p.get("totalBytes") or 0, state=p.get("state") or "inProgress")
+        if p.get("filePath"):
+            d["path"], d["name"] = p["filePath"], os.path.basename(p["filePath"])
+    for k in list(all_)[:-30]:
+        all_.pop(k)
+    return d
+
+
+def _download_open(pid: str, guid: str, folder: bool) -> str:
+    """Mở file / thư mục chứa file vừa tải. Chỉ nhận mã có trong danh sách, không nhận đường dẫn từ trang."""
+    path = (_dls.get(pid, {}).get(guid) or {}).get("path") or ""
+    if not path or not os.path.exists(path):
+        return "File không còn ở chỗ đã tải"
+    if folder:
+        subprocess.Popen(f'explorer /select,"{path}"')
+    else:
+        os.startfile(path)      # noqa: S606 — người dùng bấm Mở; Windows vẫn hỏi với file .exe tải từ mạng
+    return ""
+
+
 FLY = 2             # số ảnh trên đường tới khung cùng lúc
 
 
@@ -196,6 +230,8 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False, nativ
             cdp = _CDP(conn)
             st = {"sid": None, "tid": None, "stack": [], "vw": 1280, "vh": 800, "dw": 0, "dh": 0, "fix": None,
                   "url": "", "title": "", "ctx": {}, "main": None, "pk": None, "win": None, "want": None, "held": {}}
+
+            finder, find_lock = page_find.Finder(cdp), asyncio.Lock()
 
             async def attach(tid: str):
                 old = st["sid"]
@@ -274,6 +310,7 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False, nativ
                     return False
                 pane, st["win"] = e["pane"], w["windowId"]
                 pane.keys[me] = lambda k: loop.call_soon_threadsafe(lambda: asyncio.ensure_future(say(t="key", k=k)))
+                pane.says[me] = lambda m: loop.call_soon_threadsafe(lambda: asyncio.ensure_future(say(**m)))
                 pane.place(me, st["want"])
                 await say(t="native", on=True)
                 return True
@@ -297,6 +334,9 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False, nativ
                     cur = ent[i] if 0 <= i < len(ent) else {}
                     st["url"], st["title"] = cur.get("url", ""), cur.get("title", "")
                     await say(t="state", url=st["url"], title=st["title"], back=i > 0, fwd=i < len(ent) - 1)
+                    if pane:
+                        (pane.nofind.add if page_find.leave_to_page(st["url"]) else pane.nofind.discard)(me)
+                        native_pane._poke_keys()
                 except Exception:
                     pass
 
@@ -410,6 +450,21 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False, nativ
                     elif meth in ("Page.frameNavigated", "Page.navigatedWithinDocument", "Page.loadEventFired") and sid == st["sid"]:
                         if meth != "Page.frameNavigated" or not (p.get("frame") or {}).get("parentId"):
                             asyncio.create_task(state())     # KHÔNG await: câu trả lời do chính vòng đọc này nhận
+                    elif meth == "Page.javascriptDialogOpening" and sid == st["sid"]:
+                        await say(t="dialog", on=True, kind=p.get("type"), msg=p.get("message") or "", text=p.get("defaultPrompt") or "",
+                                  host=urllib.parse.urlparse(p.get("url") or "").hostname or "")
+                        if pane:
+                            pane.masks.add(me)
+                            pane.wake.set()
+                            native_ui.dialog(pane.hwnd, True)
+                    elif meth == "Page.javascriptDialogClosed" and sid == st["sid"]:
+                        await say(t="dialog", on=False)
+                        if pane:
+                            pane.masks.discard(me)
+                            pane.wake.set()
+                            native_ui.dialog(pane.hwnd, False)
+                    elif meth in ("Browser.downloadWillBegin", "Browser.downloadProgress"):
+                        await say(t="dl", d=_download(pid, meth, p))
                     elif meth == "Page.frameStartedLoading" and sid == st["sid"]:
                         await say(t="loading", on=True)
                     elif meth == "Page.frameStoppedLoading" and sid == st["sid"]:
@@ -492,6 +547,11 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False, nativ
                     st["own"] = tid
                 taken[tid] = me
             await attach(tid)
+            if pane:
+                await cdp.send("Browser.setDownloadBehavior", {"behavior": "default", "eventsEnabled": True})
+                for d in _dls.get(pid, {}).values():
+                    await say(t="dl", d=d, old=True)
+
             async def start():
                 to = ""
                 if first_url:
@@ -527,6 +587,7 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False, nativ
                                 except Exception:
                                     pass
                             pane.place(me, st["want"])
+                            native_pane._poke_keys()
                             if m.get("addr"):           # tab mới bằng Ctrl+T: gõ địa chỉ ngay
                                 await asyncio.to_thread(native_pane.keep_focus_host)
                                 await say(t="key", k="addr")
@@ -539,7 +600,35 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False, nativ
                         flying[0] = max(0, flying[0] - 1)
                         room.set()
                         continue
+                    if t == "host":
+                        if pane:                            # hộp hỏi chữ: con trỏ về ô của dytool
+                            await asyncio.to_thread(native_pane.focus_host)
+                        continue
+                    if t == "ask":
+                        native_ui.answer(int(m.get("id") or 0), int(m.get("i", -1)))
+                        continue
+                    if t == "find":
+                        async def find(act=str(m.get("act") or ""), q=str(m.get("q") or ""), sid=sid):
+                            async with find_lock:
+                                r = await finder.do(sid, act, q)
+                            if act != "close":
+                                await say(t="find", q=q, **(r or {"n": 0, "i": 0}))
+                        if sid:
+                            asyncio.create_task(find()).add_done_callback(lambda t: t.cancelled() or t.exception())
+                        continue
+                    if t == "dl":
+                        guid, act = str(m.get("id") or ""), m.get("act")
+                        if act == "cancel":
+                            await cdp.send("Browser.cancelDownload", {"guid": guid})
+                        elif act in ("open", "folder"):
+                            err = await asyncio.to_thread(_download_open, pid, guid, act == "folder")
+                            if err:
+                                await say(t="toast", msg=err)
+                        continue
                     if not sid:
+                        continue
+                    if t == "dialog":
+                        await cdp.send("Page.handleJavaScriptDialog", {"accept": bool(m.get("ok")), "promptText": str(m.get("text") or "")[:20000]}, sid=sid)
                         continue
                     mods = int(m.get("mods") or 0)
                     if t == "mouse":
@@ -614,6 +703,9 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False, nativ
         for wid, e in (st["held"] if st else {}).items():
             e["pane"].place(me, None)
             e["pane"].keys.pop(me, None)
+            e["pane"].says.pop(me, None)
+            e["pane"].masks.discard(me)
+            e["pane"].nofind.discard(me)
             e["refs"] -= 1
             if e["refs"] <= 0:
                 e["pane"].close()

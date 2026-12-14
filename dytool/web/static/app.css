@@ -5369,3 +5369,46 @@ html.dy-pm-on .app:has(main.ed-page) > nav.side:not(#_) { z-index: 5000; }   /* 
 /* hộp video trong khung rất hẹp (cạnh trình edit): nút Mở trong Edit thành 1 hàng riêng, nút chính nhỏ chữ, bỏ phím tắt */
 @container (max-width: 185px) { dialog.vview .vv-tools:not(#_) { flex-wrap: wrap; } dialog.vview .vv-tools > .vv-studio:not(#_):not(#_) { flex: 1 0 100%; } dialog.vview .vv-tools > .btn.sm:not(#_) { flex: 1; } }
 @container (max-width: 230px) { .rv-actions .btn.primary:not(#_) { padding: 0 8px; font-size: 13px; } .rv-actions .btn.primary kbd { display: none; } }
+
+/* HỘP CỦA TRÌNH DUYỆT TRONG KHUNG, vẽ theo dytool (native_ui.py, người dùng 2026-12-15): tìm trong trang, xin quyền, hộp nhắc, tải xuống */
+.bv-card { position: absolute; z-index: 3; box-sizing: border-box; background: var(--surface); color: var(--t1); border: 1px solid var(--line);
+  font-size: 13px; line-height: 20px; }
+.bv-card[hidden] { display: none; }
+.bv-card p { margin: 0; overflow-wrap: anywhere; }
+.bv-card .dpa-b { flex: none; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; background: none;
+  color: var(--t2); cursor: pointer; }
+.bv-card .dpa-b svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.bv-card .dpa-b:hover:not(:disabled) { background: var(--hover); color: var(--t1); }
+.bv-card .dpa-b:disabled { opacity: .4; cursor: default; }
+.bvc-h { font-weight: 600; }
+.bvc-m { color: var(--t2); white-space: pre-line; max-height: 40vh; overflow: auto; }
+.bvc-f { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.bv-ask { left: 12px; top: 12px; width: min(340px, calc(100% - 24px)); padding: 14px 16px 16px; }
+.bv-ask .bvc-h { padding-right: 28px; }
+.bv-ask .bvc-x { position: absolute; right: 8px; top: 10px; }
+.bv-dlg { padding: 16px 20px 20px; display: flex; flex-direction: column; border-top: 0; }
+.bv-dlg[hidden] { display: none; }
+.bv-dlg .bvc-m { margin-top: 4px; color: var(--t1); }
+.bv-dlg input { margin-top: 8px; width: 100%; box-sizing: border-box; }
+.bv-dlg .bvc-f { margin-top: auto; padding-top: 16px; }
+.bv-find { right: 12px; top: 12px; width: min(380px, calc(100% - 24px)); display: flex; align-items: center; gap: 2px; padding: 8px; }
+.bv-find[hidden] { display: none; }
+.bv-find input { flex: 1; min-width: 0; height: 32px; margin: 0; padding: 0 10px; font-size: 13.5px; }
+.bvf-n { flex: none; min-width: 34px; padding: 0 6px 0 8px; text-align: right; font-size: 12.5px; color: var(--t2); font-variant-numeric: tabular-nums; }
+.bvf-n.no { color: var(--err); }
+#dy-pane-addr .dpa-dl { position: relative; margin-left: 4px; }
+#dy-pane-addr .dpa-dl[hidden], #dy-pane-addr:not(.bv) .dpa-dl { display: none; }
+#dy-pane-addr .dpa-dl[aria-expanded=true] { background: var(--hover); color: var(--t1); }
+#dy-pane-addr .dpa-dl.run { color: var(--primary); }
+#dy-pane-addr .dpa-dl.run::after { content: ""; position: absolute; left: 3px; right: 3px; bottom: 1px; height: 2px; background: var(--primary);
+  transform: scaleX(var(--p, 0)); transform-origin: left; }
+#dy-dl { position: fixed; box-sizing: border-box; width: 340px; max-height: 60vh; overflow: auto; background: var(--surface); border: 1px solid var(--line); font-size: 13px; }
+#dy-dl[hidden] { display: none; }
+.dld-h { padding: 12px 16px 8px; font-weight: 600; }
+.dld-r { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 16px; border-top: 1px solid var(--line); }
+.dld-n { grid-column: 1 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dld-s { align-self: center; font-size: 12.5px; color: var(--t2); font-variant-numeric: tabular-nums; }
+.dld-a { grid-row: 2; grid-column: 2; display: flex; gap: 6px; }
+.dld-b { grid-column: 1 / -1; height: 2px; margin-top: 6px; background: var(--line); }
+.dld-b[hidden] { display: none; }
+.dld-b i { display: block; height: 100%; background: var(--primary); transform-origin: left; }

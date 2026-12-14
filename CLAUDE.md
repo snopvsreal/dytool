@@ -655,6 +655,14 @@ mại -> tự thu giọng có đồng ý; card 4 GB không train được (thuê
   **Đợt 4**: việc tự động trong hồ sơ đang ghim PHẢI lấy trang bằng `ctx.new_page()` / `work_page` của `browsers.attach` (tự mở cửa sổ
   riêng ngoài màn hình, `_side_page`); trang đăng nhập = `browsers.login_page`.
   KHÔNG chèn script / biến / `Runtime.enable` vào trang của cửa sổ ghim (trang web đọc được); đổi cách mở cửa sổ thì so lại dấu vân tay. Lớp nổi mới không nhận chuột thì thêm vào `holesOf`.
+  **Hộp của nhân vẽ theo dytool** (người dùng 2026-12-15: "thiết kế riêng", rồi "vẫn như này nhưng không bật hộp gốc lên"): `.bv-card` trong
+  `.bv-scr` (khung khoét đúng chỗ thẻ). Xin quyền = cửa sổ riêng của nhân -> `native_ui.py` làm trong suốt, đọc chữ / bấm hộ qua UI
+  Automation (cú bấm trong ~1,2 s đầu bị nhân bỏ qua -> `_answer` chờ; hộp không hiểu thì hiện lại bản gốc; chữ tiếng Việt ở `_VI`). Alert /
+  confirm / prompt / rời trang = tin CDP, nhân vẫn vẽ trong cửa sổ trang nên `Pane.masks` khoét TRƯỚC, thẻ phải che ≥ chỗ của nó
+  (`dialog-at`). Tìm = `page_find.py` tự tìm trong thế giới riêng của CDP (CHỈ chạy lúc người dùng mở tìm; trang tự có tìm như Google
+  Docs / PDF thì `leave_to_page` nhả Ctrl+F). Tải xuống = `Browser.setDownloadBehavior default + eventsEnabled`, nút `.dpa-dl` + `#dy-dl`.
+  Nút taskbar nháy: `native_ui._event` đặt TOOLWINDOW ngay lúc cửa sổ được tạo. Trong hộp đừng dùng `data-act` (trùng nút mở Hoạt động).
+  Còn của nhân: menu chuột phải, ô chọn, hộp in, hộp chọn file của Windows, hộp đăng nhập HTTP.
   Thử bằng CDP trần khi cần sự kiện `blur` (Playwright giả lập luôn có tiêu điểm). **`classList.remove` / `add` trên `<html>` khi
   không đổi gì VẪN báo cho MutationObserver** -> hàm do observer gọi phải dùng `toggle(tên, đúng/sai)` (đã gây vòng lặp 1.400 lần / giây).
 - **Cài đặt hồ sơ trình duyệt = tab khung bên phải** (người dùng 2026-12-08: "setting hồ sơ trình duyệt vẫn không mở tab"):

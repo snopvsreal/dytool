@@ -150,6 +150,12 @@ còn lại là vị trí và cỡ cửa sổ. Trước khi sửa lệch thêm:
 
 Mặc định bật (`debugmode.native_browser`), tắt ở Cài đặt › Gỡ lỗi = cách chiếu ảnh cũ. Cách cũ giữ ít nhất 1–2 tuần dùng ổn.
 
+## Sau đợt 5 (2026-12-15): hộp của nhân vẽ theo dytool
+
+Xin quyền, alert / confirm / prompt / rời trang, tìm trong trang, tải xuống: hộp của dytool, hộp gốc không hiện ra khung hình nào (chụp liên
+tục ~26 hình / 0,9 s). Cách làm ở đầu `native_ui.py` và `page_find.py`. Bản đầu đè hộp dytool lên thanh tìm gốc đang mở -> người dùng không
+chịu -> dytool tự tìm. Khi tìm đang mở, trang web đọc được `CSS.highlights` có 2 mục; đóng tìm là hết.
+
 ## Điều sẽ khác
 
 - Chỉ có trong app dytool trên Windows. Mở dytool bằng trình duyệt thường thì hồ sơ mở ra cửa sổ riêng.

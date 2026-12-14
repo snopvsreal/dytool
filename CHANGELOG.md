@@ -15,6 +15,8 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 - ⚡ Trình duyệt trong khung bên phải chạy trực tiếp, không chiếu ảnh (muốn về cách cũ: Cài đặt › Gỡ lỗi);
   link mở tab mới thành tab của khung, phím tắt Ctrl+T / W / L / Tab / 1–9 dùng được trong trang;
   đăng nhập, hộp xin quyền, toàn màn hình chạy ngay trong khung; đăng bài tự động không chen vào trang đang xem.
+- 🎨 Hộp xin quyền, hộp nhắc, tìm trong trang và danh sách tải xuống của trình duyệt vẽ theo dytool, bằng tiếng Việt; gõ không dấu vẫn tìm ra chữ có dấu.
+- 🐛 Mở trình duyệt không còn nháy biểu tượng no1tdBrowser dưới thanh tác vụ.
 - ✨ **Trang chủ mới**: mở app là vào đây, một màn riêng với 3 chức năng chính Reup, Create, Edit.
 - ✨ **Edit nằm ngay trong dytool**: không còn mở cửa sổ riêng. Sang trang khác thì dự án và video đang xuất vẫn chạy tiếp. Dự án cũ tự chuyển vào lần đầu mở Edit.
 - 🎨 **Mỗi chức năng một menu riêng**: Reup và Create chỉ hiện mục của mình, cùng nhóm Dùng chung (Giọng nói, Tài khoản, Trình duyệt). Edit chỉ còn biểu tượng dytool ở góc và thanh menu riêng trên cùng. Bấm biểu tượng để về Trang chủ.
