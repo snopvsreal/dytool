@@ -45,9 +45,9 @@
           <span class="brand-name">dytool</span></a>
         <button type="button" class="side-fold" data-side-fold aria-label="Thu gọn menu" title="Thu gọn menu"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="2" y="3" width="12" height="10"/><path d="M6.5 3v10"/></svg></button>
         <div class="tb-hist" id="tb-hist" hx-preserve="true">
-          <button type="button" class="tb-hb" data-hist="back" aria-label="Trang trước" title="Trang trước (Alt+←)">
+          <button type="button" class="tb-hb" data-hist="back" aria-label="Quay lại trang trước của dytool" title="dytool: quay lại trang trước">
             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
-          <button type="button" class="tb-hb" data-hist="forward" aria-label="Trang sau" title="Trang sau (Alt+→)">
+          <button type="button" class="tb-hb" data-hist="forward" aria-label="Tới trang sau của dytool" title="dytool: tới trang sau">
             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></button>
         </div>
       </div>
@@ -174,6 +174,7 @@
         {% endif %}
       </div>
     </header>
+    <i class="dy-nodrag" aria-hidden="true"></i>
     {# app desktop: thanh trên là thanh tiêu đề (kéo / nhấp đúp phóng to), 3 nút cửa sổ ở góc (desktop.py WindowApi).
        ĐỪNG đặt trong .topbar: backdrop-filter của nó làm position:fixed bám theo thanh (hẹp hơn cửa sổ đúng bằng thanh
        cuộn của .content) -> nút lệch khỏi góc ~12px #}
@@ -745,9 +746,9 @@
         const ic = (d) => '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="' + d + '"/></svg>';
         // không còn ← → ở đây (soát UX 2026-12-07: trùng nghĩa với ‹ › trang trước / sau ở thanh trên) — video trước /
         // sau là ‹ › trong đầu hộp video, chỉ hiện khi mở từ danh sách chờ duyệt
-        // tab Trình duyệt: thêm ← → và ô địa chỉ gõ được (lớp .bv trên thanh)
-        a.innerHTML = '<button type="button" class="dpa-b dpa-bv" data-pa="back" aria-label="Quay lại" title="Quay lại">' + ic('M10 3.5 5.5 8l4.5 4.5') + '</button>'
-          + '<button type="button" class="dpa-b dpa-bv" data-pa="fwd" aria-label="Tới" title="Tới">' + ic('M6 3.5 10.5 8 6 12.5') + '</button>'
+        // tab Trình duyệt: thêm ← → (mũi tên CÓ THÂN — phân biệt với ‹ › của dytool ở góc trên trái, người dùng 2026-12-15) và ô địa chỉ gõ được (lớp .bv trên thanh)
+        a.innerHTML = '<button type="button" class="dpa-b dpa-bv" data-pa="back" aria-label="Quay lại trang web trước" title="Trình duyệt: quay lại (Alt+←)">' + ic('M13 8H3M7 4 3 8l4 4') + '</button>'
+          + '<button type="button" class="dpa-b dpa-bv" data-pa="fwd" aria-label="Tới trang web sau" title="Trình duyệt: tới (Alt+→)">' + ic('M3 8h10M9 4l4 4-4 4') + '</button>'
           + '<button type="button" class="dpa-b" data-pa="reload" aria-label="Tải lại" title="Tải lại">' + ic('M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3') + '</button>'
           + '<div class="dpa-url" role="textbox" aria-readonly="true" aria-label="Địa chỉ"></div>'
           + '<a class="dpa-prof" href="/browsers"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="5.5" r="2.6"/><path d="M2.8 13.5c.6-2.6 2.7-4 5.2-4s4.6 1.4 5.2 4"/></svg><span></span></a>'

@@ -545,7 +545,7 @@ details.fold[open] > summary { margin-bottom: 10px; }
 /* app desktop không thanh tiêu đề Windows (desktop.py + winchrome.py): kéo cửa sổ ở thanh trên cùng, khe nền quanh
    2 tấm, logo; mọi thứ bấm được trong vùng kéo phải no-drag. Mở bằng trình duyệt thường: không có html.in-app */
 .winctl { display: none; }
-html.in-app .app, html.in-app .topbar, html.in-app .brand { app-region: drag; }
+html.in-app .topbar { app-region: drag; }   /* CHỈ thanh trên: .app từng kéo được nên thanh dưới giữ chuột là kéo cả cửa sổ (2026-12-15) */
 html.in-app nav.side, html.in-app .content { app-region: no-drag; }
 html.in-app .topbar a, html.in-app .topbar button, html.in-app .topbar input, html.in-app .svc-chips,
 html.in-app .winctl { app-region: no-drag; }
@@ -3164,7 +3164,8 @@ html.in-app.dy-pane-on:not(.dy-pane-over) .topbar { padding-right: 24px; }
 html.dy-pane-on:not(.dy-pane-over) #dy-pane-tabs { top: calc(var(--pg-t, 0px) - var(--pg-tb, 48px)); height: var(--pg-tb, 48px);
   padding-top: 8px; align-items: stretch; background: var(--canvas); }
 html.in-app.dy-pane-on:not(.dy-pane-over) #dy-pane-tabs { padding-right: 138px; }
-html.in-app #dy-pane-tabs { app-region: drag; }
+html.in-app #dy-pane-tabs { app-region: no-drag; }   /* cả hàng kéo được thì phủ luôn nút ─ ☐ ✕ (bấm nhanh = nhấp đúp tiêu đề) -> chỉ khoảng trống cuối hàng */
+html.in-app #dy-pane-tabs::after { app-region: drag; }
 html.in-app #dy-pane-tabs .dpt { app-region: no-drag; }
 html.dy-pane-on:not(.dy-pane-over) #dy-pane-tabs .dpt { border-top: 1px solid transparent; }
 html.dy-pane-on:not(.dy-pane-over) #dy-pane-tabs .dpt.on { border-top-color: var(--line); }
@@ -3278,7 +3279,11 @@ html .dy-corner .side-fold:not(#_) { display: inline-flex !important; position: 
 .dy-corner .tb-hb:disabled { opacity: .4; cursor: default; }
 .dy-corner .tb-hb:focus-visible { outline: 2px solid var(--side-accent); outline-offset: -2px; }
 html.in-app .dy-corner button { app-region: no-drag; }
-html.in-app .dy-corner { app-region: drag; }
+html.in-app .dy-corner { app-region: no-drag; }
+/* vùng kéo tính theo thứ tự trong trang: .topbar đứng sau .dy-corner nên phủ lại vùng kéo lên nút thu menu / ‹ ›, bấm nhanh 2 lần = Windows
+   hiểu là nhấp đúp thanh tiêu đề -> cửa sổ phóng to / thu lại. Miếng này nằm SAU .topbar, khoét đúng góc trái ra khỏi vùng kéo */
+.dy-nodrag { position: fixed; left: 0; top: 0; width: calc(var(--tl-w) + 6px); height: var(--pg-tb, 48px); pointer-events: none; app-region: no-drag; }
+@media (min-width: 901px) { html:not(.side-min) .dy-nodrag { width: 360px; } }   /* = .dy-corner lúc menu mở (252 + 108) */
 .tb-brand { display: none !important; }
 /* menu hẹp hơn hàng góc trái (thu gọn 64px / cửa sổ ≤ 900px): thanh trên dời tên trang ra sau hàng đó */
 @media (min-width: 901px) { html.side-min .topbar > .tb-left { padding-left: calc(var(--tl-w) - 93px); } }
