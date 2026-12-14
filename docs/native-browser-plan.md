@@ -16,11 +16,11 @@ có 2 cách để được như vậy:
 
 | | A. WebView2 thứ hai trong cửa sổ | B. Ghim trình duyệt no1tdBrowser thật vào khung |
 |---|---|---|
-| Giống Claude | Đúng y kỹ thuật | Nhìn và dùng giống hệt, kỹ thuật khác |
+| Giống Claude | Gần nhất về kỹ thuật (Claude dùng Electron) | Nhìn và dùng giống hệt, kỹ thuật khác |
 | Độ mượt | Native | Native |
 | Dấu vân tay, proxy theo hồ sơ | **Không có** dấu vân tay (nhân Edge) | Giữ nguyên |
 | Đăng nhập Facebook, TikTok, Douyin của hồ sơ | **Không dùng chung**, phải đăng nhập lại ở nhân khác | Dùng chung |
-| Nền tảng thấy gì | 1 tài khoản, 2 máy khác nhau (dễ bị nghi) | 1 tài khoản, 1 máy |
+| Nền tảng thấy gì | 1 tài khoản, 2 máy khác nhau (dễ bị nghi) | Vẫn hồ sơ và nhân đang dùng |
 
 Không ép WebView2 chạy bằng nhân no1tdBrowser được: nó chỉ nhận bộ WebView2 của Microsoft.
 
@@ -33,7 +33,29 @@ dytool, như Claude.
 - Khoét được 1 vùng bất kỳ trong cửa sổ đó, phần bên dưới hiện ra. Dùng cho 2 việc: giấu thanh tab / địa chỉ của nhân, và
   chừa chỗ cho menu, hộp thoại của dytool đè lên trang.
 
-Chưa thử: kéo / phóng to cửa sổ dytool xem có bám sát không, gõ tiếng Việt, màn hình phóng 125 %.
+## Codex (gpt-6.3-astra) góp ý và kết quả kiểm lại
+
+Nguyên văn: `docs/native-browser-codex.md`. Codex tự chấm 12 hướng và cũng chọn B. Các điểm nó nêu, đã thử trên máy này
+(hồ sơ tạm, nhân no1tdBrowser, cửa sổ chủ là cửa sổ thử chứ chưa phải dytool thật):
+
+| Codex nói | Thử ra |
+|---|---|
+| Trình duyệt treo có thể kéo dytool treo theo | **Đúng.** Lệnh dời cửa sổ đứng 4 giây dù gọi kiểu bất đồng bộ. Dời bằng luồng riêng: kéo dytool vẫn dưới 1 ms. **Còn lại:** thu nhỏ dytool lúc trình duyệt treo vẫn chờ 5 giây |
+| Mở kiểu `--app` giảm phần phải giấu | **Không đáng kể**: vẫn còn 87 px phía trên |
+| Trang ẩn có thể bị chạy chậm | **Không**: ẩn hẳn vẫn 60 khung / giây, hẹn giờ đều |
+| Tab thứ hai cùng hồ sơ = cửa sổ riêng | **Được**: mở thêm ra đúng 1 cửa sổ mới |
+| Dời theo khi kéo phải dưới 1 khung hình | Lệnh mất 1 ms, sai lệch cuối 0 px. Chưa đo bằng mắt trên dytool thật |
+
+Đổi so với bản đầu:
+
+- Gõ tiếng Việt, màn hình phóng 125 %, menu đè, trình duyệt treo: **đưa lên đợt 1**.
+- Hồ sơ đang chạy ẩn để đăng bài **không chuyển thành cửa sổ thật giữa chừng được**: chờ đăng xong hoặc tạm xem bằng cách cũ.
+- Hộp thoại có nền mờ cả trang: tạm ẩn trình duyệt, không khoét lỗ.
+- Hộp xin quyền có thể bị cắt cùng thanh của nhân: phải thử, lúc đó hiện đủ khung.
+- Cách chụp ảnh cũ giữ làm dự phòng, chưa xoá ở đợt 5.
+- Headed có thể làm vài số đo màn hình của dấu vân tay khác lúc chạy ẩn: so 2 chế độ trước khi bật mặc định.
+
+Chưa thử: gõ tiếng Việt, phóng 125 %, menu HTML thật của dytool, thu nhỏ khi trình duyệt treo mà không chờ.
 
 ## Cách chạy
 
@@ -48,11 +70,11 @@ Chưa thử: kéo / phóng to cửa sổ dytool xem có bám sát không, gõ ti
 
 | Đợt | Nội dung | Xong khi |
 |---|---|---|
-| 1 | Ghim cửa sổ: bám vị trí, cỡ, ẩn / hiện, giấu thanh của nhân. Sau 1 công tắc ở Gỡ lỗi | Lướt 1 trang, xem video, kéo và phóng to cửa sổ dytool trong app thật không lệch, không nháy |
+| 1 | Ghim cửa sổ bằng luồng riêng: bám vị trí, cỡ, ẩn / hiện, giấu thanh của nhân, gõ tiếng Việt, phóng 125 %, 1 menu đè, trình duyệt treo. Sau 1 công tắc ở Gỡ lỗi | Lướt 1 trang, xem video, kéo và phóng to cửa sổ dytool trong app thật không lệch, không nháy; gõ Unikey không mất dấu; trình duyệt treo mà dytool vẫn dùng được |
 | 2 | Tab, thanh địa chỉ, lùi / tới, link mở tab mới, nhiều hồ sơ cùng lúc | Mọi thao tác của khung hiện nay làm được |
-| 3 | Menu và hộp thoại đè lên trang; gõ tiếng Việt; phím tắt; màn hình phóng to; nằm cạnh trình edit | Không menu nào bị trang che |
-| 4 | Đăng nhập, captcha, dùng chung hồ sơ với việc tự động | Đăng nhập thử do người dùng tự làm |
-| 5 | Bật mặc định, **xoá cách chụp ảnh cũ** | Không còn mã cũ |
+| 3 | Mọi menu và hộp thoại đè lên trang; phím tắt; nằm cạnh trình edit | Không menu nào bị trang che |
+| 4 | Đăng nhập, captcha, popup, hộp xin quyền, video toàn màn hình, dùng chung hồ sơ với việc tự động | Đăng nhập thử do người dùng tự làm |
+| 5 | So dấu vân tay 2 chế độ, bật mặc định, giữ cách cũ làm dự phòng | Dùng ổn 1–2 tuần rồi mới bàn chuyện xoá cách cũ |
 
 Hỏng ở đợt 1 (bám không sát, nháy) thì dừng lại báo, không làm tiếp.
 
@@ -65,4 +87,4 @@ Hỏng ở đợt 1 (bám không sát, nháy) thì dừng lại báo, không là
 ## Cần quyết
 
 1. Làm theo cách B (giữ hồ sơ, dấu vân tay, đăng nhập)? Đề xuất: có.
-2. Xoá hẳn cách chụp ảnh ở đợt 5? Đề xuất: có.
+2. Giữ cách chụp ảnh làm dự phòng? Đề xuất: có (đổi theo góp ý của Codex).
