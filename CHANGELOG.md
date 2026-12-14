@@ -8,7 +8,7 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
-## [0.12.0] — chưa phát hành
+## [0.12.0] — 2026-12-14
 
 **dytool Edit — trình edit video đầy đủ, nối thẳng với dytool**
 
