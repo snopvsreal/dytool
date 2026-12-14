@@ -1,0 +1,22 @@
+# Khu Create mới — phương án (Claude + Codex, 2026-12-15, CHỜ NGƯỜI DÙNG DUYỆT)
+
+Hình phác: `docs/mockups/create-v2.html` (3 màn: trang đầu, dự án theo mô tả, lô bài toán).
+
+## Ý chính
+- Menu Create còn **Tạo video · Thư viện**. Bỏ Tổng quan, Ý tưởng, Dạng bài, Cài đặt video thành trang riêng.
+- **1 ô bắt đầu** nhận chủ đề / đề toán / file HTML; hiện loại đã nhận để sửa trước khi chạy; nút chính đổi chữ theo loại; mẫu có ảnh thật; dự án gần đây.
+- **1 dự án = 1 cuộc trò chuyện**: chat | kịch bản (toán: bảng bài / bước giải) | video luôn ở cạnh. Gộp 4 chỗ gọi AI. Chọn cảnh -> ô gõ gắn nhãn cảnh, video nhảy tới cảnh, và ngược lại. Vẫn sửa tay được, không bắt buộc chat.
+- **Xem ngay bản HTML có giọng**, chỉ xuất MP4 khi Lưu / Edit / gửi kênh. MP4 phải đúng phiên bản đã xem (chốt HTML + tiếng + mốc giờ).
+- **Bộ nhận diện** (màu, giọng, tên in mờ, câu kết) thay Cài đặt video chung; dự án lưu bản cấu hình đã dùng.
+- Cột: 1440 = 64 | 360 | 656 | 360; 1280 = 64 | 304 | 592 | 320, chat thu được.
+
+## Bàn với Codex
+- Codex muốn chat là ngăn kéo -> đổi ý, đồng ý cột chính nếu có nút và ô sửa tay.
+- Claude muốn Video / Kịch bản / Dữ kiện là tab -> Codex bác: sửa cảnh phải thấy hình -> video có cột riêng.
+- Codex: chỉ ghi dấu đã kiểm ở chỗ Python thật sự kiểm (giải toán hoạt họa: từng bước; dạng khác: đáp án).
+
+## Thứ tự
+1. Gộp duyệt + sửa + xem vào màn dự án, trang đầu, menu 2 mục.
+2. Phát HTML có giọng, tua theo cảnh, xuất MP4 khi cần.
+3. Toán đơn / lô, file HTML, mẫu số liệu, bộ nhận diện.
+4. Gửi vào Chờ duyệt của kênh — CẦN người dùng đồng ý (trước đây muốn video tự tạo tách khỏi reup).
