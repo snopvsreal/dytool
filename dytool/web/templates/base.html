@@ -208,6 +208,8 @@
      hết về đó, chia rõ Reup / Create / Edit đang làm gì"): vẽ sẵn cùng trang, hỏi lại 2 s / lần #}
   <footer class="dybar" id="runcard" aria-label="Đang làm gì" hx-get="/partials/runcard" hx-swap="innerHTML"
           hx-trigger="every 2s [!document.hidden], dy-bar, visibilitychange[!document.hidden] from:document">{% include "_statusbar.html" %}</footer>
+  {# ô chi tiết của 1 app, nổi ngay trên ô vừa bấm (trên cả khung trình edit) — script __dySbPop #}
+  <div class="sb-pop" id="sb-pop" role="dialog" aria-label="Chi tiết việc đang làm" data-rp-body hidden></div>
   {% endif %}
 </div>
 
@@ -518,8 +520,8 @@
     // bấm vào trong khung: trang ngoài không nhận cú bấm -> tự đóng menu / ô nổi đang mở như bấm ra ngoài
     addEventListener('blur', () => setTimeout(() => { if (fr && document.activeElement === fr)
       ['pointerdown', 'mousedown', 'click'].forEach(n => document.body.dispatchEvent(new MouseEvent(n, { bubbles: true }))); }));
-    document.addEventListener('click', (e) => { const c = e.target.closest?.('[data-ed-cancel]');
-      if (c && fr) { c.disabled = true; fr.contentWindow.postMessage({ dy: 'cancel', id: c.dataset.edCancel }, location.origin); } });
+    document.addEventListener('click', (e) => { const c = e.target.closest?.('[data-ed-task]');
+      if (c && fr) { c.disabled = true; fr.contentWindow.postMessage({ dy: 'task', id: c.dataset.edTask, act: c.dataset.edDo }, location.origin); } });
     document.addEventListener('dy-go', (e) => __dyGo(e.detail.value));
     document.addEventListener('htmx:beforeOnLoad', (e) => {
       const x = e.detail.xhr, to = x.getResponseHeader('HX-Redirect');
@@ -1588,6 +1590,28 @@
     document.addEventListener('change', (e) => { if (e.target.id === 'act-log-page') loadLog(); });
     document.addEventListener('close', (e) => { if (e.target?.id === 'runpop') { const up = document.getElementById('updpop-body'); if (up) up.innerHTML = ''; } }, true);
     setInterval(() => { const d = D(); if (!document.hidden && d?.open && d.dataset.tab === 'log' && !d.classList.contains('dy-pane-bg')) loadLog(); }, 5000);
+  }
+  // Ô chi tiết trên thanh dưới đáy: bấm 1 app = mở ngay trên ô đó, bấm lại / bấm ngoài / Esc = đóng
+  if (!window.__dySbPop) {
+    let key = '';
+    const P = () => document.getElementById('sb-pop'), B = () => key && document.getElementById('sb-' + key);
+    const mark = () => document.querySelectorAll('#runcard [data-sb-pop]').forEach((b) => b.setAttribute('aria-expanded', b.dataset.sbPop === key ? 'true' : 'false'));
+    const place = () => { const p = P(), b = B(); if (!p || !b) return; p.style.left = Math.max(8, Math.min(b.getBoundingClientRect().left, innerWidth - p.offsetWidth - 8)) + 'px'; };
+    const load = () => htmx.ajax('GET', '/partials/progress?only=' + key, { target: '#sb-pop', swap: 'innerHTML' });
+    const close = () => { key = ''; const p = P(); if (p) { p.hidden = true; p.innerHTML = ''; } mark(); };
+    window.__dySbPop = (k) => {
+      if (!k || k === key) { close(); return; }
+      key = k; mark(); load().then(() => { const p = P(); if (p && key === k) { p.hidden = false; place(); } });
+    };
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest?.('[data-sb-pop]'); if (b) { window.__dySbPop(b.dataset.sbPop); return; }
+      if (key && (e.target.closest?.('#sb-pop [data-act]') || !e.target.closest?.('#sb-pop, #dy-confirm')) && e.target.isConnected) close();
+    });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && key && !document.getElementById('dy-confirm')?.open) { const b = B(); e.stopPropagation(); close(); b?.focus(); } }, true);
+    addEventListener('message', (e) => { if (e.origin === location.origin && e.data?.dy === 'down' && key) close(); });     // bấm vào trình edit (khung cách ly, tự báo) = bấm ngoài
+    addEventListener('resize', place);
+    document.addEventListener('htmx:afterSettle', (e) => { if (key && P()?.hidden && !P().innerHTML && e.target === document.body) key = ''; if (e.target?.id === 'runcard') { mark(); place(); } });
+    setInterval(() => { if (key && !document.hidden && !P()?.hidden && !document.getElementById('dy-confirm')?.open) load(); }, 1500);
   }
   // Khung Hoạt động: bấm ra ngoài (bố cục cũ, nền mờ) = đóng; bấm 1 ô ở thanh dưới đáy = mở rồi cuộn tới app đó
   if (!window.__dyAuto) {

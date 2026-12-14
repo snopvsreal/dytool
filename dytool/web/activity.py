@@ -42,7 +42,7 @@ def build(*, areas: dict, has_edit: bool, worker, task: dict | None, last: dict 
     segs: dict[str, dict] = {}
 
     def seg(key, name, idle="Đang rảnh"):
-        segs[key] = {"key": key, "name": name, "state": "idle", "idle": idle, "tasks": [], "note": None}
+        segs[key] = {"key": key, "name": name, "state": "idle", "idle": idle, "tasks": [], "note": None, "recent": []}
 
     if areas.get("reup"):
         seg("reup", "Reup", "Chờ việc mới" if worker.running else "Đang rảnh")
@@ -61,6 +61,11 @@ def build(*, areas: dict, has_edit: bool, worker, task: dict | None, last: dict 
         if key in segs and not segs[key]["note"]:
             segs[key]["note"] = {"tone": tone, "head": head, "text": text, **more}
 
+    def recent(key, title, at, ok=True, text="", **more):
+        """Việc đã xong / lỗi gần đây, hiện trong ô chi tiết."""
+        if key in segs:
+            segs[key]["recent"].append({"title": title, "at": at or now, "ok": ok, "text": text, **more})
+
     if task:
         add(_owner(task.get("kind", ""), task["title"]), **_main(task))
 
@@ -77,23 +82,29 @@ def build(*, areas: dict, has_edit: bool, worker, task: dict | None, last: dict 
             add("make", title="AI đang nghĩ ý tưởng")
 
     # Edit: trình edit tự báo (dytool-edit src/dytool/embed.ts -> POST /host/tasks)
-    if now - (edit_tasks.get("at") or 0) < EDIT_STALE_S:
-        for t in edit_tasks.get("list") or []:
-            if t["status"] in ("running", "queued", "paused"):
-                add("edit", title=t["title"], step=t["detail"], pct=t["pct"], id=t["id"], cancel=t["cancel"],
+    fresh = now - (edit_tasks.get("at") or 0) < EDIT_STALE_S
+    for t in edit_tasks.get("list") or []:
+        if t["status"] in ("running", "queued", "paused"):
+            if fresh:
+                add("edit", title=t["title"], step=t["detail"], pct=t["pct"], id=t["id"], can=t["can"],
                     secs=int(now - t["started"]) if t["started"] and t["status"] == "running" else None, wait=t["status"] != "running")
-            elif t["status"] == "failed" and now - t["ended"] < ERR_S:
-                note("edit", "err", "Lỗi", t["title"])
-            elif t["status"] == "completed" and now - t["ended"] < DONE_S:
-                note("edit", "ok", "Xong", t["title"])
+            continue
+        ok, age = t["status"] == "completed", now - t["ended"]
+        recent("edit", t["title"], t["ended"], ok, "" if ok else t["detail"], id=t["id"], can=t["can"])
+        if age < (DONE_S if ok else ERR_S):
+            note("edit", "ok" if ok else "err", "Xong" if ok else "Lỗi", t["title"])
 
     # Giọng nói
     for t in list(vs_tasks.values()):
         if t.get("state") == "run":
             add("voice", title=t.get("label") or "Việc giọng nói", step=t.get("detail") or "", pct=_pct(t.get("done") or 0, t.get("total") or 0),
                 secs=int(now - t["at"]) if t.get("at") else None)
+        elif t.get("state") in ("ok", "err"):
+            recent("voice", t.get("label") or "Việc giọng nói", t.get("at"), t["state"] == "ok", t.get("msg") or "")
     for j in list(vs_jobs.values()):
         age = now - (j.get("at") or 0)
+        if j.get("state") in ("ok", "err"):
+            recent("voice", j.get("label") or "Đọc văn bản", j.get("at"), j["state"] == "ok", j.get("msg") or "")
         if j.get("state") == "run":
             add("voice", title=j.get("label") or "Đọc văn bản", secs=int(age))
         elif j.get("state") == "err" and age < ERR_S:
@@ -106,6 +117,11 @@ def build(*, areas: dict, has_edit: bool, worker, task: dict | None, last: dict 
         add("voice", title="Tải model giọng nói", pct=_pct(model.get("done") or 0, model.get("total") or 0))
 
     # việc worker vừa xong
+    if raw_last:
+        m = (studio.meta(raw_last["video"]) or {}) if raw_last["kind"] == "made" and studio is not None else {}
+        bad = not raw_last["stopped"] and (m.get("status") == "error" or bool(last and last["tone"] == "err"))
+        recent(_owner(raw_last["kind"], raw_last["title"]), m.get("name") or raw_last["title"], raw_last["at"], not bad,
+               "Đã dừng" if raw_last["stopped"] else (m.get("error") if m else (last or {}).get("detail")) if bad else raw_last["page"] if not m else "")
     if last:                            # edit / đăng video (app.run_last)
         note(_owner("edit", last["title"]), {"muted": "ok"}.get(last["tone"], last["tone"]), last["head"],
              " · ".join(x for x in (last["title"], last["page"]) if x), id=last["id"] if last["tone"] == "err" else None, vview=last.get("vview"))
@@ -123,6 +139,7 @@ def build(*, areas: dict, has_edit: bool, worker, task: dict | None, last: dict 
     for s in segs.values():
         run = [t for t in s["tasks"] if not t.get("wait")]
         first = (run or s["tasks"] or [None])[0]
+        s["recent"].sort(key=lambda r: -r["at"])
         s["first"], s["more"] = first, max(0, len(s["tasks"]) - 1)
         s["state"] = "run" if run else "wait" if first else s["note"]["tone"] if s["note"] else "idle"
         out.append(s)

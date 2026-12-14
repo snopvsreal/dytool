@@ -1812,8 +1812,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                 worker.stop()
             store.log(f"Bấm Dừng: {t['title']}{' · ' + t['page'] if t.get('page') else ''} — chạy tự động đã tạm dừng, "
                       "bật lại thì việc này làm lại từ đầu")
-        if where == "pop":
-            return progress_partial(request)
+        if where:
+            return progress_partial(request, "" if where == "pop" else where)
         return runcard(request)
 
     @app.post("/worker/toggle", response_class=HTMLResponse)
@@ -1827,8 +1827,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             if not worker.running:      # bật không được (dytool khác đang chạy…) — worker.start đã ghi lý do
                 return PlainTextResponse("Không bật được chạy tự động: đang có 1 dytool khác chạy trên máy này. "
                                          "Đóng bản kia rồi bật lại.", 400)
-        if where == "pop":
-            return progress_partial(request)
+        if where:
+            return progress_partial(request, "" if where == "pop" else where)
         return runcard(request)
 
     # ---------------- Hộp Tìm: tìm / lệnh nhanh ----------------
@@ -1956,12 +1956,12 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         return render(request, "_log.html", logs=logs, full=bool(page))
 
     @app.get("/partials/progress", response_class=HTMLResponse)
-    def progress_partial(request: Request):
-        """Khung Hoạt động › Đang chạy: từng app đang làm gì + việc Reup sẽ làm tiếp (tắt Chạy tự động vẫn liệt kê)."""
+    def progress_partial(request: Request, only: str = ""):
+        """only = khoá 1 app: ô chi tiết trên thanh trạng thái. Khung Hoạt động › Đang chạy: từng app đang làm gì + việc Reup sẽ làm tiếp (tắt Chạy tự động vẫn liệt kê)."""
         from . import plan
         sc = sys_ctx()
-        return render(request, "_progress.html", colors={p["name"]: p["color"] for p in plan.nav_pages(store)},
-                      upcoming=worker.upcoming(limit=8), backlog=worker.backlog(), now=time.time(), sysst=sc["sys"],
+        return render(request, "_progress.html", only=only, colors={p["name"]: p["color"] for p in plan.nav_pages(store)},
+                      upcoming=worker.upcoming(limit=4 if only else 8), backlog=worker.backlog(), now=time.time(), sysst=sc["sys"],
                       **{k: sc[k] for k in ("health", "todo", "douyin", "dy_logging_in", "n_updates")})
 
     @app.post("/worker/{action}")

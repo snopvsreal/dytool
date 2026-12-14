@@ -442,7 +442,8 @@ def create_app(dist: Path) -> FastAPI:
             p = t.get("progress")
             out.append({"id": str(t.get("id") or "")[:200], "title": str(t.get("title") or "Việc của Edit")[:160], "detail": str(t.get("detail") or "")[:160],
                         "status": t["status"], "pct": round(min(1, max(0, p)) * 100) if isinstance(p, (int, float)) else None,
-                        "cancel": t.get("cancel") is True, "started": num(t.get("startedAt")), "ended": num(t.get("finishedAt"))})
+                        "can": [c for c in ("cancel", "pause", "resume", "retry") if c in (t.get("can") or [])],
+                        "started": num(t.get("startedAt")), "ended": num(t.get("finishedAt"))})
         app.state.tasks = {"at": time.time(), "list": out}
         return {"ok": True}
 
