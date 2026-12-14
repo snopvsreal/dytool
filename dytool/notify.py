@@ -138,4 +138,4 @@ def _flush_loop() -> None:
                 _flusher = None
                 return
         _last_review = time.time()
-        _bg(f"dytool · Có {n} video mới chờ duyệt ({', '.join(names)[:200]}) — mở dytool › Hôm nay để duyệt.")
+        _bg(f"dytool · Có {n} video mới chờ duyệt ({', '.join(names)[:200]}) — mở dytool › Reup › Tổng quan để duyệt.")

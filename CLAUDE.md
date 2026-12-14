@@ -798,7 +798,7 @@ mại -> tự thu giọng có đồng ý; card 4 GB không train được (thuê
 - **`/` = màn trang chủ RIÊNG** (`home.html`, `.home-screen`), hiện khi mở app và khi mở lại từ khay (`desktop.show`): người dùng "làm hẳn 1
   cái trang chủ riêng, một cái màn trang chủ khi khởi động", "3 chức năng chính Reup, Create và Edit, sau đó sẽ phát triển tiếp" — chiếm cả
   cửa sổ, KHÔNG menu trái (bản lưới thẻ cạnh menu bị chê), bố cục như màn chào của trình edit: logo, câu hỏi, 3 thẻ, hàng nút Giọng nói /
-  Tài khoản / Cài đặt / Hướng dẫn. Chức năng chính mới = thêm 1 thẻ. Hôm nay = `today.html` ở `/reup`; link cũ `/?v=`, `/?msg=` tự chuyển.
+  Tài khoản / Cài đặt / Hướng dẫn. Chức năng chính mới = thêm 1 thẻ. Trang Hôm nay = `today.html` ở `/reup`, trên giao diện tên là **Tổng quan**, hình ngôi nhà như Tổng quan của Create (người dùng 2026-12-15; ghi chú cũ viết "trang Hôm nay" = trang này); link cũ `/?v=`, `/?msg=` tự chuyển.
 - **Thanh trạng thái dưới đáy = NƠI DUY NHẤT báo việc đang làm** (người dùng 2026-12-14: "thêm 1 thanh phía dưới giống dytool edit, đang làm tác vụ
   gì thì báo hết về đó", "chia rõ re-up / create / edit đang làm gì"): `footer.dybar#runcard` (base.html, mọi trang, cả bố cục Cũ; `_statusbar.html`,
   `/partials/runcard` 2 s / lần), rảnh = đúng 1 ô "Đang rảnh" / "Đang chạy tự động", nguồn nào có việc thì hiện ô nguồn đó cạnh nhau, đang bật chạy tự động thì ô Reup luôn có mặt (`activity.bar`; người dùng 2026-12-15), cả dải là 1 nút, bấm = ô nổi liệt kê hết việc đang chạy của mọi app (`?only=all`), app rảnh không hiện, Reup luôn có vì giữ công tắc. Dữ liệu = `web/activity.py` `build()`:

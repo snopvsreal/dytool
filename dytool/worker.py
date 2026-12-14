@@ -1234,7 +1234,7 @@ class Worker:
         now = time.time()
         self.captcha = {"since": now, "checked": now}
         self.store.log("Douyin đòi xác minh (captcha) — đã mở cửa sổ douyin.com, bạn giải xong thì dytool tự quét tiếp "
-                       "(hướng dẫn tiếng Việt ở trang Hôm nay)", "error")
+                       "(hướng dẫn tiếng Việt ở trang Tổng quan)", "error")
         from . import notify
         notify.event("captcha", "Douyin đang đòi xác minh — mở máy tính, giải trong cửa sổ douyin.com rồi bấm Đã giải "
                                 "xong. Tới lúc đó dytool không quét được video mới.")

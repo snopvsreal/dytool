@@ -21,6 +21,7 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 - ✨ **Trang chủ mới**: mở app là vào đây, một màn riêng với 3 chức năng chính Reup, Create, Edit.
 - ✨ **Edit nằm ngay trong dytool**: không còn mở cửa sổ riêng. Sang trang khác thì dự án và video đang xuất vẫn chạy tiếp. Dự án cũ tự chuyển vào lần đầu mở Edit.
 - 🎨 **Mỗi chức năng một menu riêng**: Reup và Create chỉ hiện mục của mình, cùng nhóm Dùng chung (Giọng nói, Tài khoản, Trình duyệt). Edit chỉ còn biểu tượng dytool ở góc và thanh menu riêng trên cùng. Bấm biểu tượng để về Trang chủ.
+- 🎨 Mục Hôm nay của Reup đổi tên thành **Tổng quan**, hình ngôi nhà, giống mục Tổng quan của Create.
 - ✨ **Thanh trạng thái dưới đáy, chung cho cả app**: không có gì thì ghi "Đang rảnh", chức năng nào có việc thì hiện việc đó, tới đâu, mất bao lâu. Bấm vào thì hiện hết việc của Reup, Create, Edit, Giọng nói, xem từng bước hoặc dừng được. Công tắc Chạy tự động cũng nằm ở đây, kèm số video chờ tải, chờ edit, chờ duyệt.
 - 🐛 **Cửa sổ không còn tự phóng to / thu lại** khi bấm nhanh nút Quay lại, Tới. Giữ chuột ở thanh dưới không còn kéo cả app. Nút Quay lại của trình duyệt đổi sang mũi tên ← → để khỏi lẫn với ‹ › của dytool.
 - 🎨 **Khung Hoạt động vẽ lại**: app nào có việc hiện đủ từng bước, app rảnh gom gọn một chỗ. Nhật ký gom theo ngày, lọc riêng lỗi và cảnh báo, giữ 150 dòng. Cập nhật ghi rõ từ bản nào lên bản nào.

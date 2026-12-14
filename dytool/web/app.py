@@ -1862,7 +1862,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                ("Lồng tiếng 1 file video", "/voicestudio?tab=dubfile", "Lệnh"), ("Giọng → chữ, phụ đề", "/voicestudio?tab=stt", "Lệnh"),
                ("Đổi giọng", "/voicestudio?tab=convert", "Lệnh"), ("Sách nói", "/voicestudio?tab=book", "Lệnh"),
                ("Giọng nói", "/voicestudio", "Trang")]
-        reup = [("Hôm nay", "/reup", "Trang"), ("Duyệt video", "/reup#cho-duyet", "Trang"), ("Lịch đăng", "/calendar", "Trang"),
+        reup = [("Tổng quan Reup", "/reup", "Trang"), ("Duyệt video", "/reup#cho-duyet", "Trang"), ("Lịch đăng", "/calendar", "Trang"),
                 ("Video", "/queue", "Trang"), ("Kênh", "/channels", "Trang"), ("Video lỗi", "/queue?status=failed", "Trang"),
                 ("Đăng nhập Douyin", "/accounts#douyin", "Lệnh")]
         create = [("Create", "/made", "Trang"), ("Tạo video toán", "/made/new", "Lệnh"),
@@ -3580,8 +3580,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
              "href": None, "btn": None},
             {"key": "review", "done": n("SELECT COUNT(*) n FROM videos WHERE status IN "
                                         "('approved','publish_now','schedule_pending','scheduled','uploaded')") > 0,
-             "title": "Duyệt video đầu tiên", "sub": "Trang Hôm nay → bấm 1 video chờ duyệt → sửa caption → Duyệt.",
-             "href": "/reup#cho-duyet", "btn": "Mở Hôm nay"},
+             "title": "Duyệt video đầu tiên", "sub": "Trang Tổng quan → bấm 1 video chờ duyệt → sửa caption → Duyệt.",
+             "href": "/reup#cho-duyet", "btn": "Mở Tổng quan"},
         ]
         # 2 nhóm: dùng chung (AI, giọng nói) và Reup (chỉ khi khu đang bật)
         common = sorted((s for s in steps if s["key"] in ("ai", "voice")), key=lambda s: bool(s.get("optional")))
