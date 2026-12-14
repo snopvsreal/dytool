@@ -59,7 +59,7 @@ def login(data_dir: Path, timeout_min: int = 10) -> None:
             ctx = _context(pw, data_dir, headless=False)
         except browsers.BrowserError as e:     # chưa có hồ sơ / nhân trình duyệt chưa tải xong
             fail(str(e))
-        page = ctx.pages[0] if ctx.pages else ctx.new_page()
+        page = browsers.login_page(ctx)
         ls.write(st, steps, "Tải facebook.com", wait_sec=90)
         try:   # mạng chậm: không chờ "load", hết giờ vẫn giữ cửa sổ cho người dùng đăng nhập
             page.goto("https://www.facebook.com/", wait_until="domcontentloaded", timeout=90_000)

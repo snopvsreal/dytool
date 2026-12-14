@@ -1,7 +1,7 @@
 # Trình duyệt native trong khung bên phải — kế hoạch
 
 Người dùng 2026-12-14: "sao trình duyệt bỗng dưng lag", "tôi cần làm native", "chạy trực tiếp chứ chụp ảnh gì cho chậm",
-"làm native giống kiểu Claude này". Trạng thái: **đợt 1 xong 2026-12-15** (bật ở Cài đặt › Gỡ lỗi), **đợt 2 xong 2026-12-15**, đợt 3–5 chưa làm.
+"làm native giống kiểu Claude này". Trạng thái: **đợt 1 xong 2026-12-15** (bật ở Cài đặt › Gỡ lỗi), **đợt 2, 3, 4 xong 2026-12-15**, đợt 5 chưa làm.
 
 ## Hiện tại chậm vì sao
 
@@ -99,9 +99,6 @@ Mã: `dytool/native_pane.py` (Win32, mỗi cửa sổ 1 luồng), `browser_view.
 Chưa thử: màn hình Windows phóng 125 % thật, 2 màn hình, trang Facebook / TikTok / Douyin thật, video toàn màn hình (nút toàn màn
 hình của trang hiện chỉ đầy khung, không đầy màn hình).
 
-Để đợt 4 — biết trước: việc tự động (`browsers.work_page`) mở tab mới trong hồ sơ đang xem sẽ hiện ngay trong cửa sổ ghim (cách
-chiếu ảnh không bị vì chiếu theo từng tab) -> phải mở ở cửa sổ riêng ngoài màn hình. Vì thế chưa bật mặc định.
-
 ## Đợt 2 (2026-12-15): tab và phím tắt
 
 - Các tab cùng hồ sơ nằm chung 1 cửa sổ của nhân (`browser_view._wins`, `Pane.wants`), như trình duyệt thường. Tab của khung = 1 trang
@@ -116,6 +113,29 @@ chiếu ảnh không bị vì chiếu theo từng tab) -> phải mở ở cửa 
 - Nhân mở kèm `--disable-backgrounding-occluded-windows`: ghim không được mà chiếu ảnh từ cửa sổ ngoài màn hình thì trước đây trắng.
 - Đã thử bằng chuột / phím thật trên trang thử + Wikipedia, YouTube, Google (không đăng nhập). CHƯA thử Facebook / TikTok / Douyin.
 - Giữ tối đa 24 tab trình duyệt (tab video / cài đặt vẫn 8).
+
+## Đợt 3 (2026-12-15): mọi thứ đè lên trang
+
+- `holesOf` lấy khối nổi ngoài cùng CHỨA điểm đang soi (trước: lấy khối cha, ô chi tiết trong thanh trạng thái làm khoét sai chỗ), cộng
+  thêm thông báo nổi và nhãn menu (không nhận chuột nên `elementFromPoint` không thấy). Nền mờ phủ cả trang -> ẩn trang.
+- Đo bằng vùng cửa sổ thật (`GetWindowRgn`) từng điểm: thông báo, menu ⋯, menu +, Việc mới, 4 ô chi tiết, hộp Tìm, hộp hỏi lại, hộp
+  trang Giọng nói; khung thường và mở rộng: không chỗ nào bị che, không khoét thừa.
+- Vạch kéo đổi độ rộng nằm hẳn bên trái mép khung (trước bị trang che nửa phải). Thêm Ctrl+Shift+N = tab mới; ở thanh địa chỉ: F5 /
+  Ctrl+R, Alt+← / →. Ctrl+F: thanh tìm của nhân hiện đủ trong khung.
+
+## Đợt 4 (2026-12-15): tài khoản, hộp của nhân, việc tự động
+
+- **Việc tự động cùng hồ sơ đang xem** (`browsers._side_page`): trang mở ở cửa sổ riêng tại `native_pane.SIDE` (-7000), không ở thanh tác
+  vụ. Đo: 0,7 giây, con trỏ không bị giành, chữ người dùng đang gõ không lọt sang, trang vẫn chạy 60 khung / giây, đưa file được.
+  Tiến trình con (Cập nhật tên & ảnh) biết qua biến môi trường `DYTOOL_SIDE`.
+- Playwright chỉ tắt tiếng và tự bấm Huỷ hộp của trang dytool mở, không đụng trang người dùng.
+- Đăng nhập: `browsers.login_page` lấy đúng tab người dùng đang thấy. Thử với trang đăng nhập Facebook thật bằng tài khoản tạm (không
+  đăng nhập): hiện trong khung, đóng khung thì phiên vẫn chờ, mở lại được.
+- Captcha Douyin: app đang ở khay mà tab Douyin ghim trong đó -> đưa app lên; tab dò tìm ở cửa sổ ngoài màn hình thì đóng, khung tự mở tab
+  Douyin cho người dùng.
+- Hộp xin quyền, alert / confirm, tải file: hiện đủ trên khung. Toàn màn hình: đầy 1920×1080, Esc về đúng khung.
+
+Chưa thử: đăng nhập xong thật, captcha Douyin thật, đăng bài thật lúc đang xem cùng hồ sơ, micro (máy này không có).
 
 ## Điều sẽ khác
 

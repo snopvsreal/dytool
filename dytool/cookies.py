@@ -70,7 +70,7 @@ def douyin_login(data_dir: Path, config_path: Path, timeout_min: int = 10) -> in
             ctx = browsers.attach(pw, data_dir, headless=False)
         except browsers.BrowserError as e:
             fail(str(e))
-        page = ctx.pages[0] if ctx.pages else ctx.new_page()
+        page = browsers.login_page(ctx)
         ls.write(st, steps, "Tải douyin.com", wait_sec=90)
         try:   # douyin.com tải rất lâu (mạng VN): không chờ "load", hết giờ vẫn giữ cửa sổ cho người dùng đăng nhập
             page.goto("https://www.douyin.com/", wait_until="domcontentloaded", timeout=90_000)

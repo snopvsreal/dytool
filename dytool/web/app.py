@@ -148,7 +148,9 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
 
     def _embed_ok() -> bool:
         from .. import browsers as _b
-        return time.time() - app.state.embed_at < 20 and _b.engine_installed()
+        # tab Douyin đang ghim trong cửa sổ app ẩn dưới khay: cũng đưa app lên, đừng mở captcha ở cửa sổ không ai thấy
+        c = _b.get_choice(data) or {}
+        return _b.engine_installed() and (time.time() - app.state.embed_at < 20 or _b._native_pane(c.get("profile_id") or ""))
 
     def _douyin_embedded() -> bool:
         """Hồ sơ Douyin đang chạy ẨN cho khung bên phải (captcha hiện trong tab khung, có thanh dịch)."""
@@ -3279,8 +3281,9 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                 "d=Path(sys.argv[1]); print('TT='+json.dumps(t.refresh_info(d)))")
         emb = _embed_login(acc_dir)        # mở ẩn trước -> không bật cửa sổ (đọc tên + ảnh ở tab riêng rồi đóng)
         log = open(acc_dir / "info.log", "w")
+        side = {"DYTOOL_SIDE": emb["profile_id"]} if emb and getattr(emb["_sess"], "_dy_native", False) else {}
         p = procs[key] = subprocess.Popen([sys.executable, "-c", code, str(acc_dir)], cwd=ROOT,
-                                          stdout=log, stderr=subprocess.STDOUT)
+                                          stdout=log, stderr=subprocess.STDOUT, env={**os.environ, **side})
         store.log(f"Tài khoản TikTok #{aid}: đang đọc lại tên + ảnh kênh…")
 
         def watch():

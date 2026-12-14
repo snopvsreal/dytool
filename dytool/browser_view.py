@@ -69,7 +69,7 @@ def ensure(pid: str) -> str:
         if not sess.cdp_url:
             sess.stop()
             raise BrowserError("Nhân trình duyệt không mở cổng điều khiển — thử lại")
-        sess._dy_embed = True
+        sess._dy_embed, sess._dy_native = True, real
         browsers._opened[pid] = sess        # nút Đóng ở trang Trình duyệt tắt được
         return sess.cdp_url
 

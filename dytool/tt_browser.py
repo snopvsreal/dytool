@@ -107,7 +107,7 @@ def login(acc_dir: Path, timeout_min: int = 10) -> dict:
             ctx = _context(pw, acc_dir, headless=False)
         except browsers.BrowserError as e:     # chưa có hồ sơ / nhân trình duyệt chưa tải xong
             fail(str(e))
-        page = ctx.pages[0] if ctx.pages else ctx.new_page()
+        page = browsers.login_page(ctx)
         ls.write(st, steps, "Tải tiktok.com", wait_sec=90)
         try:   # mạng chậm: không chờ "load", hết giờ vẫn giữ cửa sổ cho người dùng đăng nhập
             page.goto("https://www.tiktok.com/login", wait_until="domcontentloaded", timeout=90_000)
@@ -134,7 +134,7 @@ def login(acc_dir: Path, timeout_min: int = 10) -> dict:
         time.sleep(3)              # phiên nằm sẵn trong profile riêng, chờ TikTok ghi nốt cookie
         ls.write(st, steps, "Lấy tên kênh")
         (acc_dir / AVATAR_FILE).unlink(missing_ok=True)      # không dùng nhầm ảnh của lần đăng nhập trước
-        who = _whoami(ctx.pages[0] if ctx.pages else ctx.new_page(), acc_dir / AVATAR_FILE)
+        who = _whoami(page if not page.is_closed() else browsers.login_page(ctx), acc_dir / AVATAR_FILE)
         ctx.close()
     name = who["nickname"] or (f"@{who['username']}" if who["username"] else "kênh TikTok")
     ls.write(st, steps, "Lấy tên kênh", state="done", msg=f"Đã đăng nhập TikTok: {name}")

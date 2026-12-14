@@ -539,7 +539,7 @@ def browser_login(data_dir: Path, timeout_min: int = 10) -> str:
                     if shown:
                         page = p
                         break
-            page = page or (ctx.pages[0] if ctx.pages else ctx.new_page())
+            page = page or (browsers.login_page(ctx))
             deadline = time.time() + timeout_min * 60
             user = (_signed_in(page) or {}) if shown else None
             if not shown:

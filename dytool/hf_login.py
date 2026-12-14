@@ -125,7 +125,7 @@ def browser_login(data_dir: Path, timeout_min: int = 10) -> str:
         except browsers.BrowserError as e:
             fail(str(e))
         try:
-            page = ctx.pages[0] if ctx.pages else ctx.new_page()
+            page = browsers.login_page(ctx)
             deadline = time.time() + timeout_min * 60
             if not token:
                 ls.write(st, steps, "Tải huggingface.co", wait_sec=90)

@@ -15,6 +15,7 @@ Hồ sơ cho đăng nhập Douyin: data/browser.json
 
 import contextlib
 import json
+import os
 import threading
 import time
 from pathlib import Path
@@ -978,19 +979,23 @@ def attach(pw, acc_dir: Path, headless: bool):
         _new_page = ctx.new_page
 
         def new_page():
-            pg = _new_page()
+            pg = (_side_page(browser, ctx) if _native_pane(pid) and not debugmode.show_browser() else None) or _new_page()
             made.append(pg)
+            # hồ sơ người dùng đang mở sẵn (không có --mute-audio): chỉ tắt tiếng trang dytool mở, không đụng trang người dùng xem
+            try:
+                pg.add_init_script(_MUTE_JS)
+            except Exception:
+                pass
             return pg
         ctx.new_page = new_page
-        # hồ sơ người dùng đang mở sẵn (không có --mute-audio): tắt tiếng video trong các trang dytool mở ra
-        try:
-            ctx.add_init_script(_MUTE_JS)
-        except Exception:
-            pass
+        # Playwright tự bấm Huỷ mọi hộp alert / confirm của CẢ hồ sơ: chỉ để nó làm vậy với trang dytool mở
+        ctx.on("dialog", lambda d: d.dismiss() if d.page is None or d.page in made else None)
 
     def close(keep_open: bool = False):
         """keep_open: chỉ ngắt Playwright, để cửa sổ lại cho người dùng (vd. Douyin hiện captcha cần giải tay)."""
-        for pg in ([] if keep_open else made):   # keep_open: tab để người dùng giải captcha
+        # keep_open: để tab lại cho người dùng giải captcha — trừ khi nó nằm ở cửa sổ làm việc ngoài màn hình (không ai thấy): khung
+        # bên phải tự mở tab Douyin riêng cho người dùng
+        for pg in ([] if keep_open and not _native_pane(pid) else made):
             try:
                 if not pg.is_closed():
                     pg.close()
@@ -1029,6 +1034,51 @@ def work_page(ctx):
     if getattr(ctx, "_dy_shared", False) or not ctx.pages:
         return ctx.new_page()
     return ctx.pages[0]
+
+
+def login_page(ctx):
+    """Trang để người dùng tự đăng nhập: hồ sơ đang mở sẵn nhiều tab -> đúng tab người dùng đang nhìn thấy trong khung."""
+    if not ctx.pages:
+        return ctx.new_page()
+    end = time.time() + (8 if len(ctx.pages) > 1 else 0)     # khung vừa mở: chờ nó đưa tab lên
+    while time.time() < end:
+        for pg in list(ctx.pages):
+            try:
+                if pg.evaluate("document.visibilityState") == "visible":
+                    return pg
+            except Exception:       # noqa: BLE001 — tab vừa đóng / đang chuyển trang
+                pass
+        ctx.pages[0].wait_for_timeout(400)
+    return ctx.pages[0]
+
+
+def _native_pane(pid: str) -> bool:
+    """Hồ sơ đang chạy bằng cửa sổ thật ghim trong khung của dytool (native_pane.py). Tiến trình con (đọc tên + ảnh kênh) không có
+    _opened -> app báo qua biến môi trường."""
+    return os.environ.get("DYTOOL_SIDE") == pid or bool(getattr(_opened.get(pid), "_dy_native", False))
+
+
+def _side_page(browser, ctx):
+    """Trang cho việc tự động khi người dùng đang xem hồ sơ trong khung: 1 cửa sổ riêng ngoài màn hình. Mở tab như thường thì tab đó
+    nhảy ra ngay chỗ người dùng đang xem. None = không mở được -> nơi gọi mở tab như thường."""
+    from . import native_pane
+    try:
+        ses = browser.new_browser_cdp_session()
+        tid = ses.send("Target.createTarget", {"url": "about:blank", "newWindow": True, "background": True, "width": 1360, "height": 900,
+                                               "left": native_pane.SIDE, "top": native_pane.SIDE})["targetId"]
+        for _ in range(60):
+            for pg in reversed(ctx.pages):
+                one = ctx.new_cdp_session(pg)
+                same = one.send("Target.getTargetInfo")["targetInfo"]["targetId"] == tid
+                one.detach()
+                if same:
+                    native_pane.hide_side()
+                    return pg
+            ctx.pages[0].wait_for_timeout(100)
+        ses.send("Target.closeTarget", {"targetId": tid})
+    except Exception as e:      # noqa: BLE001
+        print(f"Không mở được cửa sổ làm việc riêng: {type(e).__name__}: {e}", flush=True)
+    return None
 
 
 # ---------- đưa file vào ô chọn file (input[type=file]) ----------

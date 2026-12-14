@@ -22,9 +22,11 @@ import time
 from ctypes import wintypes as W
 
 OFFSCREEN = -30000          # chỗ mở cửa sổ trước khi ghim: ngoài mọi màn hình
+SIDE = -7000                 # cửa sổ làm việc của việc tự động: ngoài màn hình, khác chỗ OFFSCREEN để find_moved không nhận nhầm
 TICK = 0.5                  # giây: soi lại (nhân hiện thêm thanh thông báo, tự đặt lại vùng hiện, hết treo…)
 
-GWL_STYLE, GWLP_OWNER = -16, -8
+GWL_STYLE, GWL_EXSTYLE, GWLP_OWNER = -16, -20, -8
+WS_EX_TOOLWINDOW, WS_EX_APPWINDOW = 0x80, 0x40000
 WS_CAPTION, WS_THICKFRAME, WS_MINIMIZEBOX, WS_MAXIMIZEBOX = 0x00C00000, 0x00040000, 0x00020000, 0x00010000
 SWP_NOSIZE, SWP_NOMOVE, SWP_NOZORDER, SWP_NOACTIVATE = 0x1, 0x2, 0x4, 0x10
 SWP_FRAMECHANGED, SWP_NOOWNERZORDER = 0x20, 0x200
@@ -209,6 +211,18 @@ def keep_focus_host(sec: float = 0.8) -> None:
 
 
 # ---------- cửa sổ trình duyệt ----------
+def hide_side() -> None:
+    """Cửa sổ làm việc của việc tự động (browsers._side_page): bỏ khỏi thanh tác vụ và Alt+Tab."""
+    u, _ = _api()
+    for h, r in chrome_windows().items():
+        if OFFSCREEN // 2 < r[0] < SIDE // 2 and OFFSCREEN // 2 < r[1] < SIDE // 2:
+            ex = u.GetWindowLongPtrW(h, GWL_EXSTYLE)
+            if not ex & WS_EX_TOOLWINDOW:
+                u.ShowWindow(h, SW_HIDE)
+                u.SetWindowLongPtrW(h, GWL_EXSTYLE, (ex | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW)
+                u.ShowWindow(h, SW_SHOWNOACTIVATE)
+
+
 def chrome_windows() -> dict[int, tuple[int, int, int, int]]:
     """Mọi cửa sổ Chromium đang có -> vị trí (để nhận ra cửa sổ nào vừa dời theo lệnh CDP)."""
     u, _ = _api()
