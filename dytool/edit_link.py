@@ -4,6 +4,8 @@ cũng cho vào dytool edit đi").
 Hai bên là 2 tiến trình riêng, chỉ nói với nhau qua thư mục data/edit/link/<mã video>/<bản>/:
 - ask.json  dytool ghi khi người dùng bấm mở (pending.json = lời mời mới nhất, trình edit lấy đi là xoá);
 - pack/     trình edit nhờ `edit_ai open` dựng: hình chưa in phụ đề, tiếng nền / giọng gốc đã tách, từng câu đã đọc;
+- touched   người dùng đã sửa gì đó từ lần gửi về gần nhất (nhãn "Đang sửa" ở dytool);
+- said.json dytool trả lời: đã nhận / không nhận được, vì sao;
 - out.mp4 + out.json  video trình edit gửi về. dytool đang mở thì nhận ngay (POST /edit/return), đang tắt thì nhận lúc mở lại.
 <bản> đổi khi dytool edit lại video -> dự án cũ trong trình edit vẫn dùng đúng gói của nó.
 
@@ -20,7 +22,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BOX = ROOT / "data" / "edit" / "link"
+BOX = Path(os.environ.get("DYTOOL_EDIT_LINK") or ROOT / "data" / "edit" / "link")        # biến môi trường: chỉ cho app thử
 KEY_RE = re.compile(r"(?:r(\d{1,9})_(\d{1,30})|m-([A-Za-z0-9-]{1,40}))")
 SIG_RE = re.compile(r"[0-9a-f]{10}")
 FILE_RE = re.compile(r"(?:pic|intro|outro)\.mp4|speech\.wav|bed_0\.wav|bg\.flac")
@@ -97,6 +99,80 @@ def guard(data: Path, pid: int, vid: str) -> None:
         raise RuntimeError(EDITED_MSG)
 
 
+def raw_path(data: Path, vid: str) -> Path:
+    return Path(data) / "raw" / f"{vid}.mp4"
+
+
+def _hash(*x) -> str:
+    return hashlib.md5(json.dumps(x).encode()).hexdigest()[:10]
+
+
+def now_sig(ask: dict) -> str | None:
+    """<bản> của video đang có ở dytool. Khác <bản> trình edit đang sửa = dytool đã edit lại sau khi mở -> gửi về là đè mất bản mới."""
+    data, vid = Path(ask["data"]), str(ask["vid"])
+    if ask["kind"] == "made":
+        f = data / "made" / vid / "video.mp4"
+        m = _read(f.with_name(MARK))
+        if m and m.get("file") == _stat(f):
+            return m["sig"]
+        return hashlib.md5(json.dumps([vid, _stat(f)]).encode()).hexdigest()[:10] if f.is_file() else None
+    pid = int(ask["pid"])
+    f = edited_path(data, pid, vid)
+    mark = came_back(data, pid, vid)
+    if mark and SIG_RE.fullmatch(str(mark.get("sig"))):
+        return mark["sig"]                      # bản này từ trình edit về: mở lại đúng dự án đó
+    if f.is_file():
+        return _hash(str(_proj(data, pid, vid)), _stat(_proj(data, pid, vid) / "project.json"), _stat(f))
+    r = raw_path(data, vid)
+    return _hash("raw", vid, _stat(r)) if r.is_file() else None
+
+
+def newer(ask: dict, sig: str) -> bool:
+    """dytool đã làm lại bản edit sau khi người dùng mở video trong trình edit?"""
+    f = Path(ask["data"]) / "made" / str(ask["vid"]) / "video.mp4" if ask["kind"] == "made" else edited_path(ask["data"], ask["pid"], ask["vid"])
+    return f.is_file() and now_sig(ask) != sig
+
+
+def label(data: Path, pid: int, vid: str) -> str:
+    """Nhãn ở danh sách video: "editing" (đã sửa trong trình edit, chưa gửi về) / "edited" (bản đang có là bản gửi về) / ""."""
+    try:
+        mark = came_back(data, pid, vid)
+        box = BOX / f"r{int(pid)}_{vid}"
+        if box.is_dir():
+            t = box / str(now_sig({"kind": "reup", "data": data, "pid": pid, "vid": vid})) / "touched"
+            ask = _read(t.with_name("ask.json")) if t.is_file() else None
+            if ask and Path(ask["data"]) == Path(data):
+                return "editing"
+        return "edited" if mark else ""
+    except (OSError, ValueError, KeyError):
+        return ""
+
+
+def touch(key: str, sig: str) -> None:
+    f = folder(key, sig) / "touched"
+    if not f.exists():
+        f.write_text("", "utf-8")
+        bump()
+
+
+def bump() -> None:
+    (BOX / "changed").write_text(str(time.time()), "utf-8")
+
+
+def stamp() -> int:
+    """Đổi khi nhãn đổi -> dytool vẽ lại trang đang mở."""
+    s = _stat(BOX / "changed")
+    return s[1] if s else 0
+
+
+def say(key: str, sig: str, ok: bool, msg: str) -> None:
+    _write(folder(key, sig) / "said.json", {"ok": ok, "msg": msg, "at": time.time()})
+
+
+def said(key: str, sig: str) -> dict | None:
+    return _read(folder(key, sig) / "said.json")
+
+
 def invite(key: str, sig: str, **info) -> dict:
     """Mời trình edit mở video này (edit_app.launch() / show_running() do nơi gọi làm)."""
     ask = {"key": key, "sig": sig, "at": time.time(), **info}
@@ -106,21 +182,18 @@ def invite(key: str, sig: str, **info) -> dict:
 
 
 def invite_video(data: Path, pid: int, vid: str, title: str, back: str, locked: str = "") -> dict:
-    f = edited_path(data, pid, vid)
-    if not f.is_file():
-        raise ValueError("Video này chưa có bản edit")
-    mark = came_back(data, pid, vid)
-    if mark and SIG_RE.fullmatch(str(mark.get("sig"))):
-        sig = mark["sig"]                       # bản này từ trình edit về: mở lại đúng dự án đó
-    else:
-        sig = hashlib.md5(json.dumps([str(_proj(data, pid, vid)), _stat(_proj(data, pid, vid) / "project.json"), _stat(f)]).encode()).hexdigest()[:10]
-    return invite(f"r{int(pid)}_{vid}", sig, kind="reup", data=str(data), pid=int(pid), vid=str(vid), title=title, back=back, locked=locked)
+    """Đã edit -> bản edit; chưa edit -> video gốc vừa tải, người dùng tự dựng."""
+    has = edited_path(data, pid, vid).is_file()
+    sig = now_sig({"kind": "reup", "data": data, "pid": pid, "vid": vid})
+    if not sig:
+        raise ValueError("Không có video này trên máy")
+    return invite(f"r{int(pid)}_{vid}", sig, kind="reup" if has else "raw", data=str(data), pid=int(pid), vid=str(vid), title=title, back=back, locked=locked)
 
 
 def invite_made(data: Path, vid: str, title: str, back: str) -> dict:
-    f = Path(data) / "made" / vid / "video.mp4"
-    m = _read(f.with_name(MARK))
-    sig = m["sig"] if m and m.get("file") == _stat(f) else hashlib.md5(json.dumps([vid, _stat(f)]).encode()).hexdigest()[:10]
+    sig = now_sig({"kind": "made", "data": data, "vid": vid})
+    if not sig:
+        raise ValueError("Không thấy file video này trên máy")
     return invite(f"m-{vid}", sig, kind="made", data=str(data), vid=vid, title=title, back=back, locked="")
 
 
@@ -135,7 +208,7 @@ def drop(key: str, sig: str) -> None:
         (folder(key, sig) / n).unlink(missing_ok=True)
 
 
-def put_back(key: str, sig: str, dst: Path, mark: Path, loud: bool, still_ok=None) -> None:
+def put_back(key: str, sig: str, dst: Path, mark: Path, loud: bool, still_ok=None, raw: bool = False) -> None:
     """Thay bản edit bằng video trình edit gửi về. loud: cân độ to như luồng tự động (~ -14 LUFS), hình giữ nguyên."""
     from . import progress
     d = folder(key, sig)
@@ -151,8 +224,11 @@ def put_back(key: str, sig: str, dst: Path, mark: Path, loud: bool, still_ok=Non
         progress.check()
         if still_ok and not still_ok():
             raise RuntimeError("Video đã được đăng / đang đăng — không thay bản edit")
+        dst.parent.mkdir(parents=True, exist_ok=True)
         os.replace(tmp, dst)
-        _write(mark, {"sig": sig, "at": time.time(), "file": _stat(dst)})
+        _write(mark, {"sig": sig, "at": time.time(), "file": _stat(dst), "raw": raw})
+        (d / "touched").unlink(missing_ok=True)
+        bump()
         (d / "out.json").unlink(missing_ok=True)
         src.unlink(missing_ok=True)
     finally:
@@ -213,12 +289,16 @@ def build(key: str, sig: str, voices: dict[str, str], compose, say) -> dict:
 
 
 def _flat(ask: dict, d: Path) -> dict:
-    """Không có / không dùng được dự án edit: mở nguyên video thành phẩm."""
-    src = edited_path(ask["data"], ask["pid"], ask["vid"]) if ask["kind"] == "reup" else Path(ask["data"]) / "made" / ask["vid"] / "video.mp4"
+    """Không có / không dùng được dự án edit: mở nguyên video thành phẩm. Video chưa edit: mở video gốc, khung cỡ xuất của dytool."""
+    raw = ask["kind"] == "raw"
+    src = raw_path(ask["data"], ask["vid"]) if raw else edited_path(ask["data"], ask["pid"], ask["vid"]) if ask["kind"] == "reup" else Path(ask["data"]) / "made" / ask["vid"] / "video.mp4"
     if not src.is_file():
         raise ValueError("Không còn file video này trên máy.")
     shutil.copy2(src, d / "pic.mp4")
     m = _probe(src)
+    if raw:
+        from .editor import target_size
+        m["w"], m["h"] = target_size(m["w"], m["h"], {})
     return {"w": m["w"], "h": m["h"], "fps": _fps(m["fps"]), "pic": m["dur"], "intro": 0, "outro": 0, "lines": [], "dub": None, "cues": [],
             "note": ask.get("note") or ""}
 

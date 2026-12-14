@@ -15,6 +15,9 @@
 {% set cover_ok = edited or raw or has_cover %}
 {% set why_cover = 'Chưa có video trên máy để làm cover' %}
 {% set vtitle = ((v.caption or v.desc_vi or v.desc or '')|trim ~ ' ').splitlines()[0]|trim %}
+{# video chưa edit: tự dựng được trong dytool Edit. hand = đang tự dựng -> đó là nút chính, "Để dytool tự edit" thế chỗ Edit lại #}
+{% set raw_open = has_edit() and not edited and v.status in ('new', 'downloaded', 'failed') %}
+{% set hand = raw_open and v.hand %}
 {% set posted = v.status in ('uploading', 'scheduled', 'uploaded') %}
 <div class="vv" data-vkey="{{ v.page_id }}:{{ v.id }}" data-ch-name="{{ v.page_name }}" data-tab-img="{{ thumb_url(v.page_id, v.id) or ('/avatars/' ~ v.page_id) }}" data-tab-name="{{ vtitle|truncate(60, true, '…') }}">
   {# ĐẦU HỘP (thiết kế lại 2026-12-08): kênh + trạng thái + trước / sau · tên video · dải số liệu (trước ở tab Thông tin) #}
@@ -99,10 +102,10 @@
     </div>
     {# 1 hàng nút luôn ở đúng chỗ: nút chính (Trình edit khi đã edit, Edit ngay khi chưa) + Edit lại / Lưu / Chặn / Xoá #}
     <div class="vv-tools">
-      {% if edited or v.status not in ('new', 'downloaded') %}
+      {% if edited or hand or v.status not in ('new', 'downloaded') %}
       {# Trình edit kiểu CapCut (nle.py + editproj.py): dòng thời gian nhiều track trên bản edit + sửa từng câu lồng tiếng #}
       <button type="button" class="btn vv-studio"
-              {% if edited and has_edit() %}hx-post="{{ base }}/edit-app" hx-swap="none" hx-disabled-elt="this" title="Mở trong dytool Edit: cắt, ghép, chữ, nhạc, hiệu ứng, sửa từng câu lồng tiếng"
+              {% if (edited or raw_open) and has_edit() %}hx-post="{{ base }}/edit-app" hx-swap="none" hx-disabled-elt="this" title="Mở trong dytool Edit: cắt, ghép, chữ, nhạc, hiệu ứng, sửa từng câu lồng tiếng"
               {%- elif edited %}data-studio="{{ v.page_id }}/{{ v.id }}" title="Cắt, ghép, chữ, nhạc, hiệu ứng, sửa từng câu lồng tiếng"{% else %}disabled
               title="Chưa có bản edit"{% endif %}>
         <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><rect x="3" y="4" width="18" height="16"/><path d="M3 14h18M8 14v6M14 14v6M7 9h4M7 11h7"/></svg>
@@ -110,6 +113,16 @@
       {% else %}
         {% with pid=v.page_id, vid=v.id %}{% include "_edit_btn.html" %}{% endwith %}
       {% endif %}
+      {% if hand %}
+      <button type="button" class="btn sm" aria-label="Để dytool tự edit" title="Để dytool tự edit" hx-post="{{ base }}/edit?view=1" hx-target="#vview" hx-swap="innerHTML"
+              hx-disabled-elt="this" data-confirm-ok="Để dytool edit" hx-confirm="Để dytool tự edit video này? Phần bạn đang dựng vẫn còn trong dytool Edit.">
+        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></svg>
+        <span>Để dytool tự edit</span></button>
+      {% elif raw_open and v.status != 'failed' %}
+      <button type="button" class="btn sm" aria-label="Mở trong Edit" title="Mở trong Edit: tự dựng từ video gốc{{ ' (tải về trước)' if not raw }}" hx-post="{{ base }}/edit-app" hx-swap="none" hx-disabled-elt="this">
+        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="3" y="4" width="18" height="16"/><path d="M3 14h18M8 14v6M14 14v6"/></svg>
+        <span>Mở trong Edit</span></button>
+      {% else %}
       <button class="btn sm" aria-label="Edit lại" {% if can_reedit %}hx-post="{{ base }}/reedit" hx-target="#vview" hx-swap="innerHTML"
               hx-disabled-elt="this" data-confirm-ok="Edit lại"
               hx-confirm="Edit lại video này theo cài đặt kênh hiện tại? Bản edit cũ sẽ được thay, edit xong phải duyệt lại."
@@ -117,6 +130,7 @@
               title="Edit lại — {{ 'video đã gửi lên nền tảng' if posted else ('chưa có bản edit' if not edited else 'không còn video gốc trên máy') }}"{% endif %}>
         <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5"/></svg>
         <span>Edit lại</span></button>
+      {% endif %}
       <button type="button" class="btn sm" aria-label="Lưu về máy" {% if edited %}data-save-video="{{ v.page_id }}/{{ v.id }}" title="Lưu bản đã edit thành file .mp4"{% else %}disabled title="Lưu về máy — chưa có bản edit"{% endif %}>
         <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
         <span>Lưu về máy</span></button>

@@ -255,6 +255,7 @@ class Store:
                                  ("videos", "overrides", "TEXT"),   # cài đặt riêng video (ghi đè cài đặt kênh, VIDEO_KEYS)
                                  ("videos", "score", "REAL"),       # điểm 0–100 lúc quét (vscore.py) — tải / edit điểm cao trước
                                  ("videos", "qc", "TEXT"),          # tự kiểm tra bản edit cuối (qc.py) — JSON
+                                 ("videos", "hand", "INTEGER"),     # lúc người dùng mở video CHƯA edit trong dytool Edit để tự dựng -> worker bỏ qua
                                  ("accounts", "platform", "TEXT DEFAULT 'facebook'"),   # facebook | tiktok
                                  ("pages", "platform", "TEXT DEFAULT 'facebook'")):
             if col not in {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}:

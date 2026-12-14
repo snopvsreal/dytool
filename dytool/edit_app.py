@@ -594,26 +594,68 @@ def create_app(dist: Path) -> FastAPI:
             return JSONResponse({"error": f"Không ghi được video: {e}"}, 507)
         return {"ok": True}
 
+    @app.post("/host/link/{key}/{sig}/touch")
+    def link_touch(key: str, sig: str):
+        """Người dùng đã sửa dự án này (nhãn "Đang sửa" ở dytool)."""
+        if link_dir(key, sig):
+            edit_link.touch(key, sig)
+        return {"ok": True}
+
+    @app.get("/host/link/{key}/{sig}/state")
+    def link_state(key: str, sig: str):
+        s = edit_link.said(key, sig) if link_dir(key, sig) else {"ok": False, "msg": "Không còn video này."}
+        return {"state": "waiting", "msg": ""} if not s else {"state": "in" if s["ok"] else "failed", "msg": s["msg"]}
+
+    @app.post("/host/link/{key}/{sig}/show")
+    def link_show(key: str, sig: str):
+        """Mở đúng video này ở dytool. dytool đang tắt thì bật lên."""
+        import httpx
+        ask = edit_link.read_ask(key, sig) if link_dir(key, sig) else None
+        back = str((ask or {}).get("back") or "")
+        if urlsplit(back).hostname not in ("127.0.0.1", "localhost"):
+            return JSONResponse({"error": "Không còn video này ở dytool."}, 404)
+        if sys.platform == "win32":                     # cửa sổ đang dùng nhường quyền hiện lên trước cho dytool
+            import ctypes
+            ctypes.windll.user32.AllowSetForegroundWindow(-1)
+        try:
+            r = httpx.post(back + "/edit/show", json={"key": key, "sig": sig}, timeout=httpx.Timeout(15, connect=1))
+        except httpx.HTTPError:
+            if Path(ask["data"]) != ROOT / "data":
+                return JSONResponse({"error": "dytool đang tắt. Mở dytool lên rồi bấm lại."}, 409)
+            launch("dytool.desktop")
+            return {"msg": "Đang mở dytool. Video nằm ở Chờ duyệt."}
+        if r.status_code != 200:
+            return JSONResponse({"error": r.text if r.status_code == 400 else "dytool chưa mở được video này. Thử lại."}, 409)
+        if r.json().get("url"):
+            import webbrowser
+            webbrowser.open(back + r.json()["url"])
+        return {"msg": ""}
+
     @app.post("/host/link/{key}/{sig}/done")
-    def link_done(key: str, sig: str):
-        """Xuất xong -> báo dytool nhận. dytool đang tắt: để đó, mở dytool lên là nhận."""
+    def link_done(key: str, sig: str, force: int = 0):
+        """Xuất xong -> báo dytool nhận. dytool đang tắt: để đó, mở dytool lên là nhận. force: vẫn thay dù dytool có bản mới hơn."""
         import httpx
         d = link_dir(key, sig)
         ask = edit_link.read_ask(key, sig) if d else None
-        if not ask or not (d / "out.part").is_file():
+        if not ask or not (d / ("out.mp4" if force else "out.part")).is_file():
             return JSONResponse({"error": "Không thấy video vừa xuất."}, 404)
-        try:
-            probe(d / "out.part")
-        except ConvertError:
-            return JSONResponse({"error": "Video vừa xuất bị lỗi. Thử gửi lại."}, 422)
-        os.replace(d / "out.part", d / "out.mp4")
+        if not force:
+            try:
+                probe(d / "out.part")
+            except ConvertError:
+                return JSONResponse({"error": "Video vừa xuất bị lỗi. Thử gửi lại."}, 422)
+            os.replace(d / "out.part", d / "out.mp4")
+        (d / "said.json").unlink(missing_ok=True)
         (d / "out.json").write_text(json.dumps({"at": time.time()}), "utf-8")
         back = str(ask.get("back") or "")
         if urlsplit(back).hostname in ("127.0.0.1", "localhost"):
             try:
-                r = httpx.post(back + "/edit/return", json={"key": key, "sig": sig}, timeout=httpx.Timeout(20, connect=2))
+                r = httpx.post(back + "/edit/return", json={"key": key, "sig": sig, "force": bool(force)}, timeout=httpx.Timeout(20, connect=2))
                 if r.status_code == 200:
                     return {"state": "sent", "msg": r.json()["msg"]}
+                if r.status_code == 409:                # dytool có bản mới hơn: giữ file vừa xuất, trang hỏi người dùng
+                    (d / "out.json").unlink(missing_ok=True)
+                    return JSONResponse({"error": r.text, "newer": True}, 409)
                 if r.status_code == 400:
                     edit_link.drop(key, sig)
                     return JSONResponse({"error": r.text}, 409)
@@ -669,11 +711,11 @@ def show_running() -> bool:
         return False
 
 
-def launch() -> None:
+def launch(module: str = "dytool.edit_app") -> None:
     """Mở từ dytool: qua `cmd /c start` để KHÔNG là tiến trình con (Thoát dytool tắt hết tiến trình con, việc đang dựng sẽ mất)."""
     exe = Path(sys.executable)
     w = exe.with_name("pythonw.exe")
-    subprocess.Popen(["cmd", "/c", "start", "", "/D", str(ROOT), str(w if w.is_file() else exe), "-m", "dytool.edit_app"], cwd=ROOT)
+    subprocess.Popen(["cmd", "/c", "start", "", "/D", str(ROOT), str(w if w.is_file() else exe), "-m", module], cwd=ROOT)
 
 
 def _message(text: str) -> None:

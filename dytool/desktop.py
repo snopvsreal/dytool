@@ -446,6 +446,7 @@ def main() -> None:
             return
         if own:
             own["app"].state.show_window = show
+            own["app"].state.run_js = lambda js: window.evaluate_js(js)      # dytool Edit: mở đúng video vừa gửi về
             own["app"].state.open_float = open_float
             own["app"].state.close_float = close_float
             own["app"].state.open_window = open_window

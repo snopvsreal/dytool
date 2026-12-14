@@ -10,6 +10,10 @@
   <span class="pill info" title="Sẽ edit ngay khi việc đang chạy xong (trước video tool tự chọn)">Chờ edit</span>
   <button type="button" class="btn sm ghost" hx-post="/videos/{{ pid }}/{{ vid }}/edit-cancel{{ c }}" hx-target="closest .edit-now"
           hx-swap="outerHTML" title="Bỏ khỏi hàng chờ edit" {% if compact %}aria-label="Huỷ edit"{% endif %}>{{ '×' if compact else 'Huỷ' }}</button>
+{% elif v is defined and v.hand and has_edit() %}
+  {# người dùng đang tự dựng video này: nút mở lại trình edit, không để lỡ tay cho dytool edit đè #}
+  <button type="button" class="btn sm" hx-post="/videos/{{ pid }}/{{ vid }}/edit-app" hx-swap="none" hx-disabled-elt="this"
+          title="Đang tự dựng trong dytool Edit — mở lại">{{ 'Mở' if compact else 'Mở trong Edit' }}</button>
 {% else %}
   <button type="button" class="btn sm" hx-post="/videos/{{ pid }}/{{ vid }}/edit{{ c }}" hx-target="closest .edit-now"
           hx-swap="outerHTML" hx-disabled-elt="this"

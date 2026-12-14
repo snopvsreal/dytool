@@ -130,6 +130,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                 except Exception:       # noqa: BLE001 — chỉ là nhật ký
                     pass
     app.state.worker = worker         # app desktop (desktop.py) dùng để tạm dừng / bật từ icon khay
+    app.state.run_js = None
     app.state.show_window = None       # desktop.py gán hàm đưa cửa sổ lên trước (khi mở dytool.exe lần 2)
     app.state.open_float = None        # desktop.py: mở / đưa lên cửa sổ nổi (luôn trên cùng) — hướng dẫn captcha Douyin
     app.state.close_float = None
@@ -306,6 +307,11 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     from . import plan as _plan
     _plan.PINS = data / "nav_pins.json"
 
+    def data_stamp() -> str:
+        """Đổi khi dữ liệu / trạng thái chạy tự động / nhãn "Đang sửa" (dytool Edit) đổi -> trang đang mở vẽ lại."""
+        from .. import edit_link
+        return f"{store.rev()}-{int(worker.running)}-{edit_link.stamp()}"
+
     def render(request: Request, name: str, **ctx):
         # navc: số video theo trạng thái cho huy hiệu trên menu (Chờ duyệt / Lỗi)
         from . import plan
@@ -320,7 +326,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         return tpl.TemplateResponse(request, name, {"worker": worker, "navc": store.counts(),
                                                     "run_task": progress.snapshot(), "bg": bg_jobs(), "last": run_last(),
                                                     "nav_pages": plan.nav_pages(store),
-                                                    "data_rev": f"{store.rev()}-{int(worker.running)}",
+                                                    "data_rev": data_stamp(),
                                                     "setup_failed": _setup_failed(), **ctx})
 
     @app.post("/settings/reinstall-libs")
@@ -1865,7 +1871,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     @app.get("/partials/rev")
     def data_rev():
         """Phiên bản dữ liệu cho cập nhật trực tiếp (base.html hỏi 3 s / lần; đổi thì vẽ lại trang đang mở)."""
-        return PlainTextResponse(f"{store.rev()}-{int(worker.running)}", headers={"Cache-Control": "no-store"})
+        return PlainTextResponse(data_stamp(), headers={"Cache-Control": "no-store"})
 
     @app.get("/partials/runcard", response_class=HTMLResponse)
     def runcard(request: Request):
@@ -4818,6 +4824,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             return PlainTextResponse(str(e), 400)
         store.log(f"[{row['name']}] Bấm Edit ngay {vid}"
                   + (" — chờ việc đang chạy xong" if r == "queued" else ""), page_id=pid)
+        if request.query_params.get("view") == "1":
+            return view_html(request, pid, vid)
         return render(request, "_edit_btn.html", pid=pid, vid=vid, compact=request.query_params.get("c") == "1")
 
     # ---- Cài đặt riêng của 1 video (ghi đè cài đặt kênh — store.VIDEO_KEYS), nút ⚙ ở hộp xem ----

@@ -112,6 +112,9 @@
 {% macro ai_tag(v) -%}
 {% if v.ai %}<span class="ai-tag" title="Video AI — {{ v.ai }}">AI</span>{% endif %}
 {%- if v.overrides and v.overrides != '{}' %}<span class="own-tag" title="Video có cài đặt riêng (khác cài đặt kênh)">Riêng</span>{% endif %}
+{%- set em = edit_mark(v) if has_edit() else '' %}
+{%- if em == 'editing' %}<span class="own-tag hand" title="Đang sửa trong dytool Edit, chưa gửi về">Đang sửa</span>
+{%- elif em == 'edited' %}<span class="own-tag" title="Bản này đã sửa trong dytool Edit">Đã sửa tay</span>{% endif %}
 {%- endmacro %}
 
 {# Like mỗi ngày kể từ lúc đăng trên Douyin ("đang lên") — dòng nhỏ dưới số like (bảng video) #}

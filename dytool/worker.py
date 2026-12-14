@@ -180,7 +180,7 @@ class Worker:
         if not ids:
             return False
         marks = ",".join("?" * len(ids))
-        return self.store.one(f"SELECT 1 FROM videos WHERE status IN ('new', 'downloaded') AND page_id IN ({marks}) "
+        return self.store.one(f"SELECT 1 FROM videos WHERE status IN ('new', 'downloaded') AND hand IS NULL AND page_id IN ({marks}) "
                               "LIMIT 1", tuple(ids)) is not None
 
     def _warm_backends(self) -> None:
@@ -260,6 +260,8 @@ class Worker:
             except RuntimeError:
                 self._manual.remove((page_id, video_id))
                 raise
+        # video đang tự dựng trong dytool Edit mà bấm Edit ngay = đổi ý, để dytool làm
+        self.store.x("UPDATE videos SET hand=NULL WHERE id=? AND page_id=? AND hand IS NOT NULL", (video_id, page_id))
         return "queued" if busy else "started"
 
     def edit_state(self, page_id: int, video_id: str) -> str:
@@ -719,7 +721,8 @@ class Worker:
             return None
         marks = ",".join("?" * len(page_ids))
         # điểm cao trước (vscore.py: like + đang lên + tỉ lệ chia sẻ / lưu), cùng điểm thì nhiều like trước
-        return self.store.one(f"SELECT * FROM videos WHERE status=? AND page_id IN ({marks}) "
+        # hand: người dùng đang tự dựng video đó trong dytool Edit -> không tự tải / edit đè lên
+        return self.store.one(f"SELECT * FROM videos WHERE status=? AND hand IS NULL AND page_id IN ({marks}) "
                               "ORDER BY score DESC, likes DESC LIMIT 1", (status, *page_ids))
 
     def _has_video(self, status: str, page_ids: list[int]) -> bool:
@@ -819,7 +822,7 @@ class Worker:
                 out.append({"act": "Đăng kèm lên TikTok", "page": dst["name"], "video": cp["video_id"], "desc": "",
                             "when": cp["scheduled_at"]})
         for st, act in (("downloaded", "Edit + lồng tiếng"), ("new", "Tải video")):
-            for r in self.store.q(f"SELECT * FROM videos WHERE status='{st}' ORDER BY likes DESC LIMIT 20"):
+            for r in self.store.q(f"SELECT * FROM videos WHERE status='{st}' AND hand IS NULL ORDER BY likes DESC LIMIT 20"):
                 if r["page_id"] in pages:
                     out.append({"act": act, "page": pages[r["page_id"]]["name"], "video": r["id"],
                                 "desc": r["desc_vi"] or r["desc"], "when": None})
@@ -832,7 +835,7 @@ class Worker:
     def backlog(self) -> dict:
         pages = {p["id"] for p in self._pages()}
         cnt = {"new": 0, "downloaded": 0}
-        for r in self.store.q("SELECT page_id, status FROM videos WHERE status IN ('new','downloaded')"):
+        for r in self.store.q("SELECT page_id, status FROM videos WHERE status IN ('new','downloaded') AND hand IS NULL"):
             if r["page_id"] in pages:
                 cnt[r["status"]] += 1
         return cnt
@@ -1402,8 +1405,48 @@ class Worker:
             self._vs_warned = time.time()
         return False
 
+    def _caption(self, page, row, s: dict, ecfg: dict, fresh) -> tuple[str, str]:
+        """Caption theo mẫu của kênh -> (caption, mô tả tiếng Việt)."""
+        from . import progress, subtitles
+        if fresh and fresh["desc_vi"] is not None:
+            desc_vi = fresh["desc_vi"]
+        else:
+            progress.step("Dịch caption")
+            desc_vi = subtitles.translate_desc(row["desc"] or "", ecfg.get("subtitles", {}))
+        progress.check()        # bấm Dừng lúc đang dịch (lỗi dịch có thể bị nuốt) -> không đẩy sang chờ đăng
+        if s.get("caption_ai") and "{desc_vi}" in s["caption_template"]:
+            # AI viết caption hấp dẫn + hashtag thay cho bản dịch thô (ai_caption.py); AI lỗi -> bản dịch như cũ
+            progress.step("AI viết caption")
+            from . import ai_caption
+            desc_vi = ai_caption.write(row["desc"] or "", desc_vi, page["name"], ecfg.get("subtitles", {})) or desc_vi
+            progress.check()
+        # chỉ thay đúng {desc_vi} / {desc}: dấu {} khác trong mẫu (hashtag, emoji…) không được làm lỗi .format()
+        # — lỗi lúc này là sau khi đã tốn công lồng tiếng xong
+        return (s["caption_template"].replace("{desc_vi}", desc_vi)
+                .replace("{desc}", row["desc"] or "").strip()), desc_vi
+
+    def hand_caption(self, page, row) -> tuple[str, str]:
+        """Video người dùng tự dựng trong dytool Edit: caption như video tự edit. Lỗi dịch không làm mất video gửi về."""
+        from . import progress
+        if row["caption"]:
+            return row["caption"], row["desc_vi"] or ""
+        s = self.store.video_settings(page, row)
+        try:
+            return self._caption(page, row, s, self.page_edit_cfg(page, s), row)
+        except progress.Cancelled:
+            raise
+        except Exception as e:      # noqa: BLE001
+            self.store.log(f"[{page['name']}] Chưa viết được caption cho {row['id']}: {e}", "warn", page["id"])
+            return row["desc_vi"] or "", row["desc_vi"] or ""
+
+    def hand_cover(self, page, row, caption: str, desc_vi: str) -> None:
+        from . import cover
+        s = self.store.video_settings(page, row)
+        src = self.data / "raw" / f"{row['id']}.mp4"
+        if self.wants_cover(page, s) and src.is_file() and cover.state(self.data, page["id"], row["id"]) is None:
+            self._make_cover(page, row, src, caption, desc_vi, {**s, "hflip": False})     # video tự dựng: kênh lật hình không áp vào
+
     def _edit(self, page, row):
-        from . import subtitles
         from .editor import edit
         self.current = f"Edit + lồng tiếng {row['id']} ({page['name']})"
         from . import progress
@@ -1417,22 +1460,7 @@ class Worker:
             # mô tả đã dịch sẵn sau khi quét (desc_vi.py) / người dùng sửa trong hộp xem -> dùng luôn, không dịch lại
             fresh = self.store.one("SELECT desc_vi FROM videos WHERE id=? AND page_id=?", (row["id"], page["id"]))
             progress.plan(self.edit_plan(page, s, ecfg, need_caption=not (fresh and fresh["desc_vi"] is not None)))
-            if fresh and fresh["desc_vi"] is not None:
-                desc_vi = fresh["desc_vi"]
-            else:
-                progress.step("Dịch caption")
-                desc_vi = subtitles.translate_desc(row["desc"] or "", ecfg.get("subtitles", {}))
-            progress.check()        # bấm Dừng lúc đang dịch (lỗi dịch có thể bị nuốt) -> không đẩy sang chờ đăng
-            if s.get("caption_ai") and "{desc_vi}" in s["caption_template"]:
-                # AI viết caption hấp dẫn + hashtag thay cho bản dịch thô (ai_caption.py); AI lỗi -> bản dịch như cũ
-                progress.step("AI viết caption")
-                from . import ai_caption
-                desc_vi = ai_caption.write(row["desc"] or "", desc_vi, page["name"], ecfg.get("subtitles", {})) or desc_vi
-                progress.check()
-            # chỉ thay đúng {desc_vi} / {desc}: dấu {} khác trong mẫu (hashtag, emoji…) không được làm lỗi .format()
-            # — lỗi lúc này là sau khi đã tốn công lồng tiếng xong
-            caption = (s["caption_template"].replace("{desc_vi}", desc_vi)
-                       .replace("{desc}", row["desc"] or "").strip())
+            caption, desc_vi = self._caption(page, row, s, ecfg, fresh)
             if self.wants_cover(page, s) or s.get("auto_intro"):
                 self._make_cover(page, row, src, caption, desc_vi, s)
                 progress.check()
@@ -1544,6 +1572,9 @@ class Worker:
                 row = self.store.one("SELECT * FROM videos WHERE id=? AND page_id=?", (vid, page["id"]))
                 s = self.store.video_settings(page, row) if row else self.store.page_settings(page)
             proj = editproj.load(self.data, page["id"], vid)
+            from . import edit_link
+            if (edit_link.came_back(self.data, page["id"], vid) or {}).get("raw"):
+                s, proj = {**s, "hflip": False}, None          # dựng từ video gốc trong dytool Edit: không qua bước lật hình của kênh
             intro = outro = 0.0
             st = autoio.io_state(self.data, page["id"], vid)
             if st:
