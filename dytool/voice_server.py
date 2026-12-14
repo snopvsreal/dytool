@@ -746,6 +746,15 @@ def build_app():
         after = sysinfo()
         return {"freed_vram_gb": round(before.get("vram", 0) - after.get("vram", 0), 2)}
 
+    @app.post("/system/stop")
+    def stop():
+        """App kia cần card đồ hoạ (gpu.py): tự thoát trả VRAM — người bật máy chủ là dytool hay dytool Edit đều được. Mã thoát
+        RESTART_EXIT = lần sau cần thì bật lại ngay, không coi là chết."""
+        if not ENGINE.lock.acquire(timeout=5):
+            raise ApiError(409, "Đang đọc")
+        threading.Timer(0.3, lambda: os._exit(RESTART_EXIT)).start()
+        return {"ok": True}
+
     # ---------- giọng đã lưu ----------
 
     @app.get("/profiles")

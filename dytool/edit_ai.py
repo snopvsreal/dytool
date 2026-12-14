@@ -65,8 +65,11 @@ def _cuda() -> bool:
 
 def _listen(path: Path, lang: str | None, lo: float = 0, hi: float = 100, label: str = "Đang nghe") -> tuple[str, list[dict]]:
     """(ngôn ngữ, [{start, end, text, words: [[a, b, chữ]]}]) — giây tính theo file."""
+    import contextlib
+
     from faster_whisper import WhisperModel
 
+    from . import gpu
     from .subtitles import collapse_repeats, load_pcm
     audio = load_pcm(path)
     if audio.size < 8000:
@@ -75,17 +78,19 @@ def _listen(path: Path, lang: str | None, lo: float = 0, hi: float = 100, label:
     last: Exception | None = None
     for dev, ct in ((("cuda", "int8_float32"),) if _cuda() else ()) + (("cpu", "int8"),):
         try:
-            say(pct=int(lo), msg="Đang mở model nghe…")
-            model = WhisperModel("small", device=dev, compute_type=ct)
-            it, info = model.transcribe(audio, language=lang or None, vad_filter=True, word_timestamps=True, condition_on_previous_text=False)
-            out = []
-            for s in it:
-                say(pct=int(lo + (hi - lo) * min(1, s.end / total)), msg=f"{label} {min(99, int(100 * s.end / total))}%")
-                text = collapse_repeats(s.text)
-                words = [[float(w.start), float(w.end), w.word] for w in (s.words or [])]
-                if text:
-                    out.append({"start": words[0][0] if words else s.start, "end": words[-1][1] if words else s.end, "text": text, "words": words})
-            return info.language, out
+            with gpu.hold("nghe lời nói") if dev == "cuda" else contextlib.nullcontext():
+                say(pct=int(lo), msg="Đang mở model nghe…")
+                model = WhisperModel("small", device=dev, compute_type=ct)
+                it, info = model.transcribe(audio, language=lang or None, vad_filter=True, word_timestamps=True, condition_on_previous_text=False)
+                out = []
+                for s in it:
+                    say(pct=int(lo + (hi - lo) * min(1, s.end / total)), msg=f"{label} {min(99, int(100 * s.end / total))}%")
+                    text = collapse_repeats(s.text)
+                    words = [[float(w.start), float(w.end), w.word] for w in (s.words or [])]
+                    if text:
+                        out.append({"start": words[0][0] if words else s.start, "end": words[-1][1] if words else s.end, "text": text, "words": words})
+                del model
+                return info.language, out
         except Exception as e:      # noqa: BLE001 — card hết bộ nhớ / lỗi CUDA -> nghe lại bằng CPU
             last = e
             print("nghe bằng", dev, "lỗi:", e, flush=True)
@@ -379,7 +384,10 @@ def _stems(clip: Path) -> tuple[Path, Path]:
     if not (v.is_file() and b.is_file()):
         tmp = clip.parent / "sep_tmp"
         try:
-            a, c = separate(clip, tmp_dir(tmp))
+            from . import gpu, services
+            with gpu.hold("tách giọng"):
+                services.free_voice(config())           # máy chủ giọng nói do dytool bật cũng nhường card
+                a, c = separate(clip, tmp_dir(tmp))
             shutil.move(a, v)
             shutil.move(c, b)
         finally:
@@ -561,6 +569,9 @@ def main() -> int:
         keep()
         return 0
     work = Path(sys.argv[2])
+    from . import gpu, services
+    services.vs_starter = lambda: say(voice="on")
+    gpu.me("dytool Edit", True, lambda msg: say(msg=msg))          # người dùng đang ngồi chờ: chen trước bước kế của dytool
     try:
         res = OPS[sys.argv[1]](work, json.loads((work / "req.json").read_text("utf-8")))
     except Exception as e:      # noqa: BLE001

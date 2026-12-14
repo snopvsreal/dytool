@@ -292,18 +292,20 @@ def _ai_erase(src: Path, band, src_size, work: Path, cfg: dict, sub_cfg: dict, s
         return None, overlay, []
     out = work / f"{src.stem}_clean.mp4"
     progress.step(f"Xoá chữ Trung bằng AI ({len(regions)} vùng)")
-    try:
-        # máy chủ giọng nói giữ ~2,2 GB VRAM sau lồng tiếng: STTN thêm ~1,7 GB thì card 4 GB tràn sang RAM chung, chậm
-        # gấp ~3–10 lần (đo trong app thật) -> TẮT máy chủ (lệnh giải phóng VRAM /system/flush-memory không đủ: vẫn
-        # thấy 2 tiến trình giữ 3,9 GB). Lời mời outro đọc sau đó tự bật lại máy chủ (autoio.add_voice start=True)
-        from . import services, vs_api
-        if not services.stop_voicestudio():
-            vs_api.flush_memory(cfg.get("dub") or {})       # máy chủ ở nơi khác / bật từ lần mở app trước
-    except Exception:           # noqa: BLE001 — máy chủ đang tắt / bận
-        pass
-    n = steps.run("inpaint", [regions, blur, inpaint.MODEL_SHA256[:8], inpaint.EDGE_EXT],
-                  lambda: inpaint.clean(src, regions, out, work, frame_rate(src), dur, blur=blur),
-                  files=lambda v: [out] if v else [])
+    # máy chủ giọng nói giữ ~2,2 GB VRAM sau lồng tiếng: STTN thêm ~1,7 GB thì card 4 GB tràn sang RAM chung, chậm
+    # gấp ~3–10 lần (đo trong app thật) -> TẮT máy chủ (lệnh giải phóng VRAM /system/flush-memory không đủ: vẫn
+    # thấy 2 tiến trình giữ 3,9 GB). Lời mời outro đọc sau đó tự bật lại máy chủ (autoio.add_voice start=True)
+    from . import gpu, services, vs_api
+
+    def clean():
+        with gpu.hold("xoá chữ bằng AI"):
+            try:
+                if not services.free_voice(cfg.get("dub") or {}):
+                    vs_api.flush_memory(cfg.get("dub") or {})       # máy chủ ở nơi khác
+            except Exception:       # noqa: BLE001 — máy chủ đang tắt / bận
+                pass
+            return inpaint.clean(src, regions, out, work, frame_rate(src), dur, blur=blur)
+    n = steps.run("inpaint", [regions, blur, inpaint.MODEL_SHA256[:8], inpaint.EDGE_EXT], clean, files=lambda v: [out] if v else [])
     # chữ chạy theo cảnh đã làm mờ ngay trong video sạch -> không còn vùng nào cho bước xuất
     return (out if n and out.is_file() else None), overlay, []
 
@@ -318,9 +320,13 @@ def _ai_upscale(src: Path, src_size, size, work: Path, steps, tag: str) -> Path 
     out = work / f"{Path(src).stem}_up.mp4"
     dur, fps = duration(src), frame_rate(src)
     n = upscale.count_frames(src, fps, dur)
+    from . import gpu
     from .stepcache import _fsig
-    steps.run("upscale", [upscale.VERSION, list(src_size), list(size), tag, _fsig(Path(src))],
-              lambda: upscale.upscale(src, out, tuple(src_size), tuple(size), fps, dur, dev) or 1,
+
+    def run():
+        with gpu.hold("phóng to bằng AI"):
+            return upscale.upscale(src, out, tuple(src_size), tuple(size), fps, dur, dev) or 1
+    steps.run("upscale", [upscale.VERSION, list(src_size), list(size), tag, _fsig(Path(src))], run,
               label=f"Phóng to bằng AI (Real-ESRGAN) {src_size[0]}×{src_size[1]} → {size[0]}×{size[1]}, {n} khung",
               files=lambda v: [out])
     return out if out.is_file() else None

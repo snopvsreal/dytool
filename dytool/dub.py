@@ -41,7 +41,9 @@ def separate(video: Path, work: Path) -> tuple[Path, Path]:
         base += ["-d", "cpu"]
     # Demucs tự dùng GPU nếu torch có CUDA (bản cài "gpu", máy có card NVIDIA). Lỗi phía GPU (hết VRAM — card 4 GB
     # dùng chung với VoiceStudio, driver…) -> chạy lại bằng CPU thay vì làm hỏng cả video
-    r = subprocess.run(base + [str(wav)], capture_output=True)
+    from . import gpu
+    with gpu.hold("tách giọng"):
+        r = subprocess.run(base + [str(wav)], capture_output=True)
     if r.returncode != 0:
         from . import progress
         progress.check()               # bị nút Dừng tắt -> không chạy lại bằng CPU
@@ -157,9 +159,17 @@ class VoiceStudio:
         (hoặc chết ngang lúc đọc — kết nối đứt): bật lại máy chủ, chờ nạp model, gửi lại 1 lần.
         Hết giờ chờ (SPEAK_TIMEOUT) KHÔNG phải máy chủ chết mà là đang bận đọc: không gửi lại — câu gửi lại phải xếp
         hàng sau câu cũ vẫn đang đọc (bản 0.5.2 làm vậy -> lỗi "không trả lời: timed out" lần 2)."""
+        from . import gpu, services
         for attempt in (0, 1):
             try:
-                r = self._post_waiting(body)
+                with gpu.hold("đọc giọng"):
+                    # máy chủ bị bước nặng của app kia tắt đi giữa 2 câu -> bật lại, chờ nạp model
+                    if attempt or services.vs_state(self.cfg) == "ok":
+                        pass
+                    else:
+                        self._wait_restart(note="Đang bật lại giọng nói…", crashed=False)
+                    services.vs_touch()
+                    r = self._post_waiting(body)
             except httpx.TimeoutException as e:
                 raise DubError(f"Máy chủ giọng nói đọc 1 câu quá {SPEAK_TIMEOUT // 60:.0f} phút — máy đọc bằng CPU "
                                "quá chậm. Xem thời gian đọc từng câu ở Nhật ký trang Giọng nói") from e
@@ -174,13 +184,14 @@ class VoiceStudio:
             return r
         return r
 
-    def _wait_restart(self, timeout: float = 420) -> None:
+    def _wait_restart(self, timeout: float = 420, note: str = "Card đồ hoạ lỗi — đang khởi động lại giọng nói bằng CPU…",
+                      crashed: bool = True) -> None:
         """Chờ máy chủ cũ thoát, bật lại (services), chờ model nạp xong. Không do dytool bật -> chỉ chờ nó lên lại."""
         import time
         from . import progress, services
-        progress.detail("Card đồ hoạ lỗi — đang khởi động lại giọng nói bằng CPU…")
+        progress.detail(note)
         end = time.time() + 20                      # máy chủ tự thoát ~1 s sau khi trả lời
-        while services.vs_ours_running() and time.time() < end:
+        while crashed and services.vs_ours_running() and time.time() < end:
             progress.check()
             time.sleep(0.5)
         end = time.time() + timeout

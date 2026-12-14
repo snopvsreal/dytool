@@ -129,6 +129,7 @@ def vs_model_ready() -> bool:
 
 _vs_proc: subprocess.Popen | None = None     # máy chủ giọng nói do dytool bật
 _vs_used = 0.0                               # lần cuối cần giọng nói (để tự tắt khi rảnh lâu)
+_VS_USED_FILE = ROOT / "data" / "voice" / "used"
 _vs_started = 0.0                            # lúc bật gần nhất
 _vs_retry_at = 0.0                           # vừa bật đã chết -> chờ tới lúc này mới bật lại
 
@@ -138,6 +139,7 @@ def vs_ours_running() -> bool:
 
 
 _vs_start_lock = threading.Lock()
+vs_starter = None           # tiến trình việc ngắn (edit_ai) không tự giữ máy chủ được -> nhờ dytool Edit bật: hàm ()
 
 
 def start_voicestudio(cfg: dict) -> str:
@@ -161,6 +163,9 @@ def _start_voicestudio(cfg: dict) -> str:
     u = urlparse(vs_api(cfg))
     if u.hostname not in ("127.0.0.1", "localhost"):
         return "remote"
+    if vs_starter:
+        vs_starter()
+        return "starting"
     if not vs_model_ready():
         from . import voice_model
         voice_model.ensure_background()       # 3,3 GB — tải xong lần sau bật được
@@ -195,6 +200,37 @@ def _start_voicestudio(cfg: dict) -> str:
 def vs_touch() -> None:
     global _vs_used
     _vs_used = time.time()
+    try:
+        _VS_USED_FILE.write_text("", "utf-8")       # dytool và dytool Edit chung 1 máy chủ: bên này đang đọc thì bên kia không tắt
+    except OSError:
+        pass
+
+
+def _vs_last_used() -> float:
+    try:
+        return max(_vs_used, _VS_USED_FILE.stat().st_mtime)
+    except OSError:
+        return _vs_used
+
+
+def free_voice(cfg: dict) -> bool:
+    """Tắt máy chủ giọng nói để trả VRAM cho bước nặng khác, cả khi app kia bật nó. Gọi trong gpu.hold(). False = nó đang đọc / ở máy khác."""
+    if stop_voicestudio():
+        return True
+    from urllib.parse import urlparse
+    api = vs_api(cfg)
+    if urlparse(api).hostname not in ("127.0.0.1", "localhost") or vs_state(cfg) == "off":
+        return vs_state(cfg) == "off"
+    try:
+        if httpx.post(api + "/system/stop", timeout=10).status_code != 200:
+            return False
+    except httpx.HTTPError:
+        return False
+    for _ in range(30):
+        if vs_state(cfg) == "off":
+            return True
+        time.sleep(0.5)
+    return False
 
 
 def stop_voicestudio() -> bool:
@@ -218,7 +254,7 @@ def stop_voicestudio() -> bool:
 def vs_idle_stop(cfg: dict) -> bool:
     """Rảnh lâu (mặc định 20 phút, đặt ở trang Giọng nói; 0 = không tắt) -> tắt máy chủ giọng nói để trả VRAM / RAM."""
     minutes = vs_idle_minutes(cfg)
-    if minutes <= 0 or not vs_ours_running() or time.time() - _vs_used < minutes * 60:
+    if minutes <= 0 or not vs_ours_running() or time.time() - _vs_last_used() < minutes * 60:
         return False
     return stop_voicestudio()
 
@@ -307,7 +343,7 @@ def _vs_probe(cfg: dict) -> dict:
     if out["state"] == "off" and dl.get("phase") != "ready":
         out["state"] = "missing"              # chưa có model: đang tải / chưa tải / tải lỗi (xem download)
     if out["ours"] and out["idle"]:
-        out["idle_left"] = max(0, int(out["idle"] * 60 - (time.time() - _vs_used)))
+        out["idle_left"] = max(0, int(out["idle"] * 60 - (time.time() - _vs_last_used())))
     t = httpx.Timeout(4.0, connect=0.3)
     try:
         out["health"] = httpx.get(api + "/health", timeout=t).json()
