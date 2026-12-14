@@ -452,8 +452,9 @@ def create_app(dist: Path) -> FastAPI:
 
     @app.post("/host/show")
     def show():
-        if app.state.show:
-            app.state.show()
+        if not app.state.show:
+            return JSONResponse({"error": "Đang đóng."}, 503)
+        app.state.show()
         return {"ok": True}
 
     @app.get("/host/convert/{jid}")
@@ -616,7 +617,7 @@ def create_app(dist: Path) -> FastAPI:
             return JSONResponse({"error": "Không có ai chờ."}, 404)
         edit_store.finish(b)
         if app.state.hidden_done:
-            threading.Timer(0.5, app.state.hidden_done).start()      # trả lời trang trước rồi mới đóng cửa sổ ẩn
+            app.state.hidden_done()
         return {"ok": True}
 
     @app.put("/host/dump/{name}")
@@ -948,22 +949,29 @@ def _first() -> bool:
     import ctypes
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
     k32.CreateMutexW.restype = ctypes.c_void_p
+    k32.CloseHandle.argtypes = [ctypes.c_void_p]
     _mutex = k32.CreateMutexW(None, True, "Local\\dytool-edit")
-    return not (_mutex and ctypes.get_last_error() == 183)     # ERROR_ALREADY_EXISTS
+    if _mutex and ctypes.get_last_error() == 183:              # ERROR_ALREADY_EXISTS: nhả ra, không thì lần hỏi sau luôn thấy "đang có"
+        k32.CloseHandle(_mutex)
+        _mutex = None
+        return False
+    return True
 
 
 def main() -> None:
     dump = "--dump" in sys.argv[1:]                       # dytool gọi lúc sao lưu: chỉ có cửa sổ ẩn, xong tự tắt
-    if not _first():
-        for _ in range(40):
-            if running():
-                if dump:                                 # người dùng vừa mở Edit đúng lúc này
-                    import httpx
-                    httpx.post(URL + "/host/dump", timeout=10)
-                else:
-                    show_running()
-                return
-            time.sleep(0.5)
+    for _ in range(60):                                  # tiến trình trước đang lên hoặc đang tắt dở: chờ rồi nhờ nó / thay nó
+        if _first():
+            break
+        if running():
+            import httpx
+            try:
+                if httpx.post(URL + ("/host/dump" if dump else "/host/show"), timeout=10).status_code == 200:
+                    return
+            except httpx.HTTPError:
+                pass
+        time.sleep(0.5)
+    else:
         return
     dist = dist_dir()
     if not dist:
@@ -997,8 +1005,10 @@ def main() -> None:
 
     def hidden_done() -> None:
         w, wins["hidden"] = wins["hidden"], None
+        if not wins["main"]:
+            app.state.show = app.state.hidden = None     # sắp hết cửa sổ: ai hỏi thì tự mở tiến trình mới
         if w:
-            w.destroy()
+            threading.Timer(0.5, w.destroy).start()      # trả lời trang đó trước rồi mới đóng
 
     def show():
         win = wins["main"]
@@ -1012,6 +1022,8 @@ def main() -> None:
 
     def closed():                                        # đóng cửa sổ chính giữa lúc sao lưu: cửa sổ ẩn làm nốt rồi tiến trình tự hết
         wins["main"] = None
+        if not wins["hidden"]:
+            app.state.show = app.state.hidden = None
     app.state.show, app.state.hidden, app.state.hidden_done = show, hidden, hidden_done
     if dump:
         hidden(URL + "/?dump=1")

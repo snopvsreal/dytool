@@ -59,7 +59,9 @@ def collect(idle: float = 60) -> dict | None:
             r = httpx.post(edit_app.URL + "/host/dump", timeout=10)
         except httpx.HTTPError as e:
             raise StoreError("dytool Edit không trả lời. Đóng rồi mở lại dytool Edit.") from e
-        if r.status_code != 200:
+        if r.status_code == 503:                        # vừa đóng, đang tắt dở
+            edit_app.launch("dytool.edit_app", "--dump")
+        elif r.status_code != 200:
             raise StoreError(BUSY)
     else:
         edit_app.launch("dytool.edit_app", "--dump")
