@@ -136,12 +136,22 @@ nhánh `dytool`, remote `upstream` = bản gốc v2.0.1 (chưa đẩy lên GitHu
   Tên file xuất giữ chữ cái khi bỏ dấu ("Video dọc mới" -> Video_doc_moi). 1 từ tiếng Anh 2 nghĩa ("Light" = Nhẹ / Sáng) thì đổi câu gốc ở 1 chỗ
   ("Light theme"). Gộp bản upstream mới: chạy `node apps/web/src/dytool/i18n/missing.mjs` để xem câu chưa có lời dịch.
   Bài học: dịch theo lô bằng AI có lúc **lệch dòng** (câu này mang lời câu khác) — dịch xong phải cho soát lại từng cặp Anh - Việt.
-- **Chưa được:** AI, mặt nạ người, Whisper vẫn tải model từ mạng khi bấm dùng. Kéo thả từ kho vào dòng thời gian chưa kiểm được bằng máy. Chữ mẫu trong
+- **Nghe, dịch, đọc, lồng tiếng bằng dytool (2026-12-14):** Âm thanh › **Lồng tiếng** (nghe và dịch -> sửa từng câu -> chọn giọng -> đặt lời đọc, tiếng nền và phụ đề
+  vào dòng thời gian, 1 lần hoàn tác; làm lại thì thay bản cũ, câu không sửa dùng lại), Âm thanh › Đọc chữ thành tiếng, Chữ & phụ đề › Phụ đề (nghe bằng card), dịch phụ đề.
+  - Máy chủ: `dytool/edit_app.py` (`/host/audio`, `/host/ai/<việc>`, `/host/voices`) chạy mỗi việc nặng = 1 tiến trình `python -m dytool.edit_ai`, 1 việc / lần, Huỷ = tắt cả cây
+    tiến trình; tiến trình `keep` giữ máy chủ giọng nói (3910) sống giữa các việc, đóng trình edit thì tắt theo. Không có `edit_ai.py` -> `/host/info.ai` = false, trình edit
+    tự dùng cách gốc (Whisper trong cửa sổ, ElevenLabs).
+  - Trình edit: `apps/web/src/dytool/dub/` (`client` gọi việc, `clip-audio` lấy tiếng đoạn, `dub-store` các bước, `timeline` đặt vào dòng thời gian, `DubPanel`, `SpeechPanel`,
+    `listen`). Câu lưu theo giây của FILE GỐC nên cắt / dời đoạn sau đó vẫn đúng chỗ; danh sách câu nhớ theo dự án (localStorage).
+  - Mất mạng lúc dịch: câu đã nghe vẫn giữ, có nút Dịch N câu còn trống. Đoạn đảo ngược / dừng hình / tốc độ cong: báo chưa lồng tiếng được. Giọng có sẵn dùng lần đầu thì tự thêm vào Giọng đã lưu của dytool.
+  - Đo trên GTX 1050 Ti, video 12 s, 2 câu: nghe + dịch ~24 s, lồng tiếng ~85 s (tách giọng, mở giọng ~18 s, 15–26 s / câu), sửa 1 câu làm lại ~50 s. Lần dùng đầu tiên cũng vậy (~95 s). Phụ đề 13 s tiếng: 11 s.
+  - Lỗi đã gặp: giọng dùng lần đầu làm đầy card 4 GB, 1 câu > 4 phút -> `voice_server.clone_prompt` tính mã giọng bằng CPU (4 s; trên card bước đó cần ~3,9 GB).
+- **Phông:** Be Vietnam Pro có trong danh sách phông chữ, không cần mạng (`dytool/fonts.css`). Phông khác trong danh sách vẫn tải từ Google lần đầu dùng.
+- **Chưa được:** mặt nạ người. Kéo thả từ kho vào dòng thời gian chưa kiểm được bằng máy. Chữ mẫu trong
   mẫu tiêu đề ("Your Title") còn tiếng Anh.
 
 **Nối với dytool:** app có cổng `window.openreel` (`apps/web/src/types/global.d.ts`): nhận file theo đường dẫn, giải mã / tạo bản nhẹ / xuất bằng FFmpeg ngoài.
-dytool đóng vai máy chủ phía sau: (1) H.265 + hộp Lưu (xong); (2) mở video Reup / Create thành dự án; (3) lồng tiếng, phụ đề, tách giọng,
-xoá chữ là nút trong trình edit; (4) Xuất xong đưa về kênh, Chờ duyệt. Trình edit vẫn chạy được khi không có dytool đứng sau.
+dytool đóng vai máy chủ phía sau: (1) H.265 + hộp Lưu (xong); (2) mở video Reup / Create thành dự án; (3) lồng tiếng, phụ đề (xong), xoá chữ là nút trong trình edit; (4) Xuất xong đưa về kênh, Chờ duyệt. Trình edit vẫn chạy được khi không có dytool đứng sau.
 
 ## Chưa làm
 Nhiều máy quay, HDR, kho nhạc / mẫu trực tuyến, cộng tác, đồng bộ đám mây, ra lệnh bằng lời. Ý "giữ phím khi thấy đoạn hay"
@@ -149,4 +159,4 @@ Nhiều máy quay, HDR, kho nhạc / mẫu trực tuyến, cộng tác, đồng 
 
 ## Chưa kiểm tra
 File quay thật từ điện thoại (mới thử bằng video giả lập 1080p: H.265, HLG, xoay 90°, khung không đều; trên trình edit cũ bản xem nhẹ tạo ~1 giây
-cho mỗi 10 giây video, tua 3–16 ms). Màn hình khi dự án có lồng tiếng.
+cho mỗi 10 giây video, tua 3–16 ms). Lồng tiếng mới thử với video 12–13 giây, 1 đoạn; chưa thử video dài, nhiều đoạn, đổi tốc độ. Nút dịch phụ đề chưa bấm thử trong cửa sổ.

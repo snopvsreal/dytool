@@ -4,9 +4,11 @@ Tiến trình + cửa sổ riêng: `python -m dytool.edit_app`. Giao diện = b�
 máy chủ nhỏ ở cổng cố định (dự án nằm trong IndexedDB theo địa chỉ -> đổi cổng là mất dự án). KHÔNG import worker / store / dub…:
 không kênh, không tài khoản, không mạng vẫn chạy.
 
-Việc máy chủ làm thay trình duyệt: đổi video WebView2 không giải mã được (H.265 của điện thoại, HDR, ProRes…) sang H.264."""
+Việc máy chủ làm thay trình duyệt: đổi video WebView2 không giải mã được (H.265 của điện thoại, HDR, ProRes…) sang H.264; nghe / dịch /
+đọc giọng / lồng tiếng = gọi tiến trình `python -m dytool.edit_ai` (tuỳ chọn — không có file đó thì trình edit vẫn đủ phần dựng)."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -29,6 +31,7 @@ URL = f"http://127.0.0.1:{PORT}"
 TITLE = "dytool Edit"
 DATA = ROOT / "data" / "edit"
 TMP = DATA / "tmp"
+AI = DATA / "ai"                 # tiếng đã gửi lên (clips), câu đã đọc (lines), việc (jobs) — dọn sau 7 ngày
 ID_RE = re.compile(r"[0-9a-f-]{8,40}")
 RATES = {"24": 24.0, "25": 25.0, "30": 30.0, "50": 50.0, "60": 60.0, "120": 120.0, "24000/1001": 23.976, "30000/1001": 29.97, "60000/1001": 59.94}
 
@@ -122,6 +125,188 @@ class Jobs:
         self.cancelled.discard(jid)
 
 
+# ---- nghe / dịch / đọc giọng (tiến trình dytool.edit_ai) ------------------------------------------------------------------
+
+AI_OPS = {"listen", "translate", "speak", "dub"}
+CLIP_RE = re.compile(r"[0-9a-f]{32}")
+VOICE_RE = re.compile(r"[ps]:[A-Za-z0-9_-]{1,64}")
+VOICE_ERR = {"missing": "Máy chưa có model giọng nói. Mở dytool › Giọng nói để tải (3,3 GB, 1 lần).",
+             "crashed": "Máy chủ giọng nói bật lên rồi tắt ngang. Xem dytool › Giọng nói › Máy chủ."}
+
+
+def ai_ready() -> bool:
+    return (ROOT / "dytool" / "edit_ai.py").is_file() and bool(shutil.which("ffmpeg"))
+
+
+def _python() -> str:
+    exe = Path(sys.executable)
+    py = exe.with_name("python.exe")        # pythonw không có stdout
+    return str(py if py.is_file() else exe)
+
+
+def _ai_cmd(*args: str, **kw) -> subprocess.Popen:
+    env = {**os.environ, "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1"}
+    return subprocess.Popen([_python(), "-m", "dytool.edit_ai", *args], cwd=ROOT, env=env, stdout=subprocess.PIPE, text=True,
+                            encoding="utf-8", errors="replace", **kw)
+
+
+def _kill_tree(p: subprocess.Popen) -> None:
+    if p.poll() is None:
+        if sys.platform == "win32":
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
+        else:
+            p.kill()
+
+
+class Keeper:
+    """Tiến trình giữ máy chủ giọng nói sống giữa các việc (nạp model ~40 giây). Trình edit thoát -> stdin đóng -> nó tự thoát."""
+
+    def __init__(self):
+        self.p: subprocess.Popen | None = None
+        self.lock = threading.Lock()
+
+    def send(self, cmd: str) -> str:
+        with self.lock:
+            if self.p is None or self.p.poll() is not None:
+                if cmd == "off":
+                    return "stopped"
+                self.p = _ai_cmd("keep", stdin=subprocess.PIPE)
+            try:
+                self.p.stdin.write(cmd + "\n")
+                self.p.stdin.flush()
+                return self.p.stdout.readline().strip()
+            except OSError:
+                return "crashed"
+
+    def stop(self) -> None:
+        p = self.p
+        if p and p.poll() is None:
+            try:
+                p.stdin.close()
+                p.wait(15)
+            except (OSError, subprocess.TimeoutExpired):
+                _kill_tree(p)
+
+
+class AiJobs:
+    """1 việc nặng / lần (nghe, tách giọng, đọc đều dùng card); việc sau xếp hàng."""
+
+    def __init__(self):
+        self.jobs: dict[str, dict] = {}
+        self.busy = threading.Lock()
+        self.keeper = Keeper()
+
+    def start(self, op: str, req: dict) -> str:
+        jid = uuid.uuid4().hex
+        work = AI / "jobs" / jid
+        work.mkdir(parents=True)
+        (work / "req.json").write_text(json.dumps(req, ensure_ascii=False), "utf-8")
+        j = {"state": "waiting", "pct": 0, "msg": "Đang chờ việc trước…", "result": None, "error": None, "work": work, "p": None, "cancel": False, "op": op}
+        self.jobs[jid] = j
+        threading.Thread(target=self._run, args=(op, j), daemon=True).start()
+        return jid
+
+    def _run(self, op: str, j: dict) -> None:
+        with self.busy:
+            if j["cancel"]:
+                j["state"] = "cancelled"
+                return
+            j.update(state="running", msg="Đang chuẩn bị…", p=_ai_cmd(op, str(j["work"])))
+            p = j["p"]
+            if j["cancel"]:
+                _kill_tree(p)
+            pinged = 0.0
+            for ln in p.stdout:
+                if not ln.startswith("@@"):
+                    print(ln.rstrip(), flush=True)
+                    continue
+                try:
+                    m = json.loads(ln[2:])
+                except ValueError:
+                    continue
+                if "voice" in m:
+                    r = self.keeper.send(m["voice"])
+                    pinged = time.time() if m["voice"] == "on" else 0.0
+                    if r in VOICE_ERR and m["voice"] == "on":
+                        j["error"] = VOICE_ERR[r]
+                        _kill_tree(p)
+                    continue
+                j.update(pct=m.get("pct", j["pct"]), msg=m.get("msg", j["msg"]))
+                if pinged and time.time() - pinged > 60:     # việc dài: báo còn dùng, đừng tự tắt khi "rảnh"
+                    self.keeper.send("on")
+                    pinged = time.time()
+            p.wait()
+        if j["cancel"]:
+            j["state"] = "cancelled"
+            return
+        try:
+            res = json.loads((j["work"] / "result.json").read_text("utf-8"))
+        except (OSError, ValueError):
+            res = {"error": j["error"] or "Việc này dừng ngang, chưa xong. Thử lại."}
+        if res.get("error"):
+            j.update(state="failed", error=res["error"])
+        else:
+            j.update(state="done", pct=100, result=res)
+
+    def cancel(self, jid: str) -> None:
+        j = self.jobs.get(jid)
+        if j and j["state"] in ("waiting", "running"):
+            j["cancel"] = True
+            if j["p"]:
+                _kill_tree(j["p"])
+
+    def close(self) -> None:
+        for jid in list(self.jobs):
+            self.cancel(jid)
+        self.keeper.stop()
+
+
+def ai_request(op: str, b: dict) -> dict:
+    """Kiểm tra yêu cầu từ trang + đổi mã tiếng đã gửi lên thành đường dẫn. Sai -> ValueError."""
+    def num(v, lo, hi):
+        v = float(v)
+        if not lo <= v <= hi:
+            raise ValueError("số ngoài khoảng")
+        return v
+
+    def clip(c: dict) -> dict:
+        if not CLIP_RE.fullmatch(str(c.get("audio"))) or not (AI / "clips" / c["audio"] / "in.wav").is_file():
+            raise ValueError("chưa gửi tiếng lên")
+        return {"id": str(c["id"])[:80], "file": str(AI / "clips" / c["audio"] / "in.wav"), "start": num(c.get("start", 0), 0, 1e6),
+                "duration": num(c.get("duration", 0), 0, 1e6), "speed": num(c.get("speed") or 1, 0.01, 100)}
+    lang = lambda k: x if re.fullmatch(r"[A-Za-z-]{0,10}", x := str(b.get(k) or "")) else ""     # noqa: E731
+    pace = b.get("pace") if b.get("pace") in ("slow", "normal", "fast") else "normal"
+    if op == "translate":
+        texts = [str(t)[:2000] for t in b["texts"]][:3000]
+        win = [num(w, 0, 3600) for w in b["windows"]] if b.get("windows") else None
+        if win and len(win) != len(texts):
+            raise ValueError("thiếu thời lượng")
+        return {"texts": texts, "windows": win, "target": lang("target") or "vi", "source": lang("source"), "pace": pace}
+    if op == "listen":
+        return {"clips": [clip(c) for c in b["clips"]][:500], "lang": lang("lang"), "mode": "cues" if b.get("mode") == "cues" else "turns",
+                "words": int(num(b.get("words") or 5, 1, 20))}
+    if not VOICE_RE.fullmatch(str(b.get("voice"))):
+        raise ValueError("chưa chọn giọng")
+    if op == "speak":
+        return {"voice": b["voice"], "text": str(b["text"])[:20000], "pace": pace}
+    return {"voice": b["voice"], "pace": pace, "orig": b.get("orig") if b.get("orig") in ("under", "replace", "keep") else "under",
+            "clips": [clip(c) for c in b["clips"]][:500],
+            "lines": [{"clip": str(x["clip"])[:80], "start": num(x["start"], 0, 1e6), "end": num(x["end"], 0, 1e6), "text": str(x["text"])[:1000]}
+                      for x in b["lines"]][:3000]}
+
+
+def _clean_ai(days: float = 7) -> None:
+    old = time.time() - days * 86400
+    shutil.rmtree(AI / "jobs", ignore_errors=True)
+    for d in (AI / "clips", AI / "lines"):
+        for f in d.glob("*"):
+            try:
+                if f.stat().st_mtime < old:
+                    shutil.rmtree(f) if f.is_dir() else f.unlink()
+            except OSError:
+                pass
+
+
 # ---- máy chủ -----------------------------------------------------------------------------------------------------------
 
 def create_app(dist: Path) -> FastAPI:
@@ -132,6 +317,8 @@ def create_app(dist: Path) -> FastAPI:
     app = FastAPI(title=TITLE, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.show = None
     jobs = Jobs()
+    ai = app.state.ai = AiJobs()
+    samples: dict[str, str] = {}             # mã giọng -> file nghe thử (chỉ phục vụ file trong danh sách này)
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
@@ -153,7 +340,7 @@ def create_app(dist: Path) -> FastAPI:
 
     @app.get("/host/info")
     def info():
-        return {"app": TITLE, "convert": bool(shutil.which("ffmpeg"))}
+        return {"app": TITLE, "convert": bool(shutil.which("ffmpeg")), "ai": ai_ready()}
 
     @app.post("/host/show")
     def show():
@@ -205,6 +392,83 @@ def create_app(dist: Path) -> FastAPI:
             raise
         return FileResponse(dst, media_type="video/mp4", background=BackgroundTask(clean))
 
+    @app.post("/host/audio")
+    async def put_audio(request: Request):
+        """Nhận tiếng 1 đoạn (WAV) -> mã = mã băm nội dung, gửi lại cùng đoạn thì dùng lại phần đã tách giọng."""
+        (AI / "clips").mkdir(parents=True, exist_ok=True)
+        tmp, h = AI / "clips" / f"{uuid.uuid4().hex}.part", hashlib.sha256()
+        try:
+            if int(request.headers.get("content-length") or 0) * 4 > shutil.disk_usage(AI).free:
+                return JSONResponse({"error": "Ổ đĩa không đủ chỗ trống."}, 507)
+            with open(tmp, "wb") as f:
+                async for chunk in request.stream():
+                    h.update(chunk)
+                    await run_in_threadpool(f.write, chunk)
+            d = AI / "clips" / h.hexdigest()[:32]
+            d.mkdir(exist_ok=True)
+            os.utime(d)
+            if not (d / "in.wav").is_file():
+                os.replace(tmp, d / "in.wav")
+            return {"id": d.name}
+        except ClientDisconnect:
+            return PlainTextResponse("", 499)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+    @app.post("/host/ai/{op}")
+    async def ai_start(op: str, request: Request):
+        if op not in AI_OPS or not ai_ready():
+            return JSONResponse({"error": "Máy này chưa có phần nghe và đọc giọng."}, 404)
+        try:
+            req = ai_request(op, await request.json())
+        except (ValueError, KeyError, TypeError) as e:
+            return JSONResponse({"error": f"Yêu cầu không hợp lệ: {e}"}, 400)
+        return {"id": ai.start(op, req)}
+
+    @app.get("/host/ai/{jid}")
+    def ai_state(jid: str):
+        j = ai.jobs.get(jid)
+        if not j:
+            return JSONResponse({"error": "Không còn việc này."}, 404)
+        return {k: j[k] for k in ("state", "pct", "msg", "error", "result")}
+
+    @app.post("/host/ai/{jid}/cancel")
+    def ai_cancel(jid: str):
+        ai.cancel(jid)
+        return {"ok": True}
+
+    @app.get("/host/ai/{jid}/{name}")
+    def ai_file(jid: str, name: str):
+        j = ai.jobs.get(jid)
+        if not j or name not in ((j["result"] or {}).get("files") or []):
+            return PlainTextResponse("Không có file này.", 404)
+        return FileResponse(j["work"] / name, media_type="audio/wav")
+
+    @app.get("/host/voices")
+    def ai_voices():
+        if not ai_ready():
+            return JSONResponse({"error": "Máy này chưa có phần đọc giọng."}, 404)
+        work = AI / "jobs" / uuid.uuid4().hex
+        work.mkdir(parents=True)
+        (work / "req.json").write_text("{}", "utf-8")
+        try:
+            p = _ai_cmd("voices", str(work))
+            p.communicate(timeout=60)
+            res = json.loads((work / "result.json").read_text("utf-8"))
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            res = {"error": "Không đọc được danh sách giọng."}
+        shutil.rmtree(work, ignore_errors=True)
+        if res.get("error"):
+            return JSONResponse({"error": res["error"]}, 500)
+        samples.clear()
+        samples.update({v["key"]: v["sample"] for v in res["voices"] if v["sample"]})
+        return {"voices": [{**v, "sample": bool(v["sample"])} for v in res["voices"]]}
+
+    @app.get("/host/voices/{key}")
+    def ai_sample(key: str):
+        f = samples.get(key)
+        return FileResponse(f) if f and Path(f).is_file() else PlainTextResponse("Không có file nghe thử.", 404)
+
     app.mount("/", StaticFiles(directory=str(dist), html=True), name="ui")
     return app
 
@@ -250,6 +514,7 @@ def _env() -> None:
         os.environ["PATH"] = str(ff) + os.pathsep + os.environ.get("PATH", "")
     DATA.mkdir(parents=True, exist_ok=True)
     shutil.rmtree(TMP, ignore_errors=True)               # file tạm sót lại từ lần tắt ngang
+    _clean_ai()
     if sys.stdout is None or "pythonw" in Path(sys.executable).name.lower():
         sys.stdout = sys.stderr = open(DATA / "edit.log", "w", encoding="utf-8", buffering=1)
 
@@ -317,6 +582,7 @@ def main() -> None:
         win.show()
     app.state.show = show
     webview.start(private_mode=False, storage_path=str(DATA / "webview"), icon=_icon())
+    app.state.ai.close()                                 # việc đang chạy + máy chủ giọng nói do trình edit bật
     server.should_exit = True
 
 

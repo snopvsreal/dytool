@@ -245,6 +245,24 @@ class Engine:
 
     # ---------- giọng mẫu ----------
 
+    def clone_prompt(self, wav: Path, ref_text: str | None):
+        """Tính mã giọng từ file mẫu (1 lần / giọng) bằng CPU: trên card bước này cần ~3,9 GB, card 4 GB tràn sang RAM chung ->
+        câu đầu của giọng mới > 4 phút (đo 2026-12-14, GTX 1050 Ti, đang mở dytool Edit). CPU chỉ vài giây."""
+        tok = self.model.audio_tokenizer
+        if self.device != "cuda":
+            return self.model.create_voice_clone_prompt(ref_audio=str(wav), ref_text=ref_text or None)
+        import torch
+        tok.to("cpu")
+        torch.cuda.empty_cache()
+        t = time.time()
+        try:
+            p = self.model.create_voice_clone_prompt(ref_audio=str(wav), ref_text=ref_text or None)
+        finally:
+            tok.to("cuda")
+        p.ref_audio_tokens = p.ref_audio_tokens.to("cuda")
+        print(f"Tính mã giọng {wav.stem} mất {time.time() - t:.0f} s", flush=True)
+        return p
+
     def prompt_for(self, prof: dict):
         """Mã giọng (VoiceClonePrompt) của 1 giọng đã lưu: tính 1 lần từ file mẫu rồi lưu ra <id>.pt."""
         from omnivoice.models.omnivoice import VoiceClonePrompt
@@ -259,7 +277,7 @@ class Engine:
             except Exception:
                 p = None
         if p is None:
-            p = self.model.create_voice_clone_prompt(ref_audio=str(wav), ref_text=prof.get("ref_text") or None)
+            p = self.clone_prompt(wav, prof.get("ref_text"))
             try:
                 p.save(str(pt))
             except OSError:
@@ -408,8 +426,7 @@ def synthesize(text: str, *, language: str | None = "vi", profile: dict | None =
         if profile is not None:
             kw["voice_clone_prompt"] = ENGINE.prompt_for(profile)
         elif ref_audio is not None:
-            kw["voice_clone_prompt"] = model.create_voice_clone_prompt(ref_audio=str(ref_audio),
-                                                                       ref_text=ref_text or None)
+            kw["voice_clone_prompt"] = ENGINE.clone_prompt(ref_audio, ref_text)
         elif instruct:
             kw["instruct"] = instruct
         out = []

@@ -36,7 +36,12 @@ def installed() -> bool:
 
 def apply() -> None:
     """Đặt biến môi trường cho bản đã cài (gọi 1 lần lúc nạp gói)."""
-    if not installed() or _orig:
+    if not installed() and not _orig:
+        # chạy từ mã nguồn: setup_app.ps1 đã để model ở .cache\huggingface của thư mục này -> dùng, đừng tải lại sang ổ C
+        if (CACHE / "huggingface").is_dir():
+            os.environ.setdefault("HF_HOME", str(CACHE / "huggingface"))
+        return
+    if _orig:
         return
     env = {
         "UV_PYTHON_INSTALL_DIR": str(PY_DIR), "UV_PYTHON_INSTALL_BIN": "0", "UV_INSTALL_DIR": str(UV_DIR),
