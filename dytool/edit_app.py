@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import mimetypes
 import os
 import re
 import shutil
@@ -25,7 +26,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import edit_link          # chỉ thư viện chuẩn
+from . import edit_link, edit_tpl          # chỉ thư viện chuẩn
 
 ROOT = Path(__file__).resolve().parent.parent
 PORT = 8020
@@ -311,6 +312,7 @@ def ai_request(op: str, b: dict) -> dict:
             raise ValueError("chưa gửi tiếng lên")
         return {"id": str(c["id"])[:80], "file": str(AI / "clips" / c["audio"] / "in.wav"), "start": num(c.get("start", 0), 0, 1e6),
                 "duration": num(c.get("duration", 0), 0, 1e6), "speed": num(c.get("speed") or 1, 0.01, 100)}
+    words = lambda: {"pack": pack(b["pack"]) if b.get("pack") else "", "channel": int(num(b.get("channel") or 0, 0, 1e9))}      # noqa: E731
     lang = lambda k: x if re.fullmatch(r"[A-Za-z-]{0,10}", x := str(b.get(k) or "")) else ""     # noqa: E731
     pace = b.get("pace") if b.get("pace") in ("slow", "normal", "fast") else "normal"
     if op == "translate":
@@ -318,7 +320,7 @@ def ai_request(op: str, b: dict) -> dict:
         win = [num(w, 0, 3600) for w in b["windows"]] if b.get("windows") else None
         if win and len(win) != len(texts):
             raise ValueError("thiếu thời lượng")
-        return {"texts": texts, "windows": win, "target": lang("target") or "vi", "source": lang("source"), "pace": pace}
+        return {"texts": texts, "windows": win, "target": lang("target") or "vi", "source": lang("source"), "pace": pace, **words()}
     if op == "listen":
         return {"clips": [clip(c) for c in b["clips"]][:500], "lang": lang("lang"), "mode": "cues" if b.get("mode") == "cues" else "turns",
                 "words": int(num(b.get("words") or 5, 1, 20))}
@@ -327,8 +329,7 @@ def ai_request(op: str, b: dict) -> dict:
     if op == "again":
         pairs = lambda k: [[str(x)[:500] for x in p[:2]] for p in b.get(k) or []][:3]     # noqa: E731
         return {"hint": b["hint"] if b.get("hint") in ("natural", "short", "close", "funny", "other") else "natural", "original": str(b["original"])[:1000],
-                "text": str(b.get("text") or "")[:1000], "window": num(b["window"], 0.1, 3600), "pace": pace, "before": pairs("before"), "after": pairs("after"),
-                "pack": pack(b["pack"]) if b.get("pack") else ""}
+                "text": str(b.get("text") or "")[:1000], "window": num(b["window"], 0.1, 3600), "pace": pace, "before": pairs("before"), "after": pairs("after"), **words()}
     if not VOICE_RE.fullmatch(str(b.get("voice"))):
         raise ValueError("chưa chọn giọng")
     if op == "speak":
@@ -558,11 +559,136 @@ def create_app(dist: Path) -> FastAPI:
             return None
         return d if d.is_dir() else None
 
+    @app.get("/host/channels")
+    def channels():
+        """Kênh đang có ở dytool (để gửi video tự dựng vào). Giọng của kênh: /host/voices đổi tên -> mã."""
+        c = edit_link.channels() or {"channels": []}
+        return {"channels": [{**{k: v for k, v in x.items() if k != "logo"}, "logo": bool(x.get("logo"))} for x in c["channels"]]}
+
+    @app.get("/host/channels/{pid}/logo")
+    def channel_logo(pid: int):
+        f = next((x.get("logo") for x in (edit_link.channels() or {"channels": []})["channels"] if x["id"] == pid), "")
+        return FileResponse(f) if f and Path(f).is_file() and Path(f).suffix == ".png" else PlainTextResponse("Kênh chưa có ảnh.", 404)
+
+    @app.post("/host/link/new")
+    async def link_new(request: Request):
+        """Dự án tự dựng -> video mới của 1 kênh. Chưa đụng gì tới dytool cho tới khi gửi (out + done)."""
+        b = await request.json()
+        try:
+            a = edit_link.new_video(int(b["channel"]), " ".join(str(b.get("title") or "").split())[:100] or "Video tự dựng")
+        except (ValueError, KeyError, TypeError) as e:
+            return JSONResponse({"error": str(e) if isinstance(e, ValueError) else "Chưa chọn kênh."}, 400)
+        return {"ask": {k: a[k] for k in ("key", "sig", "title", "locked")}}
+
     @app.post("/host/link/next")
     def link_next():
         """Trang hỏi đều: dytool vừa bấm mở video nào?"""
         a = edit_link.take_pending()
-        return {"ask": {k: a.get(k) for k in ("key", "sig", "title", "locked")} if a else None}
+        return {"ask": {k: a.get(k) for k in ("key", "sig", "title", "locked", "tpl")} if a else None}
+
+    @app.get("/host/link/{key}/{sig}/ask")
+    def link_ask(key: str, sig: str):
+        """Trang chạy ngầm (edit_render.py) hỏi đúng 1 video, không đụng tới lời mời của người dùng."""
+        a = edit_link.read_ask(key, sig) if link_dir(key, sig) else None
+        return {"ask": {k: a.get(k) for k in ("key", "sig", "title", "locked", "tpl")} if a else None}
+
+    # ---- mẫu của người dùng (edit_tpl.py) ----
+
+    def tpl_call(fn):
+        try:
+            return fn()
+        except ValueError as e:
+            return JSONResponse({"error": str(e)}, 400)
+        except OSError as e:
+            return JSONResponse({"error": f"Không ghi được mẫu: {e}"}, 507)
+
+    @app.get("/host/templates")
+    def tpl_list():
+        chans = (edit_link.channels() or {"channels": []})["channels"]
+        return {"templates": [{**t, "channels": [c["id"] for c in chans if c.get("edit_tpl") == t["id"]]} for t in edit_tpl.every()]}
+
+    @app.post("/host/templates/draft")
+    def tpl_draft():
+        return tpl_call(lambda: {"draft": edit_tpl.draft()})
+
+    @app.get("/host/templates/{tid}")
+    def tpl_read(tid: str):
+        t = tpl_call(lambda: edit_tpl.read(tid))
+        return t or JSONResponse({"error": "Không còn mẫu này."}, 404)
+
+    @app.post("/host/templates/{tid}")
+    async def tpl_save(tid: str, request: Request):
+        b = await request.json()
+        return await run_in_threadpool(tpl_call, lambda: edit_tpl.save(tid, str(b.get("name") or ""), b["data"] if isinstance(b.get("data"), dict) else {}, str(b.get("replace") or "")))
+
+    @app.delete("/host/templates/{tid}")
+    def tpl_remove(tid: str):
+        def go():
+            for c in (edit_link.channels() or {"channels": []})["channels"]:
+                if c.get("edit_tpl") == tid:
+                    tell_dytool(tid, c["id"], False)
+            edit_tpl.remove(tid)
+            return {"ok": True}
+        return tpl_call(go)
+
+    @app.get("/host/templates/{tid}/{name}")
+    def tpl_file(tid: str, name: str):
+        t = tpl_call(lambda: edit_tpl.read(tid))
+        f = edit_tpl.folder(tid) / name if isinstance(t, dict) and edit_tpl.FILE_RE.fullmatch(name) else None
+        if not f or not f.is_file():
+            return PlainTextResponse("Không có file này.", 404)
+        kind = {"video": "video/mp4", "audio": "audio/mpeg", "image": "image/png"}
+        media = t["data"]["media"]
+        i = int(name[1:]) if name[0] == "m" else -1
+        guess = mimetypes.guess_type(str(media[i].get("name") or ""))[0] or kind.get(media[i].get("type"), "") if 0 <= i < len(media) else "image/jpeg"
+        return FileResponse(f, media_type=guess or "application/octet-stream", headers={"Cache-Control": "no-cache"})
+
+    @app.put("/host/templates/{tid}/{name}")
+    async def tpl_put(tid: str, name: str, request: Request):
+        try:
+            d = edit_tpl.folder(tid)
+        except ValueError as e:
+            return JSONResponse({"error": str(e)}, 400)
+        if not edit_tpl.FILE_RE.fullmatch(name) or not d.is_dir() or (d / "tpl.json").is_file():
+            return JSONResponse({"error": "Không ghi được file này vào mẫu."}, 400)
+        size = 0
+        try:
+            with open(d / name, "wb") as o:
+                async for part in request.stream():
+                    size += len(part)
+                    if size > edit_tpl.MAX_MB * 1024 * 1024:
+                        break
+                    await run_in_threadpool(o.write, part)
+        except OSError as e:
+            return JSONResponse({"error": f"Không ghi được mẫu: {e}"}, 507)
+        if size > edit_tpl.MAX_MB * 1024 * 1024:
+            (d / name).unlink(missing_ok=True)
+            return JSONResponse({"error": f"Mẫu có file lớn hơn {edit_tpl.MAX_MB} MB. Cắt ngắn file đó rồi lưu lại."}, 413)
+        return {"ok": True}
+
+    def tell_dytool(tid: str, channel: int, on: bool) -> None:
+        import httpx
+        back = str((edit_link.channels() or {}).get("back") or "")
+        off = ValueError("dytool đang tắt. Mở dytool rồi gán lại.")
+        if urlsplit(back).hostname not in ("127.0.0.1", "localhost"):
+            raise off
+        try:
+            r = httpx.post(back + "/edit/template", json={"channel": channel, "tpl": tid, "on": on}, timeout=httpx.Timeout(15, connect=1))
+        except httpx.HTTPError:
+            raise off from None
+        if r.status_code != 200:
+            raise ValueError(r.text[:200] if r.status_code == 400 else "dytool chưa gán được mẫu. Thử lại.")
+
+    @app.post("/host/templates/{tid}/channel")
+    async def tpl_channel(tid: str, request: Request):
+        b = await request.json()
+
+        def go():
+            if not edit_tpl.read(tid):
+                raise ValueError("Không còn mẫu này.")
+            tell_dytool(tid, int(b["channel"]), bool(b.get("on")))
+            return {"ok": True}
+        return await run_in_threadpool(tpl_call, go)
 
     @app.get("/host/link/{key}/{sig}/f/{name}")
     def link_file(key: str, sig: str, name: str):
@@ -632,7 +758,7 @@ def create_app(dist: Path) -> FastAPI:
         return {"msg": ""}
 
     @app.post("/host/link/{key}/{sig}/done")
-    def link_done(key: str, sig: str, force: int = 0):
+    def link_done(key: str, sig: str, force: int = 0, auto: int = 0):
         """Xuất xong -> báo dytool nhận. dytool đang tắt: để đó, mở dytool lên là nhận. force: vẫn thay dù dytool có bản mới hơn."""
         import httpx
         d = link_dir(key, sig)
@@ -645,6 +771,8 @@ def create_app(dist: Path) -> FastAPI:
             except ConvertError:
                 return JSONResponse({"error": "Video vừa xuất bị lỗi. Thử gửi lại."}, 422)
             os.replace(d / "out.part", d / "out.mp4")
+        if auto:                                        # dytool tự mở trang này và tự lấy video
+            return {"state": "sent", "msg": "xong"}
         (d / "said.json").unlink(missing_ok=True)
         (d / "out.json").write_text(json.dumps({"at": time.time()}), "utf-8")
         back = str(ask.get("back") or "")

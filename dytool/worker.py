@@ -571,7 +571,7 @@ class Worker:
         e["upscale_ai"] = bool(s.get("upscale_ai", True))     # ...bằng AI (Real-ESRGAN, upscale.py), cần GPU
         e["audio_norm"] = bool(s.get("audio_norm", True))     # cân âm lượng -14 LUFS
         from . import vtemplate
-        if not vtemplate.is_noop(s.get("tpl")):
+        if not vtemplate.is_noop(s.get("tpl")) and not self.edit_tpl(s):
             e["template"] = vtemplate.normalize(s["tpl"])     # editor.edit áp sau cùng (intro / outro, hiệu ứng…)
         return e
 
@@ -1425,6 +1425,29 @@ class Worker:
         return (s["caption_template"].replace("{desc_vi}", desc_vi)
                 .replace("{desc}", row["desc"] or "").strip()), desc_vi
 
+    @staticmethod
+    def edit_tpl(s: dict) -> dict | None:
+        """Mẫu dytool Edit của kênh (None: không gán, mẫu đã xoá, hoặc máy chưa có dytool Edit)."""
+        from . import edit_app, edit_tpl
+        tid = str(s.get("edit_tpl") or "")
+        t = edit_tpl.read(tid) if edit_tpl.ID_RE.fullmatch(tid) and edit_app.dist_dir() else None
+        return edit_tpl.info(t) if t else None
+
+    def _put_template(self, page, row, s: dict, caption: str) -> None:
+        """Áp mẫu dytool Edit lên bản vừa edit. Không áp được thì giữ bản không có mẫu + ghi nhật ký, không làm hỏng cả video."""
+        from . import edit_render, progress
+        t = self.edit_tpl(s)
+        if not t:
+            return
+        progress.step(f"Áp mẫu “{t['name']}” (dytool Edit)")
+        title = " ".join(str(caption or row["desc_vi"] or row["desc"] or row["id"]).split("#")[0].split())[:60].strip() or row["id"]
+        try:
+            edit_render.put_on(self.data, page["id"], row["id"], t["id"], title, bool(s.get("audio_norm", True)))
+        except progress.Cancelled:
+            raise
+        except Exception as e:      # noqa: BLE001
+            self.store.log(f"[{page['name']}] {row['id']}: chưa áp được mẫu “{t['name']}”: {e} — video dùng bản không có mẫu", "warn", page["id"])
+
     def hand_caption(self, page, row) -> tuple[str, str]:
         """Video người dùng tự dựng trong dytool Edit: caption như video tự edit. Lỗi dịch không làm mất video gửi về."""
         from . import progress
@@ -1443,6 +1466,8 @@ class Worker:
         from . import cover
         s = self.store.video_settings(page, row)
         src = self.data / "raw" / f"{row['id']}.mp4"
+        if row["source"] == "edit":         # tự dựng từ đầu: không có video gốc
+            src = self.data / "edited" / f"p{page['id']}_{row['id']}.mp4"
         if self.wants_cover(page, s) and src.is_file() and cover.state(self.data, page["id"], row["id"]) is None:
             self._make_cover(page, row, src, caption, desc_vi, {**s, "hflip": False})     # video tự dựng: kênh lật hình không áp vào
 
@@ -1454,6 +1479,8 @@ class Worker:
         src = self.data / "raw" / f"{row['id']}.mp4"
         dst = self.data / "edited" / f"p{page['id']}_{row['id']}.mp4"
         s = self.store.video_settings(page, row)       # cài đặt kênh + cài đặt riêng của video
+        if t := self.edit_tpl(s):                        # mẫu có sẵn đoạn mở / kết thì không chồng thêm intro / outro tự động
+            s = {**s, "auto_intro": s.get("auto_intro") and not t["intro"], "auto_outro": s.get("auto_outro") and not t["outro"]}
         try:
             ecfg = self.page_edit_cfg(page, s)
             # caption + cover làm TRƯỚC edit (chỉ cần video gốc): intro tự động dùng khung + tiêu đề của cover
@@ -1482,12 +1509,15 @@ class Worker:
             # giữ dự án edit: cửa sổ Xem lại bản edit sửa / đọc lại từng câu, xuất lại không lồng tiếng lại cả video
             ecfg["keep_project"] = str(editproj.pdir(self.data, page["id"], row["id"]))
             edit(src, dst, self.data / "work", ecfg)
+            from . import edit_link
+            (editproj.pdir(self.data, page["id"], row["id"]) / edit_link.MARK).unlink(missing_ok=True)      # dấu của bản cũ
             if ecfg.get("auto_io"):
                 from .editor import enc
                 autoio.save_io(self.data, page["id"], row["id"], ecfg["auto_io"], ecfg.get("template"), *enc(ecfg))
             else:
                 autoio.remove(self.data, page["id"], row["id"])
             from . import services
+            self._put_template(page, row, s, caption)
             services.vs_touch()     # vừa lồng tiếng xong: tính giờ rảnh từ lúc này (edit dài hơn hạn tắt khi rảnh)
             self.run_qc(page, row["id"], s)      # tự kiểm tra bản cuối -> cờ trong hộp duyệt (không chặn)
             status = "approved" if s["auto_publish"] else "review"
@@ -1558,6 +1588,8 @@ class Worker:
         if s.get("auto_intro") or s.get("auto_outro"):
             st.append(("Intro / outro", ("dựng đoạn", "nối intro", "đọc lời mời", "máy chủ giọng nói",
                                          "phụ đề trung cho intro")))
+        if self.edit_tpl(s):
+            st.append(("Áp mẫu dytool Edit", ("áp mẫu “",)))
         st.append(("Tự kiểm tra bản cuối", ("tự kiểm tra",)))
         return st
 

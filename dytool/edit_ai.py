@@ -168,7 +168,16 @@ LANG_NAMES = {"vi": "tiếng Việt", "en": "tiếng Anh", "zh": "tiếng Trung"
               "fr": "tiếng Pháp", "de": "tiếng Đức", "es": "tiếng Tây Ban Nha", "ru": "tiếng Nga", "th": "tiếng Thái", "id": "tiếng Indonesia"}
 
 
-def _ask_ai(texts: list[str], windows: list[float] | None, target: str, pace: str) -> list[str]:
+def _wording(req: dict) -> dict:
+    """Cách dịch của video (gói dytool gửi sang: xưng hô, tên riêng) hoặc của kênh."""
+    from . import edit_link
+    sub = Path(req["pack"]) / "sub.json" if req.get("pack") else None
+    if sub and sub.is_file():
+        return json.loads(sub.read_text("utf-8"))
+    return edit_link.wording(req["channel"]) if req.get("channel") else {"tone": "natural"}
+
+
+def _ask_ai(texts: list[str], windows: list[float] | None, target: str, pace: str, rules: str = "") -> list[str]:
     from . import ai, phrasing
     from .dub import PACES
     rate = PACES.get(pace, PACES["normal"])["rate"]
@@ -178,7 +187,7 @@ def _ask_ai(texts: list[str], windows: list[float] | None, target: str, pace: st
             "hiểu theo ngữ cảnh cả đoạn rồi dịch đúng nghĩa từng phần tử, văn nói tự nhiên, không thêm ý, không lấy ý phần tử khác.\n")
     if windows:
         head += "Không vượt `max_am_tiet` âm tiết để đọc vừa thời lượng; thiếu chỗ thì bỏ từ đệm, không bỏ ý chính.\n" + (phrasing.PROMPT_RULES if target == "vi" else "")
-    prompt = head + "\nGiữ nguyên số lượng và thứ tự. Chỉ trả về mảng JSON các chuỗi.\n\n" + json.dumps(items, ensure_ascii=False)
+    prompt = head + rules + "\nGiữ nguyên số lượng và thứ tự. Chỉ trả về mảng JSON các chuỗi.\n\n" + json.dumps(items, ensure_ascii=False)
     text = ai.ask(prompt)
     got = json.loads(text[text.find("["): text.rfind("]") + 1])
     if len(got) != len(texts):
@@ -187,17 +196,19 @@ def _ask_ai(texts: list[str], windows: list[float] | None, target: str, pace: st
     return [phrasing.fix_commas(x) for x in out] if windows and target == "vi" else out
 
 
-def translate(texts: list[str], windows: list[float] | None, target: str = "vi", source: str = "", pace: str = "normal") -> tuple[list[str], str]:
+def translate(texts: list[str], windows: list[float] | None, target: str = "vi", source: str = "", pace: str = "normal", wording: dict | None = None) -> tuple[list[str], str]:
     """-> (bản dịch, "ai" | "google"). AI = CLI người dùng đã đăng nhập ở dytool; chưa có / lỗi thì Google Dịch."""
     from . import ai
+    from .subtitles import style_rules
     if not texts:
         return [], "ai"
+    rules = style_rules(wording) if wording and target == "vi" else ""
     if ai.ready():
         try:
             out: list[str] = []
             for i in range(0, len(texts), 60):
                 say(pct=int(10 + 85 * i / len(texts)), msg=f"AI đang dịch {len(texts)} câu…")
-                out += _ask_ai(texts[i:i + 60], windows[i:i + 60] if windows else None, target, pace)
+                out += _ask_ai(texts[i:i + 60], windows[i:i + 60] if windows else None, target, pace, rules)
             return out, "ai"
         except Exception as e:      # noqa: BLE001 — AI hết lượt / trả sai dạng: vẫn phải có bản dịch để sửa tay
             print("AI dịch lỗi, chuyển Google:", e, flush=True)
@@ -218,7 +229,7 @@ def translate(texts: list[str], windows: list[float] | None, target: str = "vi",
 
 def op_translate(work: Path, req: dict) -> dict:
     say(pct=5, msg="Đang dịch…")
-    texts, by = translate([str(t) for t in req["texts"]], req.get("windows"), req.get("target") or "vi", req.get("source") or "", req.get("pace") or "normal")
+    texts, by = translate([str(t) for t in req["texts"]], req.get("windows"), req.get("target") or "vi", req.get("source") or "", req.get("pace") or "normal", _wording(req))
     return {"texts": texts, "by": by}
 
 
@@ -517,8 +528,7 @@ def op_again(work: Path, req: dict) -> dict:
     if not ai.ready():
         raise Fail("Dịch lại cần AI. Đăng nhập Claude, Codex hoặc Gemini ở hộp Trợ lý AI, hoặc tự sửa chữ.")
     say(pct=20, msg="AI đang dịch lại câu…")
-    sub = Path(req["pack"]) / "sub.json" if req.get("pack") else None
-    cfg = json.loads(sub.read_text("utf-8")) if sub and sub.is_file() else {"tone": "natural"}
+    cfg = _wording(req)
     rate = PACES.get(req.get("pace") or "normal", PACES["normal"])["rate"]
     text = retranslate_line(req["original"], "", req["text"], phrasing.max_syllables(req["window"], rate), cfg, req["hint"],
                             before=[tuple(x) for x in req["before"]], after=[tuple(x) for x in req["after"]])

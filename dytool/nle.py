@@ -1991,7 +1991,8 @@ def after_pipeline(data: Path, pid: int, vid: str, still_ok=None) -> str:
     """Luồng tự động vừa ghi lại data/edited (xuất lại câu lồng tiếng, dựng lại intro / outro…): nếu video có timeline
     thì bản mới làm nguồn "main" rồi dựng timeline lên trên. Trả lời nhắn thêm ('' = không có timeline)."""
     if not has_timeline(data, pid, vid):
-        return ""
+        from . import edit_render
+        return edit_render.again(data, pid, vid, still_ok)
     edited = edited_path(data, pid, vid)
     if not edited.is_file():
         return ""

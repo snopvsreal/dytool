@@ -166,6 +166,19 @@ nhánh `dytool`, remote `upstream` = bản gốc v2.0.1 (chưa đẩy lên GitHu
     Dấu `edit_app.json` -> `edit_link.guard` chặn dựng lại intro / outro, xuất lại câu ở dytool ghi đè lên bản đã sửa (Edit lại thì hết chặn).
   - Đo (video 12 s, 2 câu, GTX 1050 Ti): mở 7 giây, dịch lại 1 câu 12 giây, đọc lại 1 câu 20–48 giây, gửi về 5 giây.
   - Mất so với bản tự động: phụ đề không còn tô vàng từ khoá / karaoke. Chưa thử video thật dài, nhiều nhân vật, video có chữ màn hình đã dịch.
+- **Hai app gắn chặt hơn (người dùng 2026-12-14: "Làm hết cả 3 nhóm"):**
+  - *Vòng sửa:* gửi về xong nút thành **Duyệt trong dytool** (mở đúng video); danh sách video có nhãn Đang sửa / Đã sửa tay; dytool đã edit lại sau khi mở thì hỏi trước khi đè.
+  - *Video vừa tải* mở được trong Edit để tự dựng (cột `videos.hand`, luồng tự edit bỏ qua). Dự án tạo từ đầu có nút **Gửi vào kênh** (`link/ChannelMenu`, `/host/link/new`):
+    thành video mới `source='edit'`, mã 13 số, gửi lần sau thay chính nó. `data/edit/link/channels.json` = kênh + đồ của kênh, dytool ghi lại sau mỗi POST.
+  - *Card đồ hoạ:* `dytool/gpu.py` `hold(việc)` khoá `data/edit/gpu.lock` theo TỪNG BƯỚC (tách giọng, 1 câu đọc, xoá chữ, phóng to), trình edit được chen trước. Bước nặng mới dùng card thì bọc `gpu.hold`.
+  - *Đồ của kênh:* mở video của kênh thì logo nằm trong Tư liệu; chưa có câu lồng tiếng thì lấy giọng, nhịp đọc, tiếng gốc, phụ đề của kênh; dịch theo bảng tên riêng + giọng văn của kênh (`edit_link.wording`).
+- **Mẫu của kênh (2026-12-14):** 1 loại mẫu, dựng bằng chính dytool Edit. Lưu ở `data/edit/templates/<mã>/` (`dytool/edit_tpl.py`), giao diện ở khu Mẫu dự án (`src/dytool/template/`).
+  - `template.ts` (hàm thuần, có bài thử): `capture` lấy mọi thứ QUANH video chính (không lấy video, câu lồng tiếng, phụ đề, intro / outro dytool tự làm), neo theo đầu / cuối / cả video; `apply` đặt quanh
+    video khác, dài ngắn gì cũng được (nhạc lặp, chữ cuối bám cuối); kiểu phụ đề + màu / hiệu ứng của video chính đi theo mẫu. Mọi thứ mẫu đặt vào có id `tpl-…` -> áp mẫu khác thì thay, không chồng. 1 lần hoàn tác.
+  - Kênh: cài đặt `edit_tpl` (thắng `tpl` cũ; mẫu có đoạn mở / kết thì bỏ intro / outro tự động). `worker._put_template` sau edit, trước Tự kiểm tra -> `edit_render.put_on`: Edge ẩn mở `/?auto=<mã>/<bản>`,
+    trang tự mở video, áp mẫu, xuất, gửi về (dấu có `auto` = mã mẫu nên không hiện Đã sửa tay). Lỗi -> giữ bản không mẫu + cảnh báo nhật ký. dytool dựng lại bản edit (đổi chữ intro…) thì `nle.after_pipeline` áp lại mẫu.
+  - Đo: video 12–17 s mất ~13 s. Chưa thử: video dài, mẫu nhiều hiệu ứng, máy không có Edge lẫn Chrome (báo lỗi, video vẫn dùng được).
+  - Mẫu chưa mang theo: mặt nạ, khung hình chính sau 5 giây đầu của video chính, đoạn B-roll lấy từ chính video đó.
 - **Phông:** Be Vietnam Pro có trong danh sách phông chữ, không cần mạng (`dytool/fonts.css`). Phông khác trong danh sách vẫn tải từ Google lần đầu dùng.
 - **Chưa được:** mặt nạ người. Kéo thả từ kho vào dòng thời gian chưa kiểm được bằng máy. Chữ mẫu trong
   mẫu tiêu đề ("Your Title") còn tiếng Anh.

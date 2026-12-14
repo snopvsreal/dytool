@@ -251,10 +251,18 @@
       {% if t.canvas and t.canvas.ratio and t.canvas.ratio != 'keep' %}{% set _ = bits.append('Khung ' ~ t.canvas.ratio) %}{% endif %}
       {% if s.hflip %}{% set _ = bits.append('Lật ngang') %}{% endif %}
       {% if s.tint_opacity %}{% set _ = bits.append('Phủ màu ' ~ (s.tint_opacity * 100)|round|int ~ '%') %}{% endif %}
+      {% set made = edit_templates() if has_edit is defined and has_edit() else [] %}
+      {% if made %}
+      <label for="f-edit_tpl">Mẫu dựng trong dytool Edit</label>
+      <select id="f-edit_tpl" name="edit_tpl" style="margin-bottom:12px">
+        <option value="">Không dùng</option>
+        {% for m in made %}<option value="{{ m.id }}" {{ 'selected' if s.edit_tpl == m.id }}>{{ m.name }}</option>{% endfor %}
+      </select>
+      {% endif %}
       <div class="tpl-card">
         <div class="tpl-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><rect x="3" y="5" width="18" height="14" rx="1"/><path d="M3 15h18M7 5v4M12 5v4M17 5v4"/></svg></div>
         <div class="tpl-txt"><h2 style="margin:0">Mẫu edit</h2>
-          <p class="small muted" style="margin:2px 0 0">{{ bits|join(' · ') if bits else 'Chưa có intro, outro hay hiệu ứng' }}</p></div>
+          <p class="small muted" style="margin:2px 0 0">{{ 'Kênh đang dùng mẫu dytool Edit, ở đây chỉ còn lật hình và phủ màu' if made and s.edit_tpl else bits|join(' · ') if bits else 'Chưa có intro, outro hay hiệu ứng' }}</p></div>
         <button type="button" class="btn primary" data-open-editor="{{ page.id }}">Mở trình Mẫu edit</button>
       </div>
       <script>

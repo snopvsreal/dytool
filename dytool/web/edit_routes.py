@@ -14,7 +14,12 @@ REVIEWABLE = ("review", "approved", "publish_now", "schedule_pending")
 QUEUED = ("approved", "publish_now", "schedule_pending")
 RAW = ("new", "downloaded", "failed")           # chưa edit: người dùng tự dựng trong dytool Edit
 SENT_MSG = "Video này đã gửi lên nền tảng nên không thay được. Bấm Xuất để lưu thành file."
+OWN = "edit"                                    # videos.source của video tự dựng trong dytool Edit
 NEWER_MSG = "dytool đã edit lại video này sau khi bạn mở nó ở đây. Gửi về sẽ thay mất bản mới đó."
+
+
+# cài đặt kênh trình edit dùng được: giọng, tốc độ đọc, phụ đề, cách dịch tên riêng
+CHANNEL_KEYS = ("voice_male_profile", "voice_female_profile", "dub_pace", "dub_orig", "dub_enabled", "subs_enabled", "dub_tone", "glossary", "edit_tpl")
 
 
 class Newer(ValueError):
@@ -36,10 +41,36 @@ def note(msg: str) -> Response:
 
 
 def register(app: FastAPI, tpl, store, data: Path, worker, video_job, made) -> None:
-    from .. import edit_app, edit_link, progress
+    from .. import edit_app, edit_link, edit_tpl, progress
+    tpl.env.globals["edit_templates"] = edit_tpl.every
     tpl.env.globals["has_edit"] = lambda: edit_app.dist_dir() is not None     # máy chưa có trình edit thì không hiện mục này
     # nhãn Đang sửa / Đã sửa tay ở danh sách video (hand = video chưa edit, đang tự dựng)
     tpl.env.globals["edit_mark"] = lambda v: "editing" if v["hand"] and v["status"] in RAW else edit_link.label(data, v["page_id"], v["id"])
+
+    base = {"url": ""}
+
+    def save_channels() -> None:
+        """Danh sách kênh + đồ của kênh cho trình edit (đọc được cả khi dytool đang tắt)."""
+        rows = []
+        for p in store.q("SELECT * FROM pages ORDER BY enabled DESC, id"):
+            s = store.page_settings(p)
+            logo = data / "avatars" / f"p{p['id']}.png"
+            rows.append({"id": p["id"], "name": p["name"], "platform": p["platform"], "on": bool(p["enabled"]), "logo": str(logo) if logo.is_file() else "",
+                         **{k: s.get(k) for k in CHANNEL_KEYS}})
+        edit_link.save_channels(data, base["url"], rows)
+
+    @app.middleware("http")
+    async def _channels(request: Request, call_next):
+        resp = await call_next(request)
+        here = f"http://127.0.0.1:{request.url.port or 80}"
+        if resp.status_code < 400 and (request.method == "POST" or base["url"] != here) and not request.url.path.startswith("/edit/"):
+            from starlette.concurrency import run_in_threadpool
+            base["url"] = here
+            try:
+                await run_in_threadpool(save_channels)
+            except Exception as e:      # noqa: BLE001 — chỉ là bản chép cho trình edit
+                print("channels.json:", e, flush=True)
+        return resp
 
     def back(request: Request) -> str:
         host = request.url.port or 80
@@ -119,11 +150,18 @@ def register(app: FastAPI, tpl, store, data: Path, worker, video_job, made) -> N
             edit_link.say(key, sig, True, "Đã thay video trong Thư viện của dytool Create.")
             return "Đã thay video trong Thư viện của dytool Create."
         pid, vid = int(ask["pid"]), str(ask["vid"])
-        row = store.one("SELECT * FROM videos WHERE id=? AND page_id=?", (vid, pid))
         page = store.one("SELECT * FROM pages WHERE id=?", (pid,))
+        own = ask["kind"] == "own" and bool(page) and not (edit_link.folder(key, sig) / "in").is_file()
+        if own:                 # dự án tự dựng, gửi vào kênh lần đầu: thêm video mới (hand: luồng tự động không đụng tới)
+            secs = edit_link._probe(edit_link.folder(key, sig) / "out.mp4")["dur"]
+            store.add_video(pid, {"id": vid, "desc": ask["title"], "duration": secs}, OWN)
+            store.set_video_if(vid, pid, ("new",), status="downloaded", hand=int(time.time()), desc_vi=ask["title"])
+            store.log(f"[{page['name']}] {vid}: video tự dựng gửi từ dytool Edit", page_id=pid)
+        row = store.one("SELECT * FROM videos WHERE id=? AND page_id=?", (vid, pid))
         if not row or not page:
             raise ValueError("Video này không còn trong danh sách của dytool. Bấm Xuất để lưu thành file.")
-        allowed = REVIEWABLE + RAW if ask["kind"] == "raw" else REVIEWABLE
+        first_ok = ask["kind"] in ("raw", "own")            # video chưa có bản edit nào: nhận lúc còn Đã tải
+        allowed = REVIEWABLE + RAW if first_ok else REVIEWABLE
         if row["status"] not in allowed:
             raise ValueError("dytool đang chuẩn bị edit lại video này. Chờ xong rồi gửi lại." if row["status"] in RAW else
                              SENT_MSG if row["status"] in ("uploading", "scheduled", "uploaded") else "Video này đã bị bỏ ở dytool. Bấm Xuất để lưu thành file.")
@@ -137,7 +175,11 @@ def register(app: FastAPI, tpl, store, data: Path, worker, video_job, made) -> N
 
         def still_ok():
             r = store.one("SELECT status FROM videos WHERE id=? AND page_id=?", (vid, pid))
-            return bool(r) and r["status"] in (("review",) + RAW if ask["kind"] == "raw" else ("review",))
+            return bool(r) and r["status"] in (("review",) + RAW if first_ok else ("review",))
+
+        def forget():
+            if own:             # chưa nhận được file nào thì không để lại dòng trống trong danh sách
+                store.delete_video_if(vid, pid, RAW)
 
         def run():
             msg = ""
@@ -146,18 +188,22 @@ def register(app: FastAPI, tpl, store, data: Path, worker, video_job, made) -> N
                 cap, desc = worker.hand_caption(page, row) if first else ("", "")
                 edit_link.put_back(key, sig, edit_link.edited_path(data, pid, vid), edit_link._proj(data, pid, vid) / edit_link.MARK,
                                    bool(store.video_settings(page, row).get("audio_norm", True)), still_ok,
-                                   raw=ask["kind"] == "raw" or bool((edit_link.came_back(data, pid, vid) or {}).get("raw")))
+                                   raw=first_ok or bool((edit_link.came_back(data, pid, vid) or {}).get("raw")))
                 if first:
                     worker.cancel_manual(pid, vid)
                     store.set_video_if(vid, pid, RAW, status="review", caption=cap, hand=None, error=None)
                 else:
                     store.set_video_if(vid, pid, ("review",), hand=None, error=None)
+                if own:
+                    (edit_link.folder(key, sig) / "in").write_text("", "utf-8")
                 msg = f"Đã vào Chờ duyệt của kênh {page['name']}."
             except progress.Cancelled:
+                forget()
                 edit_link.drop(key, sig)
                 edit_link.say(key, sig, False, "Đã dừng ở dytool nên video chưa được thay.")
                 raise
             except Exception as e:      # noqa: BLE001 — báo lại cho trình edit, gửi lại được
+                forget()
                 edit_link.drop(key, sig)
                 edit_link.say(key, sig, False, str(e)[:300])
                 raise
@@ -167,6 +213,7 @@ def register(app: FastAPI, tpl, store, data: Path, worker, video_job, made) -> N
             return "đã nhận bản từ dytool Edit"
         why = video_job(page, vid, "Nhận video từ dytool Edit", run)
         if why:
+            forget()
             raise ValueError(why)
         return f"Đang vào Chờ duyệt của kênh {page['name']}."
 
@@ -180,6 +227,29 @@ def register(app: FastAPI, tpl, store, data: Path, worker, video_job, made) -> N
             return PlainTextResponse(str(e), 409)
         except (ValueError, RuntimeError) as e:
             return PlainTextResponse(str(e), 400)
+
+    @app.post("/edit/template")
+    async def edit_template(request: Request):
+        """dytool Edit gán / bỏ mẫu của 1 kênh."""
+        from starlette.concurrency import run_in_threadpool
+        b = await request.json()
+
+        def go():
+            page = store.one("SELECT * FROM pages WHERE id=?", (int(b.get("channel") or 0),))
+            tid = str(b.get("tpl") or "")
+            if not page or not edit_tpl.ID_RE.fullmatch(tid):
+                return PlainTextResponse("Không còn kênh này ở dytool.", 400)
+            s = store.page_settings(page)
+            if b.get("on"):
+                s["edit_tpl"] = tid
+            elif s.get("edit_tpl") == tid:
+                s["edit_tpl"] = ""
+            store.save_page_settings(page["id"], s)
+            t = edit_tpl.read(tid)
+            store.log(f"[{page['name']}] " + (f"dùng mẫu dytool Edit “{t['name'] if t else tid}”" if b.get("on") else "thôi dùng mẫu dytool Edit"), page_id=page["id"])
+            save_channels()
+            return JSONResponse({"ok": True})
+        return await run_in_threadpool(go)
 
     @app.post("/edit/show")
     async def edit_show(request: Request):

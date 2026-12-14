@@ -847,7 +847,7 @@
       const items = [], k = d.id === 'vview' ? curKey(d) : '', pid = k ? k.split(':')[0] : (d.id === 'chset' ? d.dataset.key : '');
       if (pid) items.push(['Mở trang kênh', null, '/pages/' + pid]);
       if (k) {
-        items.push(['Mở video trên Douyin ↗', null, 'https://www.douyin.com/video/' + k.split(':')[1], true]);
+        if (!d.querySelector('.vv[data-own]')) items.push(['Mở video trên Douyin ↗', null, 'https://www.douyin.com/video/' + k.split(':')[1], true]);
         items.push(['Chép mã video', () => { navigator.clipboard?.writeText(k.split(':')[1]).then(() => window.__dyToast?.('Đã chép mã video ' + k.split(':')[1], true)); }]);
       }
       if (d.id === 'bview' && d.dataset.key) { items.push(['Cài đặt hồ sơ', () => window.__dyOpenBset?.(d.dataset.key.split('~')[0])]);

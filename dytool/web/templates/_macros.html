@@ -147,7 +147,7 @@
 {# Tiêu đề video 2 dòng (bảng video — người dùng 2026-11-30): tiếng Việt ở trên (caption đã edit, chưa edit thì mô tả đã
    dịch — desc_vi.py), mô tả gốc Douyin (tiếng Trung) ở dưới. Chưa dịch xong: gốc ở trên + "đang dịch…". #}
 {% macro vtitle(v) -%}
-{% set zh = (v.desc or '')|trim %}
+{% set zh = (v.desc or '')|trim if v.source != 'edit' else '' %}
 {% set vi = (v.caption.splitlines()[0] if v.caption else (v.desc_vi or ''))|trim %}
 <span class="vt" title="{{ vi }}{{ '
 ' if zh and vi }}{{ zh }}">

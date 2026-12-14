@@ -6,6 +6,7 @@ Hai bên là 2 tiến trình riêng, chỉ nói với nhau qua thư mục data/e
 - pack/     trình edit nhờ `edit_ai open` dựng: hình chưa in phụ đề, tiếng nền / giọng gốc đã tách, từng câu đã đọc;
 - touched   người dùng đã sửa gì đó từ lần gửi về gần nhất (nhãn "Đang sửa" ở dytool);
 - said.json dytool trả lời: đã nhận / không nhận được, vì sao;
+- channels.json (ở data/edit/link) kênh đang có + đồ của kênh: dytool ghi, trình edit đọc được cả khi dytool tắt;
 - out.mp4 + out.json  video trình edit gửi về. dytool đang mở thì nhận ngay (POST /edit/return), đang tắt thì nhận lúc mở lại.
 <bản> đổi khi dytool edit lại video -> dự án cũ trong trình edit vẫn dùng đúng gói của nó.
 
@@ -95,7 +96,8 @@ def came_back(data: Path, pid: int, vid: str) -> dict | None:
 
 
 def guard(data: Path, pid: int, vid: str) -> None:
-    if came_back(data, pid, vid):
+    m = came_back(data, pid, vid)
+    if m and not m.get("auto"):                 # mẫu dytool tự áp thì cứ dựng lại: nle.after_pipeline áp lại mẫu lên trên
         raise RuntimeError(EDITED_MSG)
 
 
@@ -143,7 +145,7 @@ def label(data: Path, pid: int, vid: str) -> str:
             ask = _read(t.with_name("ask.json")) if t.is_file() else None
             if ask and Path(ask["data"]) == Path(data):
                 return "editing"
-        return "edited" if mark else ""
+        return "edited" if mark and not mark.get("auto") else ""
     except (OSError, ValueError, KeyError):
         return ""
 
@@ -181,13 +183,54 @@ def invite(key: str, sig: str, **info) -> dict:
     return ask
 
 
+def new_video(pid: int, title: str) -> dict:
+    """Dự án tự dựng từ đầu trong trình edit, gửi vào kênh `pid`: video mới của dytool. Mã 13 số (giờ, mili giây) — mã Douyin 19 số."""
+    c = channels()
+    if not c or int(pid) not in [x["id"] for x in c["channels"]]:
+        raise ValueError("Không còn kênh này ở dytool.")
+    vid = str(int(time.time() * 1000))
+    key, sig = f"r{int(pid)}_{vid}", os.urandom(5).hex()
+    ask = {"key": key, "sig": sig, "at": time.time(), "kind": "own", "data": c["data"], "pid": int(pid), "vid": vid, "title": title, "back": c["back"], "locked": ""}
+    _write(folder(key, sig) / "ask.json", ask)
+    return ask
+
+
+def channels() -> dict | None:
+    """{data, back, channels: [{id, name, platform, logo, …}]}."""
+    c = _read(BOX / "channels.json")
+    return c if c and isinstance(c.get("channels"), list) else None
+
+
+def wording(pid: int) -> dict:
+    """Giọng văn + bảng tên riêng của kênh (subtitles.style_rules): lời dịch trong trình edit theo đúng cách dịch của kênh."""
+    c = next((x for x in (channels() or {"channels": []})["channels"] if x["id"] == int(pid)), {})
+    return {"tone": c.get("dub_tone") or "natural", "glossary": c.get("glossary") or ""}
+
+
+def save_channels(data: Path, back: str, rows: list[dict]) -> None:
+    new = {"data": str(data), "back": back, "channels": rows}
+    if channels() != new:
+        _write(BOX / "channels.json", new)
+
+
 def invite_video(data: Path, pid: int, vid: str, title: str, back: str, locked: str = "") -> dict:
     """Đã edit -> bản edit; chưa edit -> video gốc vừa tải, người dùng tự dựng."""
     has = edited_path(data, pid, vid).is_file()
     sig = now_sig({"kind": "reup", "data": data, "pid": pid, "vid": vid})
     if not sig:
         raise ValueError("Không có video này trên máy")
-    return invite(f"r{int(pid)}_{vid}", sig, kind="reup" if has else "raw", data=str(data), pid=int(pid), vid=str(vid), title=title, back=back, locked=locked)
+    tpl = (came_back(data, pid, vid) or {}).get("auto") or ""          # bản tự edit đã áp mẫu của kênh: mở ra cũng có mẫu đó
+    return invite(f"r{int(pid)}_{vid}", sig, tpl=tpl, kind="reup" if has else "raw", data=str(data), pid=int(pid), vid=str(vid), title=title, back=back, locked=locked)
+
+
+def for_template(data: Path, pid: int, vid: str, title: str, tid: str, loud: bool = True) -> dict:
+    """Bản tự edit vừa xong + mẫu của kênh, cho edit_render (không mời trình edit người dùng đang mở)."""
+    sig = now_sig({"kind": "reup", "data": data, "pid": pid, "vid": vid})
+    if not sig:
+        raise ValueError("Không có bản edit")
+    ask = {"key": f"r{int(pid)}_{vid}", "sig": sig, "at": time.time(), "kind": "reup", "data": str(data), "pid": int(pid), "vid": str(vid), "title": title, "back": "", "locked": "", "tpl": tid, "loud": loud}
+    _write(folder(ask["key"], sig) / "ask.json", ask)
+    return ask
 
 
 def invite_made(data: Path, vid: str, title: str, back: str) -> dict:
@@ -208,15 +251,16 @@ def drop(key: str, sig: str) -> None:
         (folder(key, sig) / n).unlink(missing_ok=True)
 
 
-def put_back(key: str, sig: str, dst: Path, mark: Path, loud: bool, still_ok=None, raw: bool = False) -> None:
-    """Thay bản edit bằng video trình edit gửi về. loud: cân độ to như luồng tự động (~ -14 LUFS), hình giữ nguyên."""
+def put_back(key: str, sig: str, dst: Path, mark: Path, loud: bool, still_ok=None, raw: bool = False, auto: str = "") -> None:
+    """Thay bản edit bằng video trình edit gửi về (auto = mã mẫu: dytool tự áp, không phải người dùng sửa). loud: cân độ to như luồng tự động (~ -14 LUFS), hình giữ nguyên."""
     from . import progress
     d = folder(key, sig)
     src, tmp = d / "out.mp4", dst.with_name(dst.stem + ".link.mp4")
     if not src.is_file():
         raise RuntimeError("Không thấy video dytool Edit gửi về — bấm Gửi về dytool lại")
     try:
-        progress.step("Nhận video từ dytool Edit")
+        if not auto:
+            progress.step("Nhận video từ dytool Edit")
         cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-map", "0:v:0", "-map", "0:a:0?", "-c:v", "copy"]
         cmd += ["-af", "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000", "-c:a", "aac", "-b:a", "192k"] if loud else ["-c:a", "copy"]
         if subprocess.run([*cmd, "-map_metadata", "-1", "-movflags", "+faststart", str(tmp)]).returncode:
@@ -226,7 +270,7 @@ def put_back(key: str, sig: str, dst: Path, mark: Path, loud: bool, still_ok=Non
             raise RuntimeError("Video đã được đăng / đang đăng — không thay bản edit")
         dst.parent.mkdir(parents=True, exist_ok=True)
         os.replace(tmp, dst)
-        _write(mark, {"sig": sig, "at": time.time(), "file": _stat(dst), "raw": raw})
+        _write(mark, {"sig": sig, "at": time.time(), "file": _stat(dst), "raw": raw, "auto": auto})
         (d / "touched").unlink(missing_ok=True)
         bump()
         (d / "out.json").unlink(missing_ok=True)
@@ -310,7 +354,7 @@ def _layers(ask: dict, d: Path, voices: dict[str, str], compose, say) -> dict | 
     proj = editproj.load(data, pid, vid)
     if not proj or proj.get("mode") not in ("dub", "sub"):
         return None
-    if came_back(data, pid, vid):
+    if (came_back(data, pid, vid) or {"auto": 1}).get("auto", "") == "":
         ask["note"] = "Dự án cũ trong dytool Edit không còn nên mở bản đã xuất. Muốn sửa từng câu lồng tiếng thì bấm Edit lại ở dytool."
         return None
     if proj.get("main_kind") == "proj" or nle.has_timeline(data, pid, vid):

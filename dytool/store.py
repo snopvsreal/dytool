@@ -156,6 +156,7 @@ DEFAULT_PAGE_SETTINGS = {
     "voice_male3_profile": "",
     "voice_female2_profile": "",
     "voice_female3_profile": "",
+    "edit_tpl": "",                 # mẫu dựng trong dytool Edit (edit_tpl.py), tự áp sau khi edit xong; có thì thay cho `tpl` cũ
     "tpl": {},                      # Mẫu edit kiểu CapCut (vtemplate) — sửa ở cửa sổ Mẫu edit, áp sau bước edit chính
 }
 
