@@ -501,7 +501,7 @@
         root.classList.toggle('dy-edit', inside);
         if (inside) window.__dyPaneTabs?.hide?.();
       }
-      if (!s) { if (fr) { fr.style.visibility = 'hidden'; if (document.activeElement === fr) fr.blur(); } root.classList.remove('dy-edit-bar'); strips.replaceChildren(); return; }
+      if (!s) { if (fr) { fr.style.visibility = 'hidden'; if (document.activeElement === fr) fr.blur(); } root.classList.toggle('dy-edit-bar', false); strips.replaceChildren(); return; }
       if (!fr) {
         fr = document.createElement('iframe'); fr.id = 'ed-frame'; fr.title = 'dytool Edit'; fr.src = '/edit-app';
         fr.allow = 'fullscreen; microphone; camera; display-capture; clipboard-read; clipboard-write; autoplay; cross-origin-isolated';
@@ -518,7 +518,10 @@
       tell(); drag();
     };
     ['htmx:afterSettle', 'htmx:historyRestore', 'DOMContentLoaded'].forEach(n => document.addEventListener(n, place));
-    addEventListener('resize', place); new MutationObserver(() => requestAnimationFrame(place)).observe(root, { attributes: true, attributeFilter: ['class'] });
+    addEventListener('resize', place); 
+    // place() KHÔNG được dùng classList.remove / add khi không đổi gì: vẫn báo 'class vừa đổi' -> gọi lại place mãi (2026-12-15: 1.400 lần / giây,
+    // ngốn gần 1 nhân CPU, trình duyệt trong khung lag); toggle(tên, đúng / sai) thì im khi không đổi
+    let pf = 0; new MutationObserver(() => { pf ||= requestAnimationFrame(() => { pf = 0; place(); }); }).observe(root, { attributes: true, attributeFilter: ['class'] });
     // bấm vào trong khung: trang ngoài không nhận cú bấm -> tự đóng menu / ô nổi đang mở như bấm ra ngoài
     addEventListener('blur', () => setTimeout(() => { if (fr && document.activeElement === fr)
       ['pointerdown', 'mousedown', 'click'].forEach(n => document.body.dispatchEvent(new MouseEvent(n, { bubbles: true }))); }));
@@ -1209,11 +1212,60 @@
         s.cv.getContext('2d').drawImage(bm, 0, 0); bm.close();
       }).catch(() => {}).finally(() => send(s, { t: 'drawn' }));      // máy chủ chờ tin này rồi mới gửi ảnh kế
     };
+    // CHẠY TRỰC TIẾP (native_pane.py): cửa sổ trình duyệt thật được ghim đúng ô .bv-scr. Trang chỉ báo: ô ở đâu (điểm ảnh
+    // thật), có đang xem không, chỗ nào bị menu / hộp của dytool đè lên (máy chủ khoét chỗ đó ra — cửa sổ khác luôn nằm
+    // trên trang, z-index không với tới).
+    const takeFocus = (s) => { if (s.nat) send(s, { t: 'focus' }); else s.ta.focus({ preventScroll: true }); };
+    const holesOf = (s, r) => {
+      const out = [], seen = new Set(), STEP = 28;
+      for (let y = r.top + 6; y < r.bottom; y += STEP) for (let x = r.left + 6; x < r.right; x += STEP) {
+        if (out.some(h => x >= h[0] && x < h[2] && y >= h[1] && y < h[3])) continue;
+        let e = document.elementFromPoint(x, y); if (!e || s.el.contains(e) || e.contains(s.el)) continue;
+        while (e.parentElement && !e.parentElement.contains(s.el)) e = e.parentElement;      // khối ngoài cùng đang đè
+        if (seen.has(e)) {          // điểm ngoài khối mà vẫn trúng nó = nền mờ của hộp thoại / phần tử con tràn ra -> che hết
+          const q = document.elementFromPoint(x, y).getBoundingClientRect();
+          if (x < q.left || x >= q.right || y < q.top || y >= q.bottom) return null;
+          out.push([q.left, q.top, q.right, q.bottom]); continue;
+        }
+        seen.add(e); const q = e.getBoundingClientRect();
+        if (e.matches('dialog:modal')) return null;
+        out.push([q.left, q.top, q.right, q.bottom]);
+        if (out.length > 20) return null;
+      }
+      return out;
+    };
+    const natSync = () => {
+      const a = active();
+      Object.values(S).forEach(s => {
+        if (!s.nat) return;
+        let m = { show: false };
+        if (s === a && s.msg.hidden && !document.hidden && s.scr.offsetParent && s.scr.checkVisibility?.({ visibilityProperty: true }) !== false) {
+          const r = s.scr.getBoundingClientRect(), k = devicePixelRatio, hs = r.width > 40 ? holesOf(s, r) : null;
+          if (hs) { const X = Math.round(r.left * k), Y = Math.round(r.top * k);
+            m = { show: true, x: X, y: Y, w: Math.round(r.right * k) - X, h: Math.round(r.bottom * k) - Y,
+              holes: hs.map(h => [Math.floor(h[0] * k) - X, Math.floor(h[1] * k) - Y, Math.ceil(h[2] * k) - X, Math.ceil(h[3] * k) - Y]) }; }
+        }
+        const sig = JSON.stringify(m); if (sig === s.natSig) return;
+        s.natSig = sig; send(s, { t: 'rect', ...m });
+      });
+    };
+    // soi khi có gì đổi (kéo vạch, mở menu, đổi tab, cửa sổ đổi cỡ) + 0,6 giây / lần phòng sót; không tab nào ghim thì không làm gì
+    let natF = 0;
+    const anyNat = () => Object.values(S).some(s => s.nat);
+    const natSoon = () => { if (natF || !anyNat()) return; natF = requestAnimationFrame(() => { natF = 0; natSync(); }); };
+    ['resize', 'scroll', 'pointermove', 'pointerup', 'keyup', 'toggle', 'transitionend'].forEach(n =>
+      addEventListener(n, (e) => { if (n !== 'pointermove' || e.buttons) natSoon(); }, { capture: true, passive: true }));
+    new MutationObserver(natSoon).observe(document.documentElement, { childList: true, subtree: true, attributes: true,
+      attributeFilter: ['class', 'style', 'hidden', 'open'] });
+    setInterval(() => { if (anyNat() && !document.hidden) natSync(); }, 600);
+    // bấm vào trang của trình duyệt thật: trang dytool không nhận được cú bấm, chỉ mất tiêu điểm -> đóng menu đang mở như bấm ra ngoài
+    addEventListener('blur', () => { const s = active(); if (!s || !s.nat) return;
+      ['pointerdown', 'mousedown', 'click'].forEach(n => s.scr.dispatchEvent(new MouseEvent(n, { bubbles: true, cancelable: true }))); });
     const sizeOf = (s) => { const r = s.scr.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; };
     const connect = (s, url) => {
       setMsg(s, 'Đang mở hồ sơ ' + (s.name || '') + '…');
       const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/browsers/' + s.pid + '/view'
-        + (url ? '?url=' + encodeURIComponent(url) : s.hold ? '?hold=1' : ''));
+        + '?native=' + (window.pywebview?.api?.win ? 1 : 0) + (url ? '&url=' + encodeURIComponent(url) : s.hold ? '&hold=1' : ''));
       s.hold = false;
       ws.binaryType = 'blob'; s.ws = ws;
       ws.onopen = () => { const z = sizeOf(s); if (z.w > 100) send(s, { t: 'size', ...z }); };
@@ -1236,10 +1288,11 @@
             : m.st === 'ok' ? 'Đã xác nhận passkey' : 'Passkey chưa xong — thử lại hoặc chọn cách đăng nhập khác trên trang';
           if (m.st === 'ok') s.pkT = setTimeout(() => { b.hidden = true; }, 2000);
         }
-        else if (m.t === 'status') setMsg(s, m.msg);
+        else if (m.t === 'native') { s.nat = m.on; s.natSig = ''; s.el.classList.toggle('nat', m.on); natSoon(); }
+        else if (m.t === 'status') { setMsg(s, m.msg); natSoon(); }
         else if (m.t === 'error') setMsg(s, m.msg, true);
       };
-      ws.onclose = () => { if (s.ws === ws) { s.ws = null; if (S[s.tk] === s && s.msg.hidden) setMsg(s, 'Mất kết nối với hồ sơ', true); } };
+      ws.onclose = () => { if (s.ws === ws) { s.ws = null; s.nat = false; s.el.classList.remove('nat'); if (S[s.tk] === s && s.msg.hidden) setMsg(s, 'Mất kết nối với hồ sơ', true); } };
     };
     const make = (tk, name, url, hold) => {
       const pid = pidOf(tk);
@@ -1314,7 +1367,7 @@
       if (s0 && url) go(s0, url);
       d.replaceChildren(s.el); d.dataset.key = tk;
       d.showModal(); window.__dyLayoutPane?.();
-      setTimeout(() => { s.ta.focus({ preventScroll: true }); const z = sizeOf(s); if (z.w > 100) send(s, { t: 'size', ...z }); s.blob = s.blob || null; }, 50);
+      setTimeout(() => { takeFocus(s); const z = sizeOf(s); if (z.w > 100) send(s, { t: 'size', ...z }); s.blob = s.blob || null; }, 50);
     };
     // CAPTCHA DOUYIN TRONG KHUNG (người dùng 2026-12-08 "hiển thị thẳng bản dịch trong trình duyệt thay vì pop-up nổi"):
     // tab đang xem hỏi /captcha/bar 3 s / lần (máy chủ chỉ trả cho hồ sơ Douyin khi có captcha) -> thanh dịch trên đầu tab,
@@ -1377,7 +1430,7 @@
     document.addEventListener('submit', (e) => {
       if (!e.target.matches?.('#dy-pane-addr .dpa-form')) return;
       e.preventDefault(); const s = active(), inp = e.target.querySelector('input');
-      if (s && inp.value.trim()) { send(s, { t: 'go', url: inp.value.trim() }); inp.blur(); s.ta.focus({ preventScroll: true }); }
+      if (s && inp.value.trim()) { send(s, { t: 'go', url: inp.value.trim() }); inp.blur(); takeFocus(s); }
     }, true);
     document.addEventListener('focusin', (e) => { if (e.target.matches?.('#dy-pane-addr .dpa-in')) e.target.select(); });
     document.addEventListener('click', (e) => {

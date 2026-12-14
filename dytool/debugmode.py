@@ -25,6 +25,15 @@ def show_browser() -> bool:
     return bool(load().get("show_browser", False))
 
 
-def set_show_browser(on: bool) -> None:
+def native_browser() -> bool:
+    """Trình duyệt trong khung bên phải = cửa sổ thật ghim vào khung (native_pane.py), không chiếu ảnh. Đang thử (đợt 1)."""
+    return bool(load().get("native_browser", False))
+
+
+def save(**kw) -> None:
     FILE.parent.mkdir(parents=True, exist_ok=True)
-    FILE.write_text(json.dumps({**load(), "show_browser": bool(on)}), encoding="utf-8")
+    FILE.write_text(json.dumps({**load(), **kw}), encoding="utf-8")
+
+
+def set_show_browser(on: bool) -> None:
+    save(show_browser=bool(on))

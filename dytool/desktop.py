@@ -227,6 +227,8 @@ class WindowApi:
         from . import winchrome
         w = self._window
         if act == "min":
+            from . import native_pane
+            native_pane.before_minimize()
             w.minimize()
         elif act == "max":
             w.restore() if winchrome.is_maximized(w.native) else w.maximize()
@@ -274,6 +276,9 @@ def _frameless(window, url: str) -> None:
             form = window.native
             window.events.loaded.wait(20)          # trang trống đầu tiên đã vẽ = WebView2 khởi tạo xong
             form.Invoke(Action(lambda: (winchrome.install(form), winchrome.enable_drag_regions(form))))
+            from . import native_pane              # trình duyệt thật ghim vào khung bên phải bám theo cửa sổ này
+            form.Invoke(Action(lambda: native_pane.set_host(form.Handle.ToInt64(), form.browser.webview.Handle.ToInt64())))
+            winchrome.listeners.append(native_pane.host_changed)
     except Exception as e:                         # thiếu phần này cửa sổ vẫn dùng được (nút tự vẽ vẫn chạy)
         print("Không bật được khung cửa sổ tự vẽ:", e, flush=True)
     try:

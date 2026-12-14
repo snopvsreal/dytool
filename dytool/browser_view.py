@@ -6,7 +6,12 @@ chuyển lại bằng Input.dispatch*. Hồ sơ đang mở sẵn (cửa sổ th�
 mở lần 2. Đóng tab = tắt hồ sơ nếu chính khung mở nó và không còn việc tự động nào đang dùng.
 
 Kết nối: 1 WebSocket tới trình duyệt (`webSocketDebuggerUrl`), Target.attachToTarget flatten -> lệnh của trang mang
-sessionId. Trang mở cửa sổ mới (đăng nhập Google…) -> khung chuyển sang trang đó; trang đó đóng -> về trang cũ.
+sessionId.
+
+CÁCH CHẠY TRỰC TIẾP (native_pane.py, bật ở Cài đặt › Gỡ lỗi, chỉ app desktop): hồ sơ mở bằng CỬA SỔ THẬT ngoài màn hình rồi
+ghim vào khung; chuột / phím / hình đi thẳng, kênh WebSocket chỉ còn địa chỉ, lùi / tới, vị trí khung. Hồ sơ đang chạy ẩn sẵn
+(worker đang đăng bài) không đổi thành cửa sổ thật được -> khung đó chiếu ảnh như cũ.
+Trang mở cửa sổ mới (đăng nhập Google…) -> khung chuyển sang trang đó; trang đó đóng -> về trang cũ.
 """
 from __future__ import annotations
 
@@ -18,7 +23,7 @@ import time
 import urllib.parse
 import urllib.request
 
-from . import browsers, passkey
+from . import browsers, native_pane, passkey
 from .browsers import BrowserError
 
 _viewers: dict[str, int] = {}
@@ -44,8 +49,10 @@ def ensure(pid: str) -> str:
         try:
             with browsers._quiet():
                 kw = browsers._launch_kwargs(pid)
-                kw["extra_args"] = [*kw.get("extra_args", []), "--window-size=1280,800"]
-                sess = s.launch(s.open_profile(pid), cdp=True, headless=True, **kw)
+                real = native_pane.available()
+                off = f"--window-position={native_pane.OFFSCREEN},{native_pane.OFFSCREEN}"
+                kw["extra_args"] = [*kw.get("extra_args", []), "--window-size=1280,800", *([off] if real else [])]
+                sess = s.launch(s.open_profile(pid), cdp=True, headless=not real, **kw)
         except BrowserError:
             raise
         except Exception as e:
@@ -129,10 +136,26 @@ class _CDP:
             self.wait.pop(n, None)
 
 
+_find: dict = {}
+
+
+def _find_lock() -> asyncio.Lock:
+    """Nhận cửa sổ bằng cách dời nó -> mỗi lúc 1 khung (2 cửa sổ cùng dời thì không biết cái nào). 1 khoá / vòng lặp asyncio."""
+    return _find.setdefault(id(asyncio.get_running_loop()), asyncio.Lock())
+
+
+def _rect_of(m: dict) -> dict:
+    """Tin 'rect' của trang (điểm ảnh thật, gốc = góc ô WebView2) -> số nguyên, chặn số vô lý."""
+    def n(v):
+        return max(-20000, min(20000, round(float(v or 0))))
+    return {"x": n(m.get("x")), "y": n(m.get("y")), "w": n(m.get("w")), "h": n(m.get("h")), "show": bool(m.get("show")),
+            "holes": [tuple(n(v) for v in h[:4]) for h in (m.get("holes") or [])[:24] if isinstance(h, list) and len(h) >= 4]}
+
+
 FLY = 2             # số ảnh trên đường tới khung cùng lúc
 
 
-async def serve(client, pid: str, first_url: str = "", hold: bool = False) -> None:
+async def serve(client, pid: str, first_url: str = "", hold: bool = False, native: bool = False) -> None:
     """Phục vụ 1 khung (WebSocket của trang dytool) cho tới khi khung đóng."""
     import websockets
 
@@ -144,6 +167,8 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False) -> No
 
     with _vlock:
         _viewers[pid] = _viewers.get(pid, 0) + 1
+    pane = None
+    native = native and native_pane.available()
     try:
         await say(t="status", msg="Đang mở hồ sơ…")
         try:
@@ -154,7 +179,7 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False) -> No
         async with websockets.connect(bws, max_size=None, ping_interval=None) as conn:
             cdp = _CDP(conn)
             st = {"sid": None, "tid": None, "stack": [], "vw": 1280, "vh": 800, "dw": 0, "dh": 0, "fix": None,
-                  "url": "", "title": "", "ctx": {}, "main": None, "pk": None}
+                  "url": "", "title": "", "ctx": {}, "main": None, "pk": None, "win": None, "want": None}
 
             async def attach(tid: str):
                 old = st["sid"]
@@ -180,10 +205,50 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False) -> No
                     st["main"] = ft["frameTree"]["frame"]["id"]
                 except Exception:
                     pass
+                if await pin():
+                    await cdp.send("Target.activateTarget", {"targetId": tid})
+                    await state()
+                    return
                 await resize()
                 await cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 72, "everyNthFrame": 1}, sid=sid)
                 await cdp.send("Target.activateTarget", {"targetId": tid})
                 await state()
+
+            async def pin() -> bool:
+                """Ghim cửa sổ chứa trang đang xem vào khung. False = hồ sơ đang chạy ẩn / không nhận ra cửa sổ -> chiếu ảnh."""
+                nonlocal pane
+                if not native:
+                    return False
+                try:
+                    w = await cdp.send("Browser.getWindowForTarget", {"targetId": st["tid"]}, reply=True)
+                    if pane and st["win"] == w["windowId"]:
+                        return True
+                    # mã cửa sổ của CDP không phải HWND: dời cửa sổ 1 chút qua CDP rồi xem cửa sổ nào vừa dời
+                    async with _find_lock():
+                        before = await asyncio.to_thread(native_pane.chrome_windows)
+                        left = native_pane.OFFSCREEN + 40 + w["windowId"] % 200
+                        if (w.get("bounds") or {}).get("left") == left:
+                            left += 300
+                        await cdp.send("Browser.setWindowBounds", {"windowId": w["windowId"],
+                                       "bounds": {"left": left, "top": native_pane.OFFSCREEN}}, reply=True)
+                        hwnd = await asyncio.to_thread(native_pane.find_moved, before)
+                except Exception as e:      # noqa: BLE001
+                    print("Ghim trình duyệt:", e, flush=True)
+                    hwnd = 0
+                if not hwnd:
+                    if pane:
+                        pane.close()
+                        pane = None
+                    await say(t="native", on=False)
+                    return False
+                if pane is None:
+                    pane = native_pane.Pane()
+                st["win"] = w["windowId"]
+                if st.get("want"):
+                    pane.place(st["want"])
+                pane.bind(hwnd)
+                await say(t="native", on=True)
+                return True
 
             async def resize():
                 if not st["tid"]:
@@ -340,7 +405,9 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False) -> No
             if pages and not shared:
                 tid = pages[0]["id"]
             else:
-                tid = (await cdp.send("Target.createTarget", {"url": "about:blank"}, reply=True))["targetId"]
+                # ghim: mỗi tab của khung 1 cửa sổ riêng (cùng hồ sơ), mở sẵn ngoài màn hình
+                own = {"newWindow": True, "left": native_pane.OFFSCREEN, "top": native_pane.OFFSCREEN} if native else {}
+                tid = (await cdp.send("Target.createTarget", {"url": "about:blank", **own}, reply=True))["targetId"]
                 st["own"] = tid
             await attach(tid)
             if first_url:
@@ -354,6 +421,15 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False) -> No
                 while True:
                     m = await client.receive_json()
                     t, sid = m.get("t"), st["sid"]
+                    if t == "rect":
+                        st["want"] = _rect_of(m)
+                        if pane:
+                            pane.place(st["want"])
+                        continue
+                    if t == "focus":
+                        if pane:
+                            pane.focus()
+                        continue
                     if t == "drawn":
                         flying[0] = max(0, flying[0] - 1)
                         room.set()
@@ -385,6 +461,8 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False) -> No
                     elif t == "text":
                         await cdp.send("Input.insertText", {"text": str(m.get("text") or "")[:20000]}, sid=sid)
                     elif t == "size":
+                        if pane:
+                            continue
                         st["vw"] = max(320, min(int(m.get("w") or 1280), 3840))
                         st["vh"] = max(240, min(int(m.get("h") or 800), 2400))
                         await resize()
@@ -422,6 +500,8 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False) -> No
         if type(e).__name__ not in ("WebSocketDisconnect", "CancelledError"):
             await say(t="error", msg=f"Mất kết nối trình duyệt: {e}")
     finally:
+        if pane:
+            pane.close()
         with _vlock:
             _viewers[pid] = max(0, _viewers.get(pid, 1) - 1)
             last = not _viewers[pid]

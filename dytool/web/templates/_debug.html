@@ -3,8 +3,10 @@
   <form hx-post="/settings/debug" hx-target="#dbg-box" hx-swap="outerHTML" hx-trigger="change">
     <label class="check" style="margin:0"><input type="checkbox" name="show_browser" {{ 'checked' if dbg_show }}>
       <span>Hiện cửa sổ trình duyệt</span></label>
+    <label class="check" style="margin:6px 0 0"><input type="checkbox" name="native_browser" {{ 'checked' if dbg_native }}>
+      <span>Trình duyệt trong khung chạy trực tiếp (đang thử)</span></label>
   </form>
   <p class="small" role="status" style="margin:6px 0 0">
-    {% if dbg_show %}<span class="pill warn">Đang bật</span>
+    {% if dbg_show or dbg_native %}<span class="pill warn">Đang bật</span>
     {% else %}<span class="pill">Đang tắt</span>{% endif %}</p>
 </div>

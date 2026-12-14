@@ -647,9 +647,12 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         from .. import debugmode
         form = await request.form()
         on = form.get("show_browser") == "on"
-        debugmode.set_show_browser(on)
-        store.log(f"Gỡ lỗi: {'hiện' if on else 'ẩn'} cửa sổ trình duyệt khi đăng")
-        return tpl.TemplateResponse(request, "_debug.html", {"dbg_show": debugmode.show_browser()})
+        if on != debugmode.show_browser():
+            debugmode.set_show_browser(on)
+            store.log(f"Gỡ lỗi: {'hiện' if on else 'ẩn'} cửa sổ trình duyệt khi đăng")
+        debugmode.save(native_browser=form.get("native_browser") == "on")
+        return tpl.TemplateResponse(request, "_debug.html", {"dbg_show": debugmode.show_browser(),
+                                                             "dbg_native": debugmode.native_browser()})
 
     def _disk_html(request: Request) -> HTMLResponse:
         from .. import diskclean
@@ -2447,7 +2450,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                       voice_mode=services.voice_device(), voice_devices=services.VOICE_DEVICES,
                       vmodel=__import__("dytool.voice_model", fromlist=["choice"]).choice(),
                       **_tg_ctx(), **app.state.remote_ctx(),
-                      dbg_show=_dbg.show_browser(), n_updates=updates.pending(), vs_state=health().get("vs"),
+                      dbg_show=_dbg.show_browser(), dbg_native=_dbg.native_browser(), n_updates=updates.pending(), vs_state=health().get("vs"),
                       **_el_ctx())
 
     def _el_ctx() -> dict:
@@ -2810,7 +2813,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     # TRÌNH DUYỆT TRONG KHUNG BÊN PHẢI (người dùng 2026-12-07, như Claude): hồ sơ chạy ẩn, hình + chuột / phím qua
     # WebSocket (browser_view.py). Chỉ máy này: middleware HTTP không chạy cho WebSocket -> tự kiểm Host / Origin / IP
     @app.websocket("/browsers/{pid}/view")
-    async def browsers_view(ws: WebSocket, pid: str, url: str = "", hold: int = 0):
+    async def browsers_view(ws: WebSocket, pid: str, url: str = "", hold: int = 0, native: int = 0):
         from urllib.parse import urlsplit
         from .. import browser_view
         host = ws.headers.get("host") or ""
@@ -2822,7 +2825,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             await ws.close(code=1008)
             return
         await ws.accept()
-        await browser_view.serve(ws, pid, url[:2000], hold=bool(hold))
+        await browser_view.serve(ws, pid, url[:2000], hold=bool(hold), native=bool(native))
         try:
             await ws.close()
         except Exception:

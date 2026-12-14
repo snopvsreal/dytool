@@ -28,6 +28,7 @@ SWP_FLAGS = 0x0020 | 0x0002 | 0x0001 | 0x0004 | 0x0010   # FRAMECHANGED | NOMOVE
 SWP_RESIZE = 0x0002 | 0x0004 | 0x0010                      # NOMOVE | NOZORDER | NOACTIVATE
 WM_WINDOWPOSCHANGED, WM_FIXSIZE = 0x0047, 0x8000 + 0xD7    # WM_APP + …: tin riêng, đặt lại cỡ sau khi thu về
 HTTOP, HTTOPLEFT, HTTOPRIGHT = 12, 13, 14
+WM_SYSCOMMAND, SC_MINIMIZE, SC_RESTORE = 0x0112, 0xF020, 0xF120
 
 LRESULT = ctypes.c_ssize_t
 SUBCLASSPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM,
@@ -47,6 +48,7 @@ class MONITORINFO(ctypes.Structure):
                 ("dwFlags", wintypes.DWORD)]
 
 
+listeners: list = []      # gọi (không tham số) mỗi khi cửa sổ dời / đổi cỡ / ẩn / hiện — native_pane.py
 _keep = []          # giữ callback sống (bị thu gom rác thì Windows gọi vào vùng nhớ đã giải phóng -> sập)
 
 
@@ -86,6 +88,8 @@ def install(form) -> None:
         try:
             if msg == WM_WINDOWPOSCHANGED:
                 res = c.DefSubclassProc(h, msg, wp, lp)
+                for f in listeners:
+                    f()
                 m = mode(h)
                 if m == "normal":
                     if st["mode"] != "normal" and st["size"]:
@@ -97,6 +101,9 @@ def install(form) -> None:
                         st["size"] = (r.right - r.left, r.bottom - r.top)
                 st["mode"] = m
                 return res
+            if msg == WM_SYSCOMMAND and wp & 0xFFF0 in (SC_MINIMIZE, SC_RESTORE):      # bấm nút taskbar, Win+mũi tên
+                from . import native_pane
+                native_pane.before_minimize()
             if msg == WM_FIXSIZE:
                 st["fix"] = False
                 if mode(h) == "normal" and st["size"]:

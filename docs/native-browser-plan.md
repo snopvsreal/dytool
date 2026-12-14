@@ -1,7 +1,7 @@
 # Trình duyệt native trong khung bên phải — kế hoạch
 
 Người dùng 2026-12-14: "sao trình duyệt bỗng dưng lag", "tôi cần làm native", "chạy trực tiếp chứ chụp ảnh gì cho chậm",
-"làm native giống kiểu Claude này". Trạng thái: **chờ duyệt**, chưa viết mã.
+"làm native giống kiểu Claude này". Trạng thái: **đợt 1 xong 2026-12-15** (bật ở Cài đặt › Gỡ lỗi), đợt 2–5 chưa làm.
 
 ## Hiện tại chậm vì sao
 
@@ -77,6 +77,31 @@ Chưa thử: gõ tiếng Việt, phóng 125 %, menu HTML thật của dytool, th
 | 5 | So dấu vân tay 2 chế độ, bật mặc định, giữ cách cũ làm dự phòng | Dùng ổn 1–2 tuần rồi mới bàn chuyện xoá cách cũ |
 
 Hỏng ở đợt 1 (bám không sát, nháy) thì dừng lại báo, không làm tiếp.
+
+## Kết quả đợt 1 (2026-12-15, app desktop thật, hồ sơ thử, Windows 10, 1920×1080)
+
+Mã: `dytool/native_pane.py` (Win32, mỗi cửa sổ 1 luồng), `browser_view.pin`, base.html `natSync` / `holesOf`.
+
+| Phép thử | Kết quả |
+|---|---|
+| Kéo cửa sổ 200 bước | trễ giữa 0,2 ms, p95 0,3 ms, sai lệch cuối 0 px |
+| Phóng to, thu về, đổi cỡ, mở rộng khung, kéo vạch | 4 góc trang khớp ô khung từng điểm ảnh |
+| Phóng giao diện 125 % (cờ của WebView2, không đổi cài đặt Windows) | khớp từng điểm ảnh |
+| Gõ Telex bằng bộ gõ đang chạy trên máy | `tieengs vieetj ddax guwir` -> "tiếng việt đã gửi" |
+| Trình duyệt treo | dytool thu nhỏ 0,14 s, mở lại 0,14 s (trước 5 s), hết treo tự ghim lại |
+| Menu ⋯, hộp Tìm đè lên trang | thấy đủ; bấm vào trang thì menu đóng |
+| Tab mới, cửa sổ phụ, 2 tab cùng hồ sơ, cạnh trình edit, xuống khay rồi mở lại | đúng |
+| CPU khi trang chuyển động liên tục (% của 1 nhân) | cách cũ 98 + 80 + 30, trực tiếp ~0–15 + 11 + 2 |
+
+Đo lag còn lộ ra 1 lỗi riêng của nhánh này: `place()` (dytool Edit trong dytool) tự gọi lại ~1.400 lần / giây khi khung mở, ngốn
+~90 % 1 nhân -> đã sửa (xem chú thích trong base.html).
+
+Chưa thử: màn hình Windows phóng 125 % thật, 2 màn hình, trang Facebook / TikTok / Douyin thật, video toàn màn hình (nút toàn màn
+hình của trang hiện chỉ đầy khung, không đầy màn hình).
+
+Để đợt 4 — biết trước: việc tự động (`browsers.work_page`) mở tab mới trong hồ sơ đang xem sẽ hiện ngay trong cửa sổ ghim (cách
+chiếu ảnh không bị vì chiếu theo từng tab) -> phải mở ở cửa sổ riêng ngoài màn hình. Vì thế chưa bật mặc định.
+Để đợt 2: Ctrl+T / Ctrl+W / Ctrl+L bấm trong trang là phím của nhân, chưa nối với tab của dytool.
 
 ## Điều sẽ khác
 

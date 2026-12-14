@@ -3384,6 +3384,8 @@ dialog.bview:not(.dy-pane) { width: min(1100px, 92vw); height: 82vh; }
 dialog.bview .bv { height: 100%; }
 .bv-scr { position: relative; height: 100%; overflow: hidden; background: #fff; }
 .bv-cv { position: absolute; left: 0; top: 0; z-index: 1; display: block; cursor: default; }
+.bv.nat .bv-cv { display: none; }      /* trình duyệt thật ghim lên ô này (native_pane.py) */
+.bv.nat .bv-scr { background: var(--surface); }
 .bv-ta { position: absolute; left: 0; top: 0; z-index: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0;
   pointer-events: none; resize: none; }
 .bv-msg { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 12px;
