@@ -26,7 +26,8 @@ SIDE = -7000                 # cửa sổ làm việc của việc tự động:
 TICK = 0.5                  # giây: soi lại (nhân hiện thêm thanh thông báo, tự đặt lại vùng hiện, hết treo…)
 
 GWL_STYLE, GWL_EXSTYLE, GWLP_OWNER = -16, -20, -8
-WS_EX_TOOLWINDOW, WS_EX_APPWINDOW = 0x80, 0x40000
+WS_EX_TOOLWINDOW, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE = 0x80, 0x40000, 0x80000, 0x08000000
+HWND_BOTTOM = 1
 WS_CAPTION, WS_THICKFRAME, WS_MINIMIZEBOX, WS_MAXIMIZEBOX = 0x00C00000, 0x00040000, 0x00020000, 0x00010000
 SWP_NOSIZE, SWP_NOMOVE, SWP_NOZORDER, SWP_NOACTIVATE = 0x1, 0x2, 0x4, 0x10
 SWP_FRAMECHANGED, SWP_NOOWNERZORDER = 0x20, 0x200
@@ -48,6 +49,7 @@ def _api():
         u, g = ctypes.WinDLL("user32", use_last_error=True), ctypes.WinDLL("gdi32", use_last_error=True)
         I, H = ctypes.c_int, W.HWND
         for fn, args, res in (
+                (u.SetLayeredWindowAttributes, [H, W.DWORD, ctypes.c_ubyte, W.DWORD], W.BOOL),
                 (u.SetWindowPos, [H, H, I, I, I, I, W.UINT], W.BOOL),
                 (u.SetWindowLongPtrW, [H, I, ctypes.c_ssize_t], ctypes.c_ssize_t),
                 (u.GetWindowLongPtrW, [H, I], ctypes.c_ssize_t),
@@ -212,15 +214,18 @@ def keep_focus_host(sec: float = 0.8) -> None:
 
 # ---------- cửa sổ trình duyệt ----------
 def hide_side() -> None:
-    """Cửa sổ làm việc của việc tự động (browsers._side_page): bỏ khỏi thanh tác vụ và Alt+Tab."""
-    u, _ = _api()
+    """Cửa sổ làm việc của việc tự động (browsers._side_page): giấu bằng cách làm trong suốt + không có vùng nào để bấm, rồi đưa về chỗ
+    bình thường, nằm dưới cùng (để ở -7000 thì trang web đọc được screenX = -7000). Bỏ khỏi thanh tác vụ và Alt+Tab."""
+    u, g = _api()
     for h, r in chrome_windows().items():
         if OFFSCREEN // 2 < r[0] < SIDE // 2 and OFFSCREEN // 2 < r[1] < SIDE // 2:
             ex = u.GetWindowLongPtrW(h, GWL_EXSTYLE)
-            if not ex & WS_EX_TOOLWINDOW:
-                u.ShowWindow(h, SW_HIDE)
-                u.SetWindowLongPtrW(h, GWL_EXSTYLE, (ex | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW)
-                u.ShowWindow(h, SW_SHOWNOACTIVATE)
+            u.ShowWindow(h, SW_HIDE)
+            u.SetWindowLongPtrW(h, GWL_EXSTYLE, (ex | WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_NOACTIVATE) & ~WS_EX_APPWINDOW)
+            u.SetLayeredWindowAttributes(h, 0, 0, 2)
+            u.SetWindowRgn(h, g.CreateRectRgn(0, 0, 0, 0), False)
+            u.SetWindowPos(h, HWND_BOTTOM, 60, 40, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE)
+            u.ShowWindow(h, SW_SHOWNOACTIVATE)
 
 
 def chrome_windows() -> dict[int, tuple[int, int, int, int]]:

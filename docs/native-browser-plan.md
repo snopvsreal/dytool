@@ -1,7 +1,7 @@
 # Trình duyệt native trong khung bên phải — kế hoạch
 
 Người dùng 2026-12-14: "sao trình duyệt bỗng dưng lag", "tôi cần làm native", "chạy trực tiếp chứ chụp ảnh gì cho chậm",
-"làm native giống kiểu Claude này". Trạng thái: **đợt 1 xong 2026-12-15** (bật ở Cài đặt › Gỡ lỗi), **đợt 2, 3, 4 xong 2026-12-15**, đợt 5 chưa làm.
+"làm native giống kiểu Claude này". Trạng thái: **đợt 1 xong 2026-12-15** (bật ở Cài đặt › Gỡ lỗi), **đợt 2, 3, 4, 5 xong 2026-12-15** — mặc định bật.
 
 ## Hiện tại chậm vì sao
 
@@ -125,8 +125,8 @@ hình của trang hiện chỉ đầy khung, không đầy màn hình).
 
 ## Đợt 4 (2026-12-15): tài khoản, hộp của nhân, việc tự động
 
-- **Việc tự động cùng hồ sơ đang xem** (`browsers._side_page`): trang mở ở cửa sổ riêng tại `native_pane.SIDE` (-7000), không ở thanh tác
-  vụ. Đo: 0,7 giây, con trỏ không bị giành, chữ người dùng đang gõ không lọt sang, trang vẫn chạy 60 khung / giây, đưa file được.
+- **Việc tự động cùng hồ sơ đang xem** (`browsers._side_page`): trang mở ở cửa sổ riêng trong suốt, không vùng bấm, nằm dưới cùng, không ở thanh tác
+  vụ (`native_pane.hide_side`). Đo: 0,7 giây, con trỏ không bị giành, chữ người dùng đang gõ không lọt sang, trang vẫn chạy 60 khung / giây, đưa file được.
   Tiến trình con (Cập nhật tên & ảnh) biết qua biến môi trường `DYTOOL_SIDE`.
 - Playwright chỉ tắt tiếng và tự bấm Huỷ hộp của trang dytool mở, không đụng trang người dùng.
 - Đăng nhập: `browsers.login_page` lấy đúng tab người dùng đang thấy. Thử với trang đăng nhập Facebook thật bằng tài khoản tạm (không
@@ -136,6 +136,19 @@ hình của trang hiện chỉ đầy khung, không đầy màn hình).
 - Hộp xin quyền, alert / confirm, tải file: hiện đủ trên khung. Toàn màn hình: đầy 1920×1080, Esc về đúng khung.
 
 Chưa thử: đăng nhập xong thật, captcha Douyin thật, đăng bài thật lúc đang xem cùng hồ sơ, micro (máy này không có).
+
+## Đợt 5 (2026-12-15): trang web thấy gì, bật mặc định
+
+Cùng 1 hồ sơ, đọc 71 mục (máy giả lập, card đồ hoạ, canvas, âm thanh, phông chữ, quyền, màn hình, codec, tên biến trong trang…) ở 5 cách
+chạy: khung cũ chiếu ảnh, việc tự động ẩn, khung mới, việc tự động ở cửa sổ riêng, cửa sổ riêng bình thường. 69 mục giống hệt nhau, 2 mục
+còn lại là vị trí và cỡ cửa sổ. Trước khi sửa lệch thêm:
+
+- Trang tải lúc cửa sổ chưa hiện đọc được cỡ cửa sổ 0×0 -> `serve.start` / `login_page` chờ cửa sổ vào khung rồi mới tải.
+- Cửa sổ việc tự động ở -7000 -> đưa về (60, 40), trong suốt.
+- Tên biến của phần passkey lộ trong trang (cách cũ cũng có) -> cửa sổ thật dùng hộp passkey sẵn có của nhân, không chèn gì, không
+  `Runtime.enable`.
+
+Mặc định bật (`debugmode.native_browser`), tắt ở Cài đặt › Gỡ lỗi = cách chiếu ảnh cũ. Cách cũ giữ ít nhất 1–2 tuần dùng ổn.
 
 ## Điều sẽ khác
 

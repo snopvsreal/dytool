@@ -1040,11 +1040,12 @@ def login_page(ctx):
     """Trang để người dùng tự đăng nhập: hồ sơ đang mở sẵn nhiều tab -> đúng tab người dùng đang nhìn thấy trong khung."""
     if not ctx.pages:
         return ctx.new_page()
-    end = time.time() + (8 if len(ctx.pages) > 1 else 0)     # khung vừa mở: chờ nó đưa tab lên
+    # khung vừa mở: chờ nó đưa tab lên (trang tải lúc cửa sổ còn ở ngoài màn hình thì đọc được vị trí / cỡ lạ)
+    end = time.time() + (8 if getattr(ctx, "_dy_shared", False) else 0)
     while time.time() < end:
         for pg in list(ctx.pages):
             try:
-                if pg.evaluate("document.visibilityState") == "visible":
+                if pg.evaluate("document.visibilityState === 'visible' && screenX > -5000"):
                     return pg
             except Exception:       # noqa: BLE001 — tab vừa đóng / đang chuyển trang
                 pass

@@ -210,18 +210,21 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False, nativ
                 sid = r["sessionId"]
                 st.update(sid=sid, tid=tid)
                 st["ctx"], st["main"] = {}, None
-                # passkey: trang gọi navigator.credentials -> binding -> hộp WebAuthn của Windows (passkey.py)
-                await cdp.send("Runtime.addBinding", {"name": passkey.BINDING}, sid=sid)
-                await cdp.send("Page.addScriptToEvaluateOnNewDocument", {"source": passkey.hook_js()}, sid=sid)
-                for m in ("Page.enable", "Runtime.enable"):
-                    await cdp.send(m, sid=sid)
-                await cdp.send("Runtime.evaluate", {"expression": passkey.hook_js()}, sid=sid)
+                pinned = await pin()
+                await cdp.send("Page.enable", sid=sid)
+                if not pinned:
+                    # nhân chạy ẩn không có hộp passkey: trang gọi navigator.credentials -> binding -> hộp WebAuthn của Windows
+                    # (passkey.py). Cửa sổ thật có sẵn hộp của nó -> không chèn gì vào trang (trang web đọc được thứ chèn vào)
+                    await cdp.send("Runtime.addBinding", {"name": passkey.BINDING}, sid=sid)
+                    await cdp.send("Page.addScriptToEvaluateOnNewDocument", {"source": passkey.hook_js()}, sid=sid)
+                    await cdp.send("Runtime.enable", sid=sid)
+                    await cdp.send("Runtime.evaluate", {"expression": passkey.hook_js()}, sid=sid)
                 try:
                     ft = await cdp.send("Page.getFrameTree", sid=sid, reply=True)
                     st["main"] = ft["frameTree"]["frame"]["id"]
                 except Exception:
                     pass
-                if await pin():
+                if pinned:
                     if (st["want"] or {}).get("show"):        # tab mở nền: không giành chỗ tab đang xem
                         await cdp.send("Target.activateTarget", {"targetId": tid})
                     await state()
@@ -489,12 +492,27 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False, nativ
                     st["own"] = tid
                 taken[tid] = me
             await attach(tid)
-            if first_url:
-                await cdp.send("Page.navigate", {"url": _norm_url(first_url)}, sid=st["sid"])
-            elif not hold and (not st["url"] or st["url"] in ("about:blank", *browsers.NEW_TABS)):
-                # hold: tiến trình đăng nhập đang điều khiển tab này — không chen trang chủ (ngắt goto của nó)
-                await cdp.send("Page.navigate", {"url": browsers.home_url() or "https://www.google.com/"}, sid=st["sid"])
+            async def start():
+                to = ""
+                if first_url:
+                    to = _norm_url(first_url)
+                elif not hold and (not st["url"] or st["url"] in ("about:blank", *browsers.NEW_TABS)):
+                    # hold: tiến trình đăng nhập đang điều khiển tab này — không chen trang chủ (ngắt goto của nó)
+                    to = browsers.home_url() or "https://www.google.com/"
+                if not to:
+                    return
+                # trang tải lúc cửa sổ chưa hiện đọc được cỡ cửa sổ 0x0 -> chờ cửa sổ vào khung rồi mới tải
+                for _ in range(60 if pane else 0):
+                    if pane._shown and (st["want"] or {}).get("show"):
+                        break
+                    await asyncio.sleep(0.05)
+                try:
+                    await cdp.send("Page.navigate", {"url": to}, sid=st["sid"])
+                except Exception:       # khung vừa đóng
+                    pass
             await say(t="status", msg="")
+            go_first = asyncio.create_task(start())
+            go_first.add_done_callback(lambda t: t.cancelled() or t.exception())
 
             async def inputs():
                 while True:

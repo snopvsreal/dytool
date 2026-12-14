@@ -26,8 +26,9 @@ def show_browser() -> bool:
 
 
 def native_browser() -> bool:
-    """Trình duyệt trong khung bên phải = cửa sổ thật ghim vào khung (native_pane.py), không chiếu ảnh. Đang thử (đợt 1)."""
-    return bool(load().get("native_browser", False))
+    """Trình duyệt trong khung bên phải = cửa sổ thật ghim vào khung (native_pane.py), không chiếu ảnh. Mặc định bật (2026-12-15);
+    tắt = cách cũ chiếu ảnh, giữ làm dự phòng."""
+    return bool(load().get("native_browser", True))
 
 
 def save(**kw) -> None:
