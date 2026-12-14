@@ -30,7 +30,7 @@
   <section class="g-start" id="bat-dau" data-ptab-panel="bat-dau" {{ 'hidden' if ptab != 'bat-dau' }} aria-labelledby="h-start">
     <div class="g-start-h">
       <h2 class="vs-h" id="h-start">Bắt đầu</h2>
-      <span class="small muted">{% if done_n == total %}Đã thiết lập xong — dytool sẵn sàng chạy{% else %}Đã xong {{ done_n }} / {{ total }} bước{% endif %}</span>
+      <span class="small muted">{% if done_n == total %}Đã thiết lập xong{% else %}Đã xong {{ done_n }} / {{ total }} bước{% endif %}</span>
     </div>
     {# xong hết (đề xuất UI 2026-12-07): bỏ thanh tiến độ, các bước thu vào 1 dòng bấm mở #}
     {% set all_done = done_n == total %}
@@ -41,6 +41,7 @@
     <ol class="g-steps">
       {% set first_open = steps|rejectattr('done')|rejectattr('optional')|first %}
       {% for s in steps %}
+      {% if loop.changed(s.grp) %}<li class="g-grp">{{ s.grp }}</li>{% endif %}
       <li class="g-step {{ 'is-done' if s.done }} {{ 'is-next' if first_open and s.key == first_open.key }}">
         <span class="g-num" aria-hidden="true">{% if s.done %}<svg viewBox="0 0 16 16" width="14" height="14"><path d="m3.5 8.5 3 3 6-7"/></svg>{% else %}{{ loop.index }}{% endif %}</span>
         <div class="g-step-main">
@@ -181,7 +182,7 @@
 
   {% call topic('duyet', 'Duyệt video', 'hộp duyệt, chọn giờ đăng, phím tắt', ptab) %}
   <ul>
-    <li>Trang <a href="/">Hôm nay</a> → bấm 1 video trong <b>Chờ duyệt</b>. Duyệt / bỏ xong hộp tự mở video kế.</li>
+    <li>Trang <a href="/reup">Hôm nay</a> của Reup → bấm 1 video trong <b>Chờ duyệt</b>. Duyệt / bỏ xong hộp tự mở video kế.</li>
     <li>Đầu hộp video: kênh, trạng thái, tên video và số liệu (like, độ dài, điểm, tác giả Douyin). Bên phải có 4 tab
       cố định: <b>Duyệt</b> (Caption khi chưa edit, Bài đăng khi đã gửi lên nền tảng), <b>Cover</b>, <b>Intro · outro</b>,
       <b>Cài đặt riêng</b>; dưới video luôn có {{ 'Mở trong Edit' if has_edit() else 'Trình edit' }} (Edit ngay khi chưa edit) và 4 nút Edit lại / Lưu về máy /

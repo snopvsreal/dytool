@@ -50,8 +50,8 @@ def side(scale: int, theme: str) -> Image.Image:
     img.paste(logo, ((w - s) // 2, 70 * scale), logo)
     f1, f2 = font(24 * scale, True), font(11 * scale)
     for text, f, y, col in (("dytool", f1, 172 * scale, (255, 255, 255)),
-                            ("Douyin → Việt hoá", f2, 206 * scale, (200, 230, 245)),
-                            ("→ Facebook · TikTok", f2, 222 * scale, (200, 230, 245))):
+                            ("Video · Giọng nói · AI", f2, 206 * scale, (200, 230, 245)),
+                            ("ngay trên máy bạn", f2, 222 * scale, (200, 230, 245))):
         tw = d.textlength(text, font=f)
         d.text(((w - tw) / 2, y), text, font=f, fill=col)
     return img

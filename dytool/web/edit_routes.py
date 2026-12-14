@@ -297,7 +297,7 @@ def register(app: FastAPI, tpl, store, data: Path, worker, video_job, made) -> N
             js = f"location.assign({json.dumps(url)})"
         else:
             k = f"{int(ask['pid'])}:{ask['vid']}"
-            url = f"/?v={k}"
+            url = f"/reup?v={k}"
             js = f"void (window.__dyOpenView ? window.__dyOpenView({json.dumps(k)}) : location.assign({json.dumps(url)}))"
         if not app.state.run_js or not app.state.show_window:
             return JSONResponse({"url": url})

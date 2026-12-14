@@ -3099,7 +3099,7 @@ tr:has([data-vview].is-open) [data-vview].is-open { outline: 0; }
 .nav-new-pop > a, .nav-new-pop > button { display: flex; align-items: center; height: 34px; padding: 0 12px; border: 0;
   background: transparent; color: var(--t1); font: inherit; font-size: 13.5px; text-align: left; text-decoration: none; cursor: pointer; }
 .nav-new-pop > a:hover, .nav-new-pop > button:hover, .nav-new-pop > :focus-visible { background: var(--hover); text-decoration: none; }
-.nav-new-pop > button { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 0; }
+.nav-new-pop > button { width: 100%; }
 html:not([data-layout=classic]) nav.side > .nav-foot { margin-top: auto; padding-top: 10px; display: flex; flex-direction: column; gap: 1px; flex: none; }
 nav.side > .nav-foot > .nav-item { height: 38px; }
 html:has(#nav-new[open]) #side-tip { display: none; }
@@ -5574,3 +5574,37 @@ dialog.vs-dlg::backdrop { background: #0d1311a6; backdrop-filter: blur(2px); }
 /* menu chọn khu: dytool Edit mở cửa sổ riêng (edit_app.py) */
 .area-menu button.am-i:not(#_) { width: 100%; border: 0; font: inherit; color: var(--t1); text-align: left; cursor: pointer; }
 .area-menu .am-out { width: 14px; height: 14px; flex: none; margin-left: auto; fill: none; stroke: var(--t3); stroke-width: 1.6; }
+
+/* ==== TRANG CHỦ DYTOOL (home.html, đợt 1 docs/hub-plan.md) — dùng lại khuôn .vh của trang chủ Giọng nói ==== */
+.hub:not(#_) { width: 100%; max-width: 1120px; gap: 28px; padding: 24px 8px 12px; box-sizing: border-box; }
+.hub .hub-tools { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); max-width: 960px; }
+.hub button.vh-tool { border: 0; background: none; font: inherit; font-size: 12.5px; line-height: 16px; color: var(--t2); cursor: pointer; }
+.hub button.vh-tool:hover { color: var(--t1); background: var(--tile); }
+.hub .vh-tool { text-align: center; }
+.hub .vh-cols { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.hub .hub-row { grid-template-columns: 44px minmax(0, 1fr) auto; min-height: 60px; }
+.hub .hub-row.is-link { cursor: pointer; }
+.hub .hub-row.is-link:hover { background: var(--tile); }
+.hub .vh-rm a { color: inherit; text-decoration: none; }
+.hub .vh-rm a:hover { text-decoration: underline; }
+.hub-th { display: grid; place-items: center; width: 44px; height: 44px; overflow: hidden; background: var(--tile); color: var(--t2); }
+.hub-th img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hub-play { border: 1px solid var(--line); background: var(--surface); padding: 0; cursor: pointer; }
+.hub-play:hover { border-color: var(--line-strong); color: var(--t1); }
+.hub-play svg { fill: currentColor; }
+.hub-play .i-stop, .hub-play[aria-pressed=true] .i-play { display: none; }
+.hub-play[aria-pressed=true] .i-stop { display: block; }
+.hub-ago { font-size: 12px; color: var(--t3); white-space: nowrap; padding-right: 4px; }
+.hub .hub-row.is-off .vh-ic, .hub .hub-row.is-off p { color: var(--t3); }
+@container vh (max-width: 620px) { .hub .vh-cols { grid-template-columns: minmax(0, 1fr); } }
+nav.side button.nav-edit:not(#_) { width: 100%; border: 0; background: none; font-family: inherit; text-align: left; cursor: pointer; }
+nav.side button.nav-edit:not(#_):hover { background: var(--hover); }
+.g-steps .g-grp { list-style: none; padding: 16px 0 8px; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--t1); border: 0; }
+.g-steps .g-grp:first-child { padding-top: 0; }
+@media (max-height: 800px) { .hub .is-more { display: none; } }
+.nav-run .nr-act { display: none; fill: none; stroke: var(--t3); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.nav-run.noauto .nr-act { display: block; }
+.nav-run.noauto .nr-sw { display: none; }
+/* menu dài (Create: thêm Trang chủ 2026-12-14) ở cửa sổ thấp: thu hàng lại để Cài đặt / Hướng dẫn luôn thấy */
+@media (max-height: 760px) and (min-width: 901px) { html:not([data-layout=classic]):not(.side-min) nav.side.area-make { --ni-h: 30px; } }
+#areas-box:not(#_) { margin: 0; }

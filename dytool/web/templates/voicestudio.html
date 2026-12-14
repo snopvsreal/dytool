@@ -405,16 +405,15 @@
       <div class="sd-foot">
         <label for="df-url" class="sr-only">Hoặc link video</label>
         <span class="sd-url">{{ sdi('link', 15) }}<input id="df-url" type="url" name="url" maxlength="500" autocomplete="off" placeholder="Hoặc dán link video của bạn"></span>
-        <button type="submit" class="btn primary sd-go" {{ 'disabled' if not channels or (tasks.dubfile or {}).state == 'run' }}>Lồng tiếng</button>
+        <button type="submit" class="btn primary sd-go" {{ 'disabled' if (tasks.dubfile or {}).state == 'run' }}>Lồng tiếng</button>
       </div>
     </section>
     <div class="sd-pane sd-set">
       <label class="sd-lab" for="df-pid">Dùng cài đặt của kênh</label>
-      {% if channels %}
         <select id="df-pid" name="pid">
+          <option value="0">Không theo kênh</option>
           {% for ch in channels %}<option value="{{ ch.id }}">{{ ch.name }}{{ '' if ch.dub else ' — tắt lồng tiếng' }}</option>{% endfor %}
         </select>
-      {% else %}<select id="df-pid" name="pid" disabled><option>Chưa có kênh nào</option></select>{% endif %}
     </div>
   </form>
 

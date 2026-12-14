@@ -11,26 +11,28 @@
 {% set soon = douyin.logged_in and douyin.days_left is not none and douyin.days_left < 7 %}
 {% if oob %}<span id="tb-stat-sum" hx-swap-oob="true" class="tb-stat-sum lvl-{{ sysst.lvl }}"><span class="dot {{ sysst.lvl }}"></span><span class="tb-stat-t">{{ sysst.sum }}</span></span>{% endif %}
 {% if todo %}
-  <a class="sb-item sb-alert" href="/#can-xu-ly" title="{{ todo|map(attribute='title')|join(' · ') }}"><span class="dot warn"></span>{{ todo|length }} việc cần xử lý</a>
+  <a class="sb-item sb-alert" href="{{ '/reup#can-xu-ly' if area_on('reup') else '/accounts' }}" title="{{ todo|map(attribute='title')|join(' · ') }}"><span class="dot warn"></span>{{ todo|length }} việc cần xử lý</a>
 {% else %}
   <span class="sb-item" title="Không có việc nào cần bạn xử lý"><span class="dot ok"></span>Hệ thống<span class="sb-s"> · ổn định</span></span>
 {% endif %}
+{% if area_on('reup') %}
 {% if dy_logging_in %}
   <span class="sb-item"><span class="dot warn"></span>Douyin<span class="sb-s"> · đang đăng nhập…</span></span>
 {% elif worker.captcha %}
-  <a class="sb-item sb-alert" href="/#can-xu-ly" title="Douyin đòi xác minh — tìm video đang tạm ngừng. Bấm để xem hướng dẫn"><span class="dot err"></span>Douyin · cần xác minh</a>
+  <a class="sb-item sb-alert" href="{{ '/reup#can-xu-ly' if area_on('reup') else '/accounts' }}" title="Douyin đòi xác minh — tìm video đang tạm ngừng. Bấm để xem hướng dẫn"><span class="dot err"></span>Douyin · cần xác minh</a>
 {% elif douyin.logged_in %}
   <span class="sb-item" title="{% if douyin.expires %}Đăng nhập Douyin hết hạn {{ vnt(douyin.expires, '%d/%m/%Y') }}{% endif %}">
     <span class="dot {{ 'warn' if soon else 'ok' }}"></span>Douyin<span class="sb-s">{% if douyin.days_left is not none %} · còn {{ douyin.days_left }} ngày{% else %} · đã đăng nhập{% endif %}</span>
     {% if soon %}<form method="post" action="/services/douyin-login"><button class="chip-btn">Gia hạn</button></form>{% endif %}</span>
 {% else %}
-  <span class="sb-item"><span class="dot err"></span>Douyin<span class="sb-s"> · {{ 'hết hạn' if douyin.expired else 'chưa đăng nhập' }}</span>
+  <span class="sb-item"><span class="dot {{ 'err' if uses_reup() }}"></span>Douyin<span class="sb-s"> · {{ 'hết hạn' if douyin.expired else 'chưa đăng nhập' }}</span>
     <form method="post" action="/services/douyin-login"><button class="chip-btn">Đăng nhập</button></form></span>
 {% endif %}
 <span class="sb-item" title="Backend tải video Douyin (TikTokDownloader) — tool tự bật khi cần">
   <span class="dot {{ 'ok' if health.tdl else '' }}"></span>Tải Douyin<span class="sb-s">{{ ' · đang chạy' if health.tdl else ' · tắt' }}</span>
   {% if not health.tdl %}<form method="post" action="/services/tdl"><button class="chip-btn" title="Bật ngay">Bật</button></form>{% endif %}
 </span>
+{% endif %}
 <span class="sb-item" title="Lồng tiếng Việt (model OmniVoice chạy ngay trong dytool) — tự bật khi cần, rảnh lâu thì tắt cho nhẹ máy">
   <span class="dot {{ {'ok': 'ok', 'starting': 'warn', 'off': ''}.get(vs, 'err') }}"></span>
   <a href="/voicestudio?tab=server" class="chip-link" title="Mở trang Giọng nói: bật / tắt, nghe thử giọng, tạo giọng">Giọng nói<span class="sb-s">{{ {'ok': ' · đang chạy', 'starting': ' · đang bật…', 'off': ' · tự bật khi cần'}.get(vs, ' · chưa có model') }}</span></a>

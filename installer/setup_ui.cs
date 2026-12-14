@@ -1357,7 +1357,7 @@ class SetupForm : Form
         {
             title = eng.O.Repair ? "Cài đặt lại thư viện" : "Cài đặt dytool " + ver;
             sub = eng.O.Repair ? "Tải lại / sửa các phần dytool cần (Python, FFmpeg, model…). Phần nào đã đúng thì giữ nguyên."
-                               : "Tải video Douyin, edit, lồng tiếng Việt rồi đăng lên Facebook / TikTok — chạy ngay trên máy bạn.";
+                               : "Dựng video, lồng tiếng và giọng nói AI tiếng Việt, tự tạo video, reup Douyin — chạy ngay trên máy bạn.";
         }
         else if (screen == Scr.Install)
         {

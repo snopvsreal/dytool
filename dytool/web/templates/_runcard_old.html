@@ -4,11 +4,11 @@
 {% set bg = bg or [] %}
 {% set b0 = bg[0] if (bg and not task) else None %}
 <div class="run-head">
-  <b>Chạy tự động</b>
-  <button type="button" class="tgl {{ 'on' if worker.running }}" role="switch" aria-checked="{{ 'true' if worker.running else 'false' }}"
+  <b>{{ 'Chạy tự động' if area_on('reup') else 'Hoạt động' }}</b>
+  {% if area_on('reup') %}<button type="button" class="tgl {{ 'on' if worker.running }}" role="switch" aria-checked="{{ 'true' if worker.running else 'false' }}"
           aria-label="{{ 'Tắt chạy tự động' if worker.running else 'Bật chạy tự động' }}"
           hx-post="/worker/toggle" hx-target="#runcard" hx-swap="innerHTML" hx-disabled-elt="this"
-          {% if worker.running %}hx-confirm="Tắt chạy tự động? Việc đang làm vẫn chạy cho xong; sau đó tool không tự quét, edit, đăng thêm. Muốn dừng ngay việc đang làm thì bấm Dừng trong hộp Việc đang làm." data-confirm-ok="Tắt tự động"{% endif %}><span></span></button>
+          {% if worker.running %}hx-confirm="Tắt chạy tự động? Việc đang làm vẫn chạy cho xong; sau đó tool không tự quét, edit, đăng thêm. Muốn dừng ngay việc đang làm thì bấm Dừng trong hộp Việc đang làm." data-confirm-ok="Tắt tự động"{% endif %}><span></span></button>{% endif %}
 </div>
 {% if task %}
   {% set cur = task.steps|selectattr('running')|list %}

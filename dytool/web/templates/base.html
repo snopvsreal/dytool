@@ -30,27 +30,24 @@
 {# bare = cửa sổ phụ (Cài đặt kênh): chỉ phần nội dung, không menu trái / thanh trên / thanh trạng thái / nút cửa sổ #}
 <div class="app {{ 'bare' if bare }}" data-css="{{ css_v() }}" data-rev="{{ data_rev }}">
   {% if not bare %}
-  <nav class="side" aria-label="Menu chính">
-    {# 2 KHU VỰC TÁCH HẲN (người dùng 2026-12-10: "phân chia khu vực re-up và khu vực sản xuất riêng", "2 khu riêng biệt,
-       chỉ sử dụng chung tài khoản"): Re-up (Hôm nay / Lịch / Video / Kênh — video Douyin) | Sản xuất (video tự dựng). Chỉ
-       Hệ thống (Tài khoản, Trình duyệt, Giọng nói) + Cài đặt / Hướng dẫn dùng chung. Trang riêng của khu nào thì tự vào khu
-       đó (nhớ ở cookie dy-area), trang dùng chung giữ khu đang chọn. Trang mới của 1 khu: thêm vào điều kiện `own`. Chọn khu = bấm
-       biểu tượng app / chữ dytool (người dùng 2026-12-10: "cho chọn trong cái biểu tượng app, dytool reup và dytool create"). #}
+  <nav class="side area-{{ area_of(request) }}" aria-label="Menu chính">
+    {# KHU LÀM VIỆC (người dùng 2026-12-14: "dytool là app tổng hợp multimedia, reup chỉ là 1 tính năng"; docs/hub-plan.md): khu gốc
+       "hub" = Trang chủ + công cụ, rồi Reup (video Douyin: Hôm nay / Lịch / Video / Kênh) và Create (video tự dựng), 2 khu này bật / tắt
+       được (areas.py). Trang thuộc khu nào: areas.of; trang dùng chung giữ khu đang chọn (cookie dy-area). Đổi khu = bấm biểu tượng /
+       chữ dytool. #}
     {% set p = request.url.path %}
-    {% set own = 'make' if p.startswith('/made')
-                 else ('reup' if p == '/' or p.startswith('/calendar') or p.startswith('/queue') else '') %}
-    {% set area = own or (request.cookies.get('dy-area') if request.cookies.get('dy-area') in ('reup', 'make') else 'reup') %}
-    {% if own %}<script>document.cookie = 'dy-area={{ own }}; path=/; max-age=31536000; samesite=lax';</script>{% endif %}
+    {% set area = area_of(request) %}
+    <script>document.cookie = 'dy-area={{ area }}; path=/; max-age=31536000; samesite=lax';</script>
     <div class="brand" translate="no">
       {# HÀNG TRÊN CÙNG GÓC TRÁI kiểu Claude (người dùng 2026-12-07: "khi thu gọn các nút ở hàng trên, giữ nguyên cùng icon
          app"): [icon app][thu / mở menu][‹][›] cố định ở góc trên trái — y hệt nhau khi menu mở lẫn thu, chỉ phần menu bên
          dưới co lại. Phiên bản cạnh chữ dytool (menu mở; người dùng 2026-12-08) + chú thích icon. Thu gọn: hàng thành dải liền với thanh trên (kẻ ngang hết, không vạch dọc). #}
       <div class="dy-corner">
-        {% set area_t = 'Create' if area == 'make' else 'Reup' %}
+        {% set area_t = {'make': 'Create', 'reup': 'Reup'}.get(area, '') %}
         <button type="button" class="area-btn" id="area-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="area-menu"
-                title="dytool {{ area_t }} — bấm để đổi sang {{ 'dytool Reup' if area == 'make' else 'dytool Create' }}">
-          <i class="brand-logo" data-tip="dytool {{ area_t }}{{ ' · ' ~ instance_name if instance_name }}"><img src="/static/icon.png?v=b" alt="">{% if instance_name %}<b class="brand-dot" title="{{ instance_name }}"></b>{% endif %}</i>
-          <span class="brand-name">dytool<span class="brand-area"> {{ area_t }}</span>
+                title="dytool{{ ' ' ~ area_t if area_t }} — bấm để đổi khu">
+          <i class="brand-logo" data-tip="dytool{{ ' ' ~ area_t if area_t }}{{ ' · ' ~ instance_name if instance_name }}"><img src="/static/icon.png?v=b" alt="">{% if instance_name %}<b class="brand-dot" title="{{ instance_name }}"></b>{% endif %}</i>
+          <span class="brand-name">dytool{% if area_t %}<span class="brand-area"> {{ area_t }}</span>{% endif %}
             <svg class="brand-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg></span>
         </button>
         <button type="button" class="side-fold" data-side-fold aria-label="Thu gọn menu" title="Thu gọn menu"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="2" y="3" width="12" height="10"/><path d="M6.5 3v10"/></svg></button>
@@ -65,15 +62,19 @@
       {# đổi khu = bấm biểu tượng / chữ dytool (người dùng 2026-12-12: "không thích cái công tắc, bấm vào biểu tượng dytool
          để thay đổi cho gọn" — công tắc Reup | Create đợt A đã bỏ) #}
       <div class="area-menu" id="area-menu" role="menu" aria-label="Chọn khu làm việc" hidden>
-        <a href="/" role="menuitemradio" aria-checked="{{ 'true' if area == 'reup' else 'false' }}" class="am-i reup {{ 'on' if area == 'reup' }}">
+        <a href="/" role="menuitemradio" aria-checked="{{ 'true' if area == 'hub' else 'false' }}" class="am-i hub {{ 'on' if area == 'hub' }}">
+          <span class="am-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20h-5.5v-6h-5v6H4z"/></svg></span>
+          <span class="am-t">Trang chủ</span>
+          <svg class="am-ok" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></a>
+        {% if area_on('reup') or area == 'reup' %}<a href="/reup" role="menuitemradio" aria-checked="{{ 'true' if area == 'reup' else 'false' }}" class="am-i reup {{ 'on' if area == 'reup' }}">
           <span class="am-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9a5 5 0 0 1 5-5h8M14 1.5 17 4l-3 2.5M20 15a5 5 0 0 1-5 5H7M10 22.5 7 20l3-2.5"/></svg></span>
           <span class="am-t">Reup</span>
           {% if navc.get('review') %}<span class="am-n num" title="{{ navc.review }} video chờ duyệt">{{ navc.review }}</span>{% endif %}
-          <svg class="am-ok" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></a>
-        <a href="/made" role="menuitemradio" aria-checked="{{ 'true' if area == 'make' else 'false' }}" class="am-i make {{ 'on' if area == 'make' }}">
+          <svg class="am-ok" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></a>{% endif %}
+        {% if area_on('make') or area == 'make' %}<a href="/made" role="menuitemradio" aria-checked="{{ 'true' if area == 'make' else 'false' }}" class="am-i make {{ 'on' if area == 'make' }}">
           <span class="am-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 15.5 8.5M13 6l2.5 2.5M18 3v3M16.5 4.5h3M20 9v2M19 10h2M9 3v2M8 4h2"/></svg></span>
           <span class="am-t">Create</span>
-          <svg class="am-ok" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></a>
+          <svg class="am-ok" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></a>{% endif %}
         {# trình edit độc lập = cửa sổ + tiến trình riêng (edit_app.py), không phải 1 khu của app này #}
         {% if has_edit() %}<button type="button" role="menuitem" class="am-i edit" hx-post="/edit/open" hx-swap="none">
           <span class="am-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM8 6v12M16 6v12M3 10h5M3 14h5M16 10h5M16 14h5"/></svg></span>
@@ -93,9 +94,10 @@
         {# chỉ việc TẠO cái mới, theo khu (kế hoạch UI/UX đợt A); công cụ giọng có nhà ở Giọng nói #}
         {% if area == 'make' %}<a role="menuitem" href="/made/new">Tạo video</a>
         <a role="menuitem" href="/made/ideas">Hỏi AI ý tưởng</a>
-        {% else %}<a role="menuitem" href="/accounts">Thêm kênh</a>
-        <a role="menuitem" href="/channels">Thêm nguồn cho kênh…</a>
-        <a role="menuitem" href="/voicestudio?tab=dubfile">Lồng tiếng 1 file</a>{% endif %}
+        {% elif area == 'reup' %}<a role="menuitem" href="/accounts">Thêm kênh</a>
+        <a role="menuitem" href="/channels">Thêm nguồn cho kênh…</a>{% endif %}
+        {% if area == 'hub' and has_edit() %}<button type="button" role="menuitem" hx-post="/edit/open" hx-swap="none">Dựng video</button>{% endif %}
+        {% if area != 'make' %}<a role="menuitem" href="/voicestudio?tab=dubfile">Lồng tiếng 1 file</a>{% endif %}
         <a role="menuitem" href="/voicestudio?tab=speak">Đọc văn bản thành giọng</a>
       </div>
     </details>
@@ -103,10 +105,27 @@
     <button type="button" class="nav-item nav-search" data-palette-open title="Tìm video, kênh, lệnh">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg>
       <span class="label">Tìm</span></button>
-    {% if area == 'reup' %}
+    {{ nav('/', 'Trang chủ', p == '/', None,
+           '<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/>') }}
+    {% set voice_ic = '<path d="M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3z"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>' %}
+    {% if area == 'hub' %}
+    <p class="nav-sec">Công cụ</p>
+    {{ nav('/voicestudio', 'Giọng nói', p.startswith('/voicestudio'), None, voice_ic) }}
+    <p class="nav-sec">Khu làm việc</p>
+    {% if has_edit() %}<button type="button" class="nav-item nav-edit" title="Edit (cửa sổ riêng)" hx-post="/edit/open" hx-swap="none">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM8 6v12M16 6v12M3 10h5M3 14h5M16 10h5M16 14h5"/></svg>
+      <span class="label">Edit</span></button>{% endif %}
+    {% if area_on('make') %}{% call nav('/made', 'Create', False, None, '<path d="M4 20 15.5 8.5M13 6l2.5 2.5M18 3v3M16.5 4.5h3M20 9v2M19 10h2M9 3v2M8 4h2"/>') %}
+      {% if made_nav and made_nav.err %}<span class="badge err">{{ made_nav.err }}<span class="sr-only"> video lỗi</span></span>{% endif %}
+    {% endcall %}{% endif %}
+    {% if area_on('reup') %}{% call nav('/reup', 'Reup', False, None, '<path d="M4 9a5 5 0 0 1 5-5h8M14 1.5 17 4l-3 2.5M20 15a5 5 0 0 1-5 5H7M10 22.5 7 20l3-2.5"/>') %}
+      {% if navc.get('review') %}<span class="badge">{{ navc.review }}<span class="sr-only"> video chờ duyệt</span></span>{% endif %}
+    {% endcall %}{% endif %}
+
+    {% elif area == 'reup' %}
     <p class="nav-sec">Làm việc</p>
-    {% call nav('/', 'Hôm nay', p == '/', 1,
-           '<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/>') %}
+    {% call nav('/reup', 'Hôm nay', p == '/reup', 1,
+           '<circle cx="12" cy="12" r="3.8"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6 18 18M6 18l1.4-1.4M16.6 7.4 18 6"/>') %}
       {% if navc.get('review') %}<span class="badge">{{ navc.review }}<span class="sr-only"> video chờ duyệt</span></span>{% endif %}
     {% endcall %}
     {{ nav('/calendar', 'Lịch đăng', p.startswith('/calendar'), 2,
@@ -121,7 +140,7 @@
     {# dytool Create (người dùng 2026-12-10 "thiết kế cả mục Create"): mỗi trang 1 mục, xem web/made_routes.py #}
     <p class="nav-sec">Sáng tạo</p>
     {{ nav('/made', 'Tổng quan', p == '/made', None,
-           '<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/>') }}
+           '<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>') }}
     {% call nav('/made/ideas', 'Ý tưởng', p.startswith('/made/ideas'), None,
            '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>') %}
       {% if made_nav and made_nav.ideas %}<span class="badge">{{ made_nav.ideas }}<span class="sr-only"> ý tưởng chưa dùng</span></span>{% endif %}
@@ -143,6 +162,7 @@
     {# KÊNH = 1 nhóm riêng trong menu, có ở CẢ 2 khu (người dùng 2026-12-12: "menu kênh phải là 1 cái riêng trên thanh menu,
        và có cả ở phần create"): Tất cả kênh (/channels: bật / tắt, ghim) + kênh đã ghim (không giới hạn) + kênh đang mở.
        Trang kênh là trang dùng chung — không đổi khu. #}
+    {% if area != 'hub' %}
     {# chữ "Kênh" = link trang Tất cả kênh (người dùng 2026-12-12: "bấm vào chữ kênh là ra tất cả kênh, sao lại làm thêm
        cái nút") — không có mục "Tất cả kênh" riêng. Menu thu gọn (chữ nhóm ẩn): nút "…" .nav-all-ch #}
     <div class="nav-sec nav-sec-row"><a href="/channels" class="nav-sec-link {{ 'on' if p.startswith('/channels') }}"
@@ -155,13 +175,13 @@
     </div>
     {{ nav('/channels', 'Tất cả kênh', p.startswith('/channels'), None, '<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>', 'nav-all-ch') }}
 
+    {% endif %}
     <p class="nav-sec">Hệ thống</p>
     {{ nav('/accounts', 'Tài khoản', p.startswith('/accounts'), 4,
            '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5c.8-3.1 3-4.8 5.5-4.8s4.7 1.7 5.5 4.8"/><circle cx="17" cy="9.5" r="2.4"/><path d="M15.9 14.8c2 .3 3.5 1.7 4.1 4"/>') }}
     {{ nav('/browsers', 'Trình duyệt', p.startswith('/browsers'), 5,
            '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M3 9h18"/><circle cx="12" cy="14.3" r="2.6"/>') }}
-    {{ nav('/voicestudio', 'Giọng nói', p.startswith('/voicestudio'), None,
-           '<path d="M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3z"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>') }}
+    {% if area != 'hub' %}{{ nav('/voicestudio', 'Giọng nói', p.startswith('/voicestudio'), None, voice_ic) }}{% endif %}
     {# Cài đặt + Hướng dẫn nằm đáy menu (như Claude) #}
     <div class="nav-foot">
     {% if not classic %}
@@ -171,7 +191,7 @@
     <button type="button" class="nav-item nav-run" id="nav-run" aria-haspopup="dialog" aria-controls="nr-pop" aria-expanded="false" title="Chạy tự động" hx-preserve="true">
       {# icon = CÔNG TẮC nhỏ (người dùng 2026-12-07: ▶ / ⏸ "không biết lúc nào đang chạy"): gạt phải + xanh = tự động bật,
          gạt trái + xám = tắt — giống công tắc trong ô nổi; dưới là vạch tiến độ mảnh chỉ hiện khi đang làm việc #}
-      <span class="nr-ico" aria-hidden="true"><span class="nr-sw"></span><span class="nr-dot"></span></span>
+      <span class="nr-ico" aria-hidden="true"><span class="nr-sw"></span><svg class="nr-act" viewBox="0 0 24 24" width="18" height="18"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg><span class="nr-dot"></span></span>
       <span class="label nr-lbl"><span class="nr-t">Chạy tự động</span><span class="nr-s"></span></span>
       {# menu thu gọn: chữ nhỏ dưới icon ("Tự động" lúc rảnh, bước n/N / % / thời gian lúc đang làm); tiến độ = vạch 3px
          hết chiều ngang dòng (người dùng 2026-12-07: vạch 2px dưới công tắc "gần như không thấy") #}
@@ -259,7 +279,7 @@
     {% endif %}
     {# trang Hệ thống / danh sách kênh = 1 cột giữa, hai bên để trống (bố cục kiểu Claude, 2026-12-07) #}
     <main class="{% block main_class %}{% endblock %}{{ ' col' if request.url.path.startswith(('/accounts', '/channels', '/settings', '/guide', '/browsers')) }}">
-    {% if setup_failed and request.url.path in ('/', '/settings') %}
+    {% if setup_failed and request.url.path in ('/', '/reup', '/settings') %}
     {# cập nhật im lặng mà bước cài thư viện lỗi: trước không ai biết, app chạy hỏng ngầm #}
     <div class="notice warn" role="alert">Lần cài thư viện gần nhất chưa xong ({{ setup_failed.splitlines()|last|truncate(140) }}).
       Một số chức năng có thể lỗi.
@@ -403,6 +423,9 @@
       document.querySelectorAll('main [data-keep-scroll]').forEach(el => { const t = keep[el.dataset.keepScroll]; if (t) { el.scrollTop = t[0]; el.scrollLeft = t[1]; } });
       const app = document.querySelector('.app'); if (app) app.dataset.rev = doc.querySelector('.app')?.dataset.rev || v;
     };
+    document.addEventListener('htmx:afterRequest', (e) => {       // bật / tắt khu (Cài đặt, Trang chủ): vẽ lại menu ngay
+      if (e.detail.successful && e.detail.requestConfig?.path === '/settings/area') setTimeout(() => window.__dyLiveNow(), 450);   // 400 ms sau khi nhả chuột busy() mới hết
+    });
     window.__dyLiveNow = () => { dirty = false; refresh(''); };    // vẽ lại ngay (vd. vừa xoá video)
     let inflight = false;       // mạng / máy chậm: không chồng lượt hỏi + vẽ lại (bản cũ về sau đè bản mới)
     setInterval(async () => {
@@ -1664,14 +1687,17 @@
       n.classList.toggle('busy', busy); n.classList.toggle('det', pct !== null); n.classList.toggle('auto-on', rt.classList.contains('on'));
       n.dataset.lvl = lvl; n.style.setProperty('--p', pct === null ? 0 : pct);
       const sub = (rc.querySelector('.rt-sub')?.textContent || '').replace(/\s+/g, ' ').trim(), tm = (rc.querySelector('.rt-time')?.textContent || '').trim();
-      const st = rt.classList.contains('on') ? 'Đang bật' : 'Đang tắt';
+      const auto = !rt.classList.contains('noauto');            // khu Reup tắt: không có chạy tự động, chỉ còn việc đang chạy
+      n.classList.toggle('noauto', !auto);
+      const lb = n.querySelector('.nr-t'), name = auto ? 'Chạy tự động' : 'Hoạt động'; if (lb.textContent !== name) lb.textContent = name;
+      const st = !auto ? '' : rt.classList.contains('on') ? 'Đang bật' : 'Đang tắt';
       const line = [busy ? '' : st, sub, tm].filter(Boolean).join(' · ');
       const s2 = n.querySelector('.nr-s'); if (s2.textContent !== line) s2.textContent = line;
       // chữ dưới icon (menu thu gọn): bước "2/5" > "40%" > thời gian; rảnh = "Tự động"
-      let mini = 'Tự động';
+      let mini = auto ? 'Tự động' : 'Việc';
       if (busy) { const m = tm.match(/^(\d+\/\d+)/) || tm.match(/(\d+%)/); mini = m ? m[1] : (tm.split('·').pop().trim() || (pct !== null ? Math.round(pct) + '%' : 'Đang làm')); }
       const mi = n.querySelector('.nr-mini'); if (mi && mi.textContent !== mini) mi.textContent = mini;
-      const t = 'Chạy tự động: ' + st.toLowerCase() + (busy && line ? ' — ' + line : '');
+      const t = name + (st ? ': ' + st.toLowerCase() : '') + (busy && line ? ' — ' + line : '');
       if (n.title !== t) n.title = t;
     };
     let mo = null;
@@ -1797,11 +1823,11 @@
         sw.parentElement.querySelectorAll('[data-vv-src]').forEach(x => x.setAttribute('aria-pressed', x === sw));
       }
     });
-    // link /?v=<page>:<id> (hộp Tìm, link Hộp duyệt cũ): mở thẳng hộp duyệt video đó
+    // link /reup?v=<page>:<id> (hộp Tìm, link Hộp duyệt cũ): mở thẳng hộp duyệt video đó
     const openFromUrl = () => {
       const k = new URLSearchParams(location.search).get('v');
-      if (location.pathname === '/' && k && /^\d+:\d+$/.test(k)) {
-        history.replaceState(null, '', '/' + location.hash); openView(k, '0');
+      if (location.pathname === '/reup' && k && /^\d+:\d+$/.test(k)) {
+        history.replaceState(null, '', '/reup' + location.hash); openView(k, '0');
       }
     };
     openFromUrl(); document.addEventListener('htmx:afterSettle', openFromUrl);
@@ -2146,7 +2172,7 @@
     document.addEventListener('htmx:responseError', (e) => {
       const x = e.detail.xhr, body = (x.responseText || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
       const poll = (e.detail.elt.getAttribute('hx-trigger') || '').includes('every');   // poll lỗi lẻ tẻ: bỏ qua
-      const msg = body && body.length < 220 ? body : 'Lỗi ' + x.status + ' — xem Nhật ký ở Hôm nay';
+      const msg = body && body.length < 220 ? body : 'Lỗi ' + x.status + ' — xem Nhật ký ở Hoạt động';
       if (!poll) toast(msg);
       // việc chạy lâu: thông báo nổi tự tắt sau 7 s dễ bị lỡ -> form có [data-form-err] giữ lời lỗi lại
       const keep = e.detail.elt.querySelector?.('[data-form-err]');

@@ -1,4 +1,4 @@
-"""dytool: Douyin -> edit -> lồng tiếng Việt -> Facebook Page / TikTok."""
+"""dytool: app multimedia trên máy — dựng video, giọng nói AI, tự tạo video, reup Douyin."""
 
 import sys
 

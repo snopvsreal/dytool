@@ -100,8 +100,7 @@ def _start_server():
     threading.Thread(target=server.run, name="dytool-server", daemon=True).start()
     for _ in range(150):                      # chờ server lên (tối đa ~30s)
         if server.started:
-            # màn hình khởi động /startup: bật sẵn backend tải Douyin + máy chủ giọng nói, chờ sẵn sàng rồi vào trang
-            # chính; chạy tự động KHÔNG tự bật (web/app.py begin_startup)
+            # vào thẳng Trang chủ, không chờ dịch vụ nào; giọng nói bật khi cần, chạy tự động KHÔNG tự bật (begin_startup)
             app.state.begin_startup()
             return app, server
         time.sleep(0.2)
@@ -149,7 +148,7 @@ def _browser_mode(app, server, pystray, Image) -> None:
     import webbrowser
 
     def open_ui(*_):
-        webbrowser.open(URL + "/startup")       # đang khởi động: tiến độ; xong rồi: tự vào trang chính
+        webbrowser.open(URL + "/")
 
     if app:
         app.state.show_window = open_ui          # mở dytool.exe lần 2 -> mở lại tab giao diện
@@ -436,7 +435,11 @@ def main() -> None:
         app = _app()
         if app:
             w = app.state.worker
-            w.stop() if w.running else w.start()
+            from . import areas
+            if w.running:
+                w.stop()
+            elif areas.on("reup"):          # chạy tự động là của khu Reup (tắt khu thì menu khay cũng không bật được)
+                w.start()
 
     def load_ui(url: str):
         """Cửa sổ đã hiện (trang trống) -> chờ server lên rồi mới tải giao diện."""
@@ -539,7 +542,7 @@ def main() -> None:
 
     window.events.closing += on_closing
     window.events.shown += lambda: _style_window(window)
-    window.events.shown += lambda: threading.Thread(target=load_ui, args=(URL + "/startup",), daemon=True).start()
+    window.events.shown += lambda: threading.Thread(target=load_ui, args=(URL + "/",), daemon=True).start()
     window.events.maximized += lambda: api._push()
     window.events.restored += lambda: api._push()
     window.events.shown += lambda: _allow_close_on_shutdown(state)

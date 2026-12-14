@@ -63,7 +63,7 @@
       </td>
     </tr>
     {% else %}
-    <tr><td colspan="5">{% call empty('clock', 'Chưa có bài nào hẹn giờ', act='<a class="btn sm" href="/#cho-duyet">Duyệt video</a>') %}{% endcall %}</td></tr>
+    <tr><td colspan="5">{% call empty('clock', 'Chưa có bài nào hẹn giờ', act='<a class="btn sm" href="/reup#cho-duyet">Duyệt video</a>') %}{% endcall %}</td></tr>
     {% endfor %}
   </table>
 </div>
@@ -123,7 +123,7 @@
   <button type="button" role="menuitem" class="cp-it" data-pid="{{ v.page_id }}" data-vid="{{ v.id }}" style="--c:{{ v.color }}">
     <b class="trunc">{{ v.title }}</b><span class="trunc">{{ v.page }}</span></button>
   {% else %}
-  <p class="cp-none">Chưa có video đã duyệt chờ xếp lịch.</p><a class="btn sm" href="/#cho-duyet">Duyệt video</a>
+  <p class="cp-none">Chưa có video đã duyệt chờ xếp lịch.</p><a class="btn sm" href="/reup#cho-duyet">Duyệt video</a>
   {% endfor %}
 </div>
 <form id="cal-move" method="post" action="/calendar/move" hidden>

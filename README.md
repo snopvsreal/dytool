@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="docs/images/banner.png" alt="dytool — reup Douyin tiếng Việt, tự dựng video toán, giọng nói AI" width="100%">
+<img src="docs/images/banner.png" alt="dytool — dựng video, giọng nói AI, tự tạo video, reup Douyin" width="100%">
 
 <br>
 
-**Một app Windows cho người làm video ngắn: reup Douyin sang tiếng Việt, tự dựng video toán hoạt họa, giọng đọc AI ngay trên máy.**
+**Một app Windows cho mọi việc làm video: dựng video, lồng tiếng và giọng đọc AI, tự tạo video, reup Douyin. AI chạy ngay trên máy.**
 
 [![Phiên bản](https://img.shields.io/github/v/release/snopvsreal/dytool?label=phi%C3%AAn%20b%E1%BA%A3n&color=0f766e&style=flat-square)](https://github.com/snopvsreal/dytool/releases/latest) [![Lượt tải](https://img.shields.io/github/downloads/snopvsreal/dytool/total?label=l%C6%B0%E1%BB%A3t%20t%E1%BA%A3i&color=0f766e&style=flat-square)](https://github.com/snopvsreal/dytool/releases) [![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square&logo=windows&logoColor=white)](#-cài-đặt) [![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml) [![Cập nhật](https://img.shields.io/github/last-commit/snopvsreal/dytool?label=c%E1%BA%ADp%20nh%E1%BA%ADt&color=555&style=flat-square)](https://github.com/snopvsreal/dytool/commits/main)
 
@@ -16,16 +16,17 @@
 
 ## ✨ dytool là gì?
 
-**dytool** là app desktop cho Windows gồm 2 khu làm việc, chuyển qua lại bằng 1 cú bấm ở góc trên trái:
+**dytool** là app desktop cho Windows. Mở app là vào **Trang chủ**: mọi công cụ, kết quả gần đây và các khu làm việc. Khu
+nào không dùng thì tắt ở Cài đặt.
 
-| | **dytool Reup** | **dytool Create** |
-|---|---|---|
-| Làm gì | Biến video Douyin (TikTok Trung Quốc) đang hot thành video tiếng Việt cho Page Facebook và kênh TikTok | Tự dựng video toán từ đầu: đề bài, lời giải hoạt họa, giọng đọc, đếm ngược |
-| Bạn làm | Gõ chủ đề tiếng Việt, lướt qua và bấm **Duyệt** | Chọn dạng bài hoặc trò chuyện với AI để lấy ý tưởng, bấm **Tạo video** |
-| dytool làm | Tìm video, tải bản nét nhất, xoá chữ Trung, dịch, phụ đề, **lồng tiếng Việt**, cover, intro / outro, xếp lịch, đăng | Sinh đề, tính đáp án và kiểm tra lại, viết lời, đọc giọng, dựng video 1080×1920 |
+| | Làm gì |
+|---|---|
+| **Giọng nói** | Lồng tiếng video, đọc văn bản, giọng → chữ và phụ đề, đổi giọng, nhân bản giọng, sách nói |
+| **dytool Edit** | Dựng video nhiều lớp trong cửa sổ riêng: cắt ghép, chữ, hiệu ứng, sửa từng câu lồng tiếng |
+| **dytool Create** | Tự tạo video toán từ đầu: sinh đề, kiểm tra lại đáp án, lời giải hoạt họa, giọng đọc |
+| **dytool Reup** | Tìm video Douyin đang hot, xoá chữ Trung, dịch, lồng tiếng Việt, duyệt rồi đăng theo lịch lên Facebook / TikTok |
 
-Cả hai dùng chung **Giọng nói** (đọc văn bản, nhân bản giọng, sách nói, lồng tiếng file bất kỳ), **Tài khoản** và
-**Trình duyệt** nhiều hồ sơ.
+**Tài khoản** và **Trình duyệt** nhiều hồ sơ dùng chung cho mọi khu. Dây chuyền của Reup:
 
 <p align="center">
   <img src="docs/images/pipeline.png" alt="Quét › Tải › Edit › Lồng tiếng › Duyệt › Đăng" width="100%">
@@ -38,8 +39,13 @@ Cả hai dùng chung **Giọng nói** (đọc văn bản, nhân bản giọng, s
 ## 📸 Giao diện
 
 <p align="center">
-  <img src="docs/images/app-today.png" alt="Trang Hôm nay" width="100%">
-  <br><sub><b>Hôm nay</b> — video chờ duyệt, chờ edit, lịch đăng hôm nay và các kênh, gọn trong 1 màn hình</sub>
+  <img src="docs/images/app-home.png" alt="Trang chủ dytool" width="100%">
+  <br><sub><b>Trang chủ</b> — công cụ, kết quả gần đây, các khu làm việc</sub>
+</p>
+
+<p align="center">
+  <img src="docs/images/app-today.png" alt="Trang Hôm nay của Reup" width="100%">
+  <br><sub><b>Reup › Hôm nay</b> — video chờ duyệt, chờ edit, lịch đăng hôm nay và các kênh, gọn trong 1 màn hình</sub>
 </p>
 
 <table>
@@ -154,7 +160,7 @@ Cả hai dùng chung **Giọng nói** (đọc văn bản, nhân bản giọng, s
    > Windows SmartScreen có thể cảnh báo vì file chưa ký số: bấm **More info → Run anyway**.
 2. Trình cài tự tải Python, thư viện AI, FFmpeg, trình duyệt no1tdBrowser, bộ tải Douyin và model giọng nói.
    Lần đầu mất **15–30 phút** (cần mạng ổn định); thứ máy đã có thì bỏ qua.
-3. Mở **dytool** từ Desktop / Start Menu. Màn hình khởi động tự bật sẵn bộ tải Douyin và máy chủ giọng nói.
+3. Mở **dytool** từ Desktop / Start Menu. App vào thẳng Trang chủ; giọng nói chỉ nạp khi bạn dùng tới (lần đầu chờ khoảng 1 phút).
 
 **Cấu hình gợi ý**
 
@@ -170,6 +176,8 @@ dữ liệu (`data\`, `config.yaml`). Lỗi thư viện: Start Menu › **dytool
 
 ## ⚡ Bắt đầu trong 5 phút
 
+Chỉ cần đọc văn bản, giọng → chữ hay dựng video thì chọn công cụ ở Trang chủ là dùng được. Các bước dưới đây dành cho **Reup**:
+
 1. **Tài khoản › AI** — bấm *Cài* rồi *Đăng nhập* 1 trong Claude / Codex / Gemini CLI (đăng nhập bằng tài khoản, không
    cần API key). AI dùng để dịch, viết caption, chọn cover và nghĩ ý tưởng.
 2. **Tài khoản › Douyin** — *Đăng nhập* trong tab trình duyệt mở ra bên phải.
@@ -177,7 +185,7 @@ dữ liệu (`data\`, `config.yaml`). Lỗi thư viện: Start Menu › **dytool
    các Page của bạn.
 4. Mở **kênh** ở menu trái → tab **Cài đặt**: thêm nguồn (từ khoá tiếng Việt hoặc link kênh Douyin), chọn kiểu edit,
    giọng đọc, khung giờ đăng, rồi bật kênh.
-5. Bật **Chạy tự động** ở cuối menu. Video edit xong hiện ở trang **Hôm nay** — duyệt là xong.
+5. Bật **Chạy tự động** ở cuối menu. Video edit xong hiện ở **Reup › Hôm nay** — duyệt là xong.
 
 Muốn dựng video toán: bấm chữ **dytool** ở góc trên trái → **Create** → **Tạo video**.
 

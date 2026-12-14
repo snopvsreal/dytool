@@ -4,19 +4,20 @@
    dòng) · chân ô (dịch vụ + Xem chi tiết). Nút gửi ?where=nr -> máy chủ trả lại đúng mẫu này vào closest [data-rp-body]. #}
 {% macro dur(s) %}{% if s >= 3600 %}{{ (s // 3600)|int }}:{{ '%02d'|format(((s % 3600) // 60)|int) }}:{{ '%02d'|format((s % 60)|int) }}{% else %}{{ (s // 60)|int }}:{{ '%02d'|format((s % 60)|int) }}{% endif %}{% endmacro %}
 {% set on = worker.running %}
+{% set auto = area_on('reup') %}{# khu Reup tắt: không có chạy tự động -> chỉ còn 'Hoạt động' (việc đang chạy) #}
 {% set vs = health.vs %}
 {% set soon = douyin.logged_in and douyin.days_left is not none and douyin.days_left < 7 %}
 <header class="np-head">
   <div class="np-tt">
-    <h2 id="rp-title">Chạy tự động</h2>
+    <h2 id="rp-title">{{ 'Chạy tự động' if auto else 'Hoạt động' }}</h2>
     <p class="np-state {{ 'on' if on }}"><span class="np-dot" aria-hidden="true"></span>
-      {%- if task %}Đang làm việc{% elif on %}Đang bật · chờ việc mới{% else %}Đang tắt{% endif %}</p>
+      {%- if task %}Đang làm việc{% elif not auto %}Không có việc đang chạy{% elif on %}Đang bật · chờ việc mới{% else %}Đang tắt{% endif %}</p>
   </div>
-  <button type="button" class="np-tgl" role="switch" aria-checked="{{ 'true' if on else 'false' }}" aria-label="Chạy tự động"
+  {% if auto %}<button type="button" class="np-tgl" role="switch" aria-checked="{{ 'true' if on else 'false' }}" aria-label="Chạy tự động"
           title="{{ 'Tắt chạy tự động' if on else 'Bật chạy tự động' }}"
           hx-post="/worker/toggle?where=nr" hx-target="closest [data-rp-body]" hx-swap="innerHTML" hx-disabled-elt="this"
           {% if on %}hx-confirm="Tắt chạy tự động? Việc đang làm vẫn chạy cho xong; sau đó tool không tự quét, edit, đăng thêm." data-confirm-ok="Tắt tự động"{% endif %}>
-    <span class="np-sw" aria-hidden="true"></span></button>
+    <span class="np-sw" aria-hidden="true"></span></button>{% endif %}
   <button type="button" class="np-x" aria-label="Đóng" title="Đóng (Esc)" onclick="window.__dyNrPop?.(false)">
     <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m3.5 3.5 9 9m0-9-9 9"/></svg></button>
 </header>
@@ -62,12 +63,13 @@
 
 {# chỉ những thứ cần người dùng làm — ổn thì không có mục này #}
 {% set issues = [] %}
-{% if todo %}{% set _ = issues.append(('warn', (todo|length) ~ ' việc cần xử lý', '/#can-xu-ly', 'Xem', '')) %}{% endif %}
-{% if worker.captcha %}{% set _ = issues.append(('err', 'Douyin cần xác minh', '/#can-xu-ly', 'Hướng dẫn', '')) %}
+{% if todo %}{% set _ = issues.append(('warn', (todo|length) ~ ' việc cần xử lý', ('/reup#can-xu-ly' if area_on('reup') else '/accounts'), 'Xem', '')) %}{% endif %}
+{% if worker.captcha %}{% set _ = issues.append(('err', 'Douyin cần xác minh', ('/reup#can-xu-ly' if area_on('reup') else '/accounts'), 'Hướng dẫn', '')) %}
+{% elif not uses_reup() %}
 {% elif dy_logging_in %}{% set _ = issues.append(('warn', 'Douyin đang đăng nhập…', '', '', '')) %}
 {% elif not douyin.logged_in %}{% set _ = issues.append(('err', 'Douyin ' ~ ('hết hạn' if douyin.expired else 'chưa đăng nhập'), '', 'Đăng nhập', '/services/douyin-login')) %}
 {% elif soon %}{% set _ = issues.append(('warn', 'Douyin còn ' ~ douyin.days_left ~ ' ngày', '', 'Gia hạn', '/services/douyin-login')) %}{% endif %}
-{% if vs not in ('ok', 'starting', 'off') %}{% set _ = issues.append(('warn', 'Chưa có model giọng nói', '/voicestudio?tab=server', 'Mở', '')) %}{% endif %}
+{% if uses_reup() and vs not in ('ok', 'starting', 'off') %}{% set _ = issues.append(('warn', 'Chưa có model giọng nói', '/voicestudio?tab=server', 'Mở', '')) %}{% endif %}
 {% if n_updates %}{% set _ = issues.append(('warn', n_updates ~ ' bản cập nhật', '/settings?upd=1', 'Xem', 'upd')) %}{% endif %}
 {% if issues %}
 <section class="np-sec" aria-labelledby="np-iss-h">
@@ -105,7 +107,7 @@
 </section>
 
 <footer class="np-foot">
-  <span class="np-svc" title="Backend tải video Douyin — tool tự bật khi cần"><span class="np-dot {{ 'ok' if health.tdl }}" aria-hidden="true"></span>Tải Douyin</span>
+  {% if area_on('reup') %}<span class="np-svc" title="Backend tải video Douyin — tool tự bật khi cần"><span class="np-dot {{ 'ok' if health.tdl }}" aria-hidden="true"></span>Tải Douyin</span>{% endif %}
   <span class="np-svc" title="Máy chủ giọng nói — tự bật khi cần, rảnh lâu thì tắt"><span class="np-dot {{ {'ok': 'ok', 'starting': 'warn'}.get(vs, '') }}" aria-hidden="true"></span>Giọng nói</span>
   <button type="button" class="np-link" data-runpop>Xem chi tiết</button>
 </footer>

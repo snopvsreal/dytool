@@ -15,7 +15,7 @@
    rảnh -> dòng chữ là cảnh báo (Douyin cần xác minh / N việc cần xử lý…) hoặc "N bản cập nhật"; đang làm -> chấm
    cảnh báo nhỏ cuối thanh. Bấm = hộp Chạy tự động (mục Hệ thống liệt kê đủ) #}
 {% set ss = sysst or {'lvl': 'ok', 'sum': '', 'n_upd': 0} %}
-<div class="rt {{ 'busy' if busy else 'idle' }} sys-{{ ss.lvl }}{{ ' upd' if (ss.lvl == 'ok' and ss.n_upd) }}{{ ' last-' ~ lst.tone if lst }} {{ 'on' if worker.running else 'off' }}">
+<div class="rt {{ 'busy' if busy else 'idle' }} sys-{{ ss.lvl }}{{ ' upd' if (ss.lvl == 'ok' and ss.n_upd) }}{{ ' last-' ~ lst.tone if lst }} {{ 'on' if worker.running else 'off' }}{{ ' noauto' if not area_on('reup') }}">
 <button type="button" class="rt-tgl" id="rt-tgl" role="switch" aria-checked="{{ 'true' if worker.running else 'false' }}"
         title="{{ 'Tắt chạy tự động (việc đang làm vẫn chạy cho xong)' if worker.running else 'Bật chạy tự động' }}"
         hx-post="/worker/toggle" hx-target="#runcard" hx-swap="innerHTML" hx-disabled-elt="this"
@@ -38,7 +38,7 @@
     {# rảnh: không nhắc lại bật / tắt (công tắc đã cho biết — người dùng 2026-12-07), chỉ còn số việc đang chờ #}
     {% if ss.lvl != 'ok' %}<span class="rt-sub rt-sys-t" role="status"><b>{{ ss.sum }}</b></span>
     {% elif ss.n_upd %}<span class="rt-sub rt-sys-t">{{ ss.n_upd }} bản cập nhật</span>
-    {% else %}<span class="rt-sub">{% if bl.downloaded %}{{ bl.downloaded }} video chờ edit{% elif bl.new %}{{ bl.new }} video chờ tải{% else %}Không có việc chờ{% endif %}</span>{% endif %}
+    {% else %}<span class="rt-sub">{% if not area_on('reup') %}Không có việc đang chạy{% elif bl.downloaded %}{{ bl.downloaded }} video chờ edit{% elif bl.new %}{{ bl.new }} video chờ tải{% else %}Không có việc chờ{% endif %}</span>{% endif %}
   {% endif %}
   {% if (busy or lst) and ss.lvl != 'ok' %}<span class="rt-sysdot {{ ss.lvl }}" title="{{ ss.sum }}" aria-label="{{ ss.sum }}"></span>{% endif %}
   {% if more > 0 %}<span class="rt-more" title="{{ more }} việc nền khác">+{{ more }}</span>{% endif %}
