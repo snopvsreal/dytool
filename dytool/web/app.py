@@ -3598,8 +3598,6 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                       on=path in (f"/pages/{pid}", f"/pages/{pid}/settings"), page=store.one("SELECT * FROM pages WHERE id=?", (pid,)),
                       row=rows[0] if rows else None, oob=True)
 
-    from .edit_routes import register as _reg_edit
-    _reg_edit(app, tpl)
     from .editor_routes import register as _reg_editor
     _reg_editor(app, store, data, render)
     from .suggest_routes import register as _reg_suggest     # gợi ý nguồn (srcsuggest.py) ở Cài đặt kênh › Nguồn & lọc
@@ -4666,6 +4664,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     from .made_routes import register as _reg_made
     app.state.made = _MadeStudio(data, cfg, worker, store)
     _reg_made(app, store, render, app.state.made, lambda *a: _save_as(*a))
+    from .edit_routes import register as _reg_edit          # dytool Edit: mở video sang đó, nhận video gửi về
+    _reg_edit(app, tpl, store, data, worker, _video_job, app.state.made)
 
     def _has_io(pid: int, vid: str) -> bool:
         from .. import autoio

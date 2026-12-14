@@ -9,7 +9,8 @@
 {% from "_vnav.html" import vnav %}
 {% set GKEYS = ['bat-dau', 'quy-trinh', 'nguon', 'xem-lai', 'duyet', 'lich', 'edit', 'tiktok', 'captcha', 'trinh-duyet', 'chay-tu-dong', 'cap-nhat', 'tu-tao'] + (['dytool-edit'] if has_edit() else []) %}
 {% set ptab = request.query_params.get('tab') if request.query_params.get('tab') in GKEYS else 'bat-dau' %}
-{% set ggroups = [('', [{'k': 'bat-dau', 't': 'Bắt đầu', 'href': '?tab=bat-dau', 'ic': '<path d="M5 3v18M5 4h12l-3 4 3 4H5"/>'}, {'k': 'quy-trinh', 't': 'Quy trình 1 video', 'href': '?tab=quy-trinh', 'ic': '<circle cx="6" cy="6" r="2"/><circle cx="18" cy="18" r="2"/><path d="M8 6h6a4 4 0 0 1 0 8h-4a4 4 0 0 0 0 8"/>'}]), ('Theo chủ đề', ([{'k': 'dytool-edit', 't': 'dytool Edit', 'href': '?tab=dytool-edit', 'ic': '<path d="M3 6h18v12H3zM8 6v12M16 6v12"/>'}] if has_edit() else []) + [{'k': 'nguon', 't': 'Nguồn và lọc video', 'href': '?tab=nguon', 'ic': '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>'}, {'k': 'xem-lai', 't': 'Trình edit', 'href': '?tab=xem-lai', 'ic': '<path d="M4 20h4L19 9l-4-4L4 16z"/>'}, {'k': 'duyet', 't': 'Duyệt video', 'href': '?tab=duyet', 'ic': '<path d="m4 12 5 5L20 6"/>'}, {'k': 'lich', 't': 'Lịch đăng', 'href': '?tab=lich', 'ic': '<rect x="3" y="5" width="18" height="16"/><path d="M3 10h18M8 3v4M16 3v4"/>'}, {'k': 'edit', 't': 'Edit và lồng tiếng', 'href': '?tab=edit', 'ic': '<rect x="3" y="5" width="18" height="14"/><path d="m10 9 5 3-5 3z"/>'}, {'k': 'tiktok', 't': 'Đăng lên TikTok', 'href': '?tab=tiktok', 'ic': '<path d="M14 3v11a3 3 0 1 1-3-3M14 3c0 3 2 5 5 5"/>'}, {'k': 'captcha', 't': 'Captcha Douyin', 'href': '?tab=captcha', 'ic': '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>'}, {'k': 'trinh-duyet', 't': 'Trình duyệt và proxy', 'href': '?tab=trinh-duyet', 'ic': '<rect x="3" y="4" width="18" height="16"/><path d="M3 9h18"/>'}, {'k': 'chay-tu-dong', 't': 'Chạy tự động', 'href': '?tab=chay-tu-dong', 'ic': '<path d="M7 4v16l13-8z"/>'}, {'k': 'cap-nhat', 't': 'Cập nhật và sao lưu', 'href': '?tab=cap-nhat', 'ic': '<path d="M21 12a9 9 0 0 1-15.5 6.2L3 16M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M3 21v-5h5"/>'}]), ('dytool Create', [{'k': 'tu-tao', 't': 'Video tự tạo', 'href': '?tab=tu-tao', 'ic': '<path d="M5 19V5h14v14z"/><path d="M8.5 9.5h3M10 8v3M13 10h3"/>'}])] %}
+{% if ptab == 'xem-lai' and has_edit() %}{% set ptab = 'dytool-edit' %}{% endif %}
+{% set ggroups = [('', [{'k': 'bat-dau', 't': 'Bắt đầu', 'href': '?tab=bat-dau', 'ic': '<path d="M5 3v18M5 4h12l-3 4 3 4H5"/>'}, {'k': 'quy-trinh', 't': 'Quy trình 1 video', 'href': '?tab=quy-trinh', 'ic': '<circle cx="6" cy="6" r="2"/><circle cx="18" cy="18" r="2"/><path d="M8 6h6a4 4 0 0 1 0 8h-4a4 4 0 0 0 0 8"/>'}]), ('Theo chủ đề', ([{'k': 'dytool-edit', 't': 'dytool Edit', 'href': '?tab=dytool-edit', 'ic': '<path d="M3 6h18v12H3zM8 6v12M16 6v12"/>'}] if has_edit() else [{'k': 'xem-lai', 't': 'Trình edit', 'href': '?tab=xem-lai', 'ic': '<path d="M4 20h4L19 9l-4-4L4 16z"/>'}]) + [{'k': 'nguon', 't': 'Nguồn và lọc video', 'href': '?tab=nguon', 'ic': '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>'}, {'k': 'duyet', 't': 'Duyệt video', 'href': '?tab=duyet', 'ic': '<path d="m4 12 5 5L20 6"/>'}, {'k': 'lich', 't': 'Lịch đăng', 'href': '?tab=lich', 'ic': '<rect x="3" y="5" width="18" height="16"/><path d="M3 10h18M8 3v4M16 3v4"/>'}, {'k': 'edit', 't': 'Edit và lồng tiếng', 'href': '?tab=edit', 'ic': '<rect x="3" y="5" width="18" height="14"/><path d="m10 9 5 3-5 3z"/>'}, {'k': 'tiktok', 't': 'Đăng lên TikTok', 'href': '?tab=tiktok', 'ic': '<path d="M14 3v11a3 3 0 1 1-3-3M14 3c0 3 2 5 5 5"/>'}, {'k': 'captcha', 't': 'Captcha Douyin', 'href': '?tab=captcha', 'ic': '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>'}, {'k': 'trinh-duyet', 't': 'Trình duyệt và proxy', 'href': '?tab=trinh-duyet', 'ic': '<rect x="3" y="4" width="18" height="16"/><path d="M3 9h18"/>'}, {'k': 'chay-tu-dong', 't': 'Chạy tự động', 'href': '?tab=chay-tu-dong', 'ic': '<path d="M7 4v16l13-8z"/>'}, {'k': 'cap-nhat', 't': 'Cập nhật và sao lưu', 'href': '?tab=cap-nhat', 'ic': '<path d="M21 12a9 9 0 0 1-15.5 6.2L3 16M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M3 21v-5h5"/>'}]), ('dytool Create', [{'k': 'tu-tao', 't': 'Video tự tạo', 'href': '?tab=tu-tao', 'ic': '<path d="M5 19V5h14v14z"/><path d="M8.5 9.5h3M10 8v3M13 10h3"/>'}])] %}
 {% macro topic(id, title, sub, ptab) %}
 <section class="g-topic" id="{{ id }}" data-ptab-panel="{{ id }}" {{ 'hidden' if ptab != id }} aria-labelledby="h-{{ id }}">
   <h2 class="vs-h" id="h-{{ id }}">{{ title }}</h2>
@@ -122,14 +123,21 @@
   </ul>
   {% endcall %}
 
-  {% if has_edit() %}{% call topic('dytool-edit', 'dytool Edit', 'trình edit video riêng, dùng cho video bất kỳ', ptab) %}
+  {% if has_edit() %}{% call topic('dytool-edit', 'dytool Edit', 'dựng video, sửa từng câu lồng tiếng', ptab) %}
 <ol>
 <li>Bấm chữ <b>dytool</b> ở góc trên trái → <b>Edit</b>: mở cửa sổ riêng, dùng được cả khi đã tắt dytool.</li>
 <li>Bấm <b>Nhập</b> để chọn video. Video điện thoại máy không đọc được (H.265, HDR) được đổi sang H.264 ngay lúc nhập, file gốc giữ nguyên.</li>
 <li>Bấm <b>Xuất</b>, chọn chỗ lưu.</li>
 </ol>
+<h3>Sửa video dytool đã làm</h3>
+<ol>
+<li>Mở video đã edit, bấm <b>Mở trong Edit</b> dưới video (dytool Create: nút cùng tên ở Thư viện). Hình, tiếng nền, từng câu lồng tiếng, phụ đề, intro, outro nằm sẵn trên dòng thời gian.</li>
+<li>Tab <b>Âm thanh › Lồng tiếng</b>: bấm giờ của câu để nghe. Câu ghi <b>Nên nghe lại</b> là câu máy nghe lại thấy chưa khớp chữ. Sửa chữ, hoặc <b>Dịch lại</b>, <b>Đọc kiểu khác</b>, đổi giọng, <b>Giữ tiếng gốc</b> cho riêng câu đó.</li>
+<li>Bấm <b>Lồng tiếng lại</b>: chỉ câu đã sửa được đọc lại.</li>
+<li>Bấm <b>Gửi về dytool</b>: video thay bản cũ và vào Chờ duyệt. Muốn sửa tiếp thì bấm Mở trong Edit lần nữa, dự án vẫn còn.</li>
+</ol>
 {% endcall %}{% endif %}
-{% call topic('xem-lai', 'Trình edit (kiểu CapCut) và sửa từng câu', 'cắt ghép, chữ, nhạc, hiệu ứng, đọc lại đúng câu chưa hay', ptab) %}
+{% if not has_edit() %}{% call topic('xem-lai', 'Trình edit (kiểu CapCut) và sửa từng câu', 'cắt ghép, chữ, nhạc, hiệu ứng, đọc lại đúng câu chưa hay', ptab) %}
   <ul>
     <li>Mở 1 video đã edit → nút <b>Trình edit</b> dưới video: cửa sổ riêng bố cục như CapCut — thư viện bên trái (Tư liệu ·
       Âm thanh · Chữ · Sticker · Hiệu ứng · Chuyển cảnh · Bộ lọc · Chỉnh màu · Lồng tiếng · Phụ đề), khung xem giữa, thuộc tính bên phải,
@@ -158,14 +166,14 @@
     <li>Phím tắt: Space phát / dừng · ← → lùi / tiến 1 khung (Shift: 1 giây) · ↑ ↓ nhảy tới mép đoạn / dấu trước, sau · Home / End · Ctrl + = / − hoặc Ctrl + lăn chuột để thu phóng.</li>
     <li>Video edit trước khi có dự án edit chỉ cắt ghép / thêm chữ được, không sửa từng câu — bấm <b>Edit lại</b> một lần.</li>
   </ul>
-  {% endcall %}
+  {% endcall %}{% endif %}
 
   {% call topic('duyet', 'Duyệt video', 'hộp duyệt, chọn giờ đăng, phím tắt', ptab) %}
   <ul>
     <li>Trang <a href="/">Hôm nay</a> → bấm 1 video trong <b>Chờ duyệt</b>. Duyệt / bỏ xong hộp tự mở video kế.</li>
     <li>Đầu hộp video: kênh, trạng thái, tên video và số liệu (like, độ dài, điểm, tác giả Douyin). Bên phải có 4 tab
       cố định: <b>Duyệt</b> (Caption khi chưa edit, Bài đăng khi đã gửi lên nền tảng), <b>Cover</b>, <b>Intro · outro</b>,
-      <b>Cài đặt riêng</b>; dưới video luôn có Trình edit (Edit ngay khi chưa edit) và 4 nút Edit lại / Lưu về máy /
+      <b>Cài đặt riêng</b>; dưới video luôn có {{ 'Mở trong Edit' if has_edit() else 'Trình edit' }} (Edit ngay khi chưa edit) và 4 nút Edit lại / Lưu về máy /
       Chặn tác giả / Xoá. Tab hay nút nào chưa dùng được thì mờ đi — rê chuột vào để xem lý do. Chuyển sang video khác
       vẫn giữ tab đang mở.</li>
     <li><b>Tự kiểm tra</b> (dòng số liệu đầu hộp): edit xong dytool tự xem bản cuối — chữ Trung còn sót, khung đen, hình đứng

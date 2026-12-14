@@ -41,6 +41,8 @@
               data-save-post="/made/{{ m.id }}/save-file" data-save-get="/made/{{ m.id }}/file/video.mp4?dl=1">Lưu video về máy…</button>
       <button type="button" class="btn" {% if m.status != 'done' %}disabled title="Video chưa tạo xong"{% endif %}
               data-save-post="/made/{{ m.id }}/save-file?what=cover" data-save-get="/made/{{ m.id }}/file/cover.jpg?dl=1">Lưu cover</button>
+      {% if has_edit() %}<button type="button" class="btn" hx-post="/made/{{ m.id }}/edit-app" hx-swap="none" hx-disabled-elt="this"
+              {% if m.status != 'done' %}disabled title="Video chưa tạo xong"{% endif %}>Mở trong Edit</button>{% endif %}
       <button type="button" class="btn" hx-post="/made/{{ m.id }}/redo" hx-target="#made-detail"
               {% if m.status in ('queued', 'running') %}disabled title="Đang tạo"{% endif %}>Tạo lại</button>
       <button type="button" class="btn danger" hx-post="/made/{{ m.id }}/delete" hx-target="#made-detail"

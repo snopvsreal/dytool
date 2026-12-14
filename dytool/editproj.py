@@ -402,7 +402,9 @@ def rerender(data: Path, page, vid: str, s: dict, ecfg: dict, still_ok=None) -> 
     intro / outro (autoio) hoặc áp mẫu edit như lúc edit. Thay file chỉ khi video vẫn chưa gửi lên nền tảng."""
     from . import autoio, editor, progress, subtitles
     from .dub import mix_dub
+    from . import edit_link
     pid = int(page["id"])
+    edit_link.guard(data, pid, vid)
     d = pdir(data, pid, vid)
     with _lock(pid, vid):
         proj = load(data, pid, vid)

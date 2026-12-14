@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import threading
@@ -230,7 +231,9 @@ def voices() -> list[dict]:
     for p in saved:
         pid = str(p.get("id") or "")
         wav = VDATA / "profiles" / f"{pid}.wav"
-        out.append({"key": "p:" + pid, "name": p.get("name") or pid,
+        raw = p.get("name") or pid
+        auto = re.match(r"dy-(nam|nu)(\d?)-[0-9a-f]{6}$", raw)         # giọng dytool tự thiết kế cho kênh chưa chọn giọng
+        out.append({"key": "p:" + pid, "raw": raw, "name": f"{'Nam' if auto[1] == 'nam' else 'Nữ'} tự động {auto[2]}".strip() if auto else raw,
                     "note": " · ".join((p.get("instruct") or "").split(" · ")[1:]) or "Giọng của bạn", "sample": str(wav) if wav.is_file() else ""})
         have.add((p.get("name") or "").lower())
     for v in voice_presets.catalog():
@@ -285,6 +288,18 @@ def _pick_voice(vs, cfg: dict, key: str) -> str:
     raise Fail("Giọng này không còn trong Giọng đã lưu. Chọn giọng khác.")
 
 
+def _voice_name(cfg: dict, key: str, seen: dict) -> str:
+    """Tên giọng theo mã, không cần bật máy chủ giọng nói."""
+    from . import voice_presets, vs_api
+    if key not in seen:
+        kind, _, val = key.partition(":")
+        if kind == "s":
+            seen[key] = (voice_presets.get(val) or {}).get("name") or key
+        else:
+            seen[key] = next((p.get("name") or val for p in vs_api.profiles(cfg) if str(p.get("id")) == val), key)
+    return seen[key]
+
+
 def _dub_cfg(cfg: dict, pace: str) -> dict:
     from . import ai
     d = dict((cfg.get("edit") or {}).get("dub") or {})
@@ -292,11 +307,12 @@ def _dub_cfg(cfg: dict, pace: str) -> dict:
             "pace": pace, "max_shorten": 2 if ai.ready() else 0}
 
 
-def _pcm(path: Path, ch: int = 1):
+def _pcm(path: Path, ch: int = 1, a: float = 0, b: float = 0):
+    """a, b: chỉ lấy khúc này (giây); b = 0 là tới hết file."""
     import subprocess
 
     import numpy as np
-    r = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(path), "-vn", "-ac", str(ch), "-ar", str(SR), "-f", "f32le", "-"], capture_output=True)
+    r = subprocess.run(["ffmpeg", "-loglevel", "error", *(["-ss", f"{a:.4f}", "-t", f"{b - a:.4f}"] if b else []), "-i", str(path), "-vn", "-ac", str(ch), "-ar", str(SR), "-f", "f32le", "-"], capture_output=True)
     if r.returncode:
         raise Fail("Không đọc được file tiếng.")
     return np.frombuffer(r.stdout, dtype=np.float32).reshape(-1, ch).copy()
@@ -399,6 +415,8 @@ def gain_curve(n: int, spans: list[tuple[float, float]], floor: float, fade: flo
 def op_dub(work: Path, req: dict) -> dict:
     """req: clips [{id, file, start, duration, speed}] (start / duration = giây trên dòng thời gian),
     lines [{clip, start, end, text}] (giây trên dòng thời gian), voice, pace, orig "under" | "replace" | "keep".
+    Câu có `take` {dir, i} = câu dytool đã đọc sẵn, chưa sửa (edit_link) -> dùng lại; `voice` / `seed` riêng từng câu thì thay giọng chung.
+    Đoạn có `stems` {dir, a, b} = tiếng nền / giọng gốc dytool đã tách -> không tách lại. Không câu nào phải đọc thì không bật giọng.
     Trả speech.wav (mọi câu nối nhau) + lines [{i, start, in, out, text, score, subs}] + bed_<k>.wav (tiếng gốc đã nhỏ / bỏ giọng)."""
     import numpy as np
 
@@ -412,16 +430,17 @@ def op_dub(work: Path, req: dict) -> dict:
     orig = req.get("orig") or "under"
     stems = {}
     if orig != "keep":
-        need = [c for c in req["clips"] if not Path(c["file"]).with_name("vocals.wav").is_file()]
+        need = [c for c in req["clips"] if not c.get("stems") and not Path(c["file"]).with_name("vocals.wav").is_file()]
         if need:
             say(voice="off")                # card 4 GB: model giọng đọc + Demucs cùng lúc thì hết bộ nhớ
         for k, c in enumerate(req["clips"]):
+            if s := c.get("stems"):
+                stems[c["id"]] = [(Path(s["dir"]) / f, 2, s["a"], s["b"]) for f in ("vocals.flac", "bg.flac")]
+                continue
             say(pct=int(2 + 18 * k / len(req["clips"])), msg="Đang tách giọng khỏi nhạc nền…")
-            stems[c["id"]] = _stems(Path(c["file"]))
-    _voice_ready(cfg, 20)
+            stems[c["id"]] = [(x, 2) for x in _stems(Path(c["file"]))]
     d = _dub_cfg(cfg, req.get("pace") or "normal")
-    p, vs = pace(d), VoiceStudio(d)
-    name = _pick_voice(vs, cfg, req["voice"])
+    p, vs, names, packs = pace(d), None, {}, {}
     total = max(c["start"] + c["duration"] for c in req["clips"])
     cache = DATA / "lines"
     cache.mkdir(parents=True, exist_ok=True)
@@ -431,19 +450,27 @@ def op_dub(work: Path, req: dict) -> dict:
         start = max(float(ln["start"]), cursor)
         nxt = float(lines[k + 1]["start"]) if k + 1 < len(lines) else total
         window = max(0.6, min(total, nxt + p["drift"]) - start - phrasing.COMMA_PAUSE * 0.5)
-        key = hashlib.md5(json.dumps([ln["text"], name, round(window, 2), d, 1], ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+        voice, t = ln.get("voice") or req["voice"], ln.get("take")
+        seed = [ln["seed"]] if ln.get("seed") else []
+        key = "" if t else hashlib.md5(json.dumps([ln["text"], _voice_name(cfg, voice, names), round(window, 2), d, 1, *seed], ensure_ascii=False, sort_keys=True).encode()).hexdigest()
         wav, meta = cache / f"{key}.wav", cache / f"{key}.json"
-        if wav.is_file() and meta.is_file():
+        if t:
+            packs.setdefault(t["dir"], json.loads((Path(t["dir"]) / "takes.json").read_text("utf-8"))["takes"])
+            r, wav = packs[t["dir"]][t["i"]], Path(t["dir"]) / f"take_{t['i']:03d}.wav"
+        elif wav.is_file() and meta.is_file():
             r = json.loads(meta.read_text("utf-8"))
         else:
-            r = read_checked(vs, str(ln["text"]).strip(), window, wav, d, {"tone": "natural"}, name, 0.0)
+            if vs is None:
+                _voice_ready(cfg, 20)
+                vs = VoiceStudio(d)
+            r = read_checked(vs, str(ln["text"]).strip(), window, wav, d, {"tone": "natural"}, _pick_voice(vs, cfg, voice), 0.0, seed=ln.get("seed"))
             r = {x: r[x] for x in ("text", "d", "score", "subs")}
             meta.write_text(json.dumps(r, ensure_ascii=False), "utf-8")
         a = _pcm(wav)
         dur = a.shape[0] / SR
         done.append({"i": ln["i"], "clip": ln["clip"], "start": round(start, 3), "dur": dur, "text": r["text"], "score": r["score"],
                      "src": [float(ln["start"]), float(ln["end"])],
-                     "subs": [{"start": round(start + s["start"], 3), "end": round(start + s["end"], 3), "text": s["text"]} for s in r["subs"]]})
+                     "subs": [{**s, "start": round(start + s["start"], 3), "end": round(start + s["end"], 3)} for s in r["subs"]]})
         parts.append(a)
         cursor = start + dur + phrasing.COMMA_PAUSE * 0.5
     say(pct=94, msg="Đang ghép tiếng…")
@@ -458,7 +485,7 @@ def op_dub(work: Path, req: dict) -> dict:
     for k, c in enumerate(req["clips"]):
         if c["id"] not in stems:
             continue
-        v, b = (_pcm(x, 2) for x in stems[c["id"]])
+        v, b = (_pcm(*x) for x in stems[c["id"]])
         n = min(len(v), len(b))
         # giây trên dòng thời gian -> giây trong file tiếng của đoạn (đoạn có thể đang đổi tốc độ)
         to = lambda t, c=c: (t - clips[c["id"]]["start"]) * float(c.get("speed") or 1)     # noqa: E731
@@ -469,7 +496,35 @@ def op_dub(work: Path, req: dict) -> dict:
         _wav(work / f"bed_{k}.wav", mix)
         files.append(f"bed_{k}.wav")
         beds.append({"clip": c["id"], "file": f"bed_{k}.wav"})
-    return {"files": files, "lines": done, "beds": beds, "voice": name, "late": round(max(0.0, cursor - total), 2)}
+    return {"files": files, "lines": done, "beds": beds, "late": round(max(0.0, cursor - total), 2)}
+
+
+# ---- sửa từng câu / mở video của dytool ------------------------------------------------------------------------------------
+
+def op_again(work: Path, req: dict) -> dict:
+    """Dịch lại đúng 1 câu theo gợi ý. req: hint, original, text, window, pace, before / after [[gốc, bản dịch]], pack (cách xưng hô, bảng từ của video)."""
+    from . import ai, phrasing
+    from .dub import PACES
+    from .subtitles import retranslate_line
+    if not ai.ready():
+        raise Fail("Dịch lại cần AI. Đăng nhập Claude, Codex hoặc Gemini ở hộp Trợ lý AI, hoặc tự sửa chữ.")
+    say(pct=20, msg="AI đang dịch lại câu…")
+    sub = Path(req["pack"]) / "sub.json" if req.get("pack") else None
+    cfg = json.loads(sub.read_text("utf-8")) if sub and sub.is_file() else {"tone": "natural"}
+    rate = PACES.get(req.get("pace") or "normal", PACES["normal"])["rate"]
+    text = retranslate_line(req["original"], "", req["text"], phrasing.max_syllables(req["window"], rate), cfg, req["hint"],
+                            before=[tuple(x) for x in req["before"]], after=[tuple(x) for x in req["after"]])
+    return {"text": text}
+
+
+def op_open(work: Path, req: dict) -> dict:
+    """Mở video của dytool: dựng gói hình + câu lồng tiếng (edit_link.build)."""
+    from . import edit_link
+    names = {v["raw"].lower(): v["key"] for v in voices() if v.get("raw")}
+    try:
+        return edit_link.build(req["key"], req["sig"], names, op_dub, say)
+    except ValueError as e:
+        raise Fail(str(e)) from e
 
 
 # ---- giữ máy chủ giọng nói ----------------------------------------------------------------------------------------------
@@ -495,7 +550,7 @@ def keep() -> None:
     services.stop_voicestudio()
 
 
-OPS = {"listen": op_listen, "translate": op_translate, "speak": op_speak, "dub": op_dub, "voices": op_voices}
+OPS = {"listen": op_listen, "translate": op_translate, "speak": op_speak, "dub": op_dub, "voices": op_voices, "again": op_again, "open": op_open}
 
 
 def main() -> int:

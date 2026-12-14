@@ -25,6 +25,8 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
+from . import edit_link          # chỉ thư viện chuẩn
+
 ROOT = Path(__file__).resolve().parent.parent
 PORT = 8020
 URL = f"http://127.0.0.1:{PORT}"
@@ -127,7 +129,7 @@ class Jobs:
 
 # ---- nghe / dịch / đọc giọng (tiến trình dytool.edit_ai) ------------------------------------------------------------------
 
-AI_OPS = {"listen", "translate", "speak", "dub"}
+AI_OPS = {"listen", "translate", "speak", "dub", "again", "open"}
 CLIP_RE = re.compile(r"[0-9a-f]{32}")
 VOICE_RE = re.compile(r"[ps]:[A-Za-z0-9_-]{1,64}")
 VOICE_ERR = {"missing": "Máy chưa có model giọng nói. Mở dytool › Giọng nói để tải (3,3 GB, 1 lần).",
@@ -293,7 +295,18 @@ def ai_request(op: str, b: dict) -> dict:
             raise ValueError("số ngoài khoảng")
         return v
 
+    def pack(x) -> str:
+        """Gói video dytool gửi sang ("<mã>/<bản>") -> thư mục."""
+        d = edit_link.pack_dir(*str(x).split("/"))
+        if not (d / "pack.json").is_file():
+            raise ValueError("gói video không còn")
+        return str(d)
+
     def clip(c: dict) -> dict:
+        if c.get("stems"):
+            s = c["stems"]
+            return {"id": str(c["id"])[:80], "start": num(c.get("start", 0), 0, 1e6), "duration": num(c.get("duration", 0), 0, 1e6),
+                    "speed": num(c.get("speed") or 1, 0.01, 100), "stems": {"dir": pack(s["pack"]), "a": num(s["a"], 0, 1e6), "b": num(s["b"], 0.01, 1e6)}}
         if not CLIP_RE.fullmatch(str(c.get("audio"))) or not (AI / "clips" / c["audio"] / "in.wav").is_file():
             raise ValueError("chưa gửi tiếng lên")
         return {"id": str(c["id"])[:80], "file": str(AI / "clips" / c["audio"] / "in.wav"), "start": num(c.get("start", 0), 0, 1e6),
@@ -309,14 +322,29 @@ def ai_request(op: str, b: dict) -> dict:
     if op == "listen":
         return {"clips": [clip(c) for c in b["clips"]][:500], "lang": lang("lang"), "mode": "cues" if b.get("mode") == "cues" else "turns",
                 "words": int(num(b.get("words") or 5, 1, 20))}
+    if op == "open":
+        return {"key": str(b["key"]), "sig": str(b["sig"]), "dir": str(edit_link.folder(str(b["key"]), str(b["sig"])))}
+    if op == "again":
+        pairs = lambda k: [[str(x)[:500] for x in p[:2]] for p in b.get(k) or []][:3]     # noqa: E731
+        return {"hint": b["hint"] if b.get("hint") in ("natural", "short", "close", "funny", "other") else "natural", "original": str(b["original"])[:1000],
+                "text": str(b.get("text") or "")[:1000], "window": num(b["window"], 0.1, 3600), "pace": pace, "before": pairs("before"), "after": pairs("after"),
+                "pack": pack(b["pack"]) if b.get("pack") else ""}
     if not VOICE_RE.fullmatch(str(b.get("voice"))):
         raise ValueError("chưa chọn giọng")
     if op == "speak":
         return {"voice": b["voice"], "text": str(b["text"])[:20000], "pace": pace}
+    def line(x: dict) -> dict:
+        out = {"clip": str(x["clip"])[:80], "start": num(x["start"], 0, 1e6), "end": num(x["end"], 0, 1e6), "text": str(x["text"])[:1000]}
+        if x.get("take"):
+            out["take"] = {"dir": pack(x["take"]["pack"]), "i": int(num(x["take"]["i"], 0, 9999))}
+        if VOICE_RE.fullmatch(str(x.get("voice"))):
+            out["voice"] = x["voice"]
+        if x.get("seed"):
+            out["seed"] = int(num(x["seed"], 1, 99999))
+        return out
     return {"voice": b["voice"], "pace": pace, "orig": b.get("orig") if b.get("orig") in ("under", "replace", "keep") else "under",
             "clips": [clip(c) for c in b["clips"]][:500],
-            "lines": [{"clip": str(x["clip"])[:80], "start": num(x["start"], 0, 1e6), "end": num(x["end"], 0, 1e6), "text": str(x["text"])[:1000]}
-                      for x in b["lines"]][:3000]}
+            "lines": [line(x) for x in b["lines"]][:3000]}
 
 
 def _clean_ai(days: float = 7) -> None:
@@ -521,6 +549,78 @@ def create_app(dist: Path) -> FastAPI:
             return PlainTextResponse("Không có file này.", 404)
         return FileResponse(j["work"] / name, media_type="audio/wav")
 
+    # ---- video dytool gửi sang / gửi về (edit_link.py) ----
+
+    def link_dir(key: str, sig: str) -> Path | None:
+        try:
+            d = edit_link.folder(key, sig)
+        except ValueError:
+            return None
+        return d if d.is_dir() else None
+
+    @app.post("/host/link/next")
+    def link_next():
+        """Trang hỏi đều: dytool vừa bấm mở video nào?"""
+        a = edit_link.take_pending()
+        return {"ask": {k: a.get(k) for k in ("key", "sig", "title", "locked")} if a else None}
+
+    @app.get("/host/link/{key}/{sig}/f/{name}")
+    def link_file(key: str, sig: str, name: str):
+        d = link_dir(key, sig)
+        if not d or not edit_link.FILE_RE.fullmatch(name) or not (d / "pack" / name).is_file():
+            return PlainTextResponse("Không có file này.", 404)
+        return FileResponse(d / "pack" / name)
+
+    @app.put("/host/link/{key}/{sig}/out")
+    async def link_out(key: str, sig: str, pos: int, request: Request):
+        """Ghi video đang xuất vào đúng chỗ (bộ ghép mp4 có lúc quay lại sửa đầu file). pos = -1: bắt đầu file mới."""
+        d = link_dir(key, sig)
+        if not d:
+            return JSONResponse({"error": "Không còn video này ở dytool."}, 404)
+        body = await request.body()
+
+        def write():
+            f = d / "out.part"
+            if pos < 0:
+                (d / "out.json").unlink(missing_ok=True)
+                f.write_bytes(b"")
+                return
+            with open(f, "r+b") as o:
+                o.seek(pos)
+                o.write(body)
+        try:
+            await run_in_threadpool(write)
+        except OSError as e:
+            return JSONResponse({"error": f"Không ghi được video: {e}"}, 507)
+        return {"ok": True}
+
+    @app.post("/host/link/{key}/{sig}/done")
+    def link_done(key: str, sig: str):
+        """Xuất xong -> báo dytool nhận. dytool đang tắt: để đó, mở dytool lên là nhận."""
+        import httpx
+        d = link_dir(key, sig)
+        ask = edit_link.read_ask(key, sig) if d else None
+        if not ask or not (d / "out.part").is_file():
+            return JSONResponse({"error": "Không thấy video vừa xuất."}, 404)
+        try:
+            probe(d / "out.part")
+        except ConvertError:
+            return JSONResponse({"error": "Video vừa xuất bị lỗi. Thử gửi lại."}, 422)
+        os.replace(d / "out.part", d / "out.mp4")
+        (d / "out.json").write_text(json.dumps({"at": time.time()}), "utf-8")
+        back = str(ask.get("back") or "")
+        if urlsplit(back).hostname in ("127.0.0.1", "localhost"):
+            try:
+                r = httpx.post(back + "/edit/return", json={"key": key, "sig": sig}, timeout=httpx.Timeout(20, connect=2))
+                if r.status_code == 200:
+                    return {"state": "sent", "msg": r.json()["msg"]}
+                if r.status_code == 400:
+                    edit_link.drop(key, sig)
+                    return JSONResponse({"error": r.text}, 409)
+            except (httpx.HTTPError, ValueError, KeyError):
+                pass
+        return {"state": "waiting", "msg": "dytool đang tắt. Mở dytool lên, video sẽ tự về Chờ duyệt."}
+
     @app.get("/host/voices")
     def ai_voices():
         if not ai_ready():
@@ -592,6 +692,7 @@ def _env() -> None:
     DATA.mkdir(parents=True, exist_ok=True)
     shutil.rmtree(TMP, ignore_errors=True)               # file tạm sót lại từ lần tắt ngang
     _clean_ai()
+    edit_link.clean()
     if sys.stdout is None or "pythonw" in Path(sys.executable).name.lower():
         sys.stdout = sys.stderr = open(DATA / "edit.log", "w", encoding="utf-8", buffering=1)
 

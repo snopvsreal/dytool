@@ -154,12 +154,24 @@ nhánh `dytool`, remote `upstream` = bản gốc v2.0.1 (chưa đẩy lên GitHu
     Có dytool: ẩn mọi ô API key và phần tạo ảnh / video bằng KieAI (dịch vụ trả phí). Không có dytool: giao diện key gốc còn nguyên.
   - `packages/agent/src/loop.ts`: lệnh chỉ ĐỌC bị từ chối thì AI đọc lỗi rồi làm tiếp (trước: bỏ cả lượt — vd nhìn khung hình lúc dòng thời gian trống).
   - Đã thử với Codex: đưa video vào + cắt + thêm chữ 26 s, tả khung hình 15 s, tách + chuyển cảnh 24 s, chậm + sáng + nhỏ dần 25 s; Dừng thì Codex tắt ngay. Chưa thử Claude / Gemini CLI, video dài.
+- **Video của dytool mở thẳng trong dytool Edit, sửa xong gửi về (người dùng 2026-12-14: "Sửa lồng tiếng cũng cho vào dytool edit đi"):** hộp video / Tự kiểm tra / Thư viện Create có nút
+  **Mở trong Edit**; máy không có dytool Edit thì vẫn là trình edit cũ (nle / studio).
+  - `dytool/edit_link.py` = chỗ duy nhất hai bên gặp nhau: thư mục `data/edit/link/<mã>/<bản>/` (ask.json, pack/, out.mp4). Đầu file chỉ thư viện chuẩn vì `edit_app` cũng nạp.
+    `<bản>` đổi khi dytool edit lại; bản do Edit gửi về giữ nguyên `<bản>` nên mở lại đúng dự án cũ. Gói quá 45 ngày tự dọn (dự án vẫn mở được, lồng tiếng lại thì tách giọng từ đầu).
+  - Gói (`edit_ai open` -> `edit_link.build`): hình xuất lại KHÔNG phụ đề (chữ Trung đã che, chữ màn hình đã dịch giữ nguyên), nhạc nền / giọng gốc Demucs, từng câu đã đọc, intro / outro là đoạn riêng.
+    Mở nguyên video thành phẩm khi: không có dự án edit, có mẫu edit, có timeline nle cũ, mất video gốc, video Create.
+  - Trình edit: `src/dytool/link/` (`link-store` hỏi `/host/link/next` 1,5 giây / lần, dựng dự án, nhớ gói theo dự án ở localStorage; `LinkWatch` hộp tiến độ; `SendBack` nút Gửi về dytool, thay chỗ nút Sao lưu).
+    Từng câu: nghe, Dịch lại (5 kiểu, kèm cách xưng hô của video), Giọng câu này, Đọc kiểu khác, Giữ tiếng gốc — dùng được cả cho video lồng tiếng ngay trong Edit. Câu chưa sửa dùng lại file đã đọc.
+  - Gửi về: `/edit/return` (dytool) thay `data/edited/…`, cân -14 LUFS nếu kênh bật, chạy Tự kiểm tra, video đã duyệt về Chờ duyệt, video đã đăng / hẹn giờ thì từ chối. dytool tắt: nhận lúc mở lại.
+    Dấu `edit_app.json` -> `edit_link.guard` chặn dựng lại intro / outro, xuất lại câu ở dytool ghi đè lên bản đã sửa (Edit lại thì hết chặn).
+  - Đo (video 12 s, 2 câu, GTX 1050 Ti): mở 7 giây, dịch lại 1 câu 12 giây, đọc lại 1 câu 20–48 giây, gửi về 5 giây.
+  - Mất so với bản tự động: phụ đề không còn tô vàng từ khoá / karaoke. Chưa thử video thật dài, nhiều nhân vật, video có chữ màn hình đã dịch.
 - **Phông:** Be Vietnam Pro có trong danh sách phông chữ, không cần mạng (`dytool/fonts.css`). Phông khác trong danh sách vẫn tải từ Google lần đầu dùng.
 - **Chưa được:** mặt nạ người. Kéo thả từ kho vào dòng thời gian chưa kiểm được bằng máy. Chữ mẫu trong
   mẫu tiêu đề ("Your Title") còn tiếng Anh.
 
 **Nối với dytool:** app có cổng `window.openreel` (`apps/web/src/types/global.d.ts`): nhận file theo đường dẫn, giải mã / tạo bản nhẹ / xuất bằng FFmpeg ngoài.
-dytool đóng vai máy chủ phía sau: (1) H.265 + hộp Lưu (xong); (2) mở video Reup / Create thành dự án; (3) lồng tiếng, phụ đề (xong), xoá chữ là nút trong trình edit; (4) Xuất xong đưa về kênh, Chờ duyệt. Trình edit vẫn chạy được khi không có dytool đứng sau.
+dytool đóng vai máy chủ phía sau: (1) H.265 + hộp Lưu (xong); (2) mở video Reup / Create thành dự án (xong); (3) lồng tiếng, phụ đề (xong), xoá chữ là nút trong trình edit; (4) gửi về kênh, Chờ duyệt (xong). Trình edit vẫn chạy được khi không có dytool đứng sau.
 
 ## Chưa làm
 Nhiều máy quay, HDR, kho nhạc / mẫu trực tuyến, cộng tác, đồng bộ đám mây, ra lệnh bằng lời. Ý "giữ phím khi thấy đoạn hay"

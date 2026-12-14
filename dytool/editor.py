@@ -402,6 +402,7 @@ def export(src: Path, dst: Path, work: Path, cfg: dict, w: int, h: int, src_size
         # aq-mode 3: dồn bit cho vùng tối / trơn (trời, tường) — nguồn Douyin hay bị dải màu ở đó. Không đổi tiêu đề
         # luồng H.264 nên đoạn intro / outro (vtemplate.render_piece) vẫn nối không mã hoá lại được
         "-c:v", "libx264", "-crf", str(crf), "-preset", preset, "-x264-params", "aq-mode=3",
+        *(["-g", str(cfg["gop"])] if cfg.get("gop") else []),          # mở trong dytool Edit: tua từng khung cho nhẹ
         "-c:a", "aac", "-b:a", "192k", "-map_metadata", "-1", "-movflags", "+faststart",
         str(Path(dst).resolve()),
     ]
