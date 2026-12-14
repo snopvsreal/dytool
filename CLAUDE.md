@@ -791,6 +791,8 @@ mại -> tự thu giọng có đồng ý; card 4 GB không train được (thuê
   < 1000px thì 2 thanh. Middleware chạy sau mỗi POST
   phải bỏ qua `/host/` (trình edit hỏi 1,5 s / lần). Service worker của trình edit không được đăng ký ở đây (sẽ chiếm trang dytool).
   `edit_app.busy()` = đang xuất / đổi video / việc giọng -> hỏi lại lúc Thoát, hoãn cập nhật. Không mở qua điện thoại (`remote.Gate`).
+- **Khung bên phải cũng dùng được ở trang Edit** (người dùng 2026-12-14): nút + / Hiện bảng bên nổi trên thanh menu của Edit, trình edit thu lại nhường chỗ nhưng
+  không dưới 1024px (hẹp hơn là các bảng của nó bị cắt) -> khung tối thiểu 400px ở đây; cửa sổ < 1424px thì khung đè lên. Vào Edit thì khung tự ẩn.
 - Dự án Edit ở IndexedDB của hồ sơ `data/webview`. Lần đầu mở Edit: `edit_store.move_old` lấy dự án từ cửa sổ riêng cũ
   (`data/edit/webview`, giữ nguyên) qua `edit_app --dump` -> `restore/`; dấu `data/edit/inside.json`. Đã thử với dữ liệu thật: 2 dự án, 5 file, 5 s.
 - `areas.py` = mục ẩn / hiện được: `reup`, `make` (Create); `data/areas.json`, Cài đặt › Chung › Chức năng. Ẩn Reup: ẩn khỏi Trang chủ /

@@ -5355,3 +5355,12 @@ main.home-screen:not(#_), main.ed-page:not(#_) { height: calc(100vh - var(--pg-t
 .rp-done-l li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto auto; gap: 8px; align-items: start; padding: 6px 0 6px 2px; overflow-wrap: anywhere; }
 .rp-done-l .rp-st svg { fill: none; stroke: currentColor; stroke-width: 1.8; }
 .rp-done-l .ok .rp-st { color: var(--ok-text); } .rp-done-l .err .rp-st { color: var(--err); }
+
+/* khung bên phải ở trang Edit: trình edit thu lại nhường chỗ; nút + / Hiện bảng bên vẫn bấm được dù thanh trên đã nhường cho thanh menu của Edit */
+html.dy-pane-on:not(.dy-pane-over):not(.dy-pane-max) main.ed-page:not(#_) { margin-right: var(--pane-w, 560px); }
+html.dy-edit-bar .topbar :is(.tb-new, .tb-pane) { visibility: visible; pointer-events: auto; }
+html.dy-edit-bar .topbar .tb-pane:not(#_) { top: calc((var(--pg-tb, 48px) - 30px) / 2); }
+html.dy-pm-on .app:has(main.ed-page) > nav.side:not(#_) { z-index: 5000; }   /* biểu tượng dytool không nằm dưới lớp mờ */
+/* hộp video trong khung rất hẹp (cạnh trình edit): nút Mở trong Edit thành 1 hàng riêng, nút chính nhỏ chữ, bỏ phím tắt */
+@container (max-width: 185px) { dialog.vview .vv-tools:not(#_) { flex-wrap: wrap; } dialog.vview .vv-tools > .vv-studio:not(#_):not(#_) { flex: 1 0 100%; } dialog.vview .vv-tools > .btn.sm:not(#_) { flex: 1; } }
+@container (max-width: 230px) { .rv-actions .btn.primary:not(#_) { padding: 0 8px; font-size: 13px; } .rv-actions .btn.primary kbd { display: none; } }

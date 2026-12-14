@@ -16,6 +16,7 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 - ✨ **Edit nằm ngay trong dytool**: không còn mở cửa sổ riêng. Sang trang khác thì dự án và video đang xuất vẫn chạy tiếp. Dự án cũ tự chuyển vào lần đầu mở Edit.
 - 🎨 **Mỗi chức năng một menu riêng**: Reup và Create chỉ hiện mục của mình, cùng nhóm Dùng chung (Giọng nói, Tài khoản, Trình duyệt). Edit chỉ còn biểu tượng dytool ở góc và thanh menu riêng trên cùng. Bấm biểu tượng để về Trang chủ.
 - ✨ **Thanh trạng thái dưới đáy, chung cho cả app**: ghi rõ Reup, Create, Edit, Giọng nói đang làm gì, tới đâu, mất bao lâu. Bấm vào để xem từng bước hoặc dừng việc. Công tắc Chạy tự động chuyển vào menu Reup.
+- ✨ Mở tab bên phải ngay trong Edit: trình duyệt, nhật ký, cài đặt kênh nằm cạnh dự án đang dựng.
 - 🎨 Edit cùng kiểu với phần còn lại: cột công cụ, màn bắt đầu, thanh trạng thái.
 - 🛠️ Phần trăm lúc xuất video trong Edit luôn hiện 100% ở danh sách việc nền.
 - ✨ **Ẩn mục không dùng** ở Cài đặt › Chung › Chức năng. Ẩn Reup thì lời nhắc Douyin, Chạy tự động cũng ẩn theo; kênh và video vẫn giữ nguyên.

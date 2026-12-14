@@ -509,10 +509,12 @@
       }
       if (seen !== s) { ro?.disconnect(); seen = s; (ro = new ResizeObserver(place)).observe(s); }
       const r = s.getBoundingClientRect(), one = r.width >= 1000 && !root.classList.contains('dy-pane-over');      // hẹp quá thì 2 thanh như thường
-      const top = one ? 0 : r.top, c = document.querySelector('.dy-corner')?.getBoundingClientRect(), w = document.querySelector('.winctl')?.getBoundingClientRect();
+      const top = one ? 0 : r.top, c = document.querySelector('.dy-corner')?.getBoundingClientRect(), w = document.querySelector('.winctl')?.getBoundingClientRect(),
+        btn = ['tb-new', 'tb-pane'].map((id) => document.getElementById(id)?.getBoundingClientRect()).filter((b) => b?.width).map((b) => b.left - 4);
       root.classList.toggle('dy-edit-bar', one);
-      Object.assign(fr.style, { left: r.left + 'px', top: top + 'px', width: r.width + 'px', height: r.bottom - top + 'px', visibility: 'visible' });
-      box = { x: r.left, y: top, l: Math.max(0, (c?.right || 0) - r.left) + 8, r: w?.width ? Math.max(0, r.right - w.left) : 0, h: one ? r.top : 0 };
+      Object.assign(fr.style, { left: r.left + 'px', top: top + 'px', width: r.width + 'px', height: r.bottom - top + 'px',
+        visibility: root.classList.contains('dy-pane-max') && root.classList.contains('dy-pane-on') ? 'hidden' : 'visible' });
+      box = { x: r.left, y: top, l: Math.max(0, (c?.right || 0) - r.left) + 8, r: Math.max(0, r.right - Math.min(w?.width ? w.left : Infinity, ...btn)), h: one ? r.top : 0 };
       tell(); drag();
     };
     ['htmx:afterSettle', 'htmx:historyRestore', 'DOMContentLoaded'].forEach(n => document.addEventListener(n, place));
@@ -586,18 +588,18 @@
     // Kéo mép trái khung = đổi độ rộng (nhớ localStorage dy-pane-w). Vùng trang còn lại < PANE_MIN_PAGE -> khung đè lên
     // trang như hộp nổi cũ (lớp mờ, khoá Tab). Chỉ 1 khung 1 lúc: mở khung khác thì khung cũ đóng.
     const PANE = 'dialog.vview, dialog.chset, dialog.runpop, dialog.bview';     // + Chạy tự động, Nhật ký (logpop, chlogpop), Cập nhật (updpop)
-    const PANE_MIN_PAGE = 420, html = document.documentElement;
+    const html = document.documentElement, minPage = () => html.classList.contains('dy-edit') ? 1024 : 420;      // trình edit hẹp hơn 1024px thì các bảng của nó bị cắt
     const pgW = () => { const c = document.querySelector('.content'); return c ? c.clientWidth : innerWidth; };
     // MỌI tab của khung dùng CHUNG 1 độ rộng (người dùng 2026-12-07: chuyển tab giữa trình duyệt / video / Cài đặt kênh
     // mà khung đổi rộng hẹp = "không đồng nhất"; bản trước nhớ riêng từng loại). Nhấp đúp vạch kéo = rộng ~70 % / mặc định
     const wKey = () => 'dy-pane-w-all';
     // tối thiểu = của tab cần rộng nhất (hộp video, Cài đặt kênh ≥ 600px) — không đủ chỗ cạnh trang -> khung đè lên trang
-    const minW = () => 600;
+    const minW = () => html.classList.contains('dy-edit') ? 400 : 600;
     const paneW = () => {
       let w = 0; try { w = +localStorage.getItem(wKey()) || 0; } catch (e) {}
       const page = pgW(), mn = minW();
       if (!w) w = Math.round(page * 0.44);
-      return Math.max(mn, Math.min(w, page - 360, 1100));
+      return Math.max(mn, Math.min(w, page - (html.classList.contains('dy-edit') ? 1024 : 360), 1100));
     };
     // HÀNG TAB đầu khung (người dùng 2026-12-07: "các tab ngang ở bên phải giao diện Claude"): mỗi hộp mở thành khung
     // là 1 tab; mở hộp khác thì hộp cũ thành tab nền (dy-pane-bg: vẫn [open], ẩn) thay vì đóng; bấm tab = chuyển, × = đóng.
@@ -993,7 +995,7 @@
       // KHÔNG tự thu / mở menu trái khi mở / đóng khung (soát UX 2026-12-07: mở 1 video mà cả màn hình xô, mục menu đổi
       // chỗ, đóng lại giật lần nữa) — menu giữ đúng lựa chọn của người dùng; thiếu chỗ thì khung đè lên trang
       if (!p) { html.classList.remove('dy-pane-over', 'dy-pane-max', 'dy-pane-narrow'); renderTabs(); syncCtl(); return; }
-      const max = isMax(), w = max ? pgW() : paneW(), over = !max && pgW() - w < PANE_MIN_PAGE;
+      const max = isMax(), w = max ? pgW() : paneW(), over = !max && pgW() - w < minPage();
       // MỞ RỘNG (người dùng 2026-12-07: "mở rộng thì thanh tab cũng nằm trên giống Claude"): khung phủ hết vùng trang,
       // hàng tab VẪN ở thanh trên cùng (thay chỗ thanh trên); việc đang làm ở thanh dưới đáy
       if (max) maxLeft();
