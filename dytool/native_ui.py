@@ -24,11 +24,12 @@ from . import native_pane as np
 
 CREATE, DESTROY, SHOW, HIDE = 0x8000, 0x8001, 0x8002, 0x8003
 WM_DO = 0x8000 + 7
-WS_EX_TRANSPARENT = 0x20
+WS_EX_TRANSPARENT, WS_EX_TOPMOST = 0x20, 0x8
 
 _q: "queue.Queue[tuple]" = queue.Queue()
 _todo: "queue.Queue" = queue.Queue()            # việc phải làm ở luồng hook (gắn / gỡ hook)
 _lock = threading.Lock()
+_native_menu = [0.0]                              # tới lúc này thì menu chuột phải gốc được hiện (mục "Menu đầy đủ")
 _hook = {"tid": 0, "launch": 0, "all": None}
 _pids: dict[int, list] = {}                      # tiến trình nhân -> hook đã gắn
 _bubbles: dict[int, dict] = {}                   # cửa sổ hộp đang giấu -> {"main": cửa sổ trang, "btn": [nút], "kind"}
@@ -131,6 +132,11 @@ def _event(e: int, h: int, obj: int) -> None:
     if e == SHOW and h not in _bubbles and _pane(owner):
         if ex & WS_EX_TRANSPARENT:
             _q.put(("fly", h))                  # hình bay lúc tải file xuống, vẽ lên thanh của dytool
+        elif ex & WS_EX_TOPMOST:                # menu chuột phải (danh sách xổ xuống của trang không có dấu này)
+            if _ui["ok"] and time.monotonic() > _native_menu[0]:
+                _conceal(h)
+                _bubbles[h] = {"main": owner, "btn": [], "kind": "menu", "at": time.monotonic()}
+                _q.put(("menu", h))
         elif u.GetWindowTextLengthW(h) and _ui["ok"]:
             _conceal(h)
             _bubbles[h] = {"main": owner, "btn": [], "kind": "", "at": time.monotonic()}
@@ -290,6 +296,29 @@ def _pop(h: int) -> None:
     _tell(b["main"], t="ask", id=h, on=True, title=vi(txt[0]), lines=[vi(x) for x in txt[1:]], btn=[vi(n) for _e, n in btn])
 
 
+def _menu(h: int) -> None:
+    b, u = _bubbles.get(h), np._api()[0]
+    if not b:
+        return
+    p = _pane(b["main"])
+    ok = p and _ui["AE"].FromHandle(_ui["ptr"](h)).FindFirst(_ui["scope"].Children, _ui["cond"]("MenuHostRootView"))
+    if ok:
+        at, r, w = W.POINT(), np._rect(h), p.want
+        u.GetCursorPos(ctypes.byref(at))
+        x, y = (at.x, at.y) if r[0] - 4 <= at.x <= r[2] + 4 and r[1] - 4 <= at.y <= r[3] + 4 else (r[0] + 24, r[1] + 12)    # mở bằng phím Menu
+        wl, wt, *_ = np._rect(p.hwnd)
+        ok = w and p.tell({"t": "_menu", "h": h, "x": x - wl - p._inset[0], "y": y - wt - p._inset[1], "w": w["w"], "hh": w["h"]})
+    if not ok:
+        _show(h)
+        return
+    threading.Timer(1.5, lambda: _q.put(("show", h))).start()       # khung không trả lời -> đừng để kẹt menu vô hình
+
+
+def _show(h: int) -> None:
+    if _bubbles.pop(h, None):
+        _reveal(h)
+
+
 def _gone(h: int) -> None:
     b = _bubbles.pop(h, None)
     if b and b["kind"] == "ask":
@@ -337,7 +366,7 @@ def _ui_run() -> None:
     except Exception as x:      # noqa: BLE001 — thiếu thành phần của Windows: hộp gốc hiện như cũ
         print("native_ui: không dùng được UI Automation, giữ hộp gốc:", x, flush=True)
         return
-    do = {"pop": _pop, "gone": _gone, "answer": _answer, "fly": _fly, "look": _look}
+    do = {"pop": _pop, "gone": _gone, "answer": _answer, "fly": _fly, "menu": _menu, "show": _show, "look": _look}
     while True:
         try:
             k, *a = _q.get(timeout=0.15 if _live else None)
@@ -351,7 +380,7 @@ def _ui_run() -> None:
                 continue
             _live[a[0]] = {"rect": None}
             k, a = "look", a[:1]
-        if not _safe(do[k], *a) and k == "pop":
+        if not _safe(do[k], *a) and k in ("pop", "menu"):
             _bubbles.pop(a[0], None)
             _safe(_reveal, a[0])                    # đọc lỗi -> trả hộp gốc, không để người dùng kẹt với hộp vô hình
 
@@ -370,6 +399,15 @@ def _safe(fn, *a) -> bool:
 def dialog(hwnd: int, on: bool) -> None:
     if hwnd:
         _q.put(("dialog", hwnd, on))
+
+
+def show(menu: int) -> None:
+    """Trả menu gốc ra (chỗ bấm không đọc được)."""
+    _q.put(("show", menu))
+
+
+def native_menu_next() -> None:
+    _native_menu[0] = time.monotonic() + 1.5
 
 
 def answer(bubble: int, i: int) -> None:

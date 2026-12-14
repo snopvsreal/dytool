@@ -5412,3 +5412,12 @@ html.dy-pm-on .app:has(main.ed-page) > nav.side:not(#_) { z-index: 5000; }   /* 
 .dld-b { grid-column: 1 / -1; height: 2px; margin-top: 6px; background: var(--line); }
 .dld-b[hidden] { display: none; }
 .dld-b i { display: block; height: 100%; background: var(--primary); transform-origin: left; }
+/* menu chuột phải của trang web trong khung (page_menu.py) */
+#bv-ctx { position: fixed; box-sizing: border-box; min-width: 232px; max-width: 360px; padding: 4px 0; background: var(--surface); border: 1px solid var(--line);
+  outline: none; display: flex; flex-direction: column; }
+#bv-ctx .dpm-i { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 30px; padding: 4px 14px; border: 0; background: none;
+  color: var(--t1); font: inherit; font-size: 13px; text-align: left; cursor: pointer; white-space: nowrap; }
+#bv-ctx .dpm-i:focus { background: var(--hover); outline: none; }
+#bv-ctx .dpm-i:disabled { color: var(--t3); cursor: default; opacity: .6; }
+#bv-ctx kbd:not(#_) { font: inherit; font-size: 12px; color: var(--t3); border: 0; background: none; box-shadow: none; padding: 0; margin: 0; min-width: 0; }
+#bv-ctx .dpm-sep { height: 1px; margin: 4px 0; background: var(--line); }

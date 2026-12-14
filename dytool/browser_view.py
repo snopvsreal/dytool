@@ -27,7 +27,7 @@ import time
 import urllib.parse
 import urllib.request
 
-from . import browsers, native_pane, native_ui, page_find, passkey
+from . import browsers, native_pane, native_ui, page_find, page_menu, passkey
 from .browsers import BrowserError
 
 _viewers: dict[str, int] = {}
@@ -310,10 +310,54 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False, nativ
                     return False
                 pane, st["win"] = e["pane"], w["windowId"]
                 pane.keys[me] = lambda k: loop.call_soon_threadsafe(lambda: asyncio.ensure_future(say(t="key", k=k)))
-                pane.says[me] = lambda m: loop.call_soon_threadsafe(lambda: asyncio.ensure_future(say(**m)))
+                pane.says[me] = lambda m: loop.call_soon_threadsafe(lambda: asyncio.ensure_future(on_menu(m) if m["t"] == "_menu" else say(**m)))
                 pane.place(me, st["want"])
                 await say(t="native", on=True)
                 return True
+
+            async def on_menu(m: dict):
+                """Menu chuột phải gốc vừa mở (đang giấu) -> xem chỗ bấm là gì rồi báo khung vẽ menu dytool."""
+                try:
+                    v = await page_menu.hit(cdp, st["sid"], m["x"] / m["w"], m["y"] / m["hh"])
+                except Exception:       # noqa: BLE001 — trang đang chuyển / trang của nhân
+                    v = {"cross": True}
+                if v.get("cross") or not pane:
+                    native_ui.show(m["h"])
+                    return
+                st["at"] = v.pop("at", None)
+                await asyncio.to_thread(native_pane.focus_host)     # dytool lên trước thì menu gốc tự đóng
+                await say(t="ctx", x=m["x"], y=m["y"], **v)
+
+            async def menu_do(act: str, url: str, sid: str):
+                """Mục người dùng chọn trong menu chuột phải."""
+                if act in page_menu.KEYS or act == "native":
+                    pane.focus()
+                    for _ in range(25):
+                        await asyncio.sleep(0.02)
+                        if native_pane._api()[0].GetForegroundWindow() == pane.hwnd:
+                            break
+                    if act != "native":
+                        page_menu.press(pane.hwnd, act)
+                    elif st.get("at"):
+                        native_ui.native_menu_next()
+                        at = {"x": st["at"][0], "y": st["at"][1], "button": "right", "clickCount": 1}
+                        for k in ("mousePressed", "mouseReleased"):
+                            await cdp.send("Input.dispatchMouseEvent", {"type": k, **at}, sid=sid)
+                    return
+                try:
+                    data, mime = await page_menu.image(cdp, sid, url)
+                    if act == "img-copy":
+                        await asyncio.to_thread(page_menu.copy_image, data)
+                        await say(t="toast", msg="Đã chép ảnh", ok=True)
+                    elif act == "img-save":
+                        path = await asyncio.to_thread(page_menu.save_image, data, mime, url)
+                        guid = f"img{time.time_ns()}"
+                        d = _dls.setdefault(pid, {})[guid] = {"id": guid, "name": os.path.basename(path), "got": len(data), "total": len(data),
+                                                              "state": "completed", "path": path}
+                        await say(t="dl", d=d)
+                except Exception as e:      # noqa: BLE001
+                    print("Menu ảnh:", e, flush=True)
+                    await say(t="toast", msg="Không lấy được ảnh này")
 
             async def resize():
                 if not st["tid"]:
@@ -626,6 +670,11 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False, nativ
                                 await say(t="toast", msg=err)
                         continue
                     if not sid:
+                        continue
+                    if t == "ctx":
+                        if pane:
+                            asyncio.create_task(menu_do(str(m.get("act") or ""), str(m.get("url") or ""), sid)).add_done_callback(
+                                lambda t: t.cancelled() or t.exception())
                         continue
                     if t == "dialog":
                         await cdp.send("Page.handleJavaScriptDialog", {"accept": bool(m.get("ok")), "promptText": str(m.get("text") or "")[:20000]}, sid=sid)

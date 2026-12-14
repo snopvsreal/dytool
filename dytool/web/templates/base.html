@@ -1282,8 +1282,9 @@
       attributeFilter: ['class', 'style', 'hidden', 'open'] });
     setInterval(() => { if (anyNat() && !document.hidden) natSync(); }, 600);
     // bấm vào trang của trình duyệt thật: trang dytool không nhận được cú bấm, chỉ mất tiêu điểm -> đóng menu đang mở như bấm ra ngoài
-    addEventListener('blur', () => { const s = active(); if (!s || !s.nat) return;
-      ['pointerdown', 'mousedown', 'click'].forEach(n => s.scr.dispatchEvent(new MouseEvent(n, { bubbles: true, cancelable: true }))); });
+    // chờ 1 nhịp: lúc máy chủ đưa con trỏ về dytool, Windows báo mất tiêu điểm rồi có lại ngay
+    const outside = (s) => { if (s === active() && s.nat) ['pointerdown', 'mousedown', 'click'].forEach(n => s.scr.dispatchEvent(new MouseEvent(n, { bubbles: true, cancelable: true }))); };
+    addEventListener('blur', () => setTimeout(() => { const s = active(); if (s && !document.hasFocus()) outside(s); }, 60));
     const sizeOf = (s) => { const r = s.scr.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; };
     const connect = (s, url) => {
       setMsg(s, 'Đang mở hồ sơ ' + (s.name || '') + '…');
@@ -1319,7 +1320,9 @@
         else if (m.t === 'dialog') dlgCard(s, m);
         else if (m.t === 'dialog-at') { s.dlgAt = m; dlgPlace(s); }
         else if (m.t === 'dl') dlGot(s, m);
-        else if (m.t === 'toast') window.__dyToast?.(m.msg);
+        else if (m.t === 'ctx') ctxMenu(s, m);
+        else if (m.t === 'front') outside(s);
+        else if (m.t === 'toast') window.__dyToast?.(m.msg, m.ok);
         else if (m.t === 'native') { s.nat = m.on; s.natSig = ''; s.el.classList.toggle('nat', m.on); natSoon(); }
         else if (m.t === 'status') { setMsg(s, m.msg); natSoon(); }
         else if (m.t === 'error') setMsg(s, m.msg, true);
@@ -1389,6 +1392,47 @@
       e.hidden = false; dlgPlace(s);
       if (inp) { send(s, { t: 'host' }); setTimeout(() => { inp.focus(); inp.select(); }, 150); } else if (!s.nat) f.firstChild.focus();
     };
+    // MENU CHUỘT PHẢI (page_menu.py): menu gốc mở ra là bị giấu, máy chủ báo chỗ bấm là liên kết / ảnh / chữ / ô nhập
+    const ctxShut = () => { const e = document.getElementById('bv-ctx'); if (!e) return false; e.remove(); natSoon(); return true; };
+    const ctxMenu = (s, m) => {
+      ctxShut(); if (active() !== s) return;
+      const go = (act, url) => () => send(s, { t: 'ctx', act, url }), tab = (u) => () => open(s.pid, s.name, u, false, true);
+      const copy = (t) => () => navigator.clipboard?.writeText(t).then(() => window.__dyToast?.('Đã chép', true)), web = /^https?:/i;
+      const q = m.sel.replace(/\s+/g, ' ').trim(), L = [];
+      if (m.link) { if (web.test(m.link)) L.push(['Mở ở tab mới', tab(m.link)]); L.push(['Chép địa chỉ liên kết', copy(m.link.replace(/^mailto:/i, ''))], null); }
+      if (m.img) { const v = m.kind === 'video', n = v ? 'video' : 'ảnh';
+        if (web.test(m.img)) L.push(['Mở ' + n + ' ở tab mới', tab(m.img)]);
+        if (!v) L.push(['Lưu ảnh', go('img-save', m.img)], ['Chép ảnh', go('img-copy', m.img)]);
+        if (web.test(m.img)) L.push(['Chép địa chỉ ' + n, copy(m.img)]); L.push(null); }
+      if (m.edit) L.push(['Hoàn tác', go('undo'), 'Ctrl+Z'], null, ['Cắt', go('cut'), 'Ctrl+X', !m.sel], ['Chép', go('copy'), 'Ctrl+C', !m.sel], ['Dán', go('paste'), 'Ctrl+V'], ['Dán chữ thường', go('plain'), 'Ctrl+Shift+V'], ['Chọn tất cả', go('all'), 'Ctrl+A'], null);
+      else if (q) L.push(['Chép', go('copy'), 'Ctrl+C']);
+      if (q) L.push(['Tìm “' + (q.length > 24 ? q.slice(0, 24) + '…' : q) + '” trên Google', tab('https://www.google.com/search?q=' + encodeURIComponent(q.slice(0, 300)))], null);
+      if (!m.link && !m.img && !m.edit && !q) L.push(['Quay lại', () => send(s, { t: 'back' }), 'Alt+←', !s.back], ['Tới', () => send(s, { t: 'fwd' }), 'Alt+→', !s.fwd], ['Tải lại', () => send(s, { t: 'reload' }), 'Ctrl+R'], null,
+        ['Tìm trong trang', () => findOpen(s), 'Ctrl+F'], ['Chép địa chỉ trang', copy(m.page)], ['Lưu trang…', go('save'), 'Ctrl+S'], ['In…', go('print'), 'Ctrl+P'], null);
+      L.push(['Menu đầy đủ', go('native')]);
+      const e = document.createElement('div'); e.id = 'bv-ctx'; e.setAttribute('role', 'menu'); e.setAttribute('aria-label', 'Menu chuột phải');
+      L.forEach(it => {
+        if (!it) { const h = document.createElement('div'); h.className = 'dpm-sep'; h.setAttribute('role', 'separator'); e.append(h); return; }
+        const b = btn(it[0], 'dpm-i', () => { ctxShut(); it[1](); if (document.activeElement === document.body) takeFocus(s); }); b.setAttribute('role', 'menuitem'); b.disabled = !!it[3];
+        if (it[2]) { const k = document.createElement('kbd'); k.textContent = it[2]; b.append(k); }
+        b.addEventListener('pointermove', () => b.focus({ preventScroll: true })); e.append(b); });
+      e.addEventListener('contextmenu', (ev) => ev.preventDefault());
+      document.body.append(e);
+      const r = s.scr.getBoundingClientRect(), k = devicePixelRatio, x = r.left + m.x / k, y = r.top + m.y / k;
+      e.style.left = Math.max(4, Math.min(x, innerWidth - e.offsetWidth - 4)) + 'px';
+      e.style.top = Math.max(4, y + e.offsetHeight > innerHeight - 4 ? y - e.offsetHeight : y) + 'px';
+      e.style.zIndex = String(Math.max(60, +(dlg()?.style.zIndex || 0) + 1));
+      e.tabIndex = -1; e.focus({ preventScroll: true }); natSoon();
+    };
+    document.addEventListener('pointerdown', (e) => { if (!e.target.closest?.('#bv-ctx')) ctxShut(); }, true);
+    document.addEventListener('keydown', (e) => {
+      const m = document.getElementById('bv-ctx'); if (!m) return;
+      const L = [...m.querySelectorAll('.dpm-i:not(:disabled)')], i = L.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') L[(i < 0 ? (e.key === 'ArrowDown' ? 0 : L.length - 1) : i + (e.key === 'ArrowDown' ? 1 : L.length - 1)) % L.length].focus();
+      else if (e.key === 'Escape' || e.key === 'Tab') { ctxShut(); const s = active(); if (s) takeFocus(s); }
+      else return;
+      e.preventDefault(); e.stopPropagation();
+    }, true);
     // TẢI XUỐNG: nút ở thanh địa chỉ + danh sách file của lần mở này
     const DL = {};                       // pid -> { mã -> file }
     const mb = (n) => n >= 1073741824 ? (n / 1073741824).toFixed(1).replace('.', ',') + ' GB' : n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : n + ' byte';

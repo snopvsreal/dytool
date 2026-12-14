@@ -662,7 +662,10 @@ mại -> tự thu giọng có đồng ý; card 4 GB không train được (thuê
   (`dialog-at`). Tìm = `page_find.py` tự tìm trong thế giới riêng của CDP (CHỈ chạy lúc người dùng mở tìm; trang tự có tìm như Google
   Docs / PDF thì `leave_to_page` nhả Ctrl+F). Tải xuống = `Browser.setDownloadBehavior default + eventsEnabled`, nút `.dpa-dl` + `#dy-dl`.
   Nút taskbar nháy: `native_ui._event` đặt TOOLWINDOW ngay lúc cửa sổ được tạo. Trong hộp đừng dùng `data-act` (trùng nút mở Hoạt động).
-  Còn của nhân: menu chuột phải, ô chọn, hộp in, hộp chọn file của Windows, hộp đăng nhập HTTP.
+  **Menu chuột phải** (`page_menu.py`, `#bv-ctx`): menu gốc = cửa sổ con có WS_EX_TOPMOST -> giấu, `HIT` xem chỗ bấm (liên kết / ảnh / chữ / ô
+  nhập), `focus_host` làm menu gốc tự đóng; Cắt / Chép / Dán / In = bấm phím thật vào trang (`press`); "Menu đầy đủ" hoặc khung nhúng khác
+  nguồn = hiện menu gốc. Bấm vào trang = tin `front` đóng mọi menu dytool (sự kiện blur của WebView2 không đáng tin).
+  Còn của nhân: ô chọn, hộp in, hộp chọn file của Windows, hộp đăng nhập HTTP.
   Thử bằng CDP trần khi cần sự kiện `blur` (Playwright giả lập luôn có tiêu điểm). **`classList.remove` / `add` trên `<html>` khi
   không đổi gì VẪN báo cho MutationObserver** -> hàm do observer gọi phải dùng `toggle(tên, đúng/sai)` (đã gây vòng lặp 1.400 lần / giây).
 - **Cài đặt hồ sơ trình duyệt = tab khung bên phải** (người dùng 2026-12-08: "setting hồ sơ trình duyệt vẫn không mở tab"):

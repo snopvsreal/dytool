@@ -155,10 +155,14 @@ def _front() -> "Pane | None":
 def _keys_run() -> None:
     u, _ = _api()
     _keys["tid"] = ctypes.windll.kernel32.GetCurrentThreadId()
+    was = [None]            # cửa sổ trình duyệt đang ở trước
     on = [None]             # None = không giữ phím nào; True / False = đang giữ, có / không kèm phím tìm
 
     def sync():
         p = _front()
+        if p and p is not was[0]:
+            p.tell({"t": "front"})          # người dùng vừa bấm vào trang -> khung đóng menu đang mở
+        was[0] = p
         want = (p.top() not in p.nofind) if p else None
         if want == on[0]:
             return
@@ -296,13 +300,16 @@ class Pane:
                 self.keys[tab](name)
                 return
 
-    def tell(self, m: dict, every: bool = False) -> None:
-        """Tin cho tab đang xem (every: mọi tab chung cửa sổ, vd. hộp đã đóng)."""
+    def tell(self, m: dict, every: bool = False) -> bool:
+        """Tin cho tab đang xem (every: mọi tab chung cửa sổ, vd. hộp đã đóng). False = không có tab nào nhận."""
+        sent = False
         for tab, w in reversed(list(self.wants.items())):
             if (every or w["show"]) and tab in self.says:
                 self.says[tab](m)
+                sent = True
                 if not every:
-                    return
+                    break
+        return sent
 
     def focus(self) -> None:
         self._focus = True
