@@ -1,12 +1,7 @@
-{# Hộp Cập nhật (#updpop, base.html): mỗi thành phần 1 dòng (updates.status). Tự làm mới 2 s khi đang tải / cài, 60 s lúc bình thường #}
+{# Khung Hoạt động › Cập nhật: mỗi thành phần 1 dòng (updates.status). Tự làm mới 2 s khi đang tải / cài, 60 s lúc bình thường #}
 <section id="upd" hx-get="/partials/updates" hx-trigger="every {{ '2s' if busy else '60s' }} [!document.hidden]"
          hx-swap="outerHTML">
-  <div class="head upd-head">
-    <div><h2 id="upd-title">Cập nhật</h2>
-      <p class="sub">{% if beta %}App beta không tự cập nhật
-        {% elif checked_at %}Kiểm tra lúc {{ vnt(checked_at, '%H:%M') }}{% if n_new %} · {{ n_new }} bản mới{% endif %}
-        {% else %}Đang kiểm tra…{% endif %}</p></div>
-    <div class="spacer"></div>
+  <div class="act-bar"><span class="sp-state" id="upd-title">{% if beta %}Bản beta không tự cập nhật{% elif checked_at %}{{ n_new ~ ' bản mới · k' if n_new else 'K' }}iểm tra lúc {{ vnt(checked_at, '%H:%M') }}{% else %}Đang kiểm tra…{% endif %}</span><span class="spacer"></span>
     <button class="btn" hx-post="/updates/check" hx-target="#upd" hx-swap="outerHTML" hx-disabled-elt="this"
             {% if beta %}disabled{% endif %}>Kiểm tra lại</button>
     {% if n_new and not beta %}
@@ -15,58 +10,35 @@
             hx-confirm="Cập nhật {{ n_new }} thành phần có bản mới?{% if rows|selectattr('key', 'equalto', 'dytool')|selectattr('has_update')|list %} dytool cập nhật sau cùng: app sẽ đóng rồi tự mở lại.{% endif %}"
             data-confirm-ok="Cập nhật">{% if all_busy %}Đang cập nhật…{% else %}Cập nhật tất cả ({{ n_new }}){% endif %}</button>
     {% endif %}
-    <button type="button" class="btn icon ghost" data-upd-close aria-label="Đóng" title="Đóng (Esc)">
-      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
   </div>
 
-  {% if msg %}<div class="upd-msg" role="alert">{{ msg }}</div>{% endif %}
-  {% if check_error %}<div class="upd-msg muted">Không hỏi được bản mới: {{ check_error[:200] }}</div>{% endif %}
+  {% if msg %}<div class="act-msg upd-msg" role="alert">{{ msg }}</div>{% endif %}
+  {% if check_error %}<div class="act-msg upd-msg muted">Không hỏi được bản mới: {{ check_error[:200] }}</div>{% endif %}
   {% if last and last.version %}
-    {% if last.ok %}<div class="upd-msg ok">Đã cập nhật dytool {{ last.from }} → {{ last.version }}</div>
-    {% else %}<div class="upd-msg err" role="alert">Cập nhật dytool lên {{ last.version }} không thành công ({{ last.text }}) — đang dùng lại bản {{ last.from }}. Nhật ký: data\updates\apply.log</div>{% endif %}
+    {% if last.ok %}<div class="act-msg upd-msg ok">Đã cập nhật dytool {{ last.from }} → {{ last.version }}</div>
+    {% else %}<div class="act-msg upd-msg err" role="alert">Cập nhật dytool lên {{ last.version }} không thành công ({{ last.text }}) — đang dùng lại bản {{ last.from }}. Nhật ký: data\updates\apply.log</div>{% endif %}
   {% endif %}
 
-  <div class="card table-card">
-  <table class="upd-list">
-    <tr><th>Thành phần</th><th style="width:22%">Đang dùng</th><th style="width:22%">Mới nhất</th><th style="width:190px"></th></tr>
+  <div class="act-in"><ul class="act-box up-l">
     {% for r in rows %}
     {% set j = r.job %}
     {% set running = j and j.state in ('downloading', 'installing') %}
-    <tr class="{{ 'has-new' if r.has_update else '' }}">
-      <td><b>{{ r.name }}</b> <span class="muted small">{{ r.desc }}</span>
-        {% if r.note and not running %}<div class="small {{ 'muted' if not r.has_update else '' }}">{{ r.note }}</div>{% endif %}
-        {% if running %}
-          <div class="upd-progress" role="status">
-            <span class="small">{{ j.msg }}</span></div>
-        {% elif j and j.state == 'error' %}
-          <div class="small err-text" role="alert">Lỗi: {{ j.msg }}</div>
-        {% elif j and j.state == 'done' %}
-          <div class="small ok-text">{{ j.msg }}</div>
-        {% endif %}
+    <li>
+      <div class="sp-main"><b>{{ r.name }}</b>
+        {% if running %}<span class="sp-sub" role="status">{{ j.msg }}</span>{% if j.pct is not none %}<span class="sp-bar" aria-hidden="true"><span style="width: {{ [j.pct, 2]|max }}%"></span></span>{% endif %}
+        {% elif j and j.state == 'error' %}<span class="sp-sub err-text" role="alert">Lỗi: {{ j.msg }}</span>
+        {% elif j and j.state == 'done' %}<span class="sp-sub ok-text">{{ j.msg }}</span>
+        {% else %}<span class="sp-sub">{{ r.desc }}{% if r.note %} · {{ r.note }}{% endif %}</span>{% endif %}
         {% if r.key == 'dytool' and r.has_update and r.notes %}
-          <details class="upd-notes"><summary class="small">Có gì mới ở bản {{ r.new }}</summary>
-            <pre>{{ r.notes }}</pre></details>
-        {% endif %}
-      </td>
-      <td class="mono small">{{ r.cur or '—' }}</td>
-      <td class="mono small">{% if r.new %}{% if r.page %}<a href="{{ r.page }}" target="_blank" rel="noopener">{{ r.new }}</a>{% else %}{{ r.new }}{% endif %}{% else %}—{% endif %}</td>
-      <td class="cell-end">
-        {% if running %}
-          <span class="pill warn"><span class="dot warn"></span>Đang cập nhật</span>
-        {% elif r.can and not beta %}
-          <button class="btn sm {{ 'primary' if r.has_update else 'ghost' }}" hx-post="/updates/{{ r.key }}"
-                  hx-target="#upd" hx-swap="outerHTML" hx-disabled-elt="this"
-                  {% if r.confirm %}hx-confirm="{{ r.confirm }}" data-confirm-ok="{{ r.action }}"{% endif %}>
-            {%- if r.key == 'dytool' %}Cập nhật lên {{ r.new }}{% if r.size_mb %} · {{ r.size_mb }} MB{% endif %}{% else %}{{ r.action }}{% endif -%}
-          </button>
-        {% elif r.has_update %}
-          <span class="pill warn">Có bản mới</span>
-        {% elif r.cur and r.new %}
-          <span class="pill ok">Mới nhất</span>
-        {% endif %}
-      </td>
-    </tr>
+        <details class="upd-notes"><summary>Có gì mới ở bản {{ r.new }}</summary><pre>{{ r.notes }}</pre></details>{% endif %}</div>
+      <span class="up-v num">{% if r.cur %}<span title="{{ r.cur }}">{{ r.cur }}</span>{% endif %}{% if r.has_update and r.new %}{{ ' → ' if r.cur }}{% if r.page %}<a href="{{ r.page }}" target="_blank" rel="noopener">{{ r.new }}</a>{% else %}<b>{{ r.new }}</b>{% endif %}{% endif %}</span>
+      <span class="up-a">
+        {% if running %}<span class="sp-state">Đang cập nhật</span>
+        {% elif r.can and not beta %}<button class="btn sm {{ 'primary' if r.has_update }}" hx-post="/updates/{{ r.key }}" hx-target="#upd" hx-swap="outerHTML" hx-disabled-elt="this"
+            {% if r.confirm %}hx-confirm="{{ r.confirm }}" data-confirm-ok="{{ r.action }}"{% endif %}>{% if r.key == 'dytool' %}Cập nhật{% if r.size_mb %} · {{ r.size_mb }} MB{% endif %}{% else %}{{ r.action }}{% endif %}</button>
+        {% elif r.has_update %}<span class="sp-state">Có bản mới</span>
+        {% elif r.cur and r.new %}<span class="sp-state">Mới nhất</span>{% endif %}</span>
+    </li>
     {% endfor %}
-  </table>
-  </div>
+  </ul></div>
 </section>

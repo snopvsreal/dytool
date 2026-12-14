@@ -1871,7 +1871,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                 ("Proxy", "/browsers/proxies", "Trang"), ("Cài đặt", "/settings", "Trang"),
                 ("Hướng dẫn sử dụng", "/guide", "Trang"), ("Bắt đầu · thiết lập lần đầu", "/guide#bat-dau", "Trang"),
                 ("Thêm tài khoản / kênh", "/accounts", "Lệnh"), ("Cài / đăng nhập AI (Claude, Codex, Gemini)", "/accounts#ai", "Lệnh"),
-                ("Cập nhật dytool, backend tải, trình duyệt…", "/settings?upd=1", "Lệnh")]
+                ("Cập nhật dytool, douyinDownloader, trình duyệt…", "/settings?upd=1", "Lệnh")]
         cmds = hub + (reup if on["reup"] else []) + (create if on["make"] else []) + both
         items = [{"label": l, "href": h, "kind": k} for l, h, k in cmds if not ql or ql in fold(l)]
         for p in plan.nav_pages(store) if on["reup"] else []:
@@ -1954,11 +1954,20 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         return updates_partial(request, msg=f"{label}: {why}" if why else "")
 
     @app.get("/partials/log", response_class=HTMLResponse)
-    def log_partial(request: Request, page: int = 0):
-        """Nhật ký (khung Hoạt động › Nhật ký: mọi kênh 40 dòng; ?page=<id> = chỉ kênh đó, 100 dòng)."""
-        logs = (store.q("SELECT * FROM logs WHERE page_id=? ORDER BY id DESC LIMIT 100", (page,)) if page
-                else store.q("SELECT * FROM logs ORDER BY id DESC LIMIT 40"))
-        return render(request, "_log.html", logs=logs, full=bool(page))
+    def log_partial(request: Request, page: int = 0, bad: int = 0):
+        """Nhật ký (khung Hoạt động › Nhật ký), 150 dòng mới nhất, gom theo ngày. ?page=<id> = 1 kênh, ?bad=1 = chỉ lỗi + cảnh báo."""
+        from itertools import groupby
+        from . import plan
+        where = " AND ".join(["1"] + (["page_id=?"] if page else []) + (["level IN ('error','warn')"] if bad else []))
+        chs = {p["id"]: p for p in plan.nav_pages(store)}
+        logs = []
+        for r in store.q(f"SELECT * FROM logs WHERE {where} ORDER BY id DESC LIMIT 150", (page,) if page else ()):
+            c = chs.get(r["page_id"])
+            msg = r["msg"].removeprefix(f"[{c['name']}] ") if c else r["msg"]      # tên kênh hiện riêng, không lặp trong câu
+            logs.append({"ts": r["ts"], "level": r["level"], "msg": msg, "ch": c["name"] if c and not page else "", "color": c["color"] if c else ""})
+        today, yest = vn_fmt(time.time(), "%d/%m/%Y"), vn_fmt(time.time() - 86400, "%d/%m/%Y")
+        days = [({today: "Hôm nay", yest: "Hôm qua"}.get(d, d), list(g)) for d, g in groupby(logs, lambda l: vn_fmt(l["ts"], "%d/%m/%Y"))]
+        return render(request, "_log.html", days=days, bad=bool(bad))
 
     @app.get("/partials/progress", response_class=HTMLResponse)
     def progress_partial(request: Request, only: str = ""):
@@ -1966,7 +1975,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         from . import plan
         sc = sys_ctx()
         n = lambda q: store.one(q)["n"]
-        more = {"n_on": n("SELECT COUNT(*) n FROM pages WHERE enabled=1"), "n_review": n("SELECT COUNT(*) n FROM videos WHERE status='review'")} if only else {}
+        more = {"n_on": n("SELECT COUNT(*) n FROM pages WHERE enabled=1"), "n_review": n("SELECT COUNT(*) n FROM videos WHERE status='review'")}
         return render(request, "_sb_pop.html" if only else "_progress.html", only=only, **more, colors={p["name"]: p["color"] for p in plan.nav_pages(store)},
                       upcoming=worker.upcoming(limit=4 if only else 8), backlog=worker.backlog(), now=time.time(), sysst=sc["sys"],
                       **{k: sc[k] for k in ("health", "todo", "douyin", "dy_logging_in", "n_updates")})
@@ -2391,7 +2400,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         import threading
         from ..services import ensure_tdl
         threading.Thread(target=ensure_tdl, args=(cfg, config_path), daemon=True).start()
-        store.log("Đang bật backend tải Douyin (TikTokDownloader)...")
+        store.log("Đang bật douyinDownloader")
         return RedirectResponse("/reup", 303)
 
     # ---------------- Tài khoản & Page ----------------

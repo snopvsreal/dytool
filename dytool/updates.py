@@ -59,7 +59,7 @@ FFMPEG_STALE_DAYS = 30          # BtbN build mỗi ngày -> chỉ báo "có bả
 # thứ tự hiện trên trang; dytool cuối cùng khi "Cập nhật tất cả" (app khởi động lại)
 PARTS = {
     "dytool": {"name": "dytool", "desc": "Ứng dụng chính"},
-    "tdl": {"name": "Backend tải Douyin", "desc": "TikTokDownloader"},
+    "tdl": {"name": "douyinDownloader", "desc": "Tìm và tải video Douyin"},
     "browser": {"name": "Nhân trình duyệt", "desc": "no1tdBrowser"},
     "ffmpeg": {"name": "FFmpeg", "desc": "Xử lý video"},
     "ai-claude": {"name": "Claude CLI", "desc": "AI"},
@@ -534,7 +534,7 @@ def status() -> list[dict]:
             has_update=has, can=bool(new_t) and (has or not known), page=new_t and new_t["page"],
             note=(new_t or {}).get("msg", "") if has else "",
             action="Cập nhật" if has else "Tải lại bản mới nhất",
-            confirm="Backend tải Douyin sẽ tắt vài phút trong lúc cập nhật. Tiếp tục?")
+            confirm="douyinDownloader sẽ tắt vài phút trong lúc cập nhật. Tiếp tục?")
 
     # nhân trình duyệt
     try:
@@ -855,7 +855,7 @@ def _do_tdl(worker) -> None:
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         raise RuntimeError("mã commit lạ")
     z = _download("tdl", f"https://codeload.github.com/{TDL_REPO}/zip/{sha}", "",
-                  UPD_DIR / "tdl.zip", "TikTokDownloader")
+                  UPD_DIR / "tdl.zip", "douyinDownloader")
     with _Hold(worker, wait=120):
         _set("tdl", "installing", "Đang giải nén…")
         new = VENDOR.with_name("TikTokDownloader.new")
@@ -875,7 +875,7 @@ def _do_tdl(worker) -> None:
             (new / "uv.lock").replace(new / "uv.lock.mirror-bak")
         if (VENDOR / "Volume").exists():
             shutil.copytree(VENDOR / "Volume", new / "Volume", dirs_exist_ok=True)
-        _set("tdl", "installing", "Đang tắt backend tải…")
+        _set("tdl", "installing", "Đang tắt douyinDownloader…")
         if services._proc is not None and services._proc.poll() is None:
             try:
                 subprocess.run(["taskkill", "/T", "/F", "/PID", str(services._proc.pid)], capture_output=True, timeout=15)
@@ -896,7 +896,7 @@ def _do_tdl(worker) -> None:
             if venv_moved and (new / ".venv").exists() and not (VENDOR / ".venv").exists():
                 (new / ".venv").replace(VENDOR / ".venv")
             raise
-        _set("tdl", "installing", "Đang cài thư viện của backend tải…")
+        _set("tdl", "installing", "Đang cài thư viện của douyinDownloader…")
         try:
             p = subprocess.run([_uv(), "sync", "--python", "3.12", "--default-index", "https://pypi.org/simple"],
                                cwd=str(VENDOR), env=_uv_env(), capture_output=True, text=True, encoding="utf-8",

@@ -236,10 +236,11 @@
   <div id="runpop-body" class="act-panel" data-act-panel="run" data-rp-body hx-get="/partials/progress" hx-swap="innerHTML"
        hx-trigger="runpop-open, every 2s [!document.hidden && document.getElementById('runpop').open && !this.hidden]"></div>
   <div class="act-panel" data-act-panel="log" hidden>
-    <div class="act-log-bar"><label for="act-log-page">Kênh</label>
-      <select id="act-log-page"><option value="0">Mọi kênh</option>
+    <div class="act-bar"><div class="act-seg" role="group" aria-label="Lọc nhật ký">
+        <button type="button" data-log-bad="0" aria-pressed="true">Tất cả</button><button type="button" data-log-bad="1" aria-pressed="false">Lỗi, cảnh báo</button></div>
+      <select id="act-log-page" aria-label="Kênh"><option value="0">Mọi kênh</option>
         {% for ch in nav_pages %}<option value="{{ ch.id }}">{{ ch.name }}</option>{% endfor %}</select></div>
-    <div class="log" id="act-log"></div>
+    <div id="act-log"></div>
   </div>
   <div class="act-panel" id="updpop-body" data-act-panel="upd" hidden></div>
 </dialog>
@@ -1835,7 +1836,8 @@
     const D = () => document.getElementById('runpop');
     const wait = '<p class="muted" style="padding:20px 22px">Đang tải…</p>';
     const loadLog = () => { const s = document.getElementById('act-log-page');
-      htmx.ajax('GET', '/partials/log?page=' + (s ? s.value : 0), { target: '#act-log', swap: 'innerHTML' }); };
+      const bad = document.querySelector('[data-log-bad="1"]')?.getAttribute('aria-pressed') === 'true' ? 1 : 0;
+      htmx.ajax('GET', '/partials/log?page=' + (s ? s.value : 0) + '&bad=' + bad, { target: '#act-log', swap: 'innerHTML' }); };
     const sel = (tab) => {
       const d = D(); if (!d) return;
       d.querySelectorAll('[data-act-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.actTab === tab ? 'true' : 'false'));
@@ -1854,9 +1856,10 @@
       const shown = d.open && !d.classList.contains('dy-pane-bg') && !document.documentElement.classList.contains('dy-pane-hide');
       if (o.toggle && shown && (d.dataset.tab || 'run') === tab) { d.close(); return; }   // bấm lại icon = đóng
       try { d.showModal(); } catch (_) { /* đang mở */ }
-      sel(tab);
+      sel(tab); if (d.contains(document.activeElement)) d.querySelector('.act-t[aria-selected=true]')?.focus({ focusVisible: false });
     };
     document.addEventListener('click', (e) => {
+      const lb = e.target.closest?.('[data-log-bad]'); if (lb) { document.querySelectorAll('[data-log-bad]').forEach(b => b.setAttribute('aria-pressed', b === lb ? 'true' : 'false')); loadLog(); return; }
       const t = e.target.closest?.('[data-act-tab]'); if (t) { sel(t.dataset.actTab); return; }
       if (e.target.closest?.('[data-act-close], #runpop [data-upd-close]')) { D()?.close(); return; }
       const a = e.target.closest?.('[data-act]'); if (a) { e.preventDefault(); window.__dyAct(a.dataset.act, a.dataset.actPage ? { page: a.dataset.actPage } : { toggle: a.id === window.__dyActBy }); window.__dyActBy = a.id || ''; }
@@ -1979,7 +1982,7 @@
           m.classList.add('vv-loading');
           const ok = () => { m.classList.remove('vv-loading'); vd.removeEventListener('error', bad); };
           const bad = () => { m.classList.remove('vv-loading'); vd.removeEventListener('loadeddata', ok);
-            m.insertAdjacentHTML('beforeend', '<div class="vv-err small muted">Không phát được bản này — video gốc có thể đã bị xoá trên Douyin, hoặc backend tải Douyin chưa chạy.</div>'); };
+            m.insertAdjacentHTML('beforeend', '<div class="vv-err small muted">Không phát được bản này — video gốc có thể đã bị xoá trên Douyin, hoặc douyinDownloader chưa chạy.</div>'); };
           vd.addEventListener('loadeddata', ok, { once: true });
           vd.addEventListener('error', bad, { once: true });
           vd.hidden = false; vd.src = sw.dataset.vvSrc; vd.play().catch(() => {});

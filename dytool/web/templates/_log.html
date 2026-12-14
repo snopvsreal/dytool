@@ -1,3 +1,9 @@
-{% for l in logs %}
-  <div class="{{ l.level }}"><time>{{ vnt(l.ts, '%H:%M %d/%m' if full else '%H:%M:%S') }}</time>{{ l.msg }}</div>
-{% else %}<div class="muted">Chưa có nhật ký.</div>{% endfor %}
+{# Khung Hoạt động › Nhật ký: gom theo ngày, mỗi dòng giờ | kênh | chữ; lỗi đỏ, cảnh báo chấm cam #}
+<div class="act-in">
+{% for day, rows in days %}
+<section class="act-box"><h3 class="lg-day">{{ day }}</h3>
+  <ul class="lg">{% for l in rows %}
+    <li class="{{ l.level }}"><time class="num">{{ vnt(l.ts, '%H:%M') }}</time><span class="lg-m">{% if l.ch %}<span class="sp-chan"><span class="chan-dot" style="background:{{ l.color }}" aria-hidden="true"></span>{{ l.ch }}</span> {% endif %}{{ l.msg }}</span></li>{% endfor %}
+  </ul></section>
+{% else %}<p class="act-none">{{ 'Không có lỗi hay cảnh báo' if bad else 'Chưa có nhật ký' }}</p>{% endfor %}
+</div>

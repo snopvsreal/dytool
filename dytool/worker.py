@@ -420,7 +420,7 @@ class Worker:
             row = self.store.one("SELECT * FROM videos WHERE id=? AND page_id=?", (row["id"], page["id"]))
             if not row or row["status"] != "downloaded":
                 if row and row["status"] == "new":     # backend tải Douyin chưa bật được
-                    self.store.log(f"[{page['name']}] Không tải được {row['id']}: backend tải Douyin chưa chạy "
+                    self.store.log(f"[{page['name']}] Không tải được {row['id']}: douyinDownloader chưa chạy "
                                    f"(xem data/tdl_server.log) — video vẫn ở Tìm thấy", "error", page["id"])
                 return
         if self.store.video_settings(page, row)["dub_enabled"]:
@@ -891,12 +891,12 @@ class Worker:
             return True
         if time.time() < self._tdl_retry_at:      # vừa bật hỏng: chờ hết 10 phút (cả bước tải lẫn quét nguồn)
             return False
-        self.current = "Đang bật backend tải Douyin…"
-        self.store.log("Backend tải Douyin chưa chạy -> tự bật")
+        self.current = "Đang bật douyinDownloader…"
+        self.store.log("douyinDownloader chưa chạy -> tự bật")
         ok = ensure_tdl(self.cfg)
         if not ok:
             self._tdl_retry_at = time.time() + 600     # chờ 10 phút rồi mới thử lại (trước: bật lại liên tục)
-            self.store.log("Không bật được backend tải Douyin (xem data/tdl_server.log) — thử lại sau 10 phút",
+            self.store.log("Không bật được douyinDownloader (xem data/tdl_server.log) — thử lại sau 10 phút",
                            "error")
         return ok
 

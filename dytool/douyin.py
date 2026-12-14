@@ -158,8 +158,8 @@ class DouyinClient:
             r = self.http.post(self.api + path, json=body)
         except httpx.ConnectError as e:
             # worker.py / app.py nhận lỗi này qua chuỗi "Không kết nối được" — đừng đổi cụm đó
-            raise DouyinError("Không kết nối được backend tải Douyin — bấm Tải Douyin ở thanh trạng thái dưới đáy "
-                              f"để bật rồi thử lại ({self.api})") from e
+            raise DouyinError("Không kết nối được douyinDownloader — mở Hoạt động, bấm Bật ở dòng douyinDownloader "
+                              f"rồi thử lại ({self.api})") from e
         if r.status_code != 200:
             raise DouyinError(f"{path}: HTTP {r.status_code} {r.text[:200]}")
         js = r.json()

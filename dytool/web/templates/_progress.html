@@ -1,91 +1,33 @@
-{# Khung Hoạt động › Đang chạy (#runpop, base.html; hỏi lại 2 s / lần khi mở): mỗi app 1 mục, ghi đủ việc đang làm (web/activity.py),
-   cuối là Hệ thống. Nút gửi về closest [data-rp-body] (?where=pop | khoá app). #}
-{% macro dur(s) %}{% if s >= 60 %}{{ (s // 60)|int }} phút {{ (s % 60)|int }}s{% else %}{{ s|int }}s{% endif %}{% endmacro %}
-{% macro can(t) %}{% for c, name in (('pause', 'Tạm dừng'), ('resume', 'Chạy tiếp'), ('retry', 'Thử lại'), ('cancel', 'Dừng')) if c in (t.can or []) %}<button type="button" class="btn sm" id="{{ c }}-{{ t.id }}" data-ed-task="{{ t.id }}" data-ed-do="{{ c }}">{{ name }}</button>{% endfor %}{% endmacro %}
-{% for a in acts %}
-<section class="rp-sec rp-app is-{{ a.state }}" id="act-{{ a.key }}" aria-labelledby="act-h-{{ a.key }}">
-  <div class="rp-sec-h"><h3 id="act-h-{{ a.key }}"><span class="sb-dot" aria-hidden="true"></span>{{ a.name }}</h3>
-    {% if a.key == 'reup' and area_on('reup') %}
-    <button type="button" class="rp-auto" id="rp-auto" role="switch" aria-checked="{{ 'true' if worker.running else 'false' }}" hx-post="/worker/toggle?where=pop"
-            hx-target="closest [data-rp-body]" hx-swap="innerHTML" hx-disabled-elt="this"
-            {% if worker.running %}hx-confirm="Tắt chạy tự động? Việc đang làm vẫn chạy cho xong; sau đó Reup không tự quét, edit, đăng thêm." data-confirm-ok="Tắt tự động"{% endif %}>Chạy tự động<span class="na-sw" aria-hidden="true"></span></button>
-    {% endif %}</div>
-  {% for t in a.tasks %}
-  {% if t.main %}
-  <div class="rp-now">
-    <div class="rp-now-main">
-      <div class="rp-now-title"><span class="spin" aria-hidden="true"></span><b>{{ task.title }}</b>
-        {% if t.page %}<span class="rp-chan"><span class="chan-dot" style="background:{{ colors.get(t.page, 'var(--t3)') }}" aria-hidden="true"></span>{{ t.page }}</span>{% endif %}
-        <span class="small muted num" data-tick="{{ task.elapsed|int }}" data-tick-fmt="long">{{ dur(task.elapsed) }}</span></div>
-      {% if task.video %}<p class="small muted trunc rp-cap">{% if task.caption %}{{ task.caption[:120] }}{% else %}Video {{ task.video }}{% endif %}</p>{% endif %}
-    </div>
-    {% if task.stopping %}<span class="pill warn">Đang dừng…</span>
-    {% elif task.no_return %}<span class="pill" title="Đã bấm đăng trên nền tảng — chờ biết bài đã lên chưa rồi mới dừng được">Đang bấm đăng</span>
-    {% else %}<button type="button" class="btn sm run-stop" hx-post="/worker/cancel?where=pop" hx-target="closest [data-rp-body]" data-confirm-ok="Dừng"
-        hx-swap="innerHTML" hx-disabled-elt="this"
-        hx-confirm="Dừng {{ task.title|lower }}{% if t.page %} ({{ t.page }}){% endif %}? {{ {'edit': 'Video về Đã tải; làm lại thì bước đã xong được dùng lại. ', 'download': 'Video về Tìm thấy, tải lại sau. ', 'upload': 'Video về Chờ duyệt, chưa đăng gì. '}.get(task.kind, '') }}{{ 'Chạy tự động cũng tắt.' if worker.running }}">
-        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9"/></svg>Dừng</button>{% endif %}
-  </div>
-  {# đủ mọi giai đoạn ngay từ đầu (progress.plan): xong ✓ · đang làm · bỏ qua · chưa tới; việc không khai giai đoạn thì liệt kê bước #}
-  <ol class="rp-steps rp-plan">
-    {% for g in (task.stages or task.steps) %}{% set st = g.state or ('run' if g.running else 'done') %}
-    <li class="rp-{{ st }}">
-      <span class="rp-st">{% if st == 'run' %}<span class="spin" aria-label="Đang chạy"></span>
-        {% elif st == 'done' %}<svg viewBox="0 0 16 16" width="14" height="14" aria-label="Xong"><path d="m3.5 8.5 3 3 6-7"/></svg>
-        {% elif st == 'skip' %}<svg viewBox="0 0 16 16" width="14" height="14" aria-label="Bỏ qua"><path d="M4 8h8"/></svg>
-        {% else %}<span class="rp-todo-dot" aria-label="Chưa tới"></span>{% endif %}</span>
-      <span class="rp-step-name">{{ g.name }}{% if st == 'run' and (g.cur or task.detail) %}<span class="small muted">{{ g.cur }}{% if g.cur and task.detail %} · {% endif %}{{ task.detail }}</span>{% elif st == 'skip' %}<span class="small muted">bỏ qua</span>{% endif %}</span>
-      <span class="small muted num" {% if st == 'run' %}data-tick="{{ g.secs|int }}" data-tick-fmt="long"{% endif %}>{% if st in ('run', 'done') %}{{ dur(g.secs) }}{% endif %}</span>
-    </li>
-    {% endfor %}
-  </ol>
-  {% else %}
-  <div class="rp-bgt{{ ' wait' if t.wait }}">
-    <span class="rp-st">{% if t.wait %}<span class="rp-todo-dot" aria-label="Đang chờ"></span>{% else %}<span class="spin" aria-label="Đang chạy"></span>{% endif %}</span>
-    <span class="rp-step-name"><b>{{ t.title }}</b>{% if t.step %}<span class="small muted">{{ t.step }}</span>{% endif %}</span>
-    <span class="small muted num">{% if t.pct is not none %}{{ t.pct }}%{% endif %}{% if t.secs is not none %}{{ ' · ' if t.pct is not none }}<span data-tick="{{ t.secs }}" data-tick-fmt="long">{{ dur(t.secs) }}</span>{% endif %}</span>
-    <span class="rp-can">{{ can(t) }}</span>
-    {% if t.pct is not none %}<span class="sb-bar det" aria-hidden="true"><span style="width: {{ [t.pct, 2]|max }}%"></span></span>{% endif %}
-  </div>
-  {% endif %}
-  {% else %}
-  <p class="rp-idle">{% if a.note %}<b class="{{ a.note.tone }}">{{ a.note.head }}</b> · {{ a.note.text }}{% if a.note.vview %} <button type="button" class="btn sm" data-vview="{{ a.note.vview }}">Mở video</button>{% endif %}{% else %}{{ a.idle }}{% endif %}</p>
-  {% endfor %}
-  {% if a.recent %}
-  <div class="rp-sub-h"><span>Gần đây</span></div>
-  <ul class="rp-done-l">
-    {% for r in a.recent[:8] %}
-    <li class="{{ 'ok' if r.ok else 'err' }}"><span class="rp-st"><svg viewBox="0 0 16 16" width="14" height="14" aria-label="{{ 'Xong' if r.ok else 'Lỗi' }}"><path d="{{ 'm3.5 8.5 3 3 6-7' if r.ok else 'm4 4 8 8m0-8-8 8' }}"/></svg></span>
-      <span class="rp-step-name">{{ r.title }}{% if r.text %}<span class="small muted">{{ r.text }}</span>{% endif %}</span><span class="small muted num">{{ vnt(r.at, '%H:%M') }}</span><span class="rp-can">{{ can(r) }}</span></li>
-    {% endfor %}
-  </ul>
-  {% endif %}
-  {% if a.key == 'reup' and area_on('reup') %}
-  <div class="rp-sub-h"><span>{{ 'Tiếp theo' if worker.running else 'Khi bật Chạy tự động sẽ làm' }}</span><span class="num">{{ backlog.new }} chờ tải · {{ backlog.downloaded }} chờ edit</span></div>
-  {% if upcoming %}
-  <ol class="rp-next">
-    {% for u in upcoming %}
-    <li>
-      <span class="rp-n num">{{ loop.index }}</span>
-      <span class="rp-next-main">
-        <span><b>{{ u.act }}</b>
-          <span class="rp-chan"><span class="chan-dot" style="background:{{ colors.get(u.page, 'var(--t3)') }}" aria-hidden="true"></span>{{ u.page }}</span></span>
-        {% if u.desc %}<span class="small muted trunc">{{ u.desc }}</span>{% endif %}
-      </span>
-      <span class="small muted num rp-when">
-        {% if u.act == 'Quét nguồn' %}{% if u.when <= now %}đến hạn{% else %}sau {{ ((u.when - now) // 60)|int }} phút{% endif %}
-        {% elif u.when %}{{ vnt(u.when, '%H:%M %d/%m') }}{% endif %}</span>
-    </li>
-    {% endfor %}
-  </ol>
-  {% else %}<p class="rp-idle">Không có việc nào đang chờ</p>{% endif %}
-  {% endif %}
-</section>
+{# Khung Hoạt động › Đang chạy (#runpop, base.html; hỏi lại 2 s / lần khi mở): app có việc = 1 khung riêng (_act_app.html), app rảnh gom
+   vào 1 khung, cuối là Hệ thống (có Giọng nói). id act-<khoá> để Xem tất cả ở ô nổi cuộn tới đúng app. #}
+{% macro row(dot, name, state, href='') %}<span class="dot {{ dot }}" aria-hidden="true"></span>{% if href %}<a href="{{ href }}">{{ name }}</a>{% else %}<span>{{ name }}</span>{% endif %}<span class="sp-state">{{ state }}</span>{% endmacro %}
+<div class="act-in">
+{% set idle = [] %}
+{% for a in acts if a.key != 'voice' %}
+{% if a.tasks or a.note or a.recent or (a.key == 'reup' and area_on('reup')) %}
+<section class="act-box" id="act-{{ a.key }}" aria-label="{{ a.name }}">{% with pre = '', where = 'pop' %}{% include "_act_app.html" %}{% endwith %}</section>
+{% else %}{% set _ = idle.append(a) %}{% endif %}
 {% endfor %}
-<section class="rp-sec rp-sys" aria-labelledby="rp-sys-h">
-  <div class="rp-sec-h"><h3 id="rp-sys-h">Hệ thống</h3></div>
-  <div class="rp-sys-list">
-    {% with part='bar', oob=false %}{% include "_services.html" %}{% endwith %}
-    {% if n_updates %}<a class="sb-item sb-alert" href="/settings?upd=1" data-upd-open><span class="dot warn"></span>{{ n_updates }} bản cập nhật</a>{% endif %}
-  </div>
+{% if idle %}
+<ul class="act-box act-rows">{% for a in idle %}<li id="act-{{ a.key }}">{{ row('', a.name, a.idle) }}</li>{% endfor %}</ul>
+{% endif %}
+
+<section class="act-box"><header class="sp-h"><h3>Hệ thống</h3></header>
+<ul class="act-rows">
+  {% set fix = '/reup#can-xu-ly' if area_on('reup') else '/accounts' %}
+  {% if todo %}<li>{{ row('warn', todo|length ~ ' việc cần xử lý', '', fix) }}<a class="btn sm" href="{{ fix }}">Xem</a></li>{% endif %}
+  {% if n_updates %}<li>{{ row('warn', n_updates ~ ' bản cập nhật', '') }}<button type="button" class="btn sm" data-act-tab="upd">Xem</button></li>{% endif %}
+  {% if area_on('reup') %}
+  {% set soon = douyin.logged_in and douyin.days_left is not none and douyin.days_left < 7 %}
+  <li>{% if dy_logging_in %}{{ row('warn', 'Douyin', 'Đang đăng nhập…') }}
+    {% elif worker.captcha %}{{ row('err', 'Douyin', 'Cần xác minh') }}<a class="btn sm" href="{{ fix }}">Xem</a>
+    {% elif douyin.logged_in %}{{ row('warn' if soon else 'ok', 'Douyin', 'Đăng nhập còn ' ~ douyin.days_left ~ ' ngày' if douyin.days_left is not none else 'Đã đăng nhập') }}{% if soon %}<form method="post" action="/services/douyin-login"><button class="btn sm">Gia hạn</button></form>{% endif %}
+    {% else %}{{ row('err' if uses_reup() else '', 'Douyin', 'Hết hạn đăng nhập' if douyin.expired else 'Chưa đăng nhập') }}<form method="post" action="/services/douyin-login"><button class="btn sm">Đăng nhập</button></form>{% endif %}</li>
+  <li>{{ row('ok' if health.tdl else '', 'douyinDownloader', 'Đang chạy' if health.tdl else 'Tự bật khi cần') }}{% if not health.tdl %}<form method="post" action="/services/tdl"><button class="btn sm">Bật</button></form>{% endif %}</li>
+  {% endif %}
+  <li id="act-voice">{{ row({'ok': 'ok', 'starting': 'warn', 'off': ''}.get(health.vs, 'err'), 'Giọng nói', {'ok': 'Đang chạy', 'starting': 'Đang bật…', 'off': 'Tự bật khi cần'}.get(health.vs, 'Chưa có model'), '/voicestudio?tab=server') }}{% if health.vs == 'off' %}<button type="button" class="btn sm" hx-post="/services/voicestudio" hx-swap="none" hx-disabled-elt="this">Bật</button>{% endif %}</li>
+</ul>
+{# việc đọc / lồng tiếng đang chạy + gần đây: ngay dưới dòng Giọng nói #}
+{% for a in acts if a.key == 'voice' and (a.tasks or a.note or a.recent) %}<div class="act-sub">{% with pre = '', where = 'pop', bare = true %}{% include "_act_app.html" %}{% endwith %}</div>{% endfor %}
 </section>
+</div>

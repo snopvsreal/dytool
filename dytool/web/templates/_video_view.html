@@ -96,7 +96,7 @@
                           fetch(this.src, {headers: {Range: 'bytes=0-1'}}).then(r => r.ok ? '' : r.text()).catch(e => String(e)).then(t => { if (t) n.querySelector('.vv-why').textContent = t; })"></video>
           <div class="vv-wait"><span class="spin" aria-hidden="true"></span>Đang lấy video gốc từ Douyin… (lần đầu 5–10 giây)</div>
           <div class="vv-none small muted" hidden><b>Không phát được video gốc từ Douyin.</b>
-            <span><span class="vv-why">Video có thể đã bị xoá / để riêng tư, hoặc backend tải Douyin chưa chạy.</span>
+            <span><span class="vv-why">Video có thể đã bị xoá / để riêng tư, hoặc douyinDownloader chưa chạy.</span>
             Thử <a href="https://www.douyin.com/video/{{ v.id }}" target="_blank" rel="noopener">mở trên douyin.com</a>.</span></div>
         </div>
       {% endif %}

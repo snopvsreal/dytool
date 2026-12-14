@@ -28,8 +28,8 @@
   <span class="sb-item"><span class="dot {{ 'err' if uses_reup() }}"></span>Douyin<span class="sb-s"> · {{ 'hết hạn' if douyin.expired else 'chưa đăng nhập' }}</span>
     <form method="post" action="/services/douyin-login"><button class="chip-btn">Đăng nhập</button></form></span>
 {% endif %}
-<span class="sb-item" title="Backend tải video Douyin (TikTokDownloader) — tool tự bật khi cần">
-  <span class="dot {{ 'ok' if health.tdl else '' }}"></span>Tải Douyin<span class="sb-s">{{ ' · đang chạy' if health.tdl else ' · tắt' }}</span>
+<span class="sb-item" title="douyinDownloader — tự bật khi cần">
+  <span class="dot {{ 'ok' if health.tdl else '' }}"></span>douyinDownloader<span class="sb-s">{{ ' · đang chạy' if health.tdl else ' · tắt' }}</span>
   {% if not health.tdl %}<form method="post" action="/services/tdl"><button class="chip-btn" title="Bật ngay">Bật</button></form>{% endif %}
 </span>
 {% endif %}
