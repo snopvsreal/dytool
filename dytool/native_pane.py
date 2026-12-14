@@ -121,7 +121,7 @@ def before_minimize() -> None:
 # hàng tab của dytool không biết. Đăng ký đúng các tổ hợp này với Windows (RegisterHotKey) CHỈ trong lúc cửa sổ trình duyệt ghim đang ở
 # trước — không nghe lén bàn phím (không dùng hook), sang app khác là nhả ngay. Ctrl+K / Ctrl+E không lấy: nhiều trang (Google Docs…) dùng.
 _ALT, _CTRL, _SHIFT = 1, 2, 4
-_HOTKEYS = [(_CTRL, 0x54, "new"), (_CTRL, 0x4E, "new"), (_CTRL, 0x57, "close"), (_CTRL, 0x73, "close"), (_CTRL | _SHIFT, 0x57, "close"),
+_HOTKEYS = [(_CTRL, 0x54, "new"), (_CTRL, 0x4E, "new"), (_CTRL | _SHIFT, 0x4E, "new"), (_CTRL, 0x57, "close"), (_CTRL, 0x73, "close"), (_CTRL | _SHIFT, 0x57, "close"),
             (_CTRL, 0x4C, "addr"), (_ALT, 0x44, "addr"), (0, 0x75, "addr"),
             (_CTRL, 0x09, "next"), (_CTRL, 0x22, "next"), (_CTRL | _SHIFT, 0x09, "prev"), (_CTRL, 0x21, "prev"),
             *[(_CTRL, 0x30 + n, f"tab{n}") for n in range(1, 9)], (_CTRL, 0x39, "last"), (0, 0x7A, "max"), (_ALT, 0x73, "quit")]

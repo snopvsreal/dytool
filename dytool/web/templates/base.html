@@ -1230,21 +1230,25 @@
     // trên trang, z-index không với tới).
     const takeFocus = (s) => { if (s.nat) send(s, { t: 'focus' }); else s.ta.focus({ preventScroll: true }); };
     const holesOf = (s, r) => {
-      const out = [], seen = new Set(), STEP = 28;
-      for (let y = r.top + 6; y < r.bottom; y += STEP) for (let x = r.left + 6; x < r.right; x += STEP) {
+      const out = [], STEP = 24, box = (e) => { const q = e.getBoundingClientRect(); return [q.left, q.top, q.right, q.bottom]; };
+      for (let y = r.top + 4; y < r.bottom; y += STEP) for (let x = r.left + 4; x < r.right; x += STEP) {
         if (out.some(h => x >= h[0] && x < h[2] && y >= h[1] && y < h[3])) continue;
-        let e = document.elementFromPoint(x, y); if (!e || s.el.contains(e) || e.contains(s.el)) continue;
-        while (e.parentElement && !e.parentElement.contains(s.el)) e = e.parentElement;      // khối ngoài cùng đang đè
-        if (seen.has(e)) {          // điểm ngoài khối mà vẫn trúng nó = nền mờ của hộp thoại / phần tử con tràn ra -> che hết
-          const q = document.elementFromPoint(x, y).getBoundingClientRect();
-          if (x < q.left || x >= q.right || y < q.top || y >= q.bottom) return null;
-          out.push([q.left, q.top, q.right, q.bottom]); continue;
+        const top = document.elementFromPoint(x, y); if (!top || top.id === 'dy-pane-grip' || s.el.contains(top) || top.contains(s.el)) continue;
+        // khối nổi đang đè ở điểm này = khối ngoài cùng có vị trí riêng mà CHỨA điểm đó (ô chi tiết nằm trong thanh trạng thái, menu nằm
+        // trong menu trái: khối cha không phủ tới đây, lấy khối cha thì khoét sai chỗ)
+        let hit = null, any = top;
+        for (let e = top; e && !e.contains(s.el); e = e.parentElement) {
+          const q = box(e); if (x < q[0] || x >= q[2] || y < q[1] || y >= q[3]) continue;
+          any = e; if (e.matches('dialog') || /fixed|absolute/.test(getComputedStyle(e).position)) hit = e;
         }
-        seen.add(e); const q = e.getBoundingClientRect();
-        if (e.matches('dialog:modal')) return null;
-        out.push([q.left, q.top, q.right, q.bottom]);
-        if (out.length > 20) return null;
+        const q = box(hit || any);
+        // nền mờ / hộp hỏi lại phủ cả trang -> ẩn hẳn trang
+        if (hit?.matches('dialog:modal') || (q[0] <= r.left && q[1] <= r.top && q[2] >= r.right && q[3] >= r.bottom)) return null;
+        out.push(q); if (out.length > 20) return null;
       }
+      // thông báo nổi, nhãn tên mục: không nhận chuột nên elementFromPoint không thấy
+      document.querySelectorAll('#dy-toast.show, #side-tip').forEach(e => { const q = box(e);
+        if (e.checkVisibility?.({ visibilityProperty: true }) !== false && q[2] > r.left && q[0] < r.right && q[3] > r.top && q[1] < r.bottom) out.push(q); });
       return out;
     };
     const natSync = () => {
@@ -1387,6 +1391,7 @@
       const PT = window.__dyPaneTabs, n = /^tab(\d)$/.exec(k);
       if (k === 'new') { open(s.pid, s.name, '', false, true); const a = active(); if (a) a.wantAddr = true; addrFocus(); return; }
       if (k === 'addr') { addrFocus(); return; }
+      if (k === 'reload' || k === 'back' || k === 'fwd') { document.querySelector('#dy-pane-addr [data-pa=' + k + ']')?.click(); return; }
       if (k === 'max') { window.__dyPaneMax?.(!document.documentElement.classList.contains('dy-pane-max')); return; }
       if (k === 'close') closeTab(s);
       else if (k === 'next' || k === 'prev') PT?.step(k === 'next' ? 1 : -1);
@@ -1397,7 +1402,8 @@
       const s = active(); if (!s || !s.nat || !e.target.closest?.('#dy-pane-addr, #bview')) return;
       const c = e.ctrlKey && !e.altKey, key = e.key.toLowerCase();
       const k = c && key === 'tab' ? (e.shiftKey ? 'prev' : 'next') : c && (key === 't' || key === 'n') ? 'new' : c && key === 'w' ? 'close'
-        : c && key === 'l' ? 'addr' : c && /^[1-8]$/.test(key) ? 'tab' + key : c && key === '9' ? 'last' : key === 'f11' ? 'max' : '';
+        : c && key === 'l' ? 'addr' : c && /^[1-8]$/.test(key) ? 'tab' + key : c && key === '9' ? 'last' : key === 'f11' ? 'max'
+        : key === 'f5' || (c && key === 'r') ? 'reload' : e.altKey && key === 'arrowleft' ? 'back' : e.altKey && key === 'arrowright' ? 'fwd' : '';
       if (key === 'escape' && e.target.matches('.dpa-in')) { e.preventDefault(); e.stopPropagation(); e.target.blur(); addr(); takeFocus(s); return; }
       if (k) { e.preventDefault(); e.stopPropagation(); bvKey(s, k); }
     }, true);

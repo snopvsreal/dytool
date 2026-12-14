@@ -2958,6 +2958,9 @@ html.dy-pane-on:not(.dy-pane-over) .content > main { margin-left: 0; margin-righ
   right: calc(var(--pg-r, 0px) + var(--pane-w, 560px) - 4px); width: 8px; cursor: col-resize; touch-action: none; }
 #dy-pane-grip::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: transparent; transition: background .12s; }
 #dy-pane-grip:hover::after, html.dy-pane-drag #dy-pane-grip::after { background: var(--primary); }
+/* trình duyệt chạy trực tiếp: cửa sổ trang nằm trên mọi thứ, che nửa phải của vạch kéo -> đặt hẳn bên trái mép khung */
+html:has(dialog.bview[open]:not(.dy-pane-bg) .bv.nat) #dy-pane-grip { right: calc(var(--pg-r, 0px) + var(--pane-w, 560px)); }
+html:has(dialog.bview[open]:not(.dy-pane-bg) .bv.nat) #dy-pane-grip::after { left: 6px; }
 #dy-pane-grip[hidden], html.dy-pane-over #dy-pane-grip { display: none; }
 html.dy-pane-drag, html.dy-pane-drag * { user-select: none; cursor: col-resize !important; }
 html.dy-pane-drag dialog.dy-pane[open] { animation: none; }
