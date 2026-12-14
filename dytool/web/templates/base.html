@@ -2079,6 +2079,21 @@
       } catch (err) { toast('Không kết nối được dytool — app có đang chạy không?'); }
       finally { b.disabled = false; if (menu) menu.open = false; }    // nút nằm trong menu thả xuống: lưu xong đóng menu
     });
+    // Tải bản sao lưu: tạo file trước (có dự án dytool Edit thì lâu hơn), xong mới tải xuống + nói rõ trong đó có gì
+    document.addEventListener('click', async (e) => {
+      const b = e.target.closest?.('[data-backup]'); if (!b || b.disabled) return;
+      const m = b.parentElement.querySelector('[data-backup-msg]');
+      const say = (t, bad) => { m.textContent = t; m.className = bad ? 'notice warn' : ''; m.hidden = false; };
+      b.disabled = true; say('Đang gom dữ liệu…');
+      try {
+        const r = await fetch('/settings/backup/make', { method: 'POST' });
+        if (!r.ok) return say(await r.text(), true);
+        const j = await r.json();
+        say(j.msg, j.warn);
+        location.href = '/settings/backup?key=' + j.key;
+      } catch (err) { say('Không kết nối được dytool — app có đang chạy không?', true); }
+      finally { b.disabled = false; }
+    });
     // XOÁ HÀNG LOẠT (trang Video, trang kênh): ô .vsel trong khối [data-bulk], ô .vsel-all = chọn cả trang,
     // Shift + bấm = chọn cả đoạn. Đang chọn -> data-live-hold (cập nhật trực tiếp không vẽ lại đè mất ô đã chọn).
     let lastSel = null;

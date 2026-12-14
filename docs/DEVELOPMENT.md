@@ -69,6 +69,9 @@ nohup caffeinate -i uv run dytool ui --autostart > data/ui.log 2>&1 &   # chạy
 powershell -ExecutionPolicy Bypass -File installer\build.ps1     # -> dist\dytool-Setup-<ver>.exe (cần Inno Setup 7)
 ```
 
+Cần thêm mã nguồn dytool Edit (kho riêng, đã cài `node_modules`) ở thư mục `dytool-edit` cạnh thư mục này, hoặc đặt biến
+`DYTOOL_EDIT_SRC`: build tự dựng giao diện Edit và đóng gói vào `edit_web`.
+
 Xem 4 màn hình trình cài mà không cần cài: `build\dytool-setup.exe /SNAPSHOT=<thư mục>` (chạy từ PowerShell).
 Ảnh README: banner + sơ đồ `uv run --no-sync python scripts/make_readme_images.py`; ảnh chụp app (dữ liệu mẫu, không lộ
 kênh thật) xem đầu file `scripts/readme_demo.py`.

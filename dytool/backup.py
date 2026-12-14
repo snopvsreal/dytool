@@ -5,6 +5,7 @@ File sao lưu = .zip gồm:
   tài khoản (chỉ tên / trạng thái), nhật ký;
 - giọng đã lưu + từ điển phát âm (data/voice/), cấu hình đọc (voice_styles.json),
   danh sách giọng (vs_profiles.json), mẫu edit (data/templates/), ảnh kênh (data/avatars/), AI đang chọn (ai.json);
+- dytool Edit: mẫu (data/edit/templates) + mọi dự án kèm video / ảnh / tiếng của nó (edit_store.py; file > 200 MB thì bỏ, báo lại);
 - manifest.json (phiên bản, giờ tạo).
 KHÔNG gồm (bí mật / quá nặng): phiên đăng nhập Facebook / TikTok / Douyin (data/accounts, hồ sơ trình duyệt, cookie
 trong config.yaml), token Telegram, mật khẩu điện thoại, API key, video tải / đã edit, model giọng nói. Khôi phục xong
@@ -21,7 +22,7 @@ import time
 import zipfile
 from pathlib import Path
 
-DIRS = ("voice", "templates", "avatars")
+DIRS = ("voice", "templates", "avatars", "edit/templates")
 FILES = ("voice_styles.json", "vs_profiles.json", "ai.json")
 SKIP_IN_DIRS = ("settings.json",)       # data/voice/settings.json: cài đặt máy (offload, cpu_fallback) — giữ của máy mới
 
@@ -30,8 +31,32 @@ class BackupError(RuntimeError):
     pass
 
 
-def export(store, data: Path, version: str = "") -> Path:
-    """Tạo file .zip sao lưu trong thư mục tạm. Trả đường dẫn (nơi gọi xoá sau khi gửi)."""
+EDIT = "edit/store/"                    # dự án dytool Edit trong .zip -> data/edit/restore (edit_store.py)
+
+
+def _edit_projects(data: Path) -> dict | None:
+    from . import edit_store
+    if data.resolve() != edit_store.DUMP.parent.parent.resolve():       # app mẫu / beta: không lấy dự án của app khác
+        return None
+    return edit_store.collect()
+
+
+def export(store, data: Path, version: str = "", info: dict | None = None) -> Path:
+    """Tạo file .zip sao lưu trong thư mục tạm. Trả đường dẫn (nơi gọi xoá sau khi gửi). info: nhận {"edit": {projects, skipped}}
+    hoặc {"edit_error": lý do} — không lấy được dự án Edit thì phần còn lại vẫn sao lưu."""
+    from . import edit_store
+    info = {} if info is None else info
+    try:
+        info["edit"] = _edit_projects(data)
+    except edit_store.StoreError as e:
+        info["edit_error"] = str(e)
+    try:
+        return _export(store, data, version, edit_store.DUMP if info.get("edit") else None)
+    finally:
+        edit_store.drop_dump()
+
+
+def _export(store, data: Path, version: str, dump: Path | None) -> Path:
     tmp = Path(tempfile.mkdtemp(prefix="dytool-backup-"))
     db_copy = tmp / "app.db"
     dst = sqlite3.connect(db_copy)
@@ -53,6 +78,9 @@ def export(store, data: Path, version: str = "") -> Path:
             for f in base.rglob("*"):
                 if f.is_file() and f.name not in SKIP_IN_DIRS and f.stat().st_size < 200_000_000:
                     z.write(f, f"{d}/{f.relative_to(base).as_posix()}")
+        for f in dump.iterdir() if dump else ():
+            if f.name == "index.json" or f.name.startswith("b"):     # video đã nén sẵn: chép thẳng cho nhanh
+                z.write(f, EDIT + f.name, zipfile.ZIP_DEFLATED if f.name == "index.json" else zipfile.ZIP_STORED)
     db_copy.unlink(missing_ok=True)
     return out
 
@@ -66,8 +94,16 @@ def _allowed(name: str) -> bool:
     return name in FILES or any(name.startswith(d + "/") for d in DIRS)
 
 
+def _put(z: zipfile.ZipFile, name: str, target: Path) -> None:
+    import shutil
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with z.open(name) as r, open(target, "wb") as w:
+        shutil.copyfileobj(r, w, 1 << 20)
+
+
 def restore(store, data: Path, zip_path: Path, version: str = "") -> dict:
-    """Khôi phục từ file .zip. Trả {"auto_backup": đường dẫn bản sao lưu tự động, "files": số file}."""
+    """Khôi phục từ file .zip. Trả {"auto_backup": đường dẫn bản sao lưu tự động, "files": số file, "edit": "" / "ok" / lý do}."""
+    from . import edit_store
     try:
         z = zipfile.ZipFile(zip_path)
     except zipfile.BadZipFile as e:
@@ -100,7 +136,8 @@ def restore(store, data: Path, zip_path: Path, version: str = "") -> dict:
         # sao lưu dữ liệu hiện tại trước khi chép đè
         auto_dir = data / "backups"
         auto_dir.mkdir(parents=True, exist_ok=True)
-        auto = export(store, data, version)
+        info: dict = {}
+        auto = export(store, data, version, info)
         # tên có giây + số thứ tự: khôi phục 2 lần trong 1 phút không được ghi đè bản sao lưu trước đó
         stamp = time.strftime("%Y%m%d-%H%M%S")
         kept = auto_dir / f"auto-before-restore-{stamp}.zip"
@@ -123,8 +160,19 @@ def restore(store, data: Path, zip_path: Path, version: str = "") -> dict:
             target = (data / name).resolve()
             if data.resolve() not in target.parents:
                 continue
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(z.read(name))
+            _put(z, name, target)
             n += 1
+        # dự án dytool Edit: để sẵn, lần mở Edit kế tiếp tự nhập. Dự án đang có chưa sao lưu được thì không đụng tới
+        edit = ""
+        mine = [x for x in names if x.startswith(EDIT) and edit_store.NAME_RE.fullmatch(x[len(EDIT):])]
+        if EDIT + "index.json" in mine:
+            edit = info.get("edit_error") or "ok"
+            if edit == "ok":
+                box = data / "edit" / "restore"
+                shutil.rmtree(box, ignore_errors=True)
+                for x in sorted(mine, reverse=True):
+                    if not x.endswith("index.json"):
+                        _put(z, x, box / x[len(EDIT):])
+                _put(z, EDIT + "index.json", box / "index.json")     # sau cùng: có file này = đã đủ
     db_new.unlink(missing_ok=True)
-    return {"auto_backup": str(kept), "files": n, "held": held, "from_version": man.get("version", ""), "created": man.get("created")}
+    return {"auto_backup": str(kept), "files": n, "edit": edit, "held": held, "from_version": man.get("version", ""), "created": man.get("created")}

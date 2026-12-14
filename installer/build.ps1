@@ -32,6 +32,25 @@ $uiArgs = @("/nologo", "/codepage:65001", "/target:winexe", "/optimize+", "/win3
 if ($LASTEXITCODE -ne 0) { throw "Build dytool-setup.exe that bai" }
 Write-Host "[OK] build\dytool-setup.exe"
 
+# 2b) giao dien dytool Edit (kho rieng: nhanh "dytool" cua dytool-edit, canh thu muc nay, hoac dat bien DYTOOL_EDIT_SRC)
+#     -> build\edit_web -> {app}\edit_web. Luon dung moi vao thu muc trong (file cu co ma bam khac ten se nam lai mai).
+$editSrc = $env:DYTOOL_EDIT_SRC
+if (-not $editSrc) { $editSrc = Join-Path (Split-Path -Parent $Root) "dytool-edit" }
+$vite = Join-Path $editSrc "apps\web\node_modules\vite\bin\vite.js"
+if (-not (Test-Path $vite)) { throw "Khong thay ma nguon dytool Edit o $editSrc (can apps\web\node_modules)" }
+$node = Join-Path $Root "tools\node\node.exe"
+if (-not (Test-Path $node)) { $node = "node" }
+$editWeb = Join-Path $Root "build\edit_web"
+Push-Location (Join-Path $editSrc "apps\web")
+try {
+    $ErrorActionPreference = "Continue"      # vite ghi canh bao ra stderr
+    & $node $vite build --outDir $editWeb --emptyOutDir --logLevel error | Out-Host
+    $rc = $LASTEXITCODE
+} finally { $ErrorActionPreference = "Stop"; Pop-Location }
+if ($rc -ne 0 -or -not (Test-Path (Join-Path $editWeb "index.html"))) { throw "Build dytool Edit that bai" }
+Copy-Item (Join-Path $editSrc "NOTICE.md") (Join-Path $editWeb "NOTICE.txt")
+Write-Host "[OK] build\edit_web ($([math]::Round((Get-ChildItem $editWeb -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)) MB)"
+
 # 3) trinh cai loi Inno (chay ngam duoi cua so cai): build\dytool-core-<ver>.exe
 $iscc = $env:ISCC
 if (-not $iscc) { $iscc = "C:\Tools\InnoSetup\ISCC.exe" }
@@ -65,7 +84,7 @@ if ($LASTEXITCODE -ne 0) { throw "Build dytool-Setup.exe that bai" }
 Get-Item "dist\dytool-Setup-$ver.exe" | Select-Object Name, @{n = "MB"; e = { [math]::Round($_.Length / 1MB, 1) } }
 
 # 5) goi cap nhat nhanh dist\dytool-app-<ver>.zip (dytool/updates.py): app dang cai tai goi nay thay vi trinh cai,
-#    thay dytool\ scripts\ pyproject.toml uv.lock dytool.exe... roi uv sync (scripts\apply_update.ps1).
+#    thay dytool\ scripts\ edit_web\ pyproject.toml uv.lock dytool.exe... roi uv sync (scripts\apply_update.ps1).
 #    Ten file trong zip dung "/" (Compress-Archive cua PS 5.1 ghi "\"). Dang len release cung trinh cai.
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $zipPath = Join-Path $Root "dist\dytool-app-$ver.zip"
@@ -75,6 +94,8 @@ foreach ($d in @("dytool", "scripts")) {
     Get-ChildItem $d -Recurse -File | Where-Object { $_.FullName -notmatch '__pycache__' -and $_.Extension -ne ".pyc" } |
         ForEach-Object { $entries += , @($_.FullName, $_.FullName.Substring($Root.Length + 1).Replace('\', '/')) }
 }
+Get-ChildItem $editWeb -Recurse -File |
+    ForEach-Object { $entries += , @($_.FullName, ("edit_web/" + $_.FullName.Substring($editWeb.Length + 1).Replace('\', '/'))) }
 foreach ($f in @("pyproject.toml", "uv.lock", "config.example.yaml", "README.md")) { $entries += , @((Join-Path $Root $f), $f) }
 $entries += , @((Join-Path $Root "installer\dytool.ico"), "installer/dytool.ico")
 $entries += , @((Join-Path $Root "build\dytool.exe"), "dytool.exe")

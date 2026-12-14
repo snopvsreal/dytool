@@ -131,6 +131,33 @@ def register(app: FastAPI, tpl, store, data: Path, worker, video_job, made) -> N
             return PlainTextResponse(str(e), 400)
         return open_app()
 
+    def working(pid: int, vid: str) -> bool:
+        """Video đang có việc chạy ở dytool (làm cover, tự kiểm tra… của lần gửi trước)."""
+        from .. import autoio
+        return (autoio._jobs.get(f"{pid}_{vid}") or {}).get("state") in ("waiting", "running")
+
+    later: dict[str, tuple[str, bool]] = {}         # gói -> (bản, force) gửi về lúc dytool còn bận với video đó: nhận sau
+    later_lock = threading.Lock()
+
+    def take_later(pid: int, vid: str, key: str, sig: str, force: bool) -> None:
+        with later_lock:
+            new = key not in later
+            later[key] = (sig, force)
+        if not new:
+            return
+
+        def wait():
+            while working(pid, vid):
+                time.sleep(0.5)
+            with later_lock:
+                s, f = later.pop(key)
+            try:
+                take(key, s, f)
+            except (ValueError, RuntimeError) as e:
+                edit_link.drop(key, s)
+                edit_link.say(key, s, False, str(e))
+        threading.Thread(target=wait, daemon=True, name=f"edit-later-{vid}").start()
+
     def take(key: str, sig: str, force: bool = False) -> str:
         """Nhận 1 video gửi về. Trả lời nhắn; không nhận được -> ValueError; dytool có bản mới hơn -> Newer (force = vẫn thay)."""
         ask = edit_link.read_ask(key, sig)
@@ -150,6 +177,9 @@ def register(app: FastAPI, tpl, store, data: Path, worker, video_job, made) -> N
             edit_link.say(key, sig, True, "Đã thay video trong Thư viện của dytool Create.")
             return "Đã thay video trong Thư viện của dytool Create."
         pid, vid = int(ask["pid"]), str(ask["vid"])
+        if working(pid, vid):
+            take_later(pid, vid, key, sig, force)
+            return "dytool đang làm nốt việc trước của video này, xong sẽ nhận bản mới."
         page = store.one("SELECT * FROM pages WHERE id=?", (pid,))
         own = ask["kind"] == "own" and bool(page) and not (edit_link.folder(key, sig) / "in").is_file()
         if own:                 # dự án tự dựng, gửi vào kênh lần đầu: thêm video mới (hand: luồng tự động không đụng tới)

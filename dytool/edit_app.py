@@ -40,8 +40,8 @@ RATES = {"24": 24.0, "25": 25.0, "30": 30.0, "50": 50.0, "60": 60.0, "120": 120.
 
 
 def dist_dir() -> Path | None:
-    """Bản dựng giao diện: gói kèm app (tools/edit) rồi tới thư mục mã nguồn cạnh dytool."""
-    for p in (os.environ.get("DYTOOL_EDIT_DIST"), ROOT / "tools" / "edit", ROOT.parent / "dytool-edit" / "apps" / "web" / "dist"):
+    """Bản dựng giao diện: gói kèm app (edit_web, installer/build.ps1) rồi tới thư mục mã nguồn cạnh dytool."""
+    for p in (os.environ.get("DYTOOL_EDIT_DIST"), ROOT / "edit_web", ROOT.parent / "dytool-edit" / "apps" / "web" / "dist"):
         if p and (Path(p) / "index.html").is_file():
             return Path(p)
     return None
@@ -369,6 +369,8 @@ def create_app(dist: Path) -> FastAPI:
 
     app = FastAPI(title=TITLE, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.show = None
+    app.state.hidden_done = None
+    app.state.hidden = None                  # mở 1 cửa sổ ẩn ở địa chỉ này (main)
     jobs = Jobs()
     ai = app.state.ai = AiJobs()
     samples: dict[str, str] = {}             # mã giọng -> file nghe thử (chỉ phục vụ file trong danh sách này)
@@ -591,6 +593,63 @@ def create_app(dist: Path) -> FastAPI:
         """Trang chạy ngầm (edit_render.py) hỏi đúng 1 video, không đụng tới lời mời của người dùng."""
         a = edit_link.read_ask(key, sig) if link_dir(key, sig) else None
         return {"ask": {k: a.get(k) for k in ("key", "sig", "title", "locked", "tpl")} if a else None}
+
+    # ---- dự án trong bản sao lưu của dytool (edit_store.py) ----
+
+    @app.post("/host/dump")
+    async def dump_start():
+        if not app.state.hidden:
+            return JSONResponse({"error": "Không mở được cửa sổ ẩn."}, 503)
+        await run_in_threadpool(app.state.hidden, URL + "/?dump=1")
+        return {"ok": True}
+
+    @app.get("/host/dump/limits")
+    def dump_limits():
+        from . import edit_store
+        return {"file": edit_store.MAX_FILE, "all": edit_store.MAX_ALL}
+
+    @app.post("/host/dump/done")
+    async def dump_done(request: Request):
+        from . import edit_store
+        b = await request.json()
+        if not edit_store.DUMP.is_dir():
+            return JSONResponse({"error": "Không có ai chờ."}, 404)
+        edit_store.finish(b)
+        if app.state.hidden_done:
+            threading.Timer(0.5, app.state.hidden_done).start()      # trả lời trang trước rồi mới đóng cửa sổ ẩn
+        return {"ok": True}
+
+    @app.put("/host/dump/{name}")
+    async def dump_put(name: str, request: Request):
+        from . import edit_store
+        if not edit_store.NAME_RE.fullmatch(name) or not edit_store.DUMP.is_dir():
+            return JSONResponse({"error": "Không ghi được file này."}, 400)
+        try:
+            with open(edit_store.DUMP / name, "wb") as o:
+                async for part in request.stream():
+                    await run_in_threadpool(o.write, part)
+        except OSError as e:
+            return JSONResponse({"error": f"Không ghi được: {e}"}, 507)
+        return {"ok": True}
+
+    @app.get("/host/restore")
+    def restore_waiting():
+        from . import edit_store
+        return {"waiting": edit_store.waiting()}
+
+    @app.post("/host/restore/done")
+    def restore_done(ok: int = 1):
+        from . import edit_store
+        edit_store.restored(bool(ok))
+        return {"ok": True}
+
+    @app.get("/host/restore/{name}")
+    def restore_file(name: str):
+        from . import edit_store
+        f = edit_store.RESTORE / name
+        if not edit_store.NAME_RE.fullmatch(name) or not f.is_file():
+            return PlainTextResponse("Không có file này.", 404)
+        return FileResponse(f, media_type="application/octet-stream")
 
     # ---- mẫu của người dùng (edit_tpl.py) ----
 
@@ -839,11 +898,11 @@ def show_running() -> bool:
         return False
 
 
-def launch(module: str = "dytool.edit_app") -> None:
+def launch(module: str = "dytool.edit_app", *args: str) -> None:
     """Mở từ dytool: qua `cmd /c start` để KHÔNG là tiến trình con (Thoát dytool tắt hết tiến trình con, việc đang dựng sẽ mất)."""
     exe = Path(sys.executable)
     w = exe.with_name("pythonw.exe")
-    subprocess.Popen(["cmd", "/c", "start", "", "/D", str(ROOT), str(w if w.is_file() else exe), "-m", module], cwd=ROOT)
+    subprocess.Popen(["cmd", "/c", "start", "", "/D", str(ROOT), str(w if w.is_file() else exe), "-m", module, *args], cwd=ROOT)
 
 
 def _message(text: str) -> None:
@@ -894,16 +953,23 @@ def _first() -> bool:
 
 
 def main() -> None:
+    dump = "--dump" in sys.argv[1:]                       # dytool gọi lúc sao lưu: chỉ có cửa sổ ẩn, xong tự tắt
     if not _first():
         for _ in range(40):
             if running():
-                show_running()
+                if dump:                                 # người dùng vừa mở Edit đúng lúc này
+                    import httpx
+                    httpx.post(URL + "/host/dump", timeout=10)
+                else:
+                    show_running()
                 return
             time.sleep(0.5)
         return
     dist = dist_dir()
     if not dist:
-        _message("Chưa có phần giao diện của dytool Edit (thư mục tools\\edit).")
+        if dump:
+            return
+        _message("Chưa có phần giao diện của dytool Edit (thư mục edit_web).")
         return
     _env()
     import uvicorn
@@ -923,12 +989,37 @@ def main() -> None:
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("dytool.edit")     # ô riêng trên thanh tác vụ
     webview.settings["ALLOW_DOWNLOADS"] = True            # xuất video = hộp Lưu thành của Windows
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
-    win = webview.create_window(TITLE, URL + "/", width=1480, height=900, min_size=(1100, 680), background_color="#101012", maximized=True)
+    wins: dict = {"main": None, "hidden": None}
+
+    def hidden(url: str) -> None:
+        if not wins["hidden"]:
+            wins["hidden"] = webview.create_window(TITLE, url, hidden=True)
+
+    def hidden_done() -> None:
+        w, wins["hidden"] = wins["hidden"], None
+        if w:
+            w.destroy()
 
     def show():
-        win.restore()
-        win.show()
-    app.state.show = show
+        win = wins["main"]
+        if win:
+            win.restore()
+            win.show()
+            return
+        # chỉ đang có cửa sổ ẩn (sao lưu): người dùng mở Edit thì tạo cửa sổ thật
+        win = wins["main"] = webview.create_window(TITLE, URL + "/", width=1480, height=900, min_size=(1100, 680), background_color="#101012", maximized=True)
+        win.events.closed += closed
+
+    def closed():                                        # đóng cửa sổ chính giữa lúc sao lưu: cửa sổ ẩn làm nốt rồi tiến trình tự hết
+        wins["main"] = None
+    app.state.show, app.state.hidden, app.state.hidden_done = show, hidden, hidden_done
+    if dump:
+        hidden(URL + "/?dump=1")
+        late = threading.Timer(900, hidden_done)
+        late.daemon = True
+        late.start()                                     # trang hỏng giữa chừng: không để tiến trình ẩn nằm mãi
+    else:
+        show()
     webview.start(private_mode=False, storage_path=str(DATA / "webview"), icon=_icon())
     for q in list(Asking.live.values()):
         q.stop()

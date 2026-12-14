@@ -8,6 +8,21 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.12.0] — chưa phát hành
+
+**dytool Edit — trình edit video đầy đủ, nối thẳng với dytool**
+
+- ✨ **dytool Edit**: trình edit nhiều lớp trong cửa sổ riêng, chạy được cả khi dytool đang tắt. Bấm chữ **dytool** ở góc trên trái › **dytool Edit**, hoặc bấm **Mở trong Edit** ở một video. Hình, tiếng nền, từng câu lồng tiếng và phụ đề nằm sẵn trên dòng thời gian.
+- ✨ **Sửa từng câu lồng tiếng**, đọc văn bản, phụ đề, dịch phụ đề và lồng tiếng cho video bất kỳ bằng giọng đã lưu ở dytool. Trợ lý AI dùng tài khoản AI đã đăng nhập ở dytool.
+- ✨ **Gửi về dytool / Gửi vào kênh**: dựng xong bấm một nút, video vào Chờ duyệt.
+- ✨ **Mẫu của kênh**: lưu một dự án thành mẫu rồi gán cho kênh — video nào của kênh edit xong cũng tự có logo, chữ, nhạc, đoạn mở và kết trong mẫu.
+- ✨ **Sao lưu gồm cả dự án và mẫu của dytool Edit** (kèm video, ảnh, tiếng của dự án; file trên 200 MB thì không kèm và được báo tên).
+- 🛠️ Nút Nhật ký ở trang Cài đặt kênh không còn bị cắt chữ khi cửa sổ hẹp.
+
+dytool Edit dựa trên [OpenReel Video](https://github.com/Augani/openreel-video) (giấy phép MIT).
+
+---
+
 ## [0.11.2] — 2026-12-13
 
 **Trình duyệt mang tên no1tdBrowser, có trang chủ riêng**

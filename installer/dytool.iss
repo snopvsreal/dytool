@@ -80,11 +80,17 @@ Source: "build\dytool.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "build\dytool-setup.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dytool\*"; DestDir: "{app}\dytool"; Excludes: "__pycache__,*.pyc"; Flags: recursesubdirs ignoreversion
 Source: "scripts\*"; DestDir: "{app}\scripts"; Excludes: "__pycache__,*.pyc"; Flags: recursesubdirs ignoreversion
+; giao diện dytool Edit (build.ps1 dựng từ kho dytool-edit)
+Source: "build\edit_web\*"; DestDir: "{app}\edit_web"; Flags: recursesubdirs ignoreversion
 Source: "installer\dytool.ico"; DestDir: "{app}\installer"; Flags: ignoreversion
 Source: "pyproject.toml"; DestDir: "{app}"; Flags: ignoreversion
 Source: "uv.lock"; DestDir: "{app}"; Flags: ignoreversion
 Source: "config.example.yaml"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README.md"; DestDir: "{app}"; Flags: ignoreversion
+
+[InstallDelete]
+; tên file giao diện Edit có mã băm: cài đè mà không xoá thì file bản cũ nằm lại mãi
+Type: filesandordirs; Name: "{app}\edit_web"
 
 [Dirs]
 Name: "{app}\data"
@@ -108,6 +114,7 @@ Type: filesandordirs; Name: "{app}\ms-playwright"
 Type: filesandordirs; Name: "{app}\tools"
 Type: filesandordirs; Name: "{app}\dytool"
 Type: filesandordirs; Name: "{app}\scripts"
+Type: filesandordirs; Name: "{app}\edit_web"
 
 [Code]
 const

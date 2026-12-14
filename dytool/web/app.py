@@ -5240,16 +5240,56 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     app.state.remote_ctx = _remote_ctx
 
     # ---------------- Sao lưu / khôi phục (backup.py) ----------------
+    _backup_lock = threading.Lock()
+    _backups: dict[str, Path] = {}          # mã -> file .zip vừa tạo, chờ tải
+
+    @app.post("/settings/backup/make")
+    def backup_make():
+        """Tạo file .zip (có dự án dytool Edit thì mất vài giây tới vài phút) -> mã để tải + lời nhắn."""
+        import secrets
+        from .. import backup, updates
+        if not _backup_lock.acquire(blocking=False):
+            return PlainTextResponse("Đang tạo bản sao lưu, chờ xong rồi bấm lại", 400)
+        try:
+            info: dict = {}
+            out = backup.export(store, data, updates.installed("dytool") or "", info)
+        except OSError as e:
+            return PlainTextResponse(f"Không tạo được bản sao lưu: {e}", 400)
+        finally:
+            _backup_lock.release()
+        key = secrets.token_hex(8)
+        _backups[key] = out
+        store.log("Tạo bản sao lưu dữ liệu")
+        msg, warn = f"Đã tạo bản sao lưu ({max(1, round(out.stat().st_size / 1e6))} MB)", False
+        ed = info.get("edit")
+        if ed:
+            msg += f", gồm {ed['projects']} dự án dytool Edit"
+            if ed["skipped"]:
+                warn = True
+                msg += f". {len(ed['skipped'])} file quá lớn nên không kèm theo: {', '.join(ed['skipped'][:3])}" + ("…" if len(ed["skipped"]) > 3 else "")
+        elif info.get("edit_error"):
+            warn = True
+            msg += f". CHƯA có dự án dytool Edit: {info['edit_error']}"
+        return {"key": key, "msg": msg, "warn": warn}
+
     @app.get("/settings/backup")
-    def backup_download():
-        """Tải file .zip sao lưu (không gồm phiên đăng nhập / mật khẩu / video). Thư mục tạm xoá sau khi gửi xong."""
+    def backup_download(key: str = ""):
+        """Tải file .zip vừa tạo (không gồm phiên đăng nhập / mật khẩu / video Douyin). Thư mục tạm xoá sau khi gửi xong."""
         import shutil
         from starlette.background import BackgroundTask
-        from .. import backup, updates
-        out = backup.export(store, data, updates.installed("dytool") or "")
-        store.log("Tạo bản sao lưu dữ liệu")
+        out = _backups.pop(key, None)
+        if not out or not out.is_file():
+            return PlainTextResponse("Bản sao lưu này đã tải xong. Bấm Tải bản sao lưu để tạo bản mới.", 404)
         return FileResponse(out, filename=out.name, media_type="application/zip",
                             background=BackgroundTask(shutil.rmtree, out.parent, ignore_errors=True))
+
+    def _edit_note(st: str) -> str:
+        if not st:
+            return ""
+        if st == "ok":
+            return " Dự án dytool Edit sẽ có lại ở lần mở dytool Edit kế tiếp; đang mở thì đóng rồi mở lại."
+        import html
+        return f" Dự án dytool Edit CHƯA khôi phục: {html.escape(st)}"
 
     @app.post("/settings/restore", response_class=HTMLResponse)
     async def backup_restore(request: Request):
@@ -5285,7 +5325,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                       "Facebook / TikTok trước khi duyệt lại", "warn")
         return HTMLResponse(f'<div class="notice" role="status"><span style="min-width:0;overflow-wrap:anywhere">Đã khôi phục '
                             f'({r["files"]} file kèm theo). Dữ liệu trước đó đã được sao lưu ở <code>{r["auto_backup"]}'
-                            f'</code>. Đăng nhập lại các tài khoản ở trang Tài khoản.</span></div>')
+                            f'</code>. Đăng nhập lại các tài khoản ở trang Tài khoản.{_edit_note(r["edit"])}</span></div>')
     # bật lại máy chủ mạng nhà lúc mở app (nếu đã bật) — đợi máy chủ chính lên trước
     threading.Timer(5, lambda: _remote.start(app, _LOCAL_PORT)).start()
 

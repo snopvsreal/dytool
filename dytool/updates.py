@@ -719,6 +719,9 @@ def busy_reason(app: str = "dytool") -> str | None:
     task = progress.STATE.get("task")
     if task and task.get("kind") == "upload":
         return "đang đăng 1 video — cập nhật lúc này (đóng app) có thể làm bài bị đăng dở / đăng trùng, đợi xong"
+    from . import edit_app              # áp bản mới phải tắt cả dytool Edit: không tắt ngang lúc người dùng đang dựng / xuất
+    if edit_app.running():
+        return "dytool Edit đang mở — đóng dytool Edit rồi cập nhật"
     return None
 
 
