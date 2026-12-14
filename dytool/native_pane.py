@@ -56,6 +56,11 @@ def _api():
                 (u.ShowWindow, [H, I], W.BOOL), (u.ShowWindowAsync, [H, I], W.BOOL),
                 (u.IsWindow, [H], W.BOOL), (u.IsWindowVisible, [H], W.BOOL), (u.IsIconic, [H], W.BOOL),
                 (u.GetWindow, [H, W.UINT], H), (u.SetForegroundWindow, [H], W.BOOL), (u.GetForegroundWindow, [], H),
+                (u.PostMessageW, [H, W.UINT, W.WPARAM, W.LPARAM], W.BOOL),
+                (u.PostThreadMessageW, [W.DWORD, W.UINT, W.WPARAM, W.LPARAM], W.BOOL),
+                (u.RegisterHotKey, [H, I, W.UINT, W.UINT], W.BOOL), (u.UnregisterHotKey, [H, I], W.BOOL),
+                (u.SetWinEventHook, [W.DWORD, W.DWORD, W.HMODULE, ctypes.c_void_p, W.DWORD, W.DWORD, W.DWORD], W.HANDLE),
+                (u.GetMessageW, [ctypes.POINTER(W.MSG), H, W.UINT, W.UINT], I),
                 (u.GetClassNameW, [H, W.LPWSTR, I], I),
                 (u.FindWindowExW, [H, H, W.LPCWSTR, W.LPCWSTR], H),
                 (u.SendMessageTimeoutW, [H, W.UINT, W.WPARAM, W.LPARAM, W.UINT, W.UINT, ctypes.POINTER(ctypes.c_size_t)],
@@ -84,9 +89,9 @@ def _per_monitor() -> None:
 
 
 # ---------- cửa sổ dytool ----------
-def set_host(form: int, web: int) -> None:
-    """desktop.py gọi 1 lần: cửa sổ chính + ô WebView2 trong nó."""
-    _host.update(form=int(form), web=int(web))
+def set_host(form: int, web: int, focus=None) -> None:
+    """desktop.py gọi 1 lần: cửa sổ chính + ô WebView2 trong nó + hàm đưa con trỏ phím về giao diện dytool."""
+    _host.update(form=int(form), web=int(web), focus=focus)
 
 
 def available() -> bool:
@@ -111,6 +116,98 @@ def before_minimize() -> None:
             _api()[0].ShowWindowAsync(p.hwnd, SW_HIDE)
 
 
+# ---------- phím tắt ----------
+# Con trỏ đang ở trong trang thì phím đi thẳng vào nhân: Ctrl+L đưa con trỏ vào thanh địa chỉ đang bị giấu, Ctrl+T / Ctrl+Tab đổi tab mà
+# hàng tab của dytool không biết. Đăng ký đúng các tổ hợp này với Windows (RegisterHotKey) CHỈ trong lúc cửa sổ trình duyệt ghim đang ở
+# trước — không nghe lén bàn phím (không dùng hook), sang app khác là nhả ngay. Ctrl+K / Ctrl+E không lấy: nhiều trang (Google Docs…) dùng.
+_ALT, _CTRL, _SHIFT = 1, 2, 4
+_HOTKEYS = [(_CTRL, 0x54, "new"), (_CTRL, 0x4E, "new"), (_CTRL, 0x57, "close"), (_CTRL, 0x73, "close"), (_CTRL | _SHIFT, 0x57, "close"),
+            (_CTRL, 0x4C, "addr"), (_ALT, 0x44, "addr"), (0, 0x75, "addr"),
+            (_CTRL, 0x09, "next"), (_CTRL, 0x22, "next"), (_CTRL | _SHIFT, 0x09, "prev"), (_CTRL, 0x21, "prev"),
+            *[(_CTRL, 0x30 + n, f"tab{n}") for n in range(1, 9)], (_CTRL, 0x39, "last"), (0, 0x7A, "max"), (_ALT, 0x73, "quit")]
+WM_HOTKEY, WM_CLOSE, WM_POKE = 0x0312, 0x0010, 0x8000 + 1
+EVENT_SYSTEM_FOREGROUND = 3
+_keys = {"tid": 0}
+
+
+def _start_keys() -> None:
+    with _lock:
+        if _keys["tid"]:
+            return
+        _keys["tid"] = -1
+    threading.Thread(target=_keys_run, daemon=True, name="native-keys").start()
+
+
+def _poke_keys() -> None:
+    if _keys["tid"] > 0:
+        _api()[0].PostThreadMessageW(_keys["tid"], WM_POKE, 0, 0)
+
+
+def _front() -> "Pane | None":
+    h = _api()[0].GetForegroundWindow()
+    return next((p for p in tuple(_panes) if h and p.hwnd == h), None)
+
+
+def _keys_run() -> None:
+    u, _ = _api()
+    _keys["tid"] = ctypes.windll.kernel32.GetCurrentThreadId()
+    on = [False]
+
+    def sync():
+        want = _front() is not None
+        if want == on[0]:
+            return
+        on[0] = want
+        for i, (mod, vk, _n) in enumerate(_HOTKEYS):
+            if want:
+                u.RegisterHotKey(None, i + 1, mod, vk)      # app khác đã giữ tổ hợp đó -> thôi, nhân tự xử lý
+            else:
+                u.UnregisterHotKey(None, i + 1)
+
+    @ctypes.WINFUNCTYPE(None, W.HANDLE, W.DWORD, W.HWND, W.LONG, W.LONG, W.DWORD, W.DWORD)
+    def changed(*_a):
+        sync()
+    hook = u.SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, changed, 0, 0, 0)
+    sync()
+    m = W.MSG()
+    while u.GetMessageW(ctypes.byref(m), None, 0, 0) > 0:
+        try:
+            if m.message == WM_HOTKEY:
+                p, name = _front(), _HOTKEYS[m.wParam - 1][2]
+                if not p:
+                    continue
+                if name == "quit":
+                    u.PostMessageW(_host["form"], WM_CLOSE, 0, 0)       # Alt+F4 trong trang = của dytool (thu xuống khay)
+                    continue
+                if name in ("addr", "new"):
+                    focus_host()
+                p.key(name)
+            elif m.message == WM_POKE:
+                sync()
+            else:
+                u.DispatchMessageW(ctypes.byref(m))
+        except Exception as e:      # noqa: BLE001
+            print("native_pane phím:", e, flush=True)
+    u.UnhookWinEvent(hook)
+
+
+def focus_host() -> None:
+    """Con trỏ phím về giao diện dytool (gõ địa chỉ)."""
+    _api()[0].SetForegroundWindow(_host["form"])
+    if _host.get("focus"):
+        _host["focus"]()
+
+
+def keep_focus_host(sec: float = 0.8) -> None:
+    """Tab mới bằng Ctrl+T: nhân vừa được đưa trang lên thì tự giành con trỏ, trễ vài chục ms -> giữ con trỏ ở dytool một lúc."""
+    u, _ = _api()
+    end = time.monotonic() + sec
+    while time.monotonic() < end:
+        if any(p.hwnd and p.hwnd == u.GetForegroundWindow() for p in tuple(_panes)):
+            focus_host()
+        time.sleep(0.04)
+
+
 # ---------- cửa sổ trình duyệt ----------
 def chrome_windows() -> dict[int, tuple[int, int, int, int]]:
     """Mọi cửa sổ Chromium đang có -> vị trí (để nhận ra cửa sổ nào vừa dời theo lệnh CDP)."""
@@ -129,12 +226,15 @@ def chrome_windows() -> dict[int, tuple[int, int, int, int]]:
 
 
 class Pane:
-    """1 khung = 1 cửa sổ trình duyệt đang ghim. Mọi lệnh Win32 tới cửa sổ đó chạy ở luồng của Pane."""
+    """1 cửa sổ trình duyệt đang ghim, dùng chung cho mọi tab của khung nằm trong cửa sổ đó (tab nào đang xem thì báo show).
+    Mọi lệnh Win32 tới cửa sổ chạy ở luồng của Pane."""
 
     def __init__(self):
         self.hwnd = 0
         self.owned = False
-        self.want: dict | None = None       # {x, y, w, h: điểm ảnh thật trong trang; show; holes: [(l, t, r, b)]}
+        self.wants: dict = {}               # tab -> {x, y, w, h: điểm ảnh thật trong trang; show; holes: [(l, t, r, b)]}
+        self.keys: dict = {}                # tab -> hàm nhận phím tắt (gọi từ luồng phím)
+        self.gone = False                   # cửa sổ đã bị đóng
         self.wake = threading.Event()
         self.stop = False
         self._next: tuple | None = None     # (hwnd mới,) chờ luồng nhận
@@ -144,6 +244,7 @@ class Pane:
         self._shown = False
         with _lock:
             _panes.add(self)
+        _start_keys()
         threading.Thread(target=self._run, daemon=True, name="native-pane").start()
 
     # --- gọi từ nơi khác (không chờ) ---
@@ -151,9 +252,22 @@ class Pane:
         self._next = (hwnd,)
         self.wake.set()
 
-    def place(self, want: dict) -> None:
-        self.want = want
+    def place(self, tab, want: dict | None) -> None:
+        self.wants.pop(tab, None)           # đưa xuống cuối: 2 tab cùng báo đang xem thì tab báo sau thắng
+        if want is not None:
+            self.wants[tab] = want
         self.wake.set()
+
+    @property
+    def want(self) -> dict | None:
+        return next((w for w in reversed(list(self.wants.values())) if w["show"]), None)
+
+    def key(self, name: str) -> None:
+        """Phím tắt bấm lúc đang ở trong trang -> tab đang xem xử lý."""
+        for tab, w in reversed(list(self.wants.items())):
+            if w["show"] and tab in self.keys:
+                self.keys[tab](name)
+                return
 
     def focus(self) -> None:
         self._focus = True
@@ -198,6 +312,7 @@ class Pane:
         self.hwnd = h
         self._above()
         self.hwnd, self.owned, self._key, self._shown = h, True, None, False
+        _poke_keys()
 
     def _above(self) -> None:
         """Nhận chủ không tự đổi thứ tự trước sau -> đặt ngay trên cửa sổ dytool (không vọt lên trước app khác)."""
@@ -235,8 +350,11 @@ class Pane:
         u, _ = _api()
         h, w = self.hwnd, self.want
         if not u.IsWindow(h):
-            self.hwnd = 0
+            self.hwnd, self.gone = 0, True
             return
+        if not w and self._shown and len(self.wants) > 1:
+            time.sleep(0.08)                    # đang đổi qua lại 2 tab cùng cửa sổ: chờ tab kia báo, khỏi chớp tắt
+            w = self.want
         if not self.owned:                      # đã thôi sở hữu vì treo (before_minimize): chỉ nhận lại khi nó trả lời được
             if not self.alive():
                 return
@@ -245,7 +363,7 @@ class Pane:
             self.owned = True
             self._key = None
         full = not (u.GetWindowLongPtrW(h, GWL_STYLE) & WS_CAPTION == WS_CAPTION)      # video / F11 toàn màn hình
-        show = bool(w and w["show"] and w["w"] > 40 and w["h"] > 40 and u.IsWindowVisible(_host["form"])
+        show = bool(w and w["w"] > 40 and w["h"] > 40 and u.IsWindowVisible(_host["form"])
                     and not u.IsIconic(_host["form"]))
         if not show:
             if u.IsWindowVisible(h):

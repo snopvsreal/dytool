@@ -646,10 +646,12 @@ mại -> tự thu giọng có đồng ý; card 4 GB không train được (thuê
   duyệt ↔ video / Cài đặt kênh mà khung đổi rộng = "không đồng nhất" — bản nhớ riêng từng loại đã bỏ).
 
 - **Trình duyệt trong khung chạy TRỰC TIẾP** (người dùng 2026-12-14: "làm native, chạy trực tiếp chứ chụp ảnh gì cho chậm"; kế
-  hoạch + số đo `docs/native-browser-plan.md`; ĐỢT 1, công tắc Cài đặt › Gỡ lỗi `native_browser`, mặc định tắt): `native_pane.py`
+  hoạch + số đo `docs/native-browser-plan.md`; ĐỢT 1–2, công tắc Cài đặt › Gỡ lỗi `native_browser`, mặc định tắt): `native_pane.py`
   ghim cửa sổ thật của no1tdBrowser (owner = cửa sổ dytool, `SetWindowRgn` chỉ chừa ô trang, khoét chỗ menu dytool đè lên —
   `holesOf` ở base.html tự dò bằng elementFromPoint nên menu mới không cần khai báo). Win32 tới cửa sổ trình duyệt CHỈ gọi ở luồng
-  của `Pane` (nhân treo thì lệnh đứng chờ); trước thu nhỏ / mở lại gọi `before_minimize`. Hồ sơ đang chạy ẩn -> vẫn chiếu ảnh.
+  của `Pane` (nhân treo thì lệnh đứng chờ); trước thu nhỏ / mở lại gọi `before_minimize`. Hồ sơ đang chạy ẩn -> vẫn chiếu ảnh. **Đợt 2**: các tab cùng
+  hồ sơ chung 1 cửa sổ nhân, `on_new` nhận trang nhân tự mở thành tab của khung, phím tắt qua `RegisterHotKey` (`_HOTKEYS`).
+  Thử phím / chuột thật: chờ máy rảnh (GetLastInputInfo), đừng chụp cả màn hình — người dùng đang dùng máy.
   Thử bằng CDP trần khi cần sự kiện `blur` (Playwright giả lập luôn có tiêu điểm). **`classList.remove` / `add` trên `<html>` khi
   không đổi gì VẪN báo cho MutationObserver** -> hàm do observer gọi phải dùng `toggle(tên, đúng/sai)` (đã gây vòng lặp 1.400 lần / giây).
 - **Cài đặt hồ sơ trình duyệt = tab khung bên phải** (người dùng 2026-12-08: "setting hồ sơ trình duyệt vẫn không mở tab"):

@@ -12,7 +12,8 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 **dytool thành một app multimedia liền mạch**
 
-- ⚡ Trình duyệt trong khung bên phải chạy trực tiếp, không chiếu ảnh (đang thử — bật ở Cài đặt › Gỡ lỗi).
+- ⚡ Trình duyệt trong khung bên phải chạy trực tiếp, không chiếu ảnh (đang thử — bật ở Cài đặt › Gỡ lỗi);
+  link mở tab mới thành tab của khung, phím tắt Ctrl+T / W / L / Tab / 1–9 dùng được trong trang.
 - ✨ **Trang chủ mới**: mở app là vào đây, một màn riêng với 3 chức năng chính Reup, Create, Edit.
 - ✨ **Edit nằm ngay trong dytool**: không còn mở cửa sổ riêng. Sang trang khác thì dự án và video đang xuất vẫn chạy tiếp. Dự án cũ tự chuyển vào lần đầu mở Edit.
 - 🎨 **Mỗi chức năng một menu riêng**: Reup và Create chỉ hiện mục của mình, cùng nhóm Dùng chung (Giọng nói, Tài khoản, Trình duyệt). Edit chỉ còn biểu tượng dytool ở góc và thanh menu riêng trên cùng. Bấm biểu tượng để về Trang chủ.

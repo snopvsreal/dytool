@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import re
 import threading
 import time
 import urllib.parse
@@ -50,8 +51,9 @@ def ensure(pid: str) -> str:
             with browsers._quiet():
                 kw = browsers._launch_kwargs(pid)
                 real = native_pane.available()
-                off = f"--window-position={native_pane.OFFSCREEN},{native_pane.OFFSCREEN}"
-                kw["extra_args"] = [*kw.get("extra_args", []), "--window-size=1280,800", *([off] if real else [])]
+                # không ghim được thì chiếu ảnh từ cửa sổ ngoài màn hình: nhân không được coi nó là bị che (thôi vẽ, khung trắng)
+                off = [f"--window-position={native_pane.OFFSCREEN},{native_pane.OFFSCREEN}", "--disable-backgrounding-occluded-windows"]
+                kw["extra_args"] = [*kw.get("extra_args", []), "--window-size=1280,800", *(off if real else [])]
                 sess = s.launch(s.open_profile(pid), cdp=True, headless=not real, **kw)
         except BrowserError:
             raise
@@ -110,6 +112,8 @@ def _norm_url(u: str) -> str:
         return ""
     if "://" in u or u.startswith(("about:", "chrome:", "data:")):
         return u
+    if re.match(r"(localhost|\d{1,3}(\.\d{1,3}){3})(:\d+)?(/|\?|$)", u, re.I):
+        return "http://" + u            # máy trong nhà / máy này: không có https
     if " " in u or "." not in u:
         return "https://www.google.com/search?q=" + urllib.parse.quote(u)
     return "https://" + u
@@ -137,11 +141,18 @@ class _CDP:
 
 
 _find: dict = {}
+_wins: dict = {}        # (hồ sơ, mã cửa sổ CDP) -> {"pane": Pane, "refs": số tab của khung đang dùng}
+_taken: dict = {}       # hồ sơ -> {mã trang CDP: tab của khung đang giữ}
 
 
 def _find_lock() -> asyncio.Lock:
     """Nhận cửa sổ bằng cách dời nó -> mỗi lúc 1 khung (2 cửa sổ cùng dời thì không biết cái nào). 1 khoá / vòng lặp asyncio."""
     return _find.setdefault(id(asyncio.get_running_loop()), asyncio.Lock())
+
+
+def _make_lock() -> asyncio.Lock:
+    """Mở trang mới / nhận trang nhân vừa mở: mỗi lúc 1 việc (tin "có trang mới" tới trước câu trả lời của lệnh mở)."""
+    return _find.setdefault(("mk", id(asyncio.get_running_loop())), asyncio.Lock())
 
 
 def _rect_of(m: dict) -> dict:
@@ -155,8 +166,10 @@ def _rect_of(m: dict) -> dict:
 FLY = 2             # số ảnh trên đường tới khung cùng lúc
 
 
-async def serve(client, pid: str, first_url: str = "", hold: bool = False, native: bool = False) -> None:
-    """Phục vụ 1 khung (WebSocket của trang dytool) cho tới khi khung đóng."""
+async def serve(client, pid: str, first_url: str = "", hold: bool = False, native: bool = False,
+                target: str = "") -> None:
+    """Phục vụ 1 tab của khung (WebSocket của trang dytool) cho tới khi tab đóng. target: tab nhân vừa tự mở (link mở tab mới) mà
+    khung nhận về."""
     import websockets
 
     async def say(**m):
@@ -167,7 +180,10 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False, nativ
 
     with _vlock:
         _viewers[pid] = _viewers.get(pid, 0) + 1
-    pane = None
+    pane = st = None
+    me = object()                                        # khoá của tab này trong Pane dùng chung
+    loop = asyncio.get_running_loop()
+    taken = _taken.setdefault(pid, {})                   # tab của nhân -> tab khung nào đang giữ
     native = native and native_pane.available()
     try:
         await say(t="status", msg="Đang mở hồ sơ…")
@@ -179,7 +195,7 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False, nativ
         async with websockets.connect(bws, max_size=None, ping_interval=None) as conn:
             cdp = _CDP(conn)
             st = {"sid": None, "tid": None, "stack": [], "vw": 1280, "vh": 800, "dw": 0, "dh": 0, "fix": None,
-                  "url": "", "title": "", "ctx": {}, "main": None, "pk": None, "win": None, "want": None}
+                  "url": "", "title": "", "ctx": {}, "main": None, "pk": None, "win": None, "want": None, "held": {}}
 
             async def attach(tid: str):
                 old = st["sid"]
@@ -206,7 +222,8 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False, nativ
                 except Exception:
                     pass
                 if await pin():
-                    await cdp.send("Target.activateTarget", {"targetId": tid})
+                    if (st["want"] or {}).get("show"):        # tab mở nền: không giành chỗ tab đang xem
+                        await cdp.send("Target.activateTarget", {"targetId": tid})
                     await state()
                     return
                 await resize()
@@ -223,30 +240,38 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False, nativ
                     w = await cdp.send("Browser.getWindowForTarget", {"targetId": st["tid"]}, reply=True)
                     if pane and st["win"] == w["windowId"]:
                         return True
+                    wid, hwnd = (pid, w["windowId"]), 0
                     # mã cửa sổ của CDP không phải HWND: dời cửa sổ 1 chút qua CDP rồi xem cửa sổ nào vừa dời
                     async with _find_lock():
-                        before = await asyncio.to_thread(native_pane.chrome_windows)
-                        left = native_pane.OFFSCREEN + 40 + w["windowId"] % 200
-                        if (w.get("bounds") or {}).get("left") == left:
-                            left += 300
-                        await cdp.send("Browser.setWindowBounds", {"windowId": w["windowId"],
-                                       "bounds": {"left": left, "top": native_pane.OFFSCREEN}}, reply=True)
-                        hwnd = await asyncio.to_thread(native_pane.find_moved, before)
+                        e = _wins.get(wid)                  # tab khác của khung đã ghim cửa sổ này -> dùng chung
+                        if e and e["pane"].gone:
+                            e = _wins.pop(wid) and None
+                        if not e:
+                            before = await asyncio.to_thread(native_pane.chrome_windows)
+                            left = native_pane.OFFSCREEN + 40 + w["windowId"] % 200
+                            if (w.get("bounds") or {}).get("left") == left:
+                                left += 300
+                            await cdp.send("Browser.setWindowBounds", {"windowId": w["windowId"],
+                                           "bounds": {"left": left, "top": native_pane.OFFSCREEN}}, reply=True)
+                            hwnd = await asyncio.to_thread(native_pane.find_moved, before)
+                            if hwnd:
+                                e = _wins[wid] = {"pane": native_pane.Pane(), "refs": 0}
+                                e["pane"].bind(hwnd)
+                        if e and st["held"].get(wid) is not e:
+                            st["held"][wid] = e
+                            e["refs"] += 1
                 except Exception as e:      # noqa: BLE001
                     print("Ghim trình duyệt:", e, flush=True)
-                    hwnd = 0
-                if not hwnd:
-                    if pane:
-                        pane.close()
-                        pane = None
+                    e = None
+                if pane:
+                    pane.place(me, None)
+                if not e:
+                    pane = None
                     await say(t="native", on=False)
                     return False
-                if pane is None:
-                    pane = native_pane.Pane()
-                st["win"] = w["windowId"]
-                if st.get("want"):
-                    pane.place(st["want"])
-                pane.bind(hwnd)
+                pane, st["win"] = e["pane"], w["windowId"]
+                pane.keys[me] = lambda k: loop.call_soon_threadsafe(lambda: asyncio.ensure_future(say(t="key", k=k)))
+                pane.place(me, st["want"])
                 await say(t="native", on=True)
                 return True
 
@@ -309,6 +334,47 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False, nativ
                 expr = f"window.__dyPasskeyDone && window.__dyPasskeyDone({rid}, {json.dumps(res)})"
                 asyncio.create_task(cdp.send("Runtime.evaluate", {"expression": expr, "contextId": ctx_id}, sid=sid))
 
+            async def seen(sid: str) -> bool:
+                r = await cdp.send("Runtime.evaluate", {"expression": "document.visibilityState"}, sid=sid, reply=True)
+                return (r.get("result") or {}).get("value") == "visible"
+
+            async def on_new(ti: dict):
+                """Nhân vừa mở trang mới trong cửa sổ đang ghim: tab (link mở tab mới, Ctrl+bấm, Ctrl+Shift+T) -> tab mới của khung;
+                cửa sổ phụ (đăng nhập Google…) -> xem ngay trong tab này, đóng thì về trang cũ như trước."""
+                tid, opener = ti.get("targetId"), ti.get("openerId")
+                if ti.get("type") != "page" or str(ti.get("url", "")).startswith("devtools:"):
+                    return
+                if not opener:
+                    # không rõ ai mở: việc tự động / đăng nhập đang dùng hồ sơ thì là trang của nó, đừng giành
+                    if browsers.in_use(pid) or getattr(browsers._opened.get(pid), "_dy_hold", False):
+                        return
+                    if not (st["want"] or {}).get("show"):
+                        await asyncio.sleep(0.3)            # nhường tab đang xem nhận trước
+                async with _make_lock():
+                    if tid in taken or (opener and taken.get(opener) is not me):
+                        return
+                    taken[tid] = me
+                try:
+                    w = await cdp.send("Browser.getWindowForTarget", {"targetId": tid}, reply=True)
+                    if w["windowId"] != st["win"] and (pid, w["windowId"]) not in _wins:
+                        if not opener:
+                            taken.pop(tid, None)
+                            return
+                        st["stack"].append(st["tid"])
+                        await attach(tid)
+                        return
+                    await asyncio.sleep(0.1)
+                    # Ctrl+bấm: nhân mở nền = trang cũ vẫn đang hiện, trang mới thì không
+                    bg = bool((st["want"] or {}).get("show")) and await seen(st["sid"])
+                    if bg:
+                        r = await cdp.send("Target.attachToTarget", {"targetId": tid, "flatten": True}, reply=True)
+                        bg = not await seen(r["sessionId"])
+                        await cdp.send("Target.detachFromTarget", {"sessionId": r["sessionId"]})
+                    await say(t="newtab", tid=tid, bg=bg)
+                except Exception as e:      # noqa: BLE001 — trang vừa mở đã đóng
+                    taken.pop(tid, None)
+                    print("Tab mới:", e, flush=True)
+
             async def reader():
                 async for raw in conn:
                     m = json.loads(raw)
@@ -357,15 +423,20 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False, nativ
                         asyncio.create_task(on_passkey(sid, p.get("executionContextId"), p.get("payload") or ""))
                     elif meth == "Target.targetCreated":
                         ti = p.get("targetInfo") or {}
-                        if ti.get("type") == "page" and st["tid"] and ti.get("openerId") == st["tid"] and ti["targetId"] != st["tid"]:
+                        if native and pane:
+                            asyncio.create_task(on_new(ti))
+                        elif ti.get("type") == "page" and st["tid"] and ti.get("openerId") == st["tid"] and ti["targetId"] != st["tid"]:
                             st["stack"].append(st["tid"])        # cửa sổ mới mở từ trang đang xem -> xem cửa sổ đó
                             asyncio.create_task(attach(ti["targetId"]))
                     elif meth == "Target.targetDestroyed" and p.get("targetId") == st["tid"]:
+                        taken.pop(st["tid"], None)
                         prev = None
                         while st["stack"] and not prev:
                             prev = st["stack"].pop()
                         if prev:
                             asyncio.create_task(attach(prev))
+                        elif pane:
+                            await say(t="closed")           # trang tự đóng (window.close, Ctrl+W của nhân) -> đóng tab của khung
                         else:
                             await say(t="error", msg="Trang đã đóng")
 
@@ -400,15 +471,23 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False, nativ
             # hồ sơ không do khung mở (cửa sổ riêng / worker đang đăng bài) -> tab RIÊNG của khung, không đụng trang
             # đang làm việc; đóng khung thì đóng tab đó
             with _vlock:
-                many = _viewers.get(pid, 0) > 1            # khung thứ 2 cùng hồ sơ (cửa sổ app khác) -> tab riêng
+                many = _viewers.get(pid, 0) > 1            # tab thứ 2 cùng hồ sơ (cửa sổ app khác) -> tab riêng
             shared = many or not getattr(browsers._opened.get(pid), "_dy_embed", False) or browsers.in_use(pid)
-            if pages and not shared:
-                tid = pages[0]["id"]
-            else:
-                # ghim: mỗi tab của khung 1 cửa sổ riêng (cùng hồ sơ), mở sẵn ngoài màn hình
-                own = {"newWindow": True, "left": native_pane.OFFSCREEN, "top": native_pane.OFFSCREEN} if native else {}
-                tid = (await cdp.send("Target.createTarget", {"url": "about:blank", **own}, reply=True))["targetId"]
-                st["own"] = tid
+            async with _make_lock():                       # on_new của tab khác chờ: không nhận nhầm trang khung đang tự mở
+                if target and any(t["id"] == target for t in pages):
+                    tid = st["own"] = target
+                    hold = True                              # trang đang tự tải link của nó
+                elif pages and not shared:
+                    tid = pages[0]["id"]
+                else:
+                    # ghim: các tab cùng hồ sơ nằm chung 1 cửa sổ như trình duyệt thường; chưa có cửa sổ ghim nào (hồ sơ đang mở
+                    # cửa sổ riêng của người dùng) -> cửa sổ mới ngoài màn hình
+                    here = any(k[0] == pid and not e["pane"].gone for k, e in _wins.items())
+                    own = {} if not native else {"background": True} if here else \
+                        {"newWindow": True, "left": native_pane.OFFSCREEN, "top": native_pane.OFFSCREEN}
+                    tid = (await cdp.send("Target.createTarget", {"url": "about:blank", **own}, reply=True))["targetId"]
+                    st["own"] = tid
+                taken[tid] = me
             await attach(tid)
             if first_url:
                 await cdp.send("Page.navigate", {"url": _norm_url(first_url)}, sid=st["sid"])
@@ -422,9 +501,17 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False, nativ
                     m = await client.receive_json()
                     t, sid = m.get("t"), st["sid"]
                     if t == "rect":
-                        st["want"] = _rect_of(m)
+                        was, st["want"] = (st["want"] or {}).get("show"), _rect_of(m)
                         if pane:
-                            pane.place(st["want"])
+                            if st["want"]["show"] and not was:      # vừa được xem: đưa đúng trang lên trước khi hiện cửa sổ
+                                try:
+                                    await cdp.send("Target.activateTarget", {"targetId": st["tid"]}, reply=True)
+                                except Exception:
+                                    pass
+                            pane.place(me, st["want"])
+                            if m.get("addr"):           # tab mới bằng Ctrl+T: gõ địa chỉ ngay
+                                await asyncio.to_thread(native_pane.keep_focus_host)
+                                await say(t="key", k="addr")
                         continue
                     if t == "focus":
                         if pane:
@@ -491,17 +578,29 @@ async def serve(client, pid: str, first_url: str = "", hold: bool = False, nativ
                 await cdp.send("Page.stopScreencast", sid=st["sid"])
             except Exception:
                 pass
-            if st.get("own"):
+            with _vlock:
+                others = _viewers.get(pid, 0) > 1
+            # ghim: còn tab khác cùng hồ sơ thì đóng hẳn trang của tab này (không để trang mồ côi trong cửa sổ chung)
+            gone = {st.get("own"), *((st["tid"], *st["stack"]) if native and others else ())} - {None}
+            for x in gone:
                 try:
-                    await cdp.send("Target.closeTarget", {"targetId": st["own"]})   # vòng đọc đã dừng: không chờ trả lời
+                    await cdp.send("Target.closeTarget", {"targetId": x})   # vòng đọc đã dừng: không chờ trả lời
                 except Exception:
                     pass
     except Exception as e:      # noqa: BLE001 — khung đóng giữa chừng / CDP mất kết nối
         if type(e).__name__ not in ("WebSocketDisconnect", "CancelledError"):
             await say(t="error", msg=f"Mất kết nối trình duyệt: {e}")
     finally:
-        if pane:
-            pane.close()
+        for t in [t for t, o in taken.items() if o is me]:
+            taken.pop(t, None)
+        for wid, e in (st["held"] if st else {}).items():
+            e["pane"].place(me, None)
+            e["pane"].keys.pop(me, None)
+            e["refs"] -= 1
+            if e["refs"] <= 0:
+                e["pane"].close()
+                if _wins.get(wid) is e:
+                    _wins.pop(wid)
         with _vlock:
             _viewers[pid] = max(0, _viewers.get(pid, 1) - 1)
             last = not _viewers[pid]

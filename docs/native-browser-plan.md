@@ -1,7 +1,7 @@
 # Trình duyệt native trong khung bên phải — kế hoạch
 
 Người dùng 2026-12-14: "sao trình duyệt bỗng dưng lag", "tôi cần làm native", "chạy trực tiếp chứ chụp ảnh gì cho chậm",
-"làm native giống kiểu Claude này". Trạng thái: **đợt 1 xong 2026-12-15** (bật ở Cài đặt › Gỡ lỗi), đợt 2–5 chưa làm.
+"làm native giống kiểu Claude này". Trạng thái: **đợt 1 xong 2026-12-15** (bật ở Cài đặt › Gỡ lỗi), **đợt 2 xong 2026-12-15**, đợt 3–5 chưa làm.
 
 ## Hiện tại chậm vì sao
 
@@ -101,7 +101,21 @@ hình của trang hiện chỉ đầy khung, không đầy màn hình).
 
 Để đợt 4 — biết trước: việc tự động (`browsers.work_page`) mở tab mới trong hồ sơ đang xem sẽ hiện ngay trong cửa sổ ghim (cách
 chiếu ảnh không bị vì chiếu theo từng tab) -> phải mở ở cửa sổ riêng ngoài màn hình. Vì thế chưa bật mặc định.
-Để đợt 2: Ctrl+T / Ctrl+W / Ctrl+L bấm trong trang là phím của nhân, chưa nối với tab của dytool.
+
+## Đợt 2 (2026-12-15): tab và phím tắt
+
+- Các tab cùng hồ sơ nằm chung 1 cửa sổ của nhân (`browser_view._wins`, `Pane.wants`), như trình duyệt thường. Tab của khung = 1 trang
+  CDP (`_taken`); được xem thì `Target.activateTarget` rồi mới hiện cửa sổ.
+- Nhân tự mở trang mới (`on_new`): cùng cửa sổ -> tab mới của khung (`?target=`), mở nền nếu trang cũ vẫn đang hiện; cửa sổ phụ (đăng
+  nhập Google…) -> xem trong tab đó, đóng thì về trang cũ. Trang không rõ ai mở mà hồ sơ đang có việc tự động / đăng nhập -> bỏ qua.
+- Trang tự đóng -> tab của khung đóng; đóng tab của khung -> trang đóng hẳn.
+- Phím khi con trỏ ở trong trang: `RegisterHotKey` chỉ trong lúc cửa sổ ghim ở trước (không dùng hook bàn phím). Ctrl+T / N, Ctrl+W / F4,
+  Ctrl+L / Alt+D / F6, Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+1…9, F11 = mở rộng khung, Alt+F4 = của dytool. Con trỏ ở thanh địa chỉ: cùng bộ phím,
+  Esc = về trang. Ctrl+K / Ctrl+E để cho trang (Google Docs dùng).
+- Ctrl+T: nhân giành lại con trỏ sau vài chục ms -> `keep_focus_host` giữ con trỏ ở dytool 0,8 s.
+- Nhân mở kèm `--disable-backgrounding-occluded-windows`: ghim không được mà chiếu ảnh từ cửa sổ ngoài màn hình thì trước đây trắng.
+- Đã thử bằng chuột / phím thật trên trang thử + Wikipedia, YouTube, Google (không đăng nhập). CHƯA thử Facebook / TikTok / Douyin.
+- Giữ tối đa 24 tab trình duyệt (tab video / cài đặt vẫn 8).
 
 ## Điều sẽ khác
 

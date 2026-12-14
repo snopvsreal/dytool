@@ -685,7 +685,20 @@
     };
     const openVt = (v) => restoreVt(v) || (v.kind === 'vview' ? window.__dyOpenView?.(v.key)
       : v.kind === 'bview' ? window.__dyOpenBrowser?.(v.key) : v.kind === 'bset' ? window.__dyOpenBset?.(v.key) : window.__dyOpenChSet?.(v.key));
+    // giữ tối đa VT_MAX tab video / cài đặt và 24 tab trình duyệt (trang web đang mở dở: không tự bỏ sớm như tab video nạp lại được)
+    const capVt = () => [[v => v.kind !== 'bview', VT_MAX], [v => v.kind === 'bview', 24]].forEach(([f, n]) => {
+      const l = vtabs.filter(f); if (l.length > n) vtabs.splice(vtabs.indexOf(l.reduce((m, t) => t.at < m.at ? t : m)), 1); });
     window.__dyPaneTabs = {
+      // tab mở nền (Ctrl+bấm link trong trình duyệt): thêm vào hàng tab, không rời tab đang xem
+      addBg(kind, key, name) { vtabs.push({ kind, key: String(key), name, img: '', at: Date.now(), used: Date.now() }); capVt(); renderTabs(); },
+      drop(kind, key) { const i = vtabs.findIndex(t => t.kind === kind && t.key === String(key)); if (i >= 0) { vtabs.splice(i, 1); renderTabs(); } },
+      // phím tắt: 1 / -1 = tab kế / trước; {n} = tab thứ n (từ 0), -1 = tab cuối
+      step(v) {
+        const it = tabItems(), i = it.findIndex(x => x.d && x.d === pane()); if (!it.length) return;
+        const t = typeof v === 'object' ? (v.n < 0 ? it[it.length - 1] : it[v.n]) : it[(i + v + it.length) % it.length];
+        if (!t || t.d === pane()) return;
+        if (t.d) activate(t.d); else openVt(t.v);
+      },
       // bấm mở lại đúng video / kênh đang là tab ảo còn giữ DOM -> gắn lại (giữ chữ đang gõ, tab con…), không nạp lại
       restore(kind, key) { const v = vtabs.find(t => t.kind === kind && t.key === String(key)); return !!(v && v.dom && restoreVt(v)); },
       has(kind, key) { return vtabs.some(t => t.kind === kind && t.key === String(key)); },
@@ -701,7 +714,7 @@
           // Cài đặt kênh đang tải dở (chưa có tiêu đề) = chưa xem được gì -> không cất thành tab
           if (keep && k && k !== key && (kind !== 'chset' || d.querySelector('#chset-title')) && (kind !== 'bset' || d.querySelector('#bset-root'))) {
             vtabs.push({ kind, key: k, name: tabName(d), img: tabImg(d), at: +d.dataset.tabAt || Date.now(), used: Date.now(), dom: stashDom(d) });
-            if (vtabs.length > VT_MAX) vtabs.splice(vtabs.reduce((m, t, j) => t.at < vtabs[m].at ? j : m, 0), 1);
+            capVt();
             vtabs.filter(t => t.dom).sort((a, c) => c.used - a.used).slice(DOM_MAX).forEach(t => { delete t.dom; });
           }
           if (k !== key) { d.dataset.tabAt = back ? back.at : Date.now(); bumpGen(d); }
@@ -726,7 +739,7 @@
       x.innerHTML = '<svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"/></svg>';
       t.append(go, x); return t;
     };
-    const tabItems = () => [...tabsOpen().map(d => ({ d, at: +d.dataset.tabAt || 0 })), ...vtabs.map(v => ({ v, at: v.at }))].sort((a, c) => a.at - c.at);
+    const tabItems = () => [...tabsOpen().map(d => ({ d, at: +d.dataset.tabAt || 0 })), ...vtabs.map(v => { if (v.kind === 'bview') v.name = window.__dyBvName?.(v.key) || v.name; return { v, at: v.at }; })].sort((a, c) => a.at - c.at);
     // THANH ĐỊA CHỈ dưới hàng tab (người dùng 2026-12-07 "phần các tab bên phải làm thanh địa chỉ giống trình duyệt"):
     // ↻ (nạp lại tab), ô "dytool / kênh / video".
     const addrBar = () => {
@@ -1246,7 +1259,8 @@
               holes: hs.map(h => [Math.floor(h[0] * k) - X, Math.floor(h[1] * k) - Y, Math.ceil(h[2] * k) - X, Math.ceil(h[3] * k) - Y]) }; }
         }
         const sig = JSON.stringify(m); if (sig === s.natSig) return;
-        s.natSig = sig; send(s, { t: 'rect', ...m });
+        s.natSig = sig; if (m.show && s.wantAddr) { m.addr = 1; s.wantAddr = false; }
+        send(s, { t: 'rect', ...m });
       });
     };
     // soi khi có gì đổi (kéo vạch, mở menu, đổi tab, cửa sổ đổi cỡ) + 0,6 giây / lần phòng sót; không tab nào ghim thì không làm gì
@@ -1265,8 +1279,8 @@
     const connect = (s, url) => {
       setMsg(s, 'Đang mở hồ sơ ' + (s.name || '') + '…');
       const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/browsers/' + s.pid + '/view'
-        + '?native=' + (window.pywebview?.api?.win ? 1 : 0) + (url ? '&url=' + encodeURIComponent(url) : s.hold ? '&hold=1' : ''));
-      s.hold = false;
+        + '?native=' + (window.pywebview?.api?.win ? 1 : 0) + (s.tid ? '&target=' + s.tid : '') + (url ? '&url=' + encodeURIComponent(url) : s.hold ? '&hold=1' : ''));
+      s.hold = false; s.tid = '';
       ws.binaryType = 'blob'; s.ws = ws;
       ws.onopen = () => { const z = sizeOf(s); if (z.w > 100) send(s, { t: 'size', ...z }); };
       ws.onmessage = (ev) => {
@@ -1280,6 +1294,9 @@
           s.el.title = m.url || '';
           addr(); window.__dyLayoutPane?.();
         }
+        else if (m.t === 'newtab') newTab(s, m);
+        else if (m.t === 'closed') closeTab(s);
+        else if (m.t === 'key') bvKey(s, m.k);
         else if (m.t === 'loading') { s.loading = m.on; addr(); }
         else if (m.t === 'passkey') {   // hộp passkey của Windows (passkey.py) — báo ngay trên đầu tab
           clearTimeout(s.pkT); const b = s.pk, t = b.querySelector('span');
@@ -1294,7 +1311,7 @@
       };
       ws.onclose = () => { if (s.ws === ws) { s.ws = null; s.nat = false; s.el.classList.remove('nat'); if (S[s.tk] === s && s.msg.hidden) setMsg(s, 'Mất kết nối với hồ sơ', true); } };
     };
-    const make = (tk, name, url, hold) => {
+    const make = (tk, name, url, hold, tid) => {
       const pid = pidOf(tk);
       const el = document.createElement('div'); el.className = 'bv'; el.dataset.pid = pid; el.dataset.tk = tk; el.dataset.tabName = name || 'Trình duyệt';
       el.innerHTML = '<div class="bv-cap" hidden></div><div class="bv-pk" role="status" hidden><span></span><button type="button" class="dpa-b" aria-label="Ẩn" title="Ẩn">×</button></div><div class="bv-scr"><canvas class="bv-cv"></canvas><textarea class="bv-ta" aria-label="Gõ vào trang"'
@@ -1340,6 +1357,7 @@
       let rt = 0;
       s.ro = new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => { const z = sizeOf(s); if (z.w > 100 && z.h > 80) send(s, { t: 'size', ...z }); }, 150); });
       s.ro.observe(s.scr);
+      s.tid = tid || '';          // tab nhân vừa tự mở: khung nhận về
       s.hold = !!hold;            // đăng nhập đang điều khiển tab: không mở Google
       connect(s, url);
       return s;
@@ -1352,22 +1370,53 @@
     };
     // mở hồ sơ trong khung: đang là tab ảo -> gắn lại; chưa có -> tab mới
     // fresh = nút "+": luôn tab MỚI (pid~N) dù hồ sơ đã có tab; không fresh = tab dùng gần nhất của hồ sơ
-    const open = window.__dyOpenBrowser = (key, name, url, hold, fresh) => {
+    window.__dyBvName = (tk) => S[tk]?.el.dataset.tabName || '';
+    const freeTk = (pid) => { const PT = window.__dyPaneTabs; if (!S[pid] && !PT?.has('bview', pid)) return pid;
+      let n = 2; while (S[pid + '~' + n] || PT?.has('bview', pid + '~' + n)) n++; return pid + '~' + n; };
+    // trang mở tab mới trong trình duyệt thật (link target=_blank, Ctrl+bấm) -> tab mới của khung, cùng hồ sơ
+    const newTab = (s, m) => {
+      if (m.bg) { const tk = freeTk(s.pid); make(tk, s.name, '', true, m.tid); window.__dyPaneTabs?.addBg('bview', tk, s.name); }
+      else open(s.pid, s.name, '', true, true, m.tid);
+    };
+    const closeTab = (s) => {
+      if (active() === s || dlg()?.contains(s.el)) dlg().close(); else window.__dyPaneTabs?.drop('bview', s.tk);
+    };
+    // phím tắt của tab: bấm lúc đang ở trong trang (máy chủ báo, native_pane.py) hoặc lúc con trỏ ở thanh địa chỉ
+    const addrFocus = () => { const i = document.querySelector('#dy-pane-addr .dpa-in'); i?.focus(); i?.select(); };
+    const bvKey = (s, k) => {
+      const PT = window.__dyPaneTabs, n = /^tab(\d)$/.exec(k);
+      if (k === 'new') { open(s.pid, s.name, '', false, true); const a = active(); if (a) a.wantAddr = true; addrFocus(); return; }
+      if (k === 'addr') { addrFocus(); return; }
+      if (k === 'max') { window.__dyPaneMax?.(!document.documentElement.classList.contains('dy-pane-max')); return; }
+      if (k === 'close') closeTab(s);
+      else if (k === 'next' || k === 'prev') PT?.step(k === 'next' ? 1 : -1);
+      else if (k === 'last' || n) PT?.step({ n: n ? +n[1] - 1 : -1 });
+      setTimeout(() => { const a = active(); if (a) takeFocus(a); }, 80);
+    };
+    document.addEventListener('keydown', (e) => {
+      const s = active(); if (!s || !s.nat || !e.target.closest?.('#dy-pane-addr, #bview')) return;
+      const c = e.ctrlKey && !e.altKey, key = e.key.toLowerCase();
+      const k = c && key === 'tab' ? (e.shiftKey ? 'prev' : 'next') : c && (key === 't' || key === 'n') ? 'new' : c && key === 'w' ? 'close'
+        : c && key === 'l' ? 'addr' : c && /^[1-8]$/.test(key) ? 'tab' + key : c && key === '9' ? 'last' : key === 'f11' ? 'max' : '';
+      if (key === 'escape' && e.target.matches('.dpa-in')) { e.preventDefault(); e.stopPropagation(); e.target.blur(); addr(); takeFocus(s); return; }
+      if (k) { e.preventDefault(); e.stopPropagation(); bvKey(s, k); }
+    }, true);
+    const open = window.__dyOpenBrowser = (key, name, url, hold, fresh, tid) => {
       const d = dlg(); if (!d || !/^[0-9a-f]{32}(~\d+)?$/.test(key)) return;
       const pid = pidOf(key), PT = window.__dyPaneTabs;
       let tk = key;
-      if (fresh) { if (S[pid] || PT?.has('bview', pid)) { let n = 2; while (S[pid + '~' + n] || PT?.has('bview', pid + '~' + n)) n++; tk = pid + '~' + n; } }
+      if (fresh) tk = freeTk(pid);
       else if (key === pid && lastTk[pid] && (S[lastTk[pid]] || PT?.has('bview', lastTk[pid]))) tk = lastTk[pid];
       lastTk[pid] = tk;
       const s0 = S[tk];
       if (s0 && !url && PT?.restore('bview', tk)) return;
       if (s0 && d.open && d.contains(s0.el)) { d.showModal(); if (url) go(s0, url); return; }
       PT?.swap('bview', tk);
-      const s = s0 || make(tk, name, url, hold);
+      const s = s0 || make(tk, name, url, hold, tid);
       if (s0 && url) go(s0, url);
       d.replaceChildren(s.el); d.dataset.key = tk;
       d.showModal(); window.__dyLayoutPane?.();
-      setTimeout(() => { takeFocus(s); const z = sizeOf(s); if (z.w > 100) send(s, { t: 'size', ...z }); s.blob = s.blob || null; }, 50);
+      setTimeout(() => { if (!document.activeElement?.matches?.('.dpa-in')) takeFocus(s); const z = sizeOf(s); if (z.w > 100) send(s, { t: 'size', ...z }); s.blob = s.blob || null; }, 50);
     };
     // CAPTCHA DOUYIN TRONG KHUNG (người dùng 2026-12-08 "hiển thị thẳng bản dịch trong trình duyệt thay vì pop-up nổi"):
     // tab đang xem hỏi /captcha/bar 3 s / lần (máy chủ chỉ trả cho hồ sơ Douyin khi có captcha) -> thanh dịch trên đầu tab,

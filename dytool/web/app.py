@@ -2813,7 +2813,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     # TRÌNH DUYỆT TRONG KHUNG BÊN PHẢI (người dùng 2026-12-07, như Claude): hồ sơ chạy ẩn, hình + chuột / phím qua
     # WebSocket (browser_view.py). Chỉ máy này: middleware HTTP không chạy cho WebSocket -> tự kiểm Host / Origin / IP
     @app.websocket("/browsers/{pid}/view")
-    async def browsers_view(ws: WebSocket, pid: str, url: str = "", hold: int = 0, native: int = 0):
+    async def browsers_view(ws: WebSocket, pid: str, url: str = "", hold: int = 0, native: int = 0, target: str = ""):
         from urllib.parse import urlsplit
         from .. import browser_view
         host = ws.headers.get("host") or ""
@@ -2825,7 +2825,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             await ws.close(code=1008)
             return
         await ws.accept()
-        await browser_view.serve(ws, pid, url[:2000], hold=bool(hold), native=bool(native))
+        await browser_view.serve(ws, pid, url[:2000], hold=bool(hold), native=bool(native),
+                                 target=target if re.fullmatch(r"[0-9A-Fa-f]{32}", target) else "")
         try:
             await ws.close()
         except Exception:
