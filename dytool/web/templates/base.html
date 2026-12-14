@@ -88,6 +88,11 @@
                 '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="m10 9 5 3-5 3z"/>') %}
       {% if navc.get('failed') %}<span class="badge err">{{ navc.failed }}<span class="sr-only"> video lỗi</span></span>{% endif %}
     {% endcall %}
+    {# Chạy tự động chỉ là của Reup -> công tắc nằm trong menu Reup (người dùng 2026-12-14); việc đang làm báo ở thanh dưới đáy #}
+    <button type="button" class="nav-item nav-auto" id="nav-auto" role="switch" aria-checked="{{ 'true' if worker.running else 'false' }}" title="Chạy tự động"
+            hx-post="/worker/toggle" hx-target="#runcard" hx-swap="innerHTML" hx-disabled-elt="this"
+            data-off="Tắt chạy tự động? Việc đang làm vẫn chạy cho xong; sau đó Reup không tự quét, edit, đăng thêm." data-confirm-ok="Tắt tự động">
+      <span class="na-ic" aria-hidden="true"><span class="na-sw"></span></span><span class="label">Chạy tự động</span></button>
     {# nhóm KÊNH: chữ "Kênh" = link trang Tất cả kênh (người dùng 2026-12-12: "bấm vào chữ kênh là ra tất cả kênh, sao lại làm thêm
        cái nút") — không có mục "Tất cả kênh" riêng. Menu thu gọn (chữ nhóm ẩn): nút "…" .nav-all-ch #}
     <div class="nav-sec nav-sec-row"><a href="/channels" class="nav-sec-link {{ 'on' if p.startswith('/channels') }}"
@@ -131,45 +136,12 @@
            '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M3 9h18"/><circle cx="12" cy="14.3" r="2.6"/>') }}
     {# Cài đặt + Hướng dẫn nằm đáy menu (như Claude) #}
     <div class="nav-foot">
-    {% if not classic %}
-    {# Chạy tự động = 1 icon cố định ngay trên Cài đặt (người dùng 2026-12-07): vòng quanh icon = tiến độ (có tổng: dài
-       thật; không rõ: quay), chấm cam / đỏ = hệ thống có vấn đề, menu mở thì thêm dòng việc đang làm. Bấm = ô nổi #nr-pop.
-       JS __dyNavRun chép trạng thái từ #runcard (nằm trong ô nổi, vẫn hỏi 3 s / lần) #}
-    <button type="button" class="nav-item nav-run" id="nav-run" aria-haspopup="dialog" aria-controls="nr-pop" aria-expanded="false" title="Chạy tự động" hx-preserve="true">
-      {# icon = CÔNG TẮC nhỏ (người dùng 2026-12-07: ▶ / ⏸ "không biết lúc nào đang chạy"): gạt phải + xanh = tự động bật,
-         gạt trái + xám = tắt — giống công tắc trong ô nổi; dưới là vạch tiến độ mảnh chỉ hiện khi đang làm việc #}
-      <span class="nr-ico" aria-hidden="true"><span class="nr-sw"></span><svg class="nr-act" viewBox="0 0 24 24" width="18" height="18"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg><span class="nr-dot"></span></span>
-      <span class="label nr-lbl"><span class="nr-t">Chạy tự động</span><span class="nr-s"></span></span>
-      {# menu thu gọn: chữ nhỏ dưới icon ("Tự động" lúc rảnh, bước n/N / % / thời gian lúc đang làm); tiến độ = vạch 3px
-         hết chiều ngang dòng (người dùng 2026-12-07: vạch 2px dưới công tắc "gần như không thấy") #}
-      <span class="nr-mini" aria-hidden="true">Tự động</span><span class="nr-row" aria-hidden="true"><span></span></span></button>
-    {% endif %}
     {{ nav('/settings', 'Cài đặt', p.startswith('/settings'), 6,
            '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>') }}
     {{ nav('/guide', 'Hướng dẫn', p.startswith('/guide'), None,
            '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.7"/><circle cx="12" cy="16.9" r=".6"/>') }}
     </div>
-    {% if classic %}
-    <div class="nav-bottom-wrap">
-      {# bố cục cũ: thẻ Chạy tự động cuối menu trái như 0.10.0 (poll 3s, vẽ sẵn nội dung) #}
-      <div class="run-card" id="runcard" hx-get="/partials/runcard" hx-trigger="every 3s [!document.hidden]" hx-swap="innerHTML">
-        {% with task=run_task %}{% include "_runcard_old.html" %}{% endwith %}</div>
-    </div>
-    {% endif %}
-
   </nav>
-  {% if not classic %}
-  {# Ô NỔI CHẠY TỰ ĐỘNG (người dùng 2026-12-07: "đặt cố định thanh tiến trình ra menu, bấm vào hiện 1 pop-up nhỏ hiện chi
-     tiết và nút tắt bật tự động"; lần 2: "mở ra là phải thấy hết, pop-up phải hiển thị đầy đủ"): bấm icon #nav-run (ngay
-     trên Cài đặt) = ô nổi cạnh icon với ĐỦ nội dung hộp Chạy tự động (_progress.html: bật / tắt, Hệ thống, việc đang làm +
-     các bước + Dừng, việc tiếp theo), nạp ngay khi mở + hỏi lại 2 s / lần lúc mở. Ngoài nav (live refresh thay nav.side) +
-     hx-preserve: chuyển trang không mất; #runcard (ẩn) vẫn hỏi 3 s / lần cho icon #}
-  <div class="nr-pop" id="nr-pop" hidden tabindex="-1" role="dialog" aria-labelledby="rp-title" hx-preserve="true">
-    {# #runcard: chỉ để icon #nav-run đọc trạng thái + tiến độ (ẩn) #}
-    <div class="run-pop" id="runcard" hidden hx-get="/partials/runcard" hx-trigger="every 3s [!document.hidden]" hx-swap="innerHTML">
-      {% with task=run_task %}{% include "_runcard.html" %}{% endwith %}</div>
-  </div>
-  {% endif %}
   {% endif %}
 
   <div class="content" id="main" tabindex="-1">
@@ -181,10 +153,6 @@
       <div class="tb-left">
       <div class="crumb">{% block crumb %}{{ self.title() }}{% endblock %}</div>
       </div>
-      {# Chạy tự động ở GIỮA thanh trên cùng (người dùng 2026-12-06: "đầu app luôn", "ra giữa"): công tắc + việc đang
-         làm 1 dòng, bấm = hộp việc đang làm & tiếp theo (#runpop); poll 3s; vẽ sẵn nội dung (run_task) — không dùng
-         trigger "load" (chuyển tab sẽ thấy khung rỗng rồi mới hiện chữ) #}
-      {# bố cục Mới: thanh Chạy tự động đã chuyển thành icon #nav-run ở menu trái (ô nổi #nr-pop) — người dùng 2026-12-07 #}
       <span class="run-top-gap" aria-hidden="true"></span>
       {# góc phải (người dùng 2026-12-07 "làm hết" đề xuất UI — bỏ thanh trạng thái dưới đáy, nút Tìm về lại menu trái 2026-12-07):
          chip "N bản cập nhật" · nút Trạng thái (tóm tắt 1 dòng, bấm = danh sách Hệ thống / Douyin / Tải Douyin / Giọng nói
@@ -235,7 +203,12 @@
     {% endif %}
     {% block body %}{% endblock %}</main>
   </div>
-
+  {% if not bare %}
+  {# THANH TRẠNG THÁI dưới đáy, dùng chung mọi app (người dùng 2026-12-14: "1 thanh phía dưới giống dytool edit, đang làm tác vụ gì thì báo
+     hết về đó, chia rõ Reup / Create / Edit đang làm gì"): vẽ sẵn cùng trang, hỏi lại 2 s / lần #}
+  <footer class="dybar" id="runcard" aria-label="Đang làm gì" hx-get="/partials/runcard" hx-swap="innerHTML"
+          hx-trigger="every 2s [!document.hidden], dy-bar, visibilitychange[!document.hidden] from:document">{% include "_statusbar.html" %}</footer>
+  {% endif %}
 </div>
 
 {# hộp Tìm (nút đầu menu): tìm trang / kênh / video, chạy lệnh nhanh #}
@@ -356,9 +329,7 @@
       if (nav && nnav) {
         // chỉ thay menu khi nó thật sự đổi (số đếm, kênh…): thay vô cớ = link đang bấm biến mất
         // bỏ nút thu gọn menu khỏi phép so (syncFold đổi title / aria của nút trên máy -> menu luôn "khác" bản máy chủ)
-        const rc = nnav.querySelector('#runcard'), cur = nav.querySelector('#runcard');
-        if (rc && cur) rc.innerHTML = cur.innerHTML;     // bố cục cũ: thẻ Chạy tự động trong menu tự làm mới riêng
-        const sig = (el) => { const c = el.cloneNode(true); c.querySelectorAll('[data-side-fold], #runcard, #nav-run, #tb-hist').forEach(b => b.remove());
+        const sig = (el) => { const c = el.cloneNode(true); c.querySelectorAll('[data-side-fold], #nav-auto, #tb-hist').forEach(b => b.remove());
           return c.innerHTML.replace(/\s+/g, ' '); };
         if (sig(nav) !== sig(nnav)) htmx.swap(nav, nnav.outerHTML, { swapStyle: 'outerHTML' });
       }
@@ -518,6 +489,7 @@
     const tell = (force) => { const t = JSON.stringify(box); if (!fr || !box || (t === told && !force)) return; told = t; gaps = [];
       fr.contentWindow.postMessage({ dy: 'bar', l: box.l, r: box.r, h: box.h }, location.origin); drag(); };
     addEventListener('message', (e) => { if (!fr || e.source !== fr.contentWindow || e.origin !== location.origin) return;
+      if (e.data?.dy === 'tasks') htmx.trigger('#runcard', 'dy-bar');
       if (e.data?.dy === 'ready') tell(true); else if (e.data?.dy === 'gaps') { gaps = e.data.list; drag(); } });
     const place = () => {
       const s = document.getElementById('ed-slot');
@@ -546,6 +518,8 @@
     // bấm vào trong khung: trang ngoài không nhận cú bấm -> tự đóng menu / ô nổi đang mở như bấm ra ngoài
     addEventListener('blur', () => setTimeout(() => { if (fr && document.activeElement === fr)
       ['pointerdown', 'mousedown', 'click'].forEach(n => document.body.dispatchEvent(new MouseEvent(n, { bubbles: true }))); }));
+    document.addEventListener('click', (e) => { const c = e.target.closest?.('[data-ed-cancel]');
+      if (c && fr) { c.disabled = true; fr.contentWindow.postMessage({ dy: 'cancel', id: c.dataset.edCancel }, location.origin); } });
     document.addEventListener('dy-go', (e) => __dyGo(e.detail.value));
     document.addEventListener('htmx:beforeOnLoad', (e) => {
       const x = e.detail.xhr, to = x.getResponseHeader('HX-Redirect');
@@ -1019,7 +993,7 @@
       if (!p) { html.classList.remove('dy-pane-over', 'dy-pane-max', 'dy-pane-narrow'); renderTabs(); syncCtl(); return; }
       const max = isMax(), w = max ? pgW() : paneW(), over = !max && pgW() - w < PANE_MIN_PAGE;
       // MỞ RỘNG (người dùng 2026-12-07: "mở rộng thì thanh tab cũng nằm trên giống Claude"): khung phủ hết vùng trang,
-      // hàng tab VẪN ở thanh trên cùng (thay chỗ thanh trên); thanh Chạy tự động thành icon #nav-run ngay trên Cài đặt
+      // hàng tab VẪN ở thanh trên cùng (thay chỗ thanh trên); việc đang làm ở thanh dưới đáy
       if (max) maxLeft();
       // đè lên trang: không cần chừa chỗ cho trang -> khung rộng gần hết vùng trang (đọc dễ hơn)
       // (cửa sổ rất hẹp: không rộng quá vùng trang)
@@ -1600,7 +1574,6 @@
     };
     window.__dyAct = (tab, o) => {
       o = o || {}; const d = D(); if (!d) return;
-      window.__dyNrPop?.(false);
       if (o.page !== undefined) { const s = document.getElementById('act-log-page'); if (s) s.value = String(o.page); }
       const shown = d.open && !d.classList.contains('dy-pane-bg') && !document.documentElement.classList.contains('dy-pane-hide');
       if (o.toggle && shown && (d.dataset.tab || 'run') === tab) { d.close(); return; }   // bấm lại icon = đóng
@@ -1610,89 +1583,29 @@
     document.addEventListener('click', (e) => {
       const t = e.target.closest?.('[data-act-tab]'); if (t) { sel(t.dataset.actTab); return; }
       if (e.target.closest?.('[data-act-close], #runpop [data-upd-close]')) { D()?.close(); return; }
-      const a = e.target.closest?.('[data-act]'); if (a) { e.preventDefault(); window.__dyAct(a.dataset.act, a.dataset.actPage ? { page: a.dataset.actPage } : {}); }
+      const a = e.target.closest?.('[data-act]'); if (a) { e.preventDefault(); window.__dyAct(a.dataset.act, a.dataset.actPage ? { page: a.dataset.actPage } : { toggle: a.id === window.__dyActBy }); window.__dyActBy = a.id || ''; }
     });
     document.addEventListener('change', (e) => { if (e.target.id === 'act-log-page') loadLog(); });
     document.addEventListener('close', (e) => { if (e.target?.id === 'runpop') { const up = document.getElementById('updpop-body'); if (up) up.innerHTML = ''; } }, true);
     setInterval(() => { const d = D(); if (!document.hidden && d?.open && d.dataset.tab === 'log' && !d.classList.contains('dy-pane-bg')) loadLog(); }, 5000);
   }
-  // Hộp Chạy tự động: bấm thẻ Chạy tự động (trừ công tắc) -> mở <dialog id="runpop">, nạp ngay rồi tự hỏi lại 2 s / lần.
-  // Bấm ra ngoài hộp (nền mờ) = đóng.
-  if (!window.__dyRunpop) {
-    window.__dyRunpop = true;
+  // Khung Hoạt động: bấm ra ngoài (bố cục cũ, nền mờ) = đóng; bấm 1 ô ở thanh dưới đáy = mở rồi cuộn tới app đó
+  if (!window.__dyAuto) {
+    window.__dyAuto = true;
+    let want = '';
+    const jump = () => { const s = want && document.getElementById('act-' + want); if (!s) return; want = ''; s.scrollIntoView({ block: 'start' }); };
     document.addEventListener('click', (e) => {
-      const card = e.target.closest('.run-top, .run-card, .nr-pop');
-      if (card && (e.target.closest('[data-runpop]') || (!card.matches('.nr-pop') && !e.target.closest('button, a, input')))) {
-        window.__dyNrPop?.(false);
-        const d = document.getElementById('runpop'), b = document.getElementById('runpop-body');
-        if (!d) return;
-        if (d.classList.contains('dy-pane-bg') || (d.open && document.documentElement.classList.contains('dy-pane-hide'))) { d.showModal(); return; }   // tab nền / bảng bên đang ẩn -> đưa lên
-        if (d.open) { d.close(); return; }                   // bấm lại thanh = đóng hộp (thanh trên vẫn bấm được khi hộp mở)
-        if (!b.innerHTML.trim()) b.innerHTML = '<p class="muted" style="padding:20px 22px">Đang tải…</p>';
-        window.__dyAct ? window.__dyAct('run') : (d.showModal(), htmx.trigger(b, 'runpop-open'));
-        return;
-      }
-      if (e.target.id === 'runpop') e.target.close();
+      if (e.target.id === 'runpop') { e.target.close(); return; }
+      const k = e.target.closest?.('[data-act-app]'); if (k) { want = k.dataset.actApp; setTimeout(jump, 60); }
     });
-  }
-  // icon Chạy tự động trong menu (#nav-run, ngay trên Cài đặt): chép trạng thái + tiến độ từ thanh #runcard
-  if (!window.__dyNavRun) {
-    window.__dyNavRun = true;
+    // công tắc Chạy tự động (menu Reup) theo trạng thái thật ở thanh dưới đáy; chỉ hỏi lại lúc TẮT
     const sync = () => {
-      const n = document.getElementById('nav-run'), rc = document.getElementById('runcard'), rt = rc && rc.querySelector('.rt');
-      if (!n || !rt) return;
-      const busy = rt.classList.contains('busy'), bar = rc.querySelector('.rt-bar.det > span');
-      const pct = busy && bar ? parseFloat(bar.style.width) || 0 : null;
-      const lvl = rt.classList.contains('last-err') || rt.classList.contains('sys-err') ? 'err' : rt.classList.contains('sys-warn') ? 'warn' : '';
-      n.classList.toggle('busy', busy); n.classList.toggle('det', pct !== null); n.classList.toggle('auto-on', rt.classList.contains('on'));
-      n.dataset.lvl = lvl; n.style.setProperty('--p', pct === null ? 0 : pct);
-      const sub = (rc.querySelector('.rt-sub')?.textContent || '').replace(/\s+/g, ' ').trim(), tm = (rc.querySelector('.rt-time')?.textContent || '').trim();
-      const auto = !rt.classList.contains('noauto');            // khu Reup tắt: không có chạy tự động, chỉ còn việc đang chạy
-      n.classList.toggle('noauto', !auto);
-      const lb = n.querySelector('.nr-t'), name = auto ? 'Chạy tự động' : 'Hoạt động'; if (lb.textContent !== name) lb.textContent = name;
-      const st = !auto ? '' : rt.classList.contains('on') ? 'Đang bật' : 'Đang tắt';
-      const line = [busy ? '' : st, sub, tm].filter(Boolean).join(' · ');
-      const s2 = n.querySelector('.nr-s'); if (s2.textContent !== line) s2.textContent = line;
-      // chữ dưới icon (menu thu gọn): bước "2/5" > "40%" > thời gian; rảnh = "Tự động"
-      let mini = auto ? 'Tự động' : 'Việc';
-      if (busy) { const m = tm.match(/^(\d+\/\d+)/) || tm.match(/(\d+%)/); mini = m ? m[1] : (tm.split('·').pop().trim() || (pct !== null ? Math.round(pct) + '%' : 'Đang làm')); }
-      const mi = n.querySelector('.nr-mini'); if (mi && mi.textContent !== mini) mi.textContent = mini;
-      const t = name + (st ? ': ' + st.toLowerCase() : '') + (busy && line ? ' — ' + line : '');
-      if (n.title !== t) n.title = t;
+      const n = document.getElementById('nav-auto'), v = document.querySelector('#runcard [data-auto]')?.dataset.auto; if (!n || v === undefined) return;
+      n.setAttribute('aria-checked', v === '1' ? 'true' : 'false');
+      if (v === '1') n.setAttribute('hx-confirm', n.dataset.off); else n.removeAttribute('hx-confirm');
     };
-    let mo = null;
-    const watch = () => { const rc = document.getElementById('runcard'); if (!rc) return;
-      if (!rc.__dyNr) { rc.__dyNr = true; mo = mo || new MutationObserver(sync); mo.observe(rc, { subtree: true, childList: true, attributes: true, characterData: true }); }
-      sync(); };
-    watch(); document.addEventListener('htmx:afterSettle', watch);
-
-    // ô nổi: bấm icon = mở / đóng; đặt cạnh icon (menu mở hay thu), đáy ô ngang đáy icon; bấm ra ngoài / Esc = đóng
-    const pop = (v) => {
-      const o = document.getElementById('nr-pop'), n = document.getElementById('nav-run'); if (!o || !n) return;
-      if (v === undefined) v = o.hidden;
-      o.hidden = !v; n.setAttribute('aria-expanded', v ? 'true' : 'false'); n.classList.toggle('open', v);
-      if (!v) return;
-      const r = n.getBoundingClientRect(), side = document.querySelector('nav.side')?.getBoundingClientRect();
-      o.style.left = Math.round((side ? side.right : r.right) + 8) + 'px';
-      const bot = Math.max(8, Math.round(innerHeight - r.bottom));
-      o.style.bottom = bot + 'px'; o.style.maxHeight = (innerHeight - bot - 8) + 'px';
-      const b = o.querySelector('#nr-body');
-      if (b && !b.innerHTML.trim()) b.innerHTML = '<p class="muted" style="padding:20px 22px">Đang tải…</p>';
-      if (b) htmx.trigger(b, 'nr-open');
-      o.focus({ preventScroll: true });
-    };
-    window.__dyNrPop = pop;
-    document.addEventListener('click', (e) => {
-      if (e.target.closest?.('#nav-run')) { window.__dyAct?.('run', { toggle: true }); return; }
-      const o = document.getElementById('nr-pop');
-      if (o && !o.hidden && !e.target.closest?.('#nr-pop') && !e.target.closest?.('#dy-confirm')) pop(false);
-    });
-    document.addEventListener('keydown', (e) => {
-      const o = document.getElementById('nr-pop');
-      if (e.key === 'Escape' && o && !o.hidden && !document.querySelector('#dy-confirm[open]')) { e.preventDefault(); e.stopPropagation(); pop(false); document.getElementById('nav-run')?.focus(); }
-    }, true);
-    addEventListener('resize', () => pop(false));
-    document.addEventListener('click', (e) => { if (e.target.closest?.('[data-side-fold]')) pop(false); });
+    document.addEventListener('htmx:afterSettle', (e) => { sync(); if (e.target?.id === 'runpop-body') { jump(); htmx.trigger('#runcard', 'dy-bar'); } });
+    sync();
   }
   // nút Quay lại / Tới ở đầu thanh trên
   if (!window.__dyHist) {

@@ -395,6 +395,7 @@ def create_app(dist: Path) -> FastAPI:
     app = FastAPI(title=TITLE, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.hidden_done = None
     app.state.exporting = False
+    app.state.tasks = {"at": 0.0, "list": []}        # việc trình edit đang chạy (nó tự báo) -> thanh trạng thái của dytool
     jobs = app.state.jobs = Jobs()
     ai = app.state.ai = AiJobs()
     samples: dict[str, str] = {}             # mã giọng -> file nghe thử (chỉ phục vụ file trong danh sách này)
@@ -422,6 +423,28 @@ def create_app(dist: Path) -> FastAPI:
     @app.get("/edit-app")
     def page():
         return FileResponse(dist / "index.html", media_type="text/html", headers={"Content-Security-Policy": "frame-ancestors 'self'"})
+
+    @app.post("/host/tasks")
+    async def tasks(request: Request):
+        """dytool-edit src/dytool/embed.ts báo việc nền mỗi khi đổi + 20 s / lần khi còn việc (web/activity.py đọc)."""
+        raw = await request.body()
+        try:
+            got = json.loads(raw) if len(raw) < 200_000 else None
+        except ValueError:
+            got = None
+        if not isinstance(got, list):
+            return JSONResponse({"error": "sai dạng"}, 400)
+        num = lambda v: float(v) / 1000 if isinstance(v, (int, float)) and not isinstance(v, bool) else 0.0     # noqa: E731
+        out = []
+        for t in got[:40]:
+            if not isinstance(t, dict) or t.get("status") not in ("queued", "running", "paused", "completed", "failed"):
+                continue
+            p = t.get("progress")
+            out.append({"id": str(t.get("id") or "")[:200], "title": str(t.get("title") or "Việc của Edit")[:160], "detail": str(t.get("detail") or "")[:160],
+                        "status": t["status"], "pct": round(min(1, max(0, p)) * 100) if isinstance(p, (int, float)) else None,
+                        "cancel": t.get("cancel") is True, "started": num(t.get("startedAt")), "ended": num(t.get("finishedAt"))})
+        app.state.tasks = {"at": time.time(), "list": out}
+        return {"ok": True}
 
     @app.post("/host/exporting")
     def exporting(on: int = 0):

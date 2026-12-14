@@ -185,7 +185,7 @@ Chỉ cần đọc văn bản, giọng → chữ hay dựng video thì chọn c�
    các Page của bạn.
 4. Mở **kênh** ở menu trái → tab **Cài đặt**: thêm nguồn (từ khoá tiếng Việt hoặc link kênh Douyin), chọn kiểu edit,
    giọng đọc, khung giờ đăng, rồi bật kênh.
-5. Bật **Chạy tự động** ở cuối menu. Video edit xong hiện ở trang **Hôm nay** — duyệt là xong.
+5. Bật **Chạy tự động** ở menu Reup. Video edit xong hiện ở trang **Hôm nay** — duyệt là xong.
 
 Muốn dựng video toán: **Create** ở Trang chủ → **Tạo video**.
 

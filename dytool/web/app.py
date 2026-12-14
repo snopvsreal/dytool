@@ -263,34 +263,16 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             return None
         return {**base, "tone": "ok", "head": "Xong", "to": STATUS_VI.get(st, "")}
 
-    def bg_jobs() -> list:
-        """Việc chạy nền ngoài worker (trang Giọng nói, cập nhật, tải model giọng nói) -> hiện ở thanh Chạy tự động
-        giữa thanh trên cùng (người dùng 2026-12-06: mọi tiến trình dùng chung 1 thanh, không chia nhiều thanh)."""
-        out = []
-        try:
-            for t in list(_vs_tasks.values()):
-                if t.get("state") == "run":
-                    out.append({"label": t.get("label") or "Việc giọng nói", "done": t.get("done") or 0,
-                                "total": t.get("total") or 0, "detail": t.get("detail") or ""})
-            for j in list(_vs_jobs.values()):
-                if j.get("state") == "run":
-                    out.append({"label": j.get("label") or "Đọc giọng", "done": 0, "total": 0, "detail": ""})
-        except NameError:       # gọi trước khi khai báo (không xảy ra lúc chạy, phòng hờ)
-            pass
-        from .. import updates, voice_model
-        for j in list(updates._job.values()):
-            if j and j.get("state") in ("downloading", "installing"):
-                pct = j.get("pct")
-                out.append({"label": j.get("msg") or "Đang cập nhật", "done": pct or 0,
-                            "total": 100 if pct is not None else 0, "detail": ""})
-        try:
-            m = voice_model.state()
-            if m.get("phase") in ("downloading", "verifying"):
-                out.append({"label": "Tải model giọng nói", "done": m.get("done") or 0, "total": m.get("total") or 0,
-                            "detail": ""})
-        except Exception:
-            pass
-        return out
+    def acts(task: dict | None) -> list:
+        """Từng app đang làm gì (activity.build) -> thanh trạng thái dưới đáy + khung Hoạt động."""
+        from .. import edit_app, progress, services, updates, voice_model
+        from . import activity
+        ups = [{"label": j.get("msg") or "Đang cập nhật", "done": j.get("pct") or 0, "total": 100 if j.get("pct") is not None else 0}
+               for j in list(updates._job.values()) if j and j.get("state") in ("downloading", "installing")]
+        ed = edit_app.LIVE["app"]
+        return activity.build(areas=_areas.load(), has_edit=edit_app.dist_dir() is not None, worker=worker, task=task, last=run_last(), raw_last=progress.last(),
+                              studio=getattr(app.state, "made", None), vs_tasks=_vs_tasks, vs_jobs=_vs_jobs, vs_state=health()["vs"],
+                              model=voice_model.state(), updates=ups, edit_tasks=ed.state.tasks if ed else {})
 
     def _made_nav() -> dict:
         """Số cho menu dytool Create: ý tưởng chưa dùng, video đang tạo, video lỗi (đọc data/made, nhẹ)."""
@@ -324,11 +306,11 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         # navc: số video theo trạng thái cho huy hiệu trên menu (Chờ duyệt / Lỗi)
         from . import plan
         from .. import progress
-        # run_task: thẻ Chạy tự động vẽ sẵn nội dung ngay trong trang (trước: khung rỗng rồi mới hỏi /partials/runcard
-        # -> mỗi lần chuyển tab chữ biến mất rồi hiện lại, nháy)
-        # trạng thái hệ thống cho thanh giữa (trang đầy đủ + thanh / hộp Chạy tự động; partial khác không cần)
-        if not name.startswith("_") or name in ("_runcard.html", "_progress.html"):
+        # thanh trạng thái dưới đáy vẽ sẵn ngay trong trang (khung rỗng rồi mới hỏi /partials/runcard thì chuyển trang bị nháy)
+        if not name.startswith("_") or name in ("_statusbar.html", "_progress.html"):
             ctx.setdefault("sysst", sys_ctx()["sys"])
+            ctx.setdefault("task", progress.snapshot())
+            ctx["acts"] = acts(ctx["task"])
         if not name.startswith("_") and _areas.on("make") or request.url.path.startswith("/made"):
             ctx.setdefault("made_nav", _made_nav())
         # menu trái của app nào (base.html): theo trang; trang dùng chung (Giọng nói, Tài khoản, Cài đặt…) giữ app vừa dùng
@@ -345,7 +327,6 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         if cur not in ("reup", "make") or not _areas.on(cur):
             cur = ""
         resp = tpl.TemplateResponse(request, name, {"worker": worker, "navc": store.counts(), "cur_app": cur,
-                                                    "run_task": progress.snapshot(), "bg": bg_jobs(), "last": run_last(),
                                                     "nav_pages": plan.nav_pages(store),
                                                     "data_rev": data_stamp(),
                                                     "setup_failed": _setup_failed(), **ctx})
@@ -1806,10 +1787,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
 
     @app.get("/partials/runcard", response_class=HTMLResponse)
     def runcard(request: Request):
-        from .. import progress
-        # bố cục cũ (cookie dy-layout): thẻ cuối menu trái như 0.10.0; mới: thanh giữa thanh trên
-        name = "_runcard_old.html" if request.cookies.get("dy-layout") == "classic" else "_runcard.html"
-        return render(request, name, task=progress.snapshot())
+        """Thanh trạng thái dưới đáy (_statusbar.html)."""
+        return render(request, "_statusbar.html")
 
     @app.post("/worker/last/dismiss", response_class=HTMLResponse)
     def worker_last_dismiss(request: Request, id: int = 0):
@@ -1833,8 +1812,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                 worker.stop()
             store.log(f"Bấm Dừng: {t['title']}{' · ' + t['page'] if t.get('page') else ''} — chạy tự động đã tạm dừng, "
                       "bật lại thì việc này làm lại từ đầu")
-        if where in ("pop", "nr"):
-            return progress_partial(request, v="nr" if where == "nr" else "")
+        if where == "pop":
+            return progress_partial(request)
         return runcard(request)
 
     @app.post("/worker/toggle", response_class=HTMLResponse)
@@ -1848,8 +1827,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             if not worker.running:      # bật không được (dytool khác đang chạy…) — worker.start đã ghi lý do
                 return PlainTextResponse("Không bật được chạy tự động: đang có 1 dytool khác chạy trên máy này. "
                                          "Đóng bản kia rồi bật lại.", 400)
-        if where in ("pop", "nr"):
-            return progress_partial(request, v="nr" if where == "nr" else "")
+        if where == "pop":
+            return progress_partial(request)
         return runcard(request)
 
     # ---------------- Hộp Tìm: tìm / lệnh nhanh ----------------
@@ -1977,16 +1956,12 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         return render(request, "_log.html", logs=logs, full=bool(page))
 
     @app.get("/partials/progress", response_class=HTMLResponse)
-    def progress_partial(request: Request, v: str = ""):
-        """Hộp Chạy tự động (bấm thanh giữa thanh trên cùng): việc đang làm + việc tiếp theo. Tạm dừng vẫn liệt kê việc sẽ làm
-        khi bật lại (trước: trống). v=nr: ô nổi nhỏ cạnh icon menu trái (_nrpop.html, thiết kế riêng 2026-12-07)."""
-        from .. import progress
+    def progress_partial(request: Request):
+        """Khung Hoạt động › Đang chạy: từng app đang làm gì + việc Reup sẽ làm tiếp (tắt Chạy tự động vẫn liệt kê)."""
         from . import plan
-        colors = {p["name"]: p["color"] for p in plan.nav_pages(store)}
         sc = sys_ctx()
-        return render(request, "_nrpop.html" if v == "nr" else "_progress.html", task=progress.snapshot(),
-                      upcoming=worker.upcoming(limit=16 if v == "nr" else 8),
-                      backlog=worker.backlog(), now=time.time(), colors=colors, sysst=sc["sys"],
+        return render(request, "_progress.html", colors={p["name"]: p["color"] for p in plan.nav_pages(store)},
+                      upcoming=worker.upcoming(limit=8), backlog=worker.backlog(), now=time.time(), sysst=sc["sys"],
                       **{k: sc[k] for k in ("health", "todo", "douyin", "dy_logging_in", "n_updates")})
 
     @app.post("/worker/{action}")
@@ -5289,7 +5264,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             except Exception:
                 pass
         for n in ("base.html", "_macros.html", "home.html", "queue.html", "page.html", "channels.html", "calendar.html", "accounts.html",
-                  "settings.html", "browsers.html", "voicestudio.html", "guide.html", "_runcard.html", "_nrpop.html",
+                  "settings.html", "browsers.html", "voicestudio.html", "guide.html", "_statusbar.html",
                   "_progress.html", "_video_view.html"):
             try:
                 tpl.env.get_template(n)

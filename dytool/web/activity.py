@@ -1,0 +1,129 @@
+"""Thanh trạng thái dưới đáy + khung Hoạt động: TỪNG APP đang làm gì (người dùng 2026-12-14: "thiết kế 1 thanh phía dưới giống dytool
+edit, khi nào đang làm tác vụ gì thì báo hết về đó", "chia rõ re-up đang làm gì, create đang làm gì, edit đang làm gì").
+
+`build()` trả danh sách ô cố định Reup · Create · Edit · Giọng nói (+ Cập nhật khi đang tải bản mới). Mỗi ô:
+  key, name, state: run | wait | ok | err | idle, head (việc), sub (bước / kênh), pct (0-100 | None), count "3/9", secs,
+  tasks: [{title, sub, pct, id, cancel}] = đủ các việc của app đó (khung Hoạt động), main: True = việc của worker (progress.snapshot).
+Thêm nguồn việc nền mới: cho vào đúng app ở đây, đừng làm thanh tiến độ riêng trong trang."""
+from __future__ import annotations
+
+import threading
+import time
+
+DONE_S, ERR_S = 8, 60             # báo "Xong" / "Lỗi" trên thanh bao lâu
+EDIT_STALE_S = 90                 # trình edit không báo lại lâu hơn = trang đó đã mất
+VOICE_TITLES = ("Lồng tiếng file",)      # việc của worker mở từ trang Giọng nói
+
+
+def _pct(done, total):
+    return round(min(1.0, done / total) * 100) if total else None
+
+
+def _main(task: dict) -> dict:
+    """Việc worker đang giữ khoá (edit, tải, quét, đăng, tạo video)."""
+    st, at = task.get("stages") or [], task.get("stage_at", -1)
+    cur = next((s["name"] for s in task.get("steps") or [] if s.get("running")), "")
+    step = st[at]["name"] if st and at >= 0 else cur
+    step = "Đang dừng…" if task.get("stopping") else "Đang bấm đăng, chờ xong" if task.get("no_return") else step
+    page = task.get("page") or ""
+    return {"main": True, "title": task["title"], "step": step, "page": "" if task.get("kind") == "made" else page,
+            "pct": round((at + .5) / len(st) * 100) if st and at >= 0 else None,
+            "count": f"{at + 1}/{len(st)}" if st and at >= 0 else "", "secs": int(task.get("elapsed") or 0),
+            "can_stop": not task.get("stopping") and not task.get("no_return"), "kind": task.get("kind")}
+
+
+def _owner(kind: str, title: str) -> str:
+    return "make" if kind == "made" else "voice" if title in VOICE_TITLES else "reup"
+
+
+def build(*, areas: dict, has_edit: bool, worker, task: dict | None, last: dict | None, raw_last: dict | None, studio, vs_tasks: dict,
+          vs_jobs: dict, vs_state: str, model: dict, updates: list, edit_tasks: dict) -> list[dict]:
+    now = time.time()
+    segs: dict[str, dict] = {}
+
+    def seg(key, name, idle="Đang rảnh"):
+        segs[key] = {"key": key, "name": name, "state": "idle", "idle": idle, "tasks": [], "note": None}
+
+    if areas.get("reup"):
+        seg("reup", "Reup", "Chờ việc mới" if worker.running else "Đang rảnh")
+    if areas.get("make"):
+        seg("make", "Create")
+    if has_edit:
+        seg("edit", "Edit")
+    seg("voice", "Giọng nói", {"ok": "Sẵn sàng", "off": "Đang tắt"}.get(vs_state, "Đang rảnh"))
+
+    def add(key, **t):
+        if key not in segs:             # app đang ẩn mà vẫn có việc (bài đã hẹn giờ của Reup…) -> vẫn phải báo
+            seg(key, {"reup": "Reup", "make": "Create", "edit": "Edit", "sys": "Cập nhật"}[key])
+        segs[key]["tasks"].append({"step": "", "page": "", "pct": None, "count": "", "secs": None, **t})
+
+    def note(key, tone, head, text, **more):
+        if key in segs and not segs[key]["note"]:
+            segs[key]["note"] = {"tone": tone, "head": head, "text": text, **more}
+
+    if task:
+        add(_owner(task.get("kind", ""), task["title"]), **_main(task))
+
+    # Create: video chờ tới lượt, AI đang nghĩ ý tưởng
+    if studio is not None:
+        try:
+            metas = studio.items()
+        except Exception:       # noqa: BLE001 — dữ liệu video hỏng không được làm mất cả thanh trạng thái
+            metas = []
+        waiting = sum(1 for m in metas if m.get("status") == "queued")
+        if waiting:
+            add("make", title=f"{waiting} video chờ tới lượt", wait=True)
+        if any(t.name.startswith(("made-chat", "made-ideas")) for t in threading.enumerate()):
+            add("make", title="AI đang nghĩ ý tưởng")
+
+    # Edit: trình edit tự báo (dytool-edit src/dytool/embed.ts -> POST /host/tasks)
+    if now - (edit_tasks.get("at") or 0) < EDIT_STALE_S:
+        for t in edit_tasks.get("list") or []:
+            if t["status"] in ("running", "queued", "paused"):
+                add("edit", title=t["title"], step=t["detail"], pct=t["pct"], id=t["id"], cancel=t["cancel"],
+                    secs=int(now - t["started"]) if t["started"] and t["status"] == "running" else None, wait=t["status"] != "running")
+            elif t["status"] == "failed" and now - t["ended"] < ERR_S:
+                note("edit", "err", "Lỗi", t["title"])
+            elif t["status"] == "completed" and now - t["ended"] < DONE_S:
+                note("edit", "ok", "Xong", t["title"])
+
+    # Giọng nói
+    for t in list(vs_tasks.values()):
+        if t.get("state") == "run":
+            add("voice", title=t.get("label") or "Việc giọng nói", step=t.get("detail") or "", pct=_pct(t.get("done") or 0, t.get("total") or 0),
+                secs=int(now - t["at"]) if t.get("at") else None)
+    for j in list(vs_jobs.values()):
+        age = now - (j.get("at") or 0)
+        if j.get("state") == "run":
+            add("voice", title=j.get("label") or "Đọc văn bản", secs=int(age))
+        elif j.get("state") == "err" and age < ERR_S:
+            note("voice", "err", "Lỗi", j.get("label") or "Đọc văn bản")
+        elif j.get("state") == "ok" and age < DONE_S:
+            note("voice", "ok", "Xong", j.get("label") or "Đọc văn bản")
+    if vs_state == "starting":
+        add("voice", title="Đang nạp giọng nói")
+    if model.get("phase") in ("downloading", "verifying"):
+        add("voice", title="Tải model giọng nói", pct=_pct(model.get("done") or 0, model.get("total") or 0))
+
+    # việc worker vừa xong
+    if last:                            # edit / đăng video (app.run_last)
+        note(_owner("edit", last["title"]), {"muted": "ok"}.get(last["tone"], last["tone"]), last["head"],
+             " · ".join(x for x in (last["title"], last["page"]) if x), id=last["id"] if last["tone"] == "err" else None, vview=last.get("vview"))
+    elif raw_last and raw_last["kind"] == "made":
+        age, m = now - raw_last["at"], (studio.meta(raw_last["video"]) or {}) if studio is not None else {}
+        if m.get("status") == "error" and not raw_last["stopped"] and age < ERR_S:
+            note("make", "err", "Lỗi", m.get("name") or raw_last["title"])
+        elif age < DONE_S:
+            note("make", "ok", "Đã dừng" if raw_last["stopped"] else "Xong", raw_last["title"])
+
+    for j in updates:
+        add("sys", title=j["label"], pct=_pct(j["done"], j["total"]))
+
+    out = []
+    for s in segs.values():
+        run = [t for t in s["tasks"] if not t.get("wait")]
+        first = (run or s["tasks"] or [None])[0]
+        s["first"], s["more"] = first, max(0, len(s["tasks"]) - 1)
+        s["state"] = "run" if run else "wait" if first else s["note"]["tone"] if s["note"] else "idle"
+        out.append(s)
+    return out

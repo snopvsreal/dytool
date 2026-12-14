@@ -1,0 +1,26 @@
+{# THANH TRẠNG THÁI dưới đáy cửa sổ (#runcard, hỏi 2 s / lần): mỗi app 1 ô cố định ghi đang làm gì — web/activity.py.
+   Bấm ô = khung Hoạt động, cuộn tới app đó. data-auto: công tắc Chạy tự động ở menu Reup đọc (base.html __dyAuto) #}
+{% macro tick(s) %}<span class="sb-n" data-tick="{{ s }}">{{ s // 60 }}:{{ '%02d'|format(s % 60) }}</span>{% endmacro %}
+<span hidden data-auto="{{ 1 if worker.running else 0 }}"></span>
+<div class="sb-apps">
+{% for s in acts %}{% set t = s.first %}
+<div class="sb-app is-{{ s.state }}">
+  {% if not t and s.note and s.note.vview %}<button type="button" class="sb-b" id="sb-{{ s.key }}" data-vview="{{ s.note.vview }}" title="Mở video">
+  {% else %}<button type="button" class="sb-b" id="sb-{{ s.key }}" data-act="run" data-act-app="{{ s.key }}" title="{{ s.name }}: {% if t %}{{ t.title }}{% if t.step %} · {{ t.step }}{% endif %}{% if t.page %} · {{ t.page }}{% endif %}{% elif s.note %}{{ s.note.head }} · {{ s.note.text }}{% else %}{{ s.idle|lower }}{% endif %}">{% endif %}
+    <span class="sb-dot" aria-hidden="true"></span><b>{{ s.name }}</b>
+    {% if t %}<span class="sb-t">{{ t.title }}{% if t.step %}<span class="sb-m"> · {{ t.step }}</span>{% endif %}{% if t.page %}<span class="sb-m"> · {{ t.page }}</span>{% endif %}</span>
+      {% if t.count %}<span class="sb-n">{{ t.count }}</span>{% elif t.pct is not none %}<span class="sb-n">{{ t.pct }}%</span>{% endif %}
+      {% if t.secs is not none %}{{ tick(t.secs) }}{% endif %}
+      {% if s.more %}<span class="sb-n" title="{{ s.more }} việc khác">+{{ s.more }}</span>{% endif %}
+    {% elif s.note %}<span class="sb-t" role="status"><b>{{ s.note.head }}</b> · {{ s.note.text }}</span>
+    {% else %}<span class="sb-t">{{ s.idle }}</span>{% endif %}
+  </button>
+  {% if not t and s.note and s.note.id %}<button type="button" class="sb-x" aria-label="Bỏ báo lỗi" title="Bỏ báo lỗi" hx-post="/worker/last/dismiss?id={{ s.note.id }}" hx-target="#runcard" hx-swap="innerHTML">
+    <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"/></svg></button>{% endif %}
+  {% if s.state == 'run' %}<span class="sb-bar {{ 'det' if t.pct is not none }}" aria-hidden="true"><span {% if t.pct is not none %}style="width: {{ [t.pct, 2]|max }}%"{% endif %}></span></span>{% endif %}
+</div>
+{% endfor %}
+</div>
+{% set ss = sysst or {} %}
+{% if ss.lvl and ss.lvl != 'ok' %}<a class="sb-b sb-sys {{ ss.lvl }}" href="{{ ss.href or '/accounts' }}"><span class="sb-dot" aria-hidden="true"></span>{{ ss.sum }}</a>{% endif %}
+{% if ss.n_upd %}<button type="button" class="sb-b" data-act="upd">{{ ss.n_upd }} bản cập nhật</button>{% endif %}
