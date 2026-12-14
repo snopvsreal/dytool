@@ -252,12 +252,14 @@ def login(provider: str) -> None:
 _codex_flag: dict[str, bool] = {}
 
 
-def _run(argv: list, timeout: float, input: str | None = None, **kw) -> subprocess.CompletedProcess:
+def _run(argv: list, timeout: float, input: str | None = None, started=None, **kw) -> subprocess.CompletedProcess:
     """subprocess.run nhưng hết giờ thì tắt CẢ CÂY tiến trình: CLI npm là claude.cmd -> cmd.exe -> node.exe;
     subprocess.run chỉ tắt cmd.exe rồi đợi ống mãi (node.exe còn giữ stdout) -> luồng gọi AI treo vĩnh viễn."""
     p = subprocess.Popen(argv, stdin=subprocess.PIPE if input is not None else subprocess.DEVNULL,
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
                          errors="replace", **kw)
+    if started:
+        started(p)                                           # người gọi giữ tiến trình để Dừng được giữa chừng
     try:
         out, err = p.communicate(input, timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -285,10 +287,12 @@ def _codex_ignore_cfg(e: str) -> bool:
     return _codex_flag[e]
 
 
-def ask(prompt: str, provider: str | None = None, timeout: int = 600, images: list[Path] | None = None) -> str:
+def ask(prompt: str, provider: str | None = None, timeout: int = 600, images: list[Path] | None = None,
+        effort: str | None = None, started=None) -> str:
     """Gửi 1 đề bài, trả lời bằng chữ. Lỗi (chưa cài / chưa đăng nhập / CLI lỗi / hết hạn mức) -> AIError rõ ràng.
     images: ảnh kèm theo — chép vào thư mục làm việc tên 1.jpg, 2.jpg… (đề bài gọi theo tên đó); Claude đọc bằng công
-    cụ Read (--allowedTools Read), Codex qua -i, Gemini qua @tên file (cover.py)."""
+    cụ Read (--allowedTools Read), Codex qua -i, Gemini qua @tên file (cover.py).
+    effort: mức suy nghĩ ("low" = nhanh; hiện chỉ Codex nhận). started(p): nhận tiến trình CLI để tắt giữa chừng (edit_chat.py)."""
     provider = provider or active()
     if not provider:
         raise AIError("Chưa chọn AI — vào Tài khoản › AI, cài và đăng nhập Claude / Codex / Gemini CLI")
@@ -316,6 +320,8 @@ def ask(prompt: str, provider: str | None = None, timeout: int = 600, images: li
             # khoản ChatGPT gọi qua CLI bị 400 model_not_found, cùng plugin / MCP nạp chậm) — đăng nhập vẫn dùng ~/.codex
             argv = [e, "exec", *(["--ignore-user-config"] if _codex_ignore_cfg(e) else []),
                     "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "--color", "never"]
+            if effort:
+                argv += ["-c", f"model_reasoning_effort={effort}"]
             for n in names:
                 argv += ["-i", n]
             argv += ["-o", str(out_file), "-"]
@@ -323,7 +329,7 @@ def ask(prompt: str, provider: str | None = None, timeout: int = 600, images: li
             argv, out_file = [e, "-p", "Làm đúng yêu cầu trong phần dưới đây."
                               + (" Ảnh: " + " ".join("@" + n for n in names) if names else "")], None
         try:
-            p = _run(argv, timeout, input=prompt, cwd=str(work), env=env)
+            p = _run(argv, timeout, input=prompt, cwd=str(work), env=env, started=started)
         except subprocess.TimeoutExpired as ex:
             raise AIError(f"{info['name']} không trả lời sau {timeout // 60} phút") from ex
         text = out_file.read_text("utf-8", "replace") if out_file and out_file.exists() else p.stdout

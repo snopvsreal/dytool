@@ -146,6 +146,14 @@ nhánh `dytool`, remote `upstream` = bản gốc v2.0.1 (chưa đẩy lên GitHu
   - Mất mạng lúc dịch: câu đã nghe vẫn giữ, có nút Dịch N câu còn trống. Đoạn đảo ngược / dừng hình / tốc độ cong: báo chưa lồng tiếng được. Giọng có sẵn dùng lần đầu thì tự thêm vào Giọng đã lưu của dytool.
   - Đo trên GTX 1050 Ti, video 12 s, 2 câu: nghe + dịch ~24 s, lồng tiếng ~85 s (tách giọng, mở giọng ~18 s, 15–26 s / câu), sửa 1 câu làm lại ~50 s. Lần dùng đầu tiên cũng vậy (~95 s). Phụ đề 13 s tiếng: 11 s.
   - Lỗi đã gặp: giọng dùng lần đầu làm đầy card 4 GB, 1 câu > 4 phút -> `voice_server.clone_prompt` tính mã giọng bằng CPU (4 s; trên card bước đó cần ~3,9 GB).
+- **Trợ lý AI dùng AI của dytool, không cần API key (người dùng 2026-12-14):** Claude / Codex / Gemini CLI đã đăng nhập ở dytool; Cài, Đăng nhập, Dùng ngay trong trình edit.
+  - Máy chủ: `/host/llm/chat/completions` (kiểu OpenAI) -> `dytool/edit_chat.py` gói hội thoại + danh sách lệnh + khung hình thành đề bài cho CLI, kiểm lệnh theo JSON schema, sai thì bắt AI sửa
+    (≤ 3 lần) vì 1 lệnh chỉnh sửa hỏng là bỏ cả lượt. `/host/llm` = CLI nào dùng được, `/host/llm/cli/<tên>/<install|login|use>`. Bấm Dừng: trang gọi `/host/llm/stop/<X-Ask>` để tắt CLI
+    (dò `is_disconnected()` sau middleware không thấy trang ngắt — CLI chạy tiếp, đã đo).
+  - Trình edit: `apps/web/src/dytool/ai/` (`connection` coi máy chủ là 1 nhà cung cấp "compatible", `AiPanel`, `tools` = tên việc tiếng Việt: thêm lệnh mới cho trợ lý thì thêm tên ở đây, có bài thử).
+    Có dytool: ẩn mọi ô API key và phần tạo ảnh / video bằng KieAI (dịch vụ trả phí). Không có dytool: giao diện key gốc còn nguyên.
+  - `packages/agent/src/loop.ts`: lệnh chỉ ĐỌC bị từ chối thì AI đọc lỗi rồi làm tiếp (trước: bỏ cả lượt — vd nhìn khung hình lúc dòng thời gian trống).
+  - Đã thử với Codex: đưa video vào + cắt + thêm chữ 26 s, tả khung hình 15 s, tách + chuyển cảnh 24 s, chậm + sáng + nhỏ dần 25 s; Dừng thì Codex tắt ngay. Chưa thử Claude / Gemini CLI, video dài.
 - **Phông:** Be Vietnam Pro có trong danh sách phông chữ, không cần mạng (`dytool/fonts.css`). Phông khác trong danh sách vẫn tải từ Google lần đầu dùng.
 - **Chưa được:** mặt nạ người. Kéo thả từ kho vào dòng thời gian chưa kiểm được bằng máy. Chữ mẫu trong
   mẫu tiêu đề ("Your Title") còn tiếng Anh.

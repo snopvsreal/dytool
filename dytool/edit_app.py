@@ -138,6 +138,30 @@ def ai_ready() -> bool:
     return (ROOT / "dytool" / "edit_ai.py").is_file() and bool(shutil.which("ffmpeg"))
 
 
+def chat_ready() -> bool:
+    """Có phần nối trợ lý AI sang CLI của dytool (edit_chat.py + ai.py)? Không có thì trang giữ cách nối AI gốc."""
+    return (ROOT / "dytool" / "edit_chat.py").is_file() and (ROOT / "dytool" / "ai.py").is_file()
+
+
+class Asking:
+    """1 câu hỏi đang gửi cho AI CLI: nhớ tiến trình để tắt khi người dùng bấm Dừng / đóng trang."""
+    live: dict[str, "Asking"] = {}
+
+    def __init__(self, key: str):
+        self.p, self.off = None, False
+        self.live[key] = self
+
+    def started(self, p) -> None:
+        self.p = p
+        if self.off:
+            _kill_tree(p)
+
+    def stop(self) -> None:
+        self.off = True
+        if self.p:
+            _kill_tree(self.p)
+
+
 def _python() -> str:
     exe = Path(sys.executable)
     py = exe.with_name("python.exe")        # pythonw không có stdout
@@ -340,7 +364,60 @@ def create_app(dist: Path) -> FastAPI:
 
     @app.get("/host/info")
     def info():
-        return {"app": TITLE, "convert": bool(shutil.which("ffmpeg")), "ai": ai_ready()}
+        return {"app": TITLE, "convert": bool(shutil.which("ffmpeg")), "ai": ai_ready(), "chat": chat_ready()}
+
+    # ---- trợ lý AI = CLI đã đăng nhập trong dytool (không API key) ----
+
+    @app.get("/host/llm")
+    def llm_status():
+        if not chat_ready():
+            return JSONResponse({"error": "Máy này chưa có phần nối AI."}, 404)
+        from . import ai as cli
+        rows = cli.status()
+        use = next((r for r in rows if r["active"] and r["installed"] and r["logged_in"]), None)
+        return {"use": use["name"] if use else None,
+                "clis": [{**{k: r[k] for k in ("key", "name", "by", "login_hint", "installed", "logged_in", "active")},
+                          "job": {k: r["job"][k] for k in ("state", "msg")} if r["job"] else None} for r in rows]}
+
+    @app.post("/host/llm/cli/{key}/{act}")
+    def llm_cli(key: str, act: str):
+        """Cài / mở cửa sổ đăng nhập / chọn dùng: chung với dytool (data/ai.json), người dùng tự đăng nhập trong cửa sổ của CLI."""
+        from . import ai as cli
+        do = {"install": cli.install, "login": cli.login, "use": cli.choose}.get(act)
+        if not chat_ready() or not do or key not in cli.PROVIDERS:
+            return JSONResponse({"error": "Không có mục này."}, 404)
+        try:
+            do(key)
+        except (cli.AIError, OSError) as e:
+            return JSONResponse({"error": str(e)}, 400)
+        return {"ok": True}
+
+    @app.post("/host/llm/stop/{key}")
+    def llm_stop(key: str):
+        if q := Asking.live.get(key):
+            q.stop()
+        return {"ok": True}
+
+    @app.post("/host/llm/chat/completions")
+    async def llm_chat(request: Request):
+        """1 lượt của trợ lý. Bấm Dừng -> trang gọi /host/llm/stop/<X-Ask> để tắt CLI ngay, khỏi tốn lượt dùng
+        (request.is_disconnected() sau middleware không báo khi trang ngắt — đã đo)."""
+        if not chat_ready():
+            return JSONResponse({"error": {"message": "Máy này chưa có phần nối AI."}})
+        from . import ai as cli
+        from . import edit_chat
+        key = request.headers.get("x-ask") or uuid.uuid4().hex
+        q = Asking(key)
+        try:
+            return await run_in_threadpool(edit_chat.complete, await request.json(), q.started, lambda: q.off)
+        except cli.AIError as e:
+            return PlainTextResponse("", 499) if q.off else JSONResponse({"error": {"message": str(e)}})
+        except (KeyError, TypeError, ValueError) as e:
+            return JSONResponse({"error": {"message": f"Yêu cầu gửi cho AI không hợp lệ: {e}"}})
+        except ClientDisconnect:
+            return PlainTextResponse("", 499)
+        finally:
+            Asking.live.pop(key, None)
 
     @app.post("/host/show")
     def show():
@@ -582,6 +659,8 @@ def main() -> None:
         win.show()
     app.state.show = show
     webview.start(private_mode=False, storage_path=str(DATA / "webview"), icon=_icon())
+    for q in list(Asking.live.values()):
+        q.stop()
     app.state.ai.close()                                 # việc đang chạy + máy chủ giọng nói do trình edit bật
     server.should_exit = True
 
