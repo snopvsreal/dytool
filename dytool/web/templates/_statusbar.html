@@ -4,7 +4,7 @@
 <div class="sb-apps">
 <button type="button" class="sb-all" id="sb-all" data-sb-pop="all" aria-haspopup="dialog" title="Xem mọi việc đang chạy">
 {% for s in bar %}{% set t = s.first %}
-<span class="sb-app is-{{ s.state }}{{ ' is-auto' if worker.running }}">
+<span class="sb-app is-{{ s.state }}{{ ' is-auto' if worker.running and s.key in ('', 'reup') }}">
     <span class="sb-dot" aria-hidden="true"></span>{% if s.name %}<b>{{ s.name }}</b>{% endif %}
     {% if t %}<span class="sb-t">{{ t.title }}{% if t.step %}<span class="sb-m"> · {{ t.step }}</span>{% endif %}{% if t.page %}<span class="sb-m"> · {{ t.page }}</span>{% endif %}</span>
       {% if t.count %}<span class="sb-n">{{ t.count }}</span>{% elif t.pct is not none %}<span class="sb-n">{{ t.pct }}%</span>{% endif %}

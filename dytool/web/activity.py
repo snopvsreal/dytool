@@ -149,6 +149,8 @@ def build(*, areas: dict, has_edit: bool, worker, task: dict | None, last: dict 
 
 def bar(acts: list, auto: bool) -> list:
     """Thanh dưới đáy (người dùng 2026-12-15): không có gì = đúng 1 ô "Đang rảnh" / "Đang chạy tự động"; nguồn nào có việc, vừa xong hay vừa lỗi
-    thì hiện ô của nguồn đó, nhiều nguồn thì hiện hết cạnh nhau. Bấm vào đâu cũng mở ô nổi liệt kê hết."""
-    return [a for a in acts if a["state"] != "idle"] or [
+    thì hiện ô của nguồn đó, nhiều nguồn thì hiện hết cạnh nhau. Đang bật chạy tự
+    động thì ô Reup luôn có mặt cạnh việc của app khác. Bấm vào đâu cũng mở ô nổi liệt kê hết."""
+    busy = any(a["state"] != "idle" for a in acts)
+    return [a for a in acts if a["state"] != "idle" or (busy and auto and a["key"] == "reup")] or [
         {"key": "", "name": "", "state": "idle", "idle": "Đang chạy tự động" if auto else "Đang rảnh", "first": None, "note": None, "more": 0}]
