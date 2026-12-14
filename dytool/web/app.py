@@ -104,7 +104,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         """Bấm Đăng ngay / Đặt lịch / kéo vào lịch… lúc Chạy tự động TẮT (người dùng 2026-11-30: trước đây không đăng)
         -> sau mọi POST thành công còn video publish_now / schedule_pending thì mở luồng đăng sau 8 giây (kịp Hoàn tác)."""
         resp = await call_next(request)
-        if request.method == "POST" and resp.status_code < 400 and not worker._loop_alive():
+        if request.method == "POST" and resp.status_code < 400 and not request.url.path.startswith("/host/") and not worker._loop_alive():
             if store.one("SELECT 1 FROM videos WHERE status IN ('publish_now','schedule_pending') LIMIT 1"):
                 worker.upload_now(delay=10)   # > worker.UNDO_GRACE
         return resp
@@ -1757,14 +1757,10 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
 
     @app.get("/", response_class=HTMLResponse)
     def home(request: Request, v: str = ""):
-        """Trang chủ dytool (hub.py). Link cũ /?v=<kênh>:<video>, /?msg= là của trang Hôm nay -> /reup."""
+        """Màn trang chủ dytool. Link cũ /?v=<kênh>:<video>, /?msg= là của trang Hôm nay -> /reup."""
         if v or request.query_params.get("msg"):
             return RedirectResponse("/reup?" + request.url.query, 303)
-        from . import hub
-        on = _areas.load()
-        made_nav = _made_nav() if on["make"] else {}
-        return render(request, "home.html", made_nav=made_nav, waiting=hub.waiting(store, on, made_nav),
-                      recent=hub.recent(store, app.state.made, on, tpl.env.globals["thumb_url"], status_vi))
+        return render(request, "home.html", made_nav=_made_nav() if _areas.on("make") else {})
 
     @app.get("/reup", response_class=HTMLResponse)
     def today(request: Request, msg: str = ""):
@@ -1830,7 +1826,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         if worker.running:
             worker.stop()               # worker.stop / start tự ghi nhật ký
         elif not _areas.on("reup"):
-            return PlainTextResponse("Chạy tự động là của nhóm Kênh, nhóm này đang ẩn. Hiện lại ở Cài đặt › Chung › Mục trên menu.", 400)
+            return PlainTextResponse("Chạy tự động là của Reup, mục này đang ẩn. Hiện lại ở Cài đặt › Chung › Mục trên menu.", 400)
         else:
             worker.start()
             if not worker.running:      # bật không được (dytool khác đang chạy…) — worker.start đã ghi lý do
@@ -1843,7 +1839,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     # ---------------- Hộp Tìm: tìm / lệnh nhanh ----------------
     @app.post("/settings/area", response_class=HTMLResponse)
     async def area_set(request: Request):
-        """Ẩn / hiện nhóm Kênh, mục Video toán trên menu (Cài đặt › Chung). Ẩn Kênh = dừng luôn chạy tự động."""
+        """Ẩn / hiện Reup, Create trên menu + Trang chủ (Cài đặt › Chung). Ẩn Reup = dừng luôn chạy tự động."""
         form = await request.form()
         key, on = str(form.get("key", "")), form.get("on") == "1"
         if key not in _areas.NAMES:
@@ -1861,14 +1857,14 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         from ..store import fold
         ql = fold(q.strip())
         on = _areas.load()
-        hub = [("Trang chủ", "/", "Trang"), ("Đọc văn bản thành giọng", "/voicestudio?tab=speak", "Lệnh"),
+        hub = [("Trang chủ", "/", "Trang"), ("Edit · dựng video", "/edit", "Trang"), ("Đọc văn bản thành giọng", "/voicestudio?tab=speak", "Lệnh"),
                ("Lồng tiếng 1 file video", "/voicestudio?tab=dubfile", "Lệnh"), ("Giọng → chữ, phụ đề", "/voicestudio?tab=stt", "Lệnh"),
                ("Đổi giọng", "/voicestudio?tab=convert", "Lệnh"), ("Sách nói", "/voicestudio?tab=book", "Lệnh"),
                ("Giọng nói", "/voicestudio", "Trang")]
         reup = [("Hôm nay", "/reup", "Trang"), ("Duyệt video", "/reup#cho-duyet", "Trang"), ("Lịch đăng", "/calendar", "Trang"),
-                ("Video kênh", "/queue", "Trang"), ("Kênh", "/channels", "Trang"), ("Video lỗi", "/queue?status=failed", "Trang"),
+                ("Video", "/queue", "Trang"), ("Kênh", "/channels", "Trang"), ("Video lỗi", "/queue?status=failed", "Trang"),
                 ("Đăng nhập Douyin", "/accounts#douyin", "Lệnh")]
-        create = [("Video toán", "/made", "Trang"), ("Tạo video toán", "/made/new", "Lệnh"),
+        create = [("Create", "/made", "Trang"), ("Tạo video toán", "/made/new", "Lệnh"),
                   ("Ý tưởng video toán · nghĩ bằng AI", "/made/ideas", "Trang"), ("Thư viện video toán", "/made/library", "Trang"),
                   ("Dạng bài toán", "/made/formats", "Trang"), ("Cài đặt video toán", "/made/settings", "Trang")]
         both = [("Tài khoản", "/accounts", "Trang"), ("Trình duyệt · hồ sơ", "/browsers", "Trang"),
@@ -3580,7 +3576,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         # 2 nhóm: dùng chung (AI, giọng nói) và Reup (chỉ khi khu đang bật)
         common = sorted((s for s in steps if s["key"] in ("ai", "voice")), key=lambda s: bool(s.get("optional")))
         steps = [{**s, "grp": "dytool"} for s in common] + (
-            [{**s, "grp": "Kênh"} for s in steps if s["key"] not in ("ai", "voice")] if _areas.on("reup") else [])
+            [{**s, "grp": "Reup"} for s in steps if s["key"] not in ("ai", "voice")] if _areas.on("reup") else [])
         need = [s for s in steps if not s.get("optional")]
         return render(request, "guide.html", steps=steps, done_n=sum(s["done"] for s in need), total=len(need))
 
@@ -4608,7 +4604,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     app.state.made = _MadeStudio(data, cfg, worker, store)
     _reg_made(app, store, render, app.state.made, lambda *a: _save_as(*a))
     from .edit_routes import register as _reg_edit          # dytool Edit: mở video sang đó, nhận video gửi về
-    _reg_edit(app, tpl, store, data, worker, _video_job, app.state.made)
+    _reg_edit(app, tpl, store, data, worker, _video_job, app.state.made, render)
 
     def _has_io(pid: int, vid: str) -> bool:
         from .. import autoio
@@ -5284,6 +5280,13 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             except Exception:
                 pass
     threading.Timer(1, _warm).start()
+
+    # dytool Edit: gắn SAU CÙNG (file giao diện của nó ở gốc, đường dẫn nào dytool không có mới tới đây)
+    from .. import edit_app as _ea
+    if _dist := _ea.dist_dir():
+        _ea.prepare()
+        _ea.LIVE["app"] = _ea.create_app(_dist)
+        app.mount("/", _ea.LIVE["app"], name="edit")
 
     return app
 

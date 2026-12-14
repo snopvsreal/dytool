@@ -1,5 +1,7 @@
 # Kế hoạch Trình edit dytool
 
+> **2026-12-14:** Edit giờ nằm trong dytool (trang /edit), không còn cửa sổ / cổng 8020 / tiến trình riêng. Cách làm: CLAUDE.md › Trang chủ + 1 menu cố định.
+
 Bản 3, **người dùng chốt 2026-12-14**. Chưa viết code. Thay bản 2 (trình edit chỉ để sửa video máy đã edit).
 
 ## Đích đến (theo lời người dùng)

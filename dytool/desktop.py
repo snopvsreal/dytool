@@ -350,6 +350,7 @@ def main() -> None:
             _browser_mode(_app(), own and own["server"], pystray, Image)
         return
     import webview
+    webview.settings["ALLOW_DOWNLOADS"] = True                    # dytool Edit lưu file = hộp Lưu thành của Windows
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True     # link douyin / facebook mở bằng trình duyệt
     # cửa sổ mặc định to (người dùng 2026-11-30: "để khung app mặc định to hơn" — bảng video bớt chật): ~94% rộng,
     # ~88% cao màn hình (chừa taskbar, không tràn mất thanh trạng thái dưới đáy), tối đa 1920×1200; màn rất nhỏ thì
@@ -371,7 +372,9 @@ def main() -> None:
     api._window = window
     state = {"quitting": False, "hinted": False}
 
-    def show():
+    def show(home: bool = True):
+        """Đưa cửa sổ lên. Đang thu xuống khay (bấm ✕) mà mở lại = mở app -> vào Trang chủ (người dùng 2026-12-14: "khi mở app lên
+        là vào trang chủ"). home=False: nơi gọi tự mở trang của nó (dytool Edit gửi video về, captcha)."""
         # chỉ khôi phục khi đang thu nhỏ — restore() lúc đang phóng to sẽ làm cửa sổ nhỏ lại
         try:
             from System.Windows.Forms import FormWindowState
@@ -380,6 +383,11 @@ def main() -> None:
         except Exception:
             window.restore()
         window.show()
+        if state.pop("tray", False) and home:
+            try:
+                window.evaluate_js("location.pathname !== '/' && void (window.__dyGo ? __dyGo('/') : location.assign('/'))")
+            except Exception:
+                pass
         try:
             window.native.Invoke(__import__("System").Action(lambda: window.native.Activate()))
         except Exception:
@@ -404,6 +412,10 @@ def main() -> None:
             snap = progress.snapshot()
             if snap:
                 busy, doing = True, snap.get("title") or "1 việc"
+        if not busy:
+            from . import edit_app
+            doing = edit_app.busy()
+            busy = bool(doing)
         if busy and not force and not window.create_confirmation_dialog(
                 "Thoát dytool?", f"Tool đang làm: {doing}.\nThoát bây giờ sẽ dừng việc này (làm lại sau khi mở lại)."):
             return
@@ -423,6 +435,7 @@ def main() -> None:
         if state["quitting"]:
             return True
         window.hide()                          # đóng cửa sổ = thu xuống khay, tool vẫn chạy
+        state["tray"] = True
         if not state["hinted"]:
             state["hinted"] = True
             try:
@@ -546,6 +559,19 @@ def main() -> None:
     window.events.maximized += lambda: api._push()
     window.events.restored += lambda: api._push()
     window.events.shown += lambda: _allow_close_on_shutdown(state)
+
+    def open_hidden(path: str):
+        """Sao lưu dự án dytool Edit (edit_store.py): trang của nó chạy trong 1 cửa sổ không hiện, cùng hồ sơ WebView."""
+        w = webview.create_window(TITLE, URL + path, hidden=True)
+
+        def close():
+            try:
+                w.destroy()
+            except Exception:
+                pass
+        return close
+    from . import edit_store
+    edit_store.open_hidden = open_hidden
 
     menu_items = [pystray.MenuItem("Mở dytool", lambda i, it: show(), default=True)]
     if own:

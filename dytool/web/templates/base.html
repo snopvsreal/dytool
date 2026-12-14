@@ -63,7 +63,7 @@
         <span class="label">Việc mới</span></summary>
       <div class="nav-new-pop" role="menu" aria-label="Việc mới">
         {# chỉ việc TẠO cái mới #}
-        {% if has_edit() %}<button type="button" role="menuitem" hx-post="/edit/open" hx-swap="none">Dựng video</button>{% endif %}
+        {% if has_edit() %}<a role="menuitem" href="/edit">Dựng video</a>{% endif %}
         <a role="menuitem" href="/voicestudio?tab=dubfile">Lồng tiếng 1 file</a>
         <a role="menuitem" href="/voicestudio?tab=speak">Đọc văn bản thành giọng</a>
         {% if area_on('make') %}<a role="menuitem" href="/made/new">Tạo video toán</a>{% endif %}
@@ -76,34 +76,24 @@
       <span class="label">Tìm</span></button>
     {{ nav('/', 'Trang chủ', p == '/', None,
            '<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/>') }}
-    <p class="nav-sec">Tạo</p>
-    {% if has_edit() %}<button type="button" class="nav-item nav-edit" title="Dựng video" hx-post="/edit/open" hx-swap="none">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM8 6v12M16 6v12M3 10h5M3 14h5M16 10h5M16 14h5"/></svg>
-      <span class="label">Dựng video</span></button>{% endif %}
-    {{ nav('/voicestudio', 'Giọng nói', p.startswith('/voicestudio'), None,
-           '<path d="M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3z"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>') }}
-    {% if area_on('make') %}{% call nav('/made', 'Video toán', p.startswith('/made'), None, '<path d="M5 19V5h14v14z"/><path d="M8.5 9.5h3M10 8v3M13 10h3M8.5 15h3M13 14l3 3M16 14l-3 3"/>') %}
-      {% if made_nav and made_nav.err %}<span class="badge err">{{ made_nav.err }}<span class="sr-only"> video lỗi</span></span>
-      {% elif made_nav and made_nav.work %}<span class="badge">{{ made_nav.work }}<span class="sr-only"> video đang tạo</span></span>{% endif %}
-    {% endcall %}{% endif %}
-
     {% if area_on('reup') %}
-    {# nhóm KÊNH: chữ "Kênh" = link trang Tất cả kênh (người dùng 2026-12-12: "bấm vào chữ kênh là ra tất cả kênh, sao lại làm thêm
-       cái nút") — không có mục "Tất cả kênh" riêng. Menu thu gọn (chữ nhóm ẩn): nút "…" .nav-all-ch #}
-    <div class="nav-sec nav-sec-row"><a href="/channels" class="nav-sec-link {{ 'on' if p.startswith('/channels') }}"
-        {{ 'aria-current=page' if p.startswith('/channels') }} title="Tất cả kênh: bật / tắt, ghim kênh">Kênh
-        {%- if nav_pages %} <span class="nav-count num">{{ nav_pages|selectattr('enabled')|list|length }}/{{ nav_pages|length }}</span>{% endif %}
-        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></a></div>
+    <p class="nav-sec">Reup</p>
     {% call nav('/reup', 'Hôm nay', p == '/reup', 1,
            '<circle cx="12" cy="12" r="3.8"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6 18 18M6 18l1.4-1.4M16.6 7.4 18 6"/>') %}
       {% if navc.get('review') %}<span class="badge">{{ navc.review }}<span class="sr-only"> video chờ duyệt</span></span>{% endif %}
     {% endcall %}
     {{ nav('/calendar', 'Lịch đăng', p.startswith('/calendar'), 2,
            '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>') }}
-    {% call nav('/queue', 'Video kênh', p.startswith('/queue'), 3,
+    {% call nav('/queue', 'Video', p.startswith('/queue'), 3,
                 '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="m10 9 5 3-5 3z"/>') %}
       {% if navc.get('failed') %}<span class="badge err">{{ navc.failed }}<span class="sr-only"> video lỗi</span></span>{% endif %}
     {% endcall %}
+    {# nhóm KÊNH: chữ "Kênh" = link trang Tất cả kênh (người dùng 2026-12-12: "bấm vào chữ kênh là ra tất cả kênh, sao lại làm thêm
+       cái nút") — không có mục "Tất cả kênh" riêng. Menu thu gọn (chữ nhóm ẩn): nút "…" .nav-all-ch #}
+    <div class="nav-sec nav-sec-row"><a href="/channels" class="nav-sec-link {{ 'on' if p.startswith('/channels') }}"
+        {{ 'aria-current=page' if p.startswith('/channels') }} title="Tất cả kênh: bật / tắt, ghim kênh">Kênh
+        {%- if nav_pages %} <span class="nav-count num">{{ nav_pages|selectattr('enabled')|list|length }}/{{ nav_pages|length }}</span>{% endif %}
+        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></a></div>
     {% from "_ch_live.html" import nav_chan %}
     <div class="nav-chans" id="nav-pins">
     {% for ch in nav_pages if ch.pinned or p == '/pages/' ~ ch.id or p.startswith('/pages/' ~ ch.id ~ '/') %}{{ nav_chan(ch, on=(p == '/pages/' ~ ch.id or p.startswith('/pages/' ~ ch.id ~ '/'))) }}{% endfor %}
@@ -111,6 +101,15 @@
     {{ nav('/channels', 'Tất cả kênh', p.startswith('/channels'), None, '<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>', 'nav-all-ch') }}
 
     {% endif %}
+    <p class="nav-sec">Tạo</p>
+    {% if area_on('make') %}{% call nav('/made', 'Create', p.startswith('/made'), None, '<path d="M5 19V5h14v14z"/><path d="M8.5 9.5h3M10 8v3M13 10h3M8.5 15h3M13 14l3 3M16 14l-3 3"/>') %}
+      {% if made_nav and made_nav.err %}<span class="badge err">{{ made_nav.err }}<span class="sr-only"> video lỗi</span></span>
+      {% elif made_nav and made_nav.work %}<span class="badge">{{ made_nav.work }}<span class="sr-only"> video đang tạo</span></span>{% endif %}
+    {% endcall %}{% endif %}
+    {% if has_edit() %}{{ nav('/edit', 'Edit', p == '/edit', None, '<path d="M3 6h18v12H3zM8 6v12M16 6v12M3 10h5M3 14h5M16 10h5M16 14h5"/>') }}{% endif %}
+    {{ nav('/voicestudio', 'Giọng nói', p.startswith('/voicestudio'), None,
+           '<path d="M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3z"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>') }}
+
     <p class="nav-sec">Hệ thống</p>
     {{ nav('/accounts', 'Tài khoản', p.startswith('/accounts'), 4,
            '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5c.8-3.1 3-4.8 5.5-4.8s4.7 1.7 5.5 4.8"/><circle cx="17" cy="9.5" r="2.4"/><path d="M15.9 14.8c2 .3 3.5 1.7 4.1 4"/>') }}
@@ -486,6 +485,62 @@
     document.addEventListener('click', (e) => { if (e.target.closest?.('.vs-nav a')) later(true); });
     new MutationObserver(() => later(true)).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     later(true);
+  }
+  // DYTOOL EDIT TRONG DYTOOL (người dùng 2026-12-14): trang /edit chỉ có ô trống #ed-slot; khung trình edit (iframe /edit-app) nằm NGOÀI
+  // <body> nên hx-boost thay cả body cũng không đụng tới: sang trang khác = ẩn đi, video đang xuất vẫn chạy. Tải lại hẳn trang thì mất
+  // khung -> chuyển trang bằng __dyGo (như bấm menu), HX-Redirect / HX-Refresh lúc khung đang sống cũng đổi sang cách đó.
+  if (!window.__dyEdit) {
+    window.__dyEdit = true;
+    const root = document.documentElement; let fr = null, ro = null, seen = null, inside = false;
+    window.__dyGo = (url) => {
+      const a = document.createElement('a'); a.href = url; a.hidden = true; document.body.append(a); htmx.process(a); a.click();
+    };
+    // thanh menu của trình edit nằm NGAY TRÊN thanh trên của dytool (người dùng 2026-12-14: "đưa cái thanh menu lên thanh trên của dytool
+    // luôn"): khung kéo lên mép trên, trình edit chừa 2 đầu cho nút của dytool; chỗ trống nó báo về được phủ dải kéo cửa sổ
+    const strips = document.createElement('div'); strips.id = 'ed-drag'; root.append(strips);
+    let told = '', box = null, gaps = [];
+    const drag = () => strips.replaceChildren(...(inside && box && box.h ? gaps : []).map(([a, z]) => {
+      const d = document.createElement('div'); Object.assign(d.style, { left: box.x + a + 'px', top: box.y + 'px', width: z - a + 'px', height: box.h + 'px' }); return d; }));
+    const tell = (force) => { const t = JSON.stringify(box); if (!fr || !box || (t === told && !force)) return; told = t; gaps = [];
+      fr.contentWindow.postMessage({ dy: 'bar', l: box.l, r: box.r, h: box.h }, location.origin); drag(); };
+    addEventListener('message', (e) => { if (!fr || e.source !== fr.contentWindow || e.origin !== location.origin) return;
+      if (e.data?.dy === 'ready') tell(true); else if (e.data?.dy === 'gaps') { gaps = e.data.list; drag(); } });
+    const place = () => {
+      const s = document.getElementById('ed-slot');
+      if (document.querySelector('main.home-screen')) window.__dyPaneTabs?.hide?.();     // màn trang chủ chiếm cả cửa sổ
+      if (!!s !== inside) {
+        inside = !!s;
+        // vào Edit: menu trái thu thành cột icon cho rộng chỗ dựng; ra thì về như người dùng để
+        if (root.dataset.layout !== 'classic') root.classList.toggle('side-min', inside || localStorage.getItem('dy-side-min') === '1');
+        root.classList.toggle('dy-edit', inside);
+        if (inside) window.__dyPaneTabs?.hide?.();
+      }
+      if (!s) { if (fr) { fr.style.visibility = 'hidden'; if (document.activeElement === fr) fr.blur(); } root.classList.remove('dy-edit-bar'); strips.replaceChildren(); return; }
+      if (!fr) {
+        fr = document.createElement('iframe'); fr.id = 'ed-frame'; fr.title = 'dytool Edit'; fr.src = '/edit-app';
+        fr.allow = 'fullscreen; microphone; camera; display-capture; clipboard-read; clipboard-write; autoplay; cross-origin-isolated';
+        root.append(fr);
+      }
+      if (seen !== s) { ro?.disconnect(); seen = s; (ro = new ResizeObserver(place)).observe(s); }
+      const r = s.getBoundingClientRect(), one = r.width >= 1000 && !root.classList.contains('dy-pane-over');      // hẹp quá thì 2 thanh như thường
+      const top = one ? 0 : r.top, c = document.querySelector('.dy-corner')?.getBoundingClientRect(), w = document.querySelector('.winctl')?.getBoundingClientRect();
+      root.classList.toggle('dy-edit-bar', one);
+      Object.assign(fr.style, { left: r.left + 'px', top: top + 'px', width: r.width + 'px', height: r.bottom - top + 'px', visibility: 'visible' });
+      box = { x: r.left, y: top, l: Math.max(0, (c?.right || 0) - r.left) + 8, r: w?.width ? Math.max(0, r.right - w.left) : 0, h: one ? r.top : 0 };
+      tell(); drag();
+    };
+    ['htmx:afterSettle', 'htmx:historyRestore', 'DOMContentLoaded'].forEach(n => document.addEventListener(n, place));
+    addEventListener('resize', place); new MutationObserver(() => requestAnimationFrame(place)).observe(root, { attributes: true, attributeFilter: ['class'] });
+    // bấm vào trong khung: trang ngoài không nhận cú bấm -> tự đóng menu / ô nổi đang mở như bấm ra ngoài
+    addEventListener('blur', () => setTimeout(() => { if (fr && document.activeElement === fr)
+      ['pointerdown', 'mousedown', 'click'].forEach(n => document.body.dispatchEvent(new MouseEvent(n, { bubbles: true }))); }));
+    document.addEventListener('dy-go', (e) => __dyGo(e.detail.value));
+    document.addEventListener('htmx:beforeOnLoad', (e) => {
+      const x = e.detail.xhr, to = x.getResponseHeader('HX-Redirect');
+      if (!fr || (!to && x.getResponseHeader('HX-Refresh') !== 'true')) return;
+      e.preventDefault(); __dyGo(to || location.pathname + location.search);
+    });
+    place();
   }
   if (!window.__dySideTip) {
     window.__dySideTip = true;
@@ -979,6 +1034,7 @@
       if (v) document.getElementById('tb-pane')?.focus({ preventScroll: true });
       else { const q = pane(); if (q && !q.contains(document.activeElement)) q.focus({ preventScroll: true }); }
     };
+    window.__dyPaneTabs.hide = () => { if (pane() && !isHid()) setHide(true); };      // vào trang Edit: nhường chỗ, nút Hiện bảng bên vẫn còn
     // chỗ bắt đầu hàng tab khi mở rộng = sau hàng góc trái (icon app, thu menu, ‹ ›) nếu hàng đó lấn sang vùng trang
     const maxLeft = () => {
       const k = document.querySelector('.dy-corner'), c = document.querySelector('.content');

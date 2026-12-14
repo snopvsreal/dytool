@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block title %}Giải toán hoạt họa · Video toán{% endblock %}
-{% block crumb %}<b>Video toán</b>{% endblock %}
+{% block title %}Giải toán hoạt họa · Create{% endblock %}
+{% block crumb %}<b>Create</b>{% endblock %}
 {% block main_class %}fit{% endblock %}
 {% block body %}
 {# P1.6 (docs/math-video-plan.md): màn duyệt trước khi dựng — sinh đề (mức / dạng / bẫy / mã đề), sửa biểu thức + lời
@@ -474,14 +474,14 @@
     var b = this; b.disabled = true;
     clearTimeout(timer);
     post("/made/algebra/build", {script: cur}).then(function (j) {
-      location.href = j.redirect;
+      (window.__dyGo || function (u) { location.href = u; })(j.redirect);
     }).catch(function (e) { err(e); b.disabled = false; });
   };
   $("alg-batch").onclick = function () {
     var b = this; b.disabled = true;
     post("/made/algebra/batch", {level: $("alg-level").value, kind: $("alg-kind").value, trap: $("alg-trap").value,
                                  count: +$("alg-n").value, spot: $("alg-spot").checked})
-      .then(function (j) { location.href = j.redirect; })
+      .then(function (j) { (window.__dyGo || function (u) { location.href = u; })(j.redirect); })
       .catch(function (e) { err(e); b.disabled = false; });
   };
   window.addEventListener("resize", fit);

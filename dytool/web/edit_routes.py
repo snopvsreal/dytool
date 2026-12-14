@@ -1,5 +1,5 @@
-"""dytool Edit (dytool/edit_app.py): mở từ menu chọn khu, mở 1 video của dytool trong đó, nhận video nó gửi về (edit_link.py).
-Trình edit là tiến trình riêng — ở đây chỉ bấm mở và nhận."""
+"""dytool Edit (dytool/edit_app.py) trong dytool: trang /edit, mở 1 video của dytool trong đó, nhận video nó gửi về (edit_link.py).
+Khung nhúng nằm ngoài <body> (base.html __dyEdit) nên sang trang khác trình edit vẫn chạy tiếp."""
 from __future__ import annotations
 
 import json
@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, PlainTextResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 
 REVIEWABLE = ("review", "approved", "publish_now", "schedule_pending")
 QUEUED = ("approved", "publish_now", "schedule_pending")
@@ -27,21 +27,19 @@ class Newer(ValueError):
 
 
 def open_app() -> Response:
-    """Mở trình edit, hoặc đưa cửa sổ đang mở lên."""
+    """Sang trang Edit (trang đó hỏi /host/link/next rồi tự mở video vừa mời)."""
     from .. import edit_app
     if not edit_app.dist_dir():
         return PlainTextResponse("Máy này chưa có dytool Edit.", 400)
-    if not (edit_app.running() and edit_app.show_running()):
-        edit_app.launch()
-    return note("Đang mở dytool Edit…")
+    return Response(status_code=204, headers={"HX-Trigger": json.dumps({"dy-go": "/edit"})})
 
 
 def note(msg: str) -> Response:
     return Response(status_code=204, headers={"HX-Trigger": json.dumps({"dy-note": msg})})
 
 
-def register(app: FastAPI, tpl, store, data: Path, worker, video_job, made) -> None:
-    from .. import edit_app, edit_link, edit_tpl, progress
+def register(app: FastAPI, tpl, store, data: Path, worker, video_job, made, render) -> None:
+    from .. import edit_app, edit_link, edit_store, edit_tpl, progress
     tpl.env.globals["edit_templates"] = edit_tpl.every
     tpl.env.globals["has_edit"] = lambda: edit_app.dist_dir() is not None     # máy chưa có trình edit thì không hiện mục này
     # nhãn Đang sửa / Đã sửa tay ở danh sách video (hand = video chưa edit, đang tự dựng)
@@ -63,7 +61,7 @@ def register(app: FastAPI, tpl, store, data: Path, worker, video_job, made) -> N
     async def _channels(request: Request, call_next):
         resp = await call_next(request)
         here = f"http://127.0.0.1:{request.url.port or 80}"
-        if resp.status_code < 400 and (request.method == "POST" or base["url"] != here) and not request.url.path.startswith("/edit/"):
+        if resp.status_code < 400 and (request.method == "POST" or base["url"] != here) and not request.url.path.startswith(("/edit/", "/host/")):
             from starlette.concurrency import run_in_threadpool
             base["url"] = here
             try:
@@ -75,6 +73,30 @@ def register(app: FastAPI, tpl, store, data: Path, worker, video_job, made) -> N
     def back(request: Request) -> str:
         host = request.url.port or 80
         return f"http://127.0.0.1:{host}"
+
+    moving = {"run": False, "err": ""}
+
+    def move():
+        try:
+            edit_store.move_old()
+            moving["err"] = ""
+        except Exception as e:      # noqa: BLE001 — hiện ở trang Edit, bấm Thử lại
+            moving["err"] = str(e) or type(e).__name__
+        finally:
+            moving["run"] = False
+
+    @app.get("/edit", response_class=HTMLResponse)
+    def edit_page(request: Request, retry: int = 0):
+        if not edit_app.dist_dir():
+            return render(request, "edit_app.html", state="none", err="")
+        if data.resolve() == edit_app.ROOT / "data" and (edit_store.to_move() or moving["run"]):
+            if not moving["run"] and (retry or not moving["err"]):
+                moving.update(run=True, err="")
+                threading.Thread(target=move, daemon=True, name="edit-move").start()
+            return render(request, "edit_app.html", state="error" if moving["err"] else "moving", err=moving["err"])
+        if data.resolve() == edit_app.ROOT / "data" and not edit_store.MOVED.is_file():
+            edit_store.move_old()
+        return render(request, "edit_app.html", state="ready", err="")
 
     @app.post("/edit/open")
     def edit_open():
@@ -109,8 +131,9 @@ def register(app: FastAPI, tpl, store, data: Path, worker, video_job, made) -> N
                     if not edit_link.raw_path(data, vid).is_file():
                         raise RuntimeError("Chưa tải được video từ Douyin")
                     invite()
-                    open_app()
-                    return "đã tải, đang mở trong dytool Edit"
+                    if app.state.run_js:
+                        app.state.run_js("window.__dyGo && __dyGo('/edit')")
+                    return "đã tải, mở trong dytool Edit"
                 why = video_job(store.one("SELECT * FROM pages WHERE id=?", (pid,)), vid, "Tải video để tự dựng", fetch)
                 return PlainTextResponse(why, 400) if why else note("Đang tải video, xong sẽ tự mở dytool Edit…")
         try:
@@ -167,15 +190,15 @@ def register(app: FastAPI, tpl, store, data: Path, worker, video_job, made) -> N
             vid = ask["vid"]
             m = made.meta(vid)
             if not m or m.get("status") != "done":
-                raise ValueError("Video này không còn ở Video toán")
+                raise ValueError("Video này không còn ở Create")
             if edit_link.newer(ask, sig) and not force:
                 raise Newer(NEWER_MSG.replace("edit lại", "tạo lại"))
             d = made.dir(vid)
             edit_link.put_back(key, sig, d / "video.mp4", d / edit_link.MARK, False)
             info = edit_link._probe(d / "video.mp4")
             made._write(vid, duration=round(info["dur"], 1), size=(d / "video.mp4").stat().st_size)
-            edit_link.say(key, sig, True, "Đã thay video trong Thư viện của Video toán.")
-            return "Đã thay video trong Thư viện của Video toán."
+            edit_link.say(key, sig, True, "Đã thay video trong Thư viện của Create.")
+            return "Đã thay video trong Thư viện của Create."
         pid, vid = int(ask["pid"]), str(ask["vid"])
         if working(pid, vid):
             take_later(pid, vid, key, sig, force)
@@ -294,16 +317,16 @@ def register(app: FastAPI, tpl, store, data: Path, worker, video_job, made) -> N
             return PlainTextResponse("Không còn video này ở dytool.", 400)
         if ask["kind"] == "made":
             url = f"/made/library?v={ask['vid']}"
-            js = f"location.assign({json.dumps(url)})"
+            js = f"window.__dyGo({json.dumps(url)})"
         else:
             k = f"{int(ask['pid'])}:{ask['vid']}"
             url = f"/reup?v={k}"
-            js = f"void (window.__dyOpenView ? window.__dyOpenView({json.dumps(k)}) : location.assign({json.dumps(url)}))"
+            js = f"void (window.__dyOpenView ? window.__dyOpenView({json.dumps(k)}) : window.__dyGo({json.dumps(url)}))"
         if not app.state.run_js or not app.state.show_window:
             return JSONResponse({"url": url})
 
         def go():
-            app.state.show_window()
+            app.state.show_window(False)
             app.state.run_js(js)
         await run_in_threadpool(go)
         return JSONResponse({"ok": True})

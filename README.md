@@ -16,17 +16,17 @@
 
 ## ✨ dytool là gì?
 
-**dytool** là app desktop cho Windows. Mở app là vào **Trang chủ**: mọi công cụ, kết quả gần đây và việc đang chờ. Cả app dùng
+**dytool** là app desktop cho Windows. Mở app là vào **Trang chủ**: ba chức năng chính Reup, Create, Edit. Cả app dùng
 một menu; mục nào không dùng thì ẩn ở Cài đặt.
 
 | | Làm gì |
 |---|---|
 | **Giọng nói** | Lồng tiếng video, đọc văn bản, giọng → chữ và phụ đề, đổi giọng, nhân bản giọng, sách nói |
-| **Dựng video** | Dựng video nhiều lớp trong cửa sổ riêng: cắt ghép, chữ, hiệu ứng, sửa từng câu lồng tiếng |
-| **Video toán** | Tự tạo video toán từ đầu: sinh đề, kiểm tra lại đáp án, lời giải hoạt họa, giọng đọc |
-| **Kênh** | Tìm video Douyin đang hot, xoá chữ Trung, dịch, lồng tiếng Việt, duyệt rồi đăng theo lịch lên Facebook / TikTok |
+| **Edit** | Dựng video nhiều lớp ngay trong app: cắt ghép, chữ, hiệu ứng, sửa từng câu lồng tiếng |
+| **Create** | Tự tạo video toán từ đầu: sinh đề, kiểm tra lại đáp án, lời giải hoạt họa, giọng đọc |
+| **Reup** | Tìm video Douyin đang hot, xoá chữ Trung, dịch, lồng tiếng Việt, duyệt rồi đăng theo lịch lên Facebook / TikTok |
 
-**Tài khoản** và **Trình duyệt** nhiều hồ sơ dùng chung cho cả app. Dây chuyền reup của Kênh:
+**Tài khoản** và **Trình duyệt** nhiều hồ sơ dùng chung cho cả app. Dây chuyền của Reup:
 
 <p align="center">
   <img src="docs/images/pipeline.png" alt="Quét › Tải › Edit › Lồng tiếng › Duyệt › Đăng" width="100%">
@@ -40,7 +40,7 @@ một menu; mục nào không dùng thì ẩn ở Cài đặt.
 
 <p align="center">
   <img src="docs/images/app-home.png" alt="Trang chủ dytool" width="100%">
-  <br><sub><b>Trang chủ</b> — công cụ, kết quả gần đây, việc đang chờ</sub>
+  <br><sub><b>Trang chủ</b> — ba chức năng chính</sub>
 </p>
 
 <p align="center">
@@ -55,7 +55,7 @@ một menu; mục nào không dùng thì ẩn ở Cài đặt.
 </tr>
 <tr>
 <td align="center"><sub><b>Duyệt</b> — video mở ở bảng bên phải: xem, sửa caption, cover, intro / outro, chọn giờ đăng</sub></td>
-<td align="center"><sub><b>Video toán</b> — video hoạt họa tự dựng, ý tưởng, dạng bài</sub></td>
+<td align="center"><sub><b>Create</b> — video toán hoạt họa tự dựng, ý tưởng, dạng bài</sub></td>
 </tr>
 <tr>
 <td><img src="docs/images/app-calendar.png" alt="Lịch đăng 7 ngày"></td>
@@ -109,7 +109,7 @@ một menu; mục nào không dùng thì ẩn ở Cài đặt.
 </td>
 <td valign="top">
 
-### 🧮 Video toán tự dựng
+### 🧮 Create — video toán tự dựng
 - **Toán tư duy**: quy luật dãy số, mẹo tính nhẩm, phương trình hình khối, toán đố có lời
 - **Giải toán hoạt họa**: phương trình, bất phương trình (trục số), hằng đẳng thức, phân thức, GTNN / GTLN, "Tìm chỗ sai"
 - Công thức **biến hình từng bước** (KaTeX); dán ảnh đề có sẵn, sửa từng bước trước khi dựng
@@ -187,7 +187,7 @@ Chỉ cần đọc văn bản, giọng → chữ hay dựng video thì chọn c�
    giọng đọc, khung giờ đăng, rồi bật kênh.
 5. Bật **Chạy tự động** ở cuối menu. Video edit xong hiện ở trang **Hôm nay** — duyệt là xong.
 
-Muốn dựng video toán: **Video toán** ở menu trái → **Tạo video**.
+Muốn dựng video toán: **Create** ở Trang chủ → **Tạo video**.
 
 Trong app có trang **Hướng dẫn**: các bước trên tự đánh dấu khi bạn làm xong, kèm hướng dẫn chi tiết từng tính năng.
 

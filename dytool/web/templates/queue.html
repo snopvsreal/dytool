@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% block title %}Video{% endblock %}
-{% block crumb %}<b>Video kênh</b>{% endblock %}
+{% block crumb %}<b>Video</b>{% endblock %}
 {% block main_class %}fit{% endblock %}
 {% block body %}
 {% from "_macros.html" import vscore, empty, sort_th, ai_tag, like_th, per_day, vtitle %}
 {% set keep = ('&q=' ~ q|urlencode if q else '') ~ ('&ch=' ~ ch if ch else '') ~ ('&sort=' ~ sort if sort else '') %}
 <div class="head">
-  <div><h1>Video kênh</h1>
+  <div><h1>Video</h1>
 </div>
 </div>
 

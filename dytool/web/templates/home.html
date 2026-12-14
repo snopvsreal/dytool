@@ -1,65 +1,30 @@
 {% extends "base.html" %}
 {% block title %}Trang chủ{% endblock %}
-{% block crumb %}<b>Trang chủ</b>{% endblock %}
-{% block main_class %}fit{% endblock %}
+{% block main_class %}home-screen{% endblock %}
 {% block body %}
-{# Trang chủ dytool (người dùng 2026-12-14: "app tổng hợp tất cả về multimedia, reup chỉ là 1 tính năng"; docs/hub-plan.md đợt 1):
-   công cụ · kết quả gần đây · việc đang chờ (ẩn khi không có). Dữ liệu: web/hub.py. Đợt 2 thêm ô thả file ở đầu trang. #}
-{% set tools = [
-  ('/voicestudio?tab=dubfile', 'Lồng tiếng video', '<rect x="2" y="5" width="14" height="14"/><path d="m16 10 6-3v10l-6-3"/>'),
-  ('/voicestudio?tab=stt', 'Giọng → chữ', '<rect x="3" y="5" width="18" height="14"/><path d="M7 15h4M14 15h3M7 11h2M12 11h5"/>'),
-  ('/voicestudio?tab=speak', 'Đọc văn bản', '<path d="M4 7V5h16v2M9 19h6M12 5v14"/>'),
-  ('/voicestudio?tab=convert', 'Đổi giọng', '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>'),
-  ('/voicestudio?tab=voices&new=file', 'Nhân bản giọng', '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4M8 22h8"/>'),
-  ('/voicestudio?tab=book', 'Sách nói', '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>')] %}
-{% macro tile(label, icon) %}<span class="vh-ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{ icon|safe }}</svg></span><span>{{ label }}</span>{% endmacro %}
-{% set ic = {'edit': '<path d="M3 6h18v12H3zM8 6v12M16 6v12M3 10h5M3 14h5M16 10h5M16 14h5"/>',
-             'make': '<path d="M5 19V5h14v14z"/><path d="M8.5 9.5h3M10 8v3M13 10h3M8.5 15h3M13 14l3 3M16 14l-3 3"/>'} %}
-<div class="vh hub fit-fill" data-keep-scroll="hub">
-  <h1 class="vh-hi">Bạn muốn làm gì?</h1>
-
-  <nav class="vh-tools hub-tools" aria-label="Công cụ">
-    {% if has_edit() %}<button type="button" class="vh-tool" hx-post="/edit/open" hx-swap="none">{{ tile('Dựng video', ic.edit) }}</button>{% endif %}
-    {% for href, label, icon in tools %}<a class="vh-tool" href="{{ href }}">{{ tile(label, icon) }}</a>{% endfor %}
-    {% if area_on('make') %}<a class="vh-tool" href="/made/new">{{ tile('Video toán', ic.make) }}</a>{% endif %}
+{# MÀN TRANG CHỦ RIÊNG (người dùng 2026-12-14: "làm hẳn 1 cái trang chủ riêng đi, một cái màn trang chủ khi khởi động", "3 chức năng chính
+   Reup, Create và Edit, sau đó sẽ phát triển tiếp", "giống như cách vào dytool edit"): chiếm cả cửa sổ, không menu trái / đường dẫn
+   (app.css .app:has(.home-screen)), bố cục như màn chào của dytool Edit. Chọn 1 thẻ rồi mới vào trong app; về lại = bấm dytool / Trang chủ.
+   Chức năng chính mới = thêm 1 thẻ. #}
+{% macro card(href, icon, name, say, n='', bad='') %}<a class="hs-card" href="{{ href }}">
+      <span class="hs-ic"><svg viewBox="0 0 24 24" aria-hidden="true">{{ icon|safe }}</svg></span>
+      <b>{{ name }}</b><span class="hs-say">{{ say }}</span>
+      <span class="hs-n">{% if n %}<i>{{ n }}</i>{% endif %}{% if bad %}<i class="bad">{{ bad }}</i>{% endif %}</span></a>{% endmacro %}
+<div class="hs">
+  <div class="hs-brand" translate="no"><img src="/static/icon.png?v=b" alt="" width="48" height="48"><span>dytool</span></div>
+  <h1>Hôm nay làm gì?</h1>
+  <nav class="hs-cards" aria-label="Chức năng">
+    {% if area_on('reup') %}{{ card('/reup', '<path d="M17 3l4 4-4 4"/><path d="M3 11V9a2 2 0 0 1 2-2h16M7 21l-4-4 4-4"/><path d="M21 13v2a2 2 0 0 1-2 2H3"/>', 'Reup',
+      'Video Douyin, lồng tiếng, đăng kênh', (navc.review ~ ' chờ duyệt') if navc.get('review') else '', (navc.failed ~ ' lỗi') if navc.get('failed') else '') }}{% endif %}
+    {% if area_on('make') %}{{ card('/made', '<path d="M5 19V5h14v14z"/><path d="M8.5 9.5h3M10 8v3M13 10h3M8.5 15h3M13 14l3 3M16 14l-3 3"/>', 'Create',
+      'Tự tạo video toán', (made_nav.work ~ ' đang tạo') if made_nav.work else '', (made_nav.err ~ ' lỗi') if made_nav.err else '') }}{% endif %}
+    {% if has_edit() %}{{ card('/edit', '<path d="M3 6h18v12H3zM8 6v12M16 6v12M3 10h5M3 14h5M16 10h5M16 14h5"/>', 'Edit', 'Dựng video nhiều lớp') }}{% endif %}
   </nav>
-
-  <div class="vh-cols {{ 'is-one' if not waiting }}">
-    <section class="vh-sec" aria-labelledby="hub-rec">
-      <div class="vh-sh"><h2 id="hub-rec">Gần đây</h2></div>
-      {% for r in recent %}
-      <div class="vh-row hub-row {{ 'is-link' if r.vview }} {{ 'is-more' if loop.index > 6 }}" {% if r.vview %}data-vview="{{ r.vview }}" tabindex="0" role="button" aria-label="Xem: {{ r.title[:80] }}"{% endif %}>
-        {% if r.play %}<button type="button" class="hub-th hub-play" data-hub-play="{{ r.play }}" aria-label="Nghe: {{ r.title[:60] }}" aria-pressed="false">
-          <svg class="i-play" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M5 3v10l8-5z"/></svg><svg class="i-stop" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4h8v8H4z"/></svg></button>
-        {% else %}<span class="hub-th">{% if r.thumb %}<img src="{{ r.thumb }}" alt="" loading="lazy" decoding="async">{% endif %}</span>{% endif %}
-        <div class="vh-rm"><p class="trunc" title="{{ r.title[:300] }}">{% if r.href %}<a href="{{ r.href }}">{{ r.title[:160] }}</a>{% else %}{{ r.title[:160] }}{% endif %}</p>
-          <span class="trunc">{{ r.sub }}</span></div>
-        <span class="hub-ago num">{{ r.at|ago }}</span>
-      </div>
-      {% else %}
-      <div class="vh-empty"><p>Chưa có gì ở đây</p></div>
-      {% endfor %}
-    </section>
-
-    {% if waiting %}<section class="vh-sec" aria-labelledby="hub-w">
-      <div class="vh-sh"><h2 id="hub-w">Đang chờ</h2></div>
-      {% for w in waiting %}<a class="hub-w {{ 'bad' if w.bad }}" href="{{ w.href }}"><b class="num">{{ w.n }}</b><span>{{ w.t }}</span>
-        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></a>{% endfor %}
-    </section>{% endif %}
-  </div>
+  <nav class="hs-more" aria-label="Mục khác">
+    <a class="btn" href="/voicestudio">Giọng nói</a>
+    <a class="btn" href="/accounts">Tài khoản</a>
+    <a class="btn" href="/settings">Cài đặt</a>
+    <a class="btn" href="/guide">Hướng dẫn</a>
+  </nav>
 </div>
-<script>
-  // nghe bản đọc ngay tại Trang chủ: 1 trình phát chung; bấm lại = dừng (gắn 1 lần, trang tự vẽ lại chạy lại script này)
-  if (!window.__dyHubPlay) { window.__dyHubPlay = 1;
-    const au = new Audio(); let cur = '';
-    const mark = () => document.querySelectorAll('[data-hub-play]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.hubPlay === cur && !au.paused)));
-    ['play', 'pause', 'ended'].forEach(ev => au.addEventListener(ev, mark));
-    document.addEventListener('htmx:afterSettle', () => { if (!document.querySelector('[data-hub-play]')) au.pause(); mark(); });
-    document.addEventListener('click', (e) => {
-      const b = e.target.closest?.('[data-hub-play]'); if (!b) return;
-      if (b.dataset.hubPlay === cur && !au.paused) { au.pause(); return; }
-      cur = b.dataset.hubPlay; au.src = cur; au.play().catch(() => {});
-    });
-  }
-</script>
 {% endblock %}

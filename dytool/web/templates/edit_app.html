@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Edit{% endblock %}
+{% block crumb %}<b>Edit</b>{% endblock %}
+{% block main_class %}ed-page{% endblock %}
+{% block body %}
+{# dytool Edit ngay trong dytool (người dùng 2026-12-14: "dytool edit giờ sẽ xuất hiện luôn trong dytool chứ không mở cửa sổ mới nữa").
+   Khung trình edit (iframe /edit-app) KHÔNG nằm ở đây mà nằm ngoài <body> (base.html __dyEdit), đặt đúng lên ô #ed-slot: sang trang khác
+   chỉ ẩn đi -> dự án đang mở, video đang xuất vẫn còn. #}
+<h1 class="sr-only">Edit</h1>
+{% if state == 'ready' %}<div id="ed-slot"></div>
+{% elif state == 'moving' %}
+<div class="ed-msg" role="status" hx-get="/edit" hx-trigger="every 2s [!document.hidden]" hx-target="body" hx-swap="innerHTML"><b>Đang chuyển dự án cũ vào dytool…</b></div>
+{% elif state == 'error' %}
+<div class="ed-msg" role="alert"><b>Chưa chuyển được dự án cũ</b><p>{{ err }}</p><a class="btn primary" href="/edit?retry=1">Thử lại</a></div>
+{% else %}<div class="ed-msg"><b>Máy này chưa có dytool Edit</b></div>{% endif %}
+{% endblock %}

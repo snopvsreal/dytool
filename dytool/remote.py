@@ -143,6 +143,8 @@ class Gate:
             if hdrs.get("hx-request"):      # htmx: tải lại cả trang để hiện ô mật khẩu
                 return await self._send(send, 401, "", headers=[(b"hx-refresh", b"true")])
             return await self._send(send, 200, LOGIN_HTML.replace("{err}", "").replace("{next}", _esc(nxt)))
+        if path.startswith(("/host/", "/edit-app")) or path == "/edit":      # trình edit: file + AI của máy tính, không mở qua mạng nhà
+            return await self._send(send, 404, "dytool Edit chỉ mở được trên máy tính", ctype="text/plain; charset=utf-8")
         # vào app: Host / Origin / Referer -> địa chỉ máy chủ chính để _request_guard (chỉ nhận localhost) cho qua
         new = []
         for k, v in scope.get("headers") or []:

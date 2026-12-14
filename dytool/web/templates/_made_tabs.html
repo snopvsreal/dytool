@@ -1,7 +1,7 @@
-{# Hàng tab của Video toán (/made…): các trang con nằm trong trang, menu trái của app không đổi (người dùng 2026-12-14: "muốn nó
+{# Hàng tab của Create (/made…): các trang con nằm trong trang, menu trái của app không đổi (người dùng 2026-12-14: "muốn nó
    thành 1 app kiểu liền mạch"). Cùng kiểu với hàng tab của trang kênh (_ch_ptabs.html). `ptab_acts` = nút bên phải hàng #}
 {% set mp = request.url.path %}
-<nav class="pg-tabs" aria-label="Video toán">
+<nav class="pg-tabs" aria-label="Create">
   {% for href, label, on, n in [
     ('/made', 'Tổng quan', mp == '/made', 0),
     ('/made/ideas', 'Ý tưởng', mp.startswith('/made/ideas'), (made_nav or {}).get('ideas') or 0),

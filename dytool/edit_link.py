@@ -176,7 +176,7 @@ def said(key: str, sig: str) -> dict | None:
 
 
 def invite(key: str, sig: str, **info) -> dict:
-    """Mời trình edit mở video này (edit_app.launch() / show_running() do nơi gọi làm)."""
+    """Mời trình edit mở video này (nơi gọi đưa người dùng sang trang /edit)."""
     ask = {"key": key, "sig": sig, "at": time.time(), **info}
     _write(folder(key, sig) / "ask.json", ask)
     _write(BOX / "pending.json", ask)
