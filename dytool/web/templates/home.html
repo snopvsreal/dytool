@@ -4,7 +4,7 @@
 {% block body %}
 {# MÀN TRANG CHỦ RIÊNG (người dùng 2026-12-14: "làm hẳn 1 cái trang chủ riêng đi, một cái màn trang chủ khi khởi động", "3 chức năng chính
    Reup, Create và Edit, sau đó sẽ phát triển tiếp", "giống như cách vào dytool edit"): chiếm cả cửa sổ, không menu trái / đường dẫn
-   (app.css .app:has(.home-screen)), bố cục như màn chào của dytool Edit. Chọn 1 thẻ rồi mới vào trong app; về lại = bấm dytool / Trang chủ.
+   (app.css .app:has(.home-screen)), bố cục như màn chào của dytool Edit. Chọn 1 thẻ rồi mới vào trong app; về lại = bấm dytool.
    Chức năng chính mới = thêm 1 thẻ. #}
 {% macro card(href, icon, name, say, n='', bad='') %}<a class="hs-card" href="{{ href }}">
       <span class="hs-ic"><svg viewBox="0 0 24 24" aria-hidden="true">{{ icon|safe }}</svg></span>

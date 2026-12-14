@@ -788,7 +788,7 @@ mại -> tự thu giọng có đồng ý; card 4 GB không train được (thuê
   màn trang chủ; bản 1 menu chung mọi trang đã bỏ): `cur_app` (app.render, theo đường dẫn) = reup → Hôm nay (`/reup`), Lịch đăng, Video, Kênh +
   ghim; make → 6 trang `/made…`; rồi nhóm **Dùng chung** giống nhau: Giọng nói, Tài khoản, Trình duyệt + đáy Cài đặt, Hướng
   dẫn. Trang Dùng chung giữ menu app vừa dùng (cookie `dy-app`; `/` và `/edit` xoá) -> vào thẳng từ Trang chủ thì chỉ có nhóm Dùng chung.
-  Đổi app = bấm dytool / Trang chủ, KHÔNG có menu chọn khu (ghi chú cũ về `#area-menu`, `dy-area` không còn đúng).
+  Đổi app = bấm biểu tượng dytool (mục Trang chủ trên menu đã bỏ 2026-12-15, trùng việc), KHÔNG có menu chọn khu (ghi chú cũ về `#area-menu`, `dy-area` không còn đúng).
 - **Trang Edit không có menu trái** (người dùng: "nhánh edit bỏ thanh menu đi, để lại icon dytool thôi"): góc trên trái chỉ biểu tượng = về Trang chủ.
 - **`/` = màn trang chủ RIÊNG** (`home.html`, `.home-screen`), hiện khi mở app và khi mở lại từ khay (`desktop.show`): người dùng "làm hẳn 1
   cái trang chủ riêng, một cái màn trang chủ khi khởi động", "3 chức năng chính Reup, Create và Edit, sau đó sẽ phát triển tiếp" — chiếm cả
