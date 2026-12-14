@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}{{ m.name }} · Create{% endblock %}
+{% block crumb %}<b>Duyệt kịch bản</b>{% endblock %}
+{% block main_class %}fit{% endblock %}
+{% block body %}
+{# Duyệt kịch bản video theo mô tả: lời đọc + hình từng cảnh, dữ kiện kèm nguồn, caption; tự lưu; Dựng video -> Thư viện #}
+<div class="head mk-head"><div><h1>{{ (sc.title if sc) or m.name }}</h1></div>
+  <div class="row">
+    {% if m.status in ('done', 'error', 'queued', 'running') %}<a class="btn" href="/made/library?v={{ m.id }}">Xem video</a>{% endif %}
+    <button type="button" class="btn danger" hx-post="/made/{{ m.id }}/delete?back=new" hx-swap="none" hx-confirm="Xoá bản này?" data-confirm-ok="Xoá"
+            {% if m.status == 'running' %}disabled title="Đang tạo — bấm Dừng trước"{% endif %}>Xoá</button></div></div>
+{% if m.status == 'writing' %}
+<div class="fit-fill hy-wait" hx-get="/made/hyper/{{ m.id }}/state" hx-trigger="every 2s[!document.hidden]" hx-swap="none">
+  <span class="spin" aria-hidden="true"></span><b>Đang soạn kịch bản</b>
+  <span class="num" data-tick="{{ waited }}"></span>
+</div>
+{% elif not sc %}
+<div class="fit-fill hy-wait">
+  <b class="err">{{ m.error or 'Chưa có kịch bản' }}</b>
+  <button type="button" class="btn primary" hx-post="/made/hyper/{{ m.id }}/rewrite" hx-swap="none">Soạn lại</button>
+</div>
+{% else %}
+{% set locked = m.status in ('queued', 'running') %}
+<div class="fit-fill-row hy-edit" id="hy" data-id="{{ m.id }}" data-syl="{{ syl }}" data-live-hold {% if locked %}data-locked{% endif %}>
+  <section class="mk-col" data-keep-scroll="hy-scenes">
+    {% if m.error %}<p class="made-empty err">{{ m.error }}</p>{% endif %}
+    <ol class="hy-scenes" id="hy-scenes">
+      {% for x in sc.scenes %}
+      <li class="hy-scene">
+        <span class="hy-n num" aria-hidden="true"></span>
+        <label>Lời đọc<textarea data-k="say" rows="2" maxlength="400" {{ 'disabled' if locked }}>{{ x.say }}</textarea></label>
+        <label>Hình<textarea data-k="show" rows="3" maxlength="600" {{ 'disabled' if locked }}>{{ x.show }}</textarea></label>
+        <button type="button" class="hy-x" data-hy-del aria-label="Xoá cảnh" title="Xoá cảnh" {{ 'disabled' if locked }}><svg viewBox="0 0 24 24" width="16" height="16"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      </li>
+      {% endfor %}
+    </ol>
+    <button type="button" class="btn" id="hy-add" {{ 'disabled' if locked }}>Thêm cảnh</button>
+  </section>
+  <aside class="mk-col mk-side hy-side" data-keep-scroll="hy-side">
+    <label>Tiêu đề<input type="text" id="hy-title" maxlength="120" value="{{ sc.title }}" {{ 'disabled' if locked }}></label>
+    <label>Phong cách hình<select id="hy-look" {{ 'disabled' if locked }}>{% for k, n in looks.items() %}<option value="{{ k }}" {{ 'selected' if k == (sc.look or '') }}>{{ n }}</option>{% endfor %}</select></label>
+    <label>Caption<textarea id="hy-cap" rows="4" maxlength="600" {{ 'disabled' if locked }}>{{ sc.caption }}</textarea></label>
+    {% if facts %}
+    <div class="mk-sec-h"><h2>Dữ kiện</h2></div>
+    <ul class="hy-facts">
+      {% for f in facts %}
+      <li><p>{{ f.claim }}</p>
+        <div>{% if f.url %}<a href="{{ f.url }}" rel="noreferrer" title="{{ f.label }}">{{ f.label }}</a>{% elif f.label %}<span>{{ f.label }}</span>{% endif %}
+          {% if not f.sure %}<span class="pill warn">Chưa chắc</span>{% endif %}</div></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </aside>
+</div>
+<div class="hy-foot">
+  <button type="button" class="btn primary lg" id="hy-build" {% if locked %}disabled title="Đang tạo"{% elif not hf.installed %}disabled title="Chưa cài HyperFrames"{% endif %}>Dựng video</button>
+  <span class="num" id="hy-est"></span><span id="hy-saved" aria-live="polite"></span>
+  {% include "_made_hyper_setup.html" %}
+  <form class="hy-again" hx-post="/made/hyper/{{ m.id }}/rewrite" hx-swap="none" hx-confirm="Soạn lại thay kịch bản đang có?" data-confirm-ok="Soạn lại">
+    <label class="sr-only" for="hy-extra">Yêu cầu khi soạn lại</label>
+    <input id="hy-extra" name="extra" type="text" maxlength="500" placeholder="Ngắn hơn, câu mở hài hơn…" {{ 'disabled' if locked }}>
+    <button class="btn" type="submit" {{ 'disabled' if locked }}>Soạn lại</button>
+  </form>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('hy'), ol = document.getElementById('hy-scenes'), $ = (i) => document.getElementById(i);
+  if (!root || root.dataset.on) return;
+  root.dataset.on = '1';
+  const id = root.dataset.id, locked = root.hasAttribute('data-locked');
+  const facts = {{ sc.facts|tojson }}, way = {{ sc.way|tojson }};
+  const fit = (t) => { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; };
+  // 2 ô của 1 cảnh cao bằng nhau (ô dài hơn quyết định)
+  const fitRow = (li) => { const a = [...li.querySelectorAll('textarea')]; a.forEach(fit);
+    const h = Math.max(...a.map(x => x.offsetHeight)); if (innerWidth > 1100) a.forEach(x => { x.style.height = h + 'px'; }); };
+  const read = () => ({title: $('hy-title').value, look: $('hy-look').value, caption: $('hy-cap').value, way, facts,
+    scenes: [...ol.children].map(li => ({say: li.querySelector('[data-k=say]').value, show: li.querySelector('[data-k=show]').value}))});
+  const est = () => {
+    let s = 1.55;
+    [...ol.children].forEach((li, i) => {
+      li.querySelector('.hy-n').textContent = i + 1;
+      li.querySelector('[data-hy-del]').disabled = locked || ol.children.length <= 2;
+      const n = (li.querySelector('[data-k=say]').value.match(/[\p{L}\p{N}]+/gu) || []).length;
+      if (n) s += n / +root.dataset.syl + 0.3;
+    });
+    $('hy-est').textContent = '≈ ' + Math.round(s) + ' giây';
+  };
+  let t = 0, last = JSON.stringify(read());
+  const save = async () => {
+    clearTimeout(t);
+    const body = JSON.stringify(read());
+    if (locked || body === last) return true;
+    const r = await fetch('/made/hyper/' + id + '/save', {method: 'POST', headers: {'Content-Type': 'application/json'}, body, keepalive: true});
+    if (!r.ok) { $('hy-saved').textContent = await r.text(); $('hy-saved').className = 'err'; return false; }
+    last = body; $('hy-saved').textContent = 'Đã lưu'; $('hy-saved').className = '';
+    return true;
+  };
+  const later = () => { $('hy-saved').textContent = ''; clearTimeout(t); t = setTimeout(save, 700); };
+  root.addEventListener('input', (e) => {
+    const li = e.target.closest('li');
+    if (li) fitRow(li); else if (e.target.matches('textarea')) fit(e.target);
+    est(); later();
+  });
+  root.addEventListener('click', (e) => {
+    const x = e.target.closest('[data-hy-del]');
+    if (x) { x.closest('li').remove(); est(); later(); }
+  });
+  $('hy-add').addEventListener('click', () => {
+    const li = ol.children[ol.children.length - 1].cloneNode(true);
+    li.querySelectorAll('textarea').forEach(a => { a.value = ''; a.style.height = ''; });
+    ol.append(li); fitRow(li); est(); li.querySelector('textarea').focus(); later();
+  });
+  $('hy-build').addEventListener('click', async (e) => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    if (await save()) await htmx.ajax('POST', '/made/hyper/' + id + '/build', {source: b, swap: 'none'});
+    if (b.isConnected) b.disabled = false;
+  });
+  [...ol.children].forEach(fitRow); fit($('hy-cap')); est();
+  // chữ chưa kịp lưu (700 ms) mà đã sang trang khác: gửi nốt
+  const leave = () => {
+    if (!root.isConnected) return document.body.removeEventListener('htmx:beforeRequest', leave);
+    save();
+  };
+  document.body.addEventListener('htmx:beforeRequest', leave);
+})();
+</script>
+{% endif %}
+{% endblock %}

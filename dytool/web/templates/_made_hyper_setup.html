@@ -1,0 +1,10 @@
+{# HyperFrames chưa cài / đang cài (tools/hyperframes) — đã có thì không hiện gì #}
+<div id="hy-setup" {% if hf.job and hf.job.state == 'installing' %}hx-get="/made/hyper-setup" hx-trigger="every 2s[!document.hidden]" hx-swap="outerHTML"{% endif %}>{% if not hf.installed %}
+  <div class="hy-setup">
+    {% if hf.job and hf.job.state == 'installing' %}
+    <span class="spin" aria-hidden="true"></span><span>{{ hf.job.msg }}</span>
+    {% else %}
+    <span>{% if hf.job and hf.job.state == 'error' %}{{ hf.job.msg }}{% else %}Cần bộ dựng HyperFrames · 120 MB{% endif %}</span>
+    <button type="button" class="btn" hx-post="/made/hyper-setup" hx-target="#hy-setup" hx-swap="outerHTML">Cài HyperFrames</button>
+    {% endif %}
+  </div>{% endif %}</div>

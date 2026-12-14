@@ -15,13 +15,14 @@ import threading
 import time
 from pathlib import Path
 
-from . import chat, formats, ideas, puzzles, render, script
+from . import chat, formats, hyper, ideas, puzzles, render, script
 
 ID_RE = re.compile(r"^m\d{8}-\d{6}-[0-9a-f]{3}$")
 RATE = 4.7                 # âm tiết / giây — 4,3 làm giọng kéo dãn chỗ nghỉ tới ~1 s giữa câu
 DEFAULT_VOICE = {"name": "dy-made-nu", "instruct": "female, young adult, moderate pitch", "seed": 21}
 DEFAULTS = {"voice": "", "watermark": "", "tags": script.DEFAULT_TAGS, "sfx": True, "think": 3,
             "outro_text": "Bình luận đáp án của bạn nhé!",
+            "subs": True,                                    # phụ đề (Video theo mô tả)
             "math_fps": 30, "math_mistake": True}        # Giải toán hoạt họa: khung / giây, bước sai cố ý
 STAGES = [("Sinh đề", ("sinh đề",)), ("Caption", ("caption",)), ("Giọng đọc", ("giọng", "đọc câu")),
           ("Dựng video", ("dựng",)), ("Cover", ("cover",))]
@@ -112,6 +113,8 @@ class Studio:
         for m in self.items():
             if m.get("status") == "running":           # app tắt giữa lúc tạo
                 self._write(m["id"], status="error", error="App bị tắt giữa lúc tạo — bấm Tạo lại")
+            elif m.get("status") == "writing":
+                self._write(m["id"], status="draft", error="App bị tắt lúc đang soạn — bấm Soạn lại")
 
     def used_keys(self) -> set:
         """Khoá đề đã dùng (tránh 2 video cùng đề). Video cũ (trước khi có nhiều dạng) chỉ có terms."""
@@ -156,8 +159,109 @@ class Studio:
         self.kick()
         return ids
 
+    # ---------------------------------------------------------------- video theo mô tả (hyper.py): nháp -> duyệt -> dựng -> sửa bằng lời
+
+    def hyper_new(self, topic: str, secs: int = 45, way: str = "", look: str = "", provider: str = "") -> str:
+        """Tạo bản nháp + nhờ AI soạn kịch bản ở luồng nền (không giữ khoá việc nặng). -> mã video."""
+        topic = str(topic or "").strip()[:2000]
+        if len(topic) < 3:
+            raise MadeError("Gõ chủ đề hoặc mô tả video trước")
+        vid = time.strftime("m%Y%m%d-%H%M%S-") + f"{random.randrange(4096):03x}"
+        (self.root / vid).mkdir()
+        self._write(vid, id=vid, created=time.time(), format="hyper", name=topic[:80], status="writing",
+                    ask={"topic": topic, "secs": secs if secs in hyper.LENGTHS else 45, "way": way if way in hyper.WAYS else "",
+                         "look": look if look in hyper.LOOKS else "", "provider": provider})
+        self.hyper_write(vid)
+        return vid
+
+    def hyper_write(self, vid: str, extra: str = "") -> None:
+        m = self.meta(vid)
+        if not m or m.get("format") != "hyper" or m.get("status") in ("queued", "running"):
+            raise MadeError("Video này đang chờ / đang tạo")
+        a = m["ask"]
+        self._write(vid, status="writing", error="", writing_at=time.time())
+
+        def run():
+            try:
+                sc = hyper.write_script(a["topic"], a["secs"], a["way"], extra, a.get("provider") or None)
+                sc["look"] = a["look"]
+                self.hyper_save(vid, sc, writing=True)
+                self._write(vid, status="draft", error="")
+            except Exception as e:      # noqa: BLE001
+                if self.meta(vid):
+                    self._write(vid, status="draft", error=str(e)[:300] or type(e).__name__)
+        threading.Thread(target=run, daemon=True, name="hyper-script").start()
+
+    def hyper_script(self, vid: str) -> dict | None:
+        try:
+            return json.loads((self.dir(vid) / "script.json").read_text("utf-8"))
+        except (OSError, ValueError):
+            return None
+
+    def hyper_save(self, vid: str, sc: dict, writing: bool = False) -> dict:
+        m = self.meta(vid)
+        if not m or m.get("format") != "hyper":
+            raise MadeError("Không thấy video")
+        if m.get("status") in ("queued", "running") or (m.get("status") == "writing" and not writing):
+            raise MadeError("Video này đang chờ / đang tạo")
+        look = sc.get("look") if sc.get("look") in hyper.LOOKS else ""
+        sc = dict(hyper.clean_script(sc), look=look)
+        (self.dir(vid) / "script.json").write_text(json.dumps(sc, ensure_ascii=False, indent=1), "utf-8")
+        self._write(vid, name=sc["title"] or m.get("name"), caption=sc["caption"], summary=(sc["scenes"][0]["say"] if sc["scenes"] else "")[:120])
+        return sc
+
+    def hyper_build(self, vid: str, want: str = "", undo: bool = False) -> None:
+        """Đưa bản nháp / bản đã dựng vào hàng chờ. want = sửa bằng lời; undo = về bản hình trước."""
+        m, sc = self.meta(vid), self.hyper_script(vid)
+        if not m or m.get("format") != "hyper" or m.get("status") in ("queued", "running", "writing"):
+            raise MadeError("Video này đang chờ / đang tạo")
+        if not sc or len(sc["scenes"]) < 2:
+            raise MadeError("Kịch bản cần ít nhất 2 cảnh")
+        if not hyper.installed():
+            raise MadeError("Chưa cài HyperFrames")
+        d = self.dir(vid)
+        if undo and not (d / "parts.prev.json").is_file():
+            raise MadeError("Không có bản trước")
+        self._write(vid, status="queued", error="", undo=undo, want=str(want or "").strip()[:1500])
+        self.kick()
+
+    def _make_hyper(self, vid: str, m: dict) -> None:
+        from .. import progress
+        s, d, sc = self.settings(), self.dir(vid), self.hyper_script(vid)
+        if not sc:
+            raise MadeError("Chưa có kịch bản")
+        progress.plan(hyper.STAGES)
+
+        def swap() -> None:                                  # đổi chỗ bản hình đang dùng <-> bản trước
+            cur, prev, tmp = d / "parts.json", d / "parts.prev.json", d / "parts.tmp.json"
+            cur.replace(tmp)
+            prev.replace(cur)
+            tmp.replace(prev)
+        undo = bool(m.get("undo")) and (d / "parts.prev.json").is_file() and (d / "parts.json").is_file()
+        if undo:
+            swap()
+        try:
+            info = self._hyper_run(vid, m, sc, d, s)
+        except BaseException:
+            if undo:                                         # dừng / lỗi: video cũ còn đó -> hình cũ cũng trả lại
+                swap()
+            raise
+        self._write(vid, duration=round(info["duration"], 1), size=(d / "video.mp4").stat().st_size, want="", undo=False,
+                    voice=s["voice"] or "Giọng mặc định", can_undo=(d / "parts.prev.json").is_file())
+
+    def _hyper_run(self, vid: str, m: dict, sc: dict, d: Path, s: dict) -> dict:
+        return hyper.build(sc, d, self.cfg, {"voice": s["voice"], "watermark": s["watermark"], "subs": s["subs"], "fps": 30,
+                                             "provider": (m.get("ask") or {}).get("provider")},
+                           want=m.get("want") or "", on_note=lambda t: self._log(t, "warn"))
+
     def redo(self, vid: str) -> None:
         m = self.meta(vid)
+        if m and m.get("format") == "hyper":                 # vẽ lại từ đầu theo kịch bản đang có
+            if m.get("status") not in ("queued", "running", "writing"):
+                d = self.dir(vid)
+                if (d / "parts.json").is_file():
+                    (d / "parts.json").replace(d / "parts.prev.json")
+            return self.hyper_build(vid)
         if not m or m.get("status") in ("queued", "running"):
             raise MadeError("Video này đang chờ / đang tạo")
         keep = {k: m.get(k) for k in ("id", "created", "format", "kind", "level", "idea", "trap", "reviewed")}
@@ -179,6 +283,10 @@ class Studio:
         if not self.meta(vid):
             raise MadeError("Không thấy video")
         self._write(vid, caption=str(text or "")[:2200])
+        sc = self.hyper_script(vid) if self.meta(vid).get("format") == "hyper" else None
+        if sc:                                   # caption nằm cả trong kịch bản: lần lưu kịch bản sau không ghi đè bản vừa sửa
+            sc["caption"] = " ".join(str(text or "").split())[:600]
+            (self.dir(vid) / "script.json").write_text(json.dumps(sc, ensure_ascii=False, indent=1), "utf-8")
 
     def busy(self) -> bool:
         return bool(self._thread and self._thread.is_alive())
@@ -211,17 +319,23 @@ class Studio:
                     self._write(vid, status="done", finished=time.time())
                     self._log(f"Đã tạo video {vid}")
                 except progress.Cancelled:
-                    self._write(vid, status="error", error="Đã dừng")
+                    self._write(vid, **self._failed(vid, m, "Đã dừng"))
                     stop = True
                 except Exception as e:      # noqa: BLE001
                     err = str(e)[:300] or type(e).__name__
-                    self._write(vid, status="error", error=err)
+                    self._write(vid, **self._failed(vid, m, err))
                     self._log(f"Tạo video {vid} lỗi: {err}", "error")
                 finally:
                     self.current = ""
                     progress.end()
             if stop:                                # Dừng = dừng cả hàng chờ (bấm Tạo để chạy tiếp)
                 return
+
+    def _failed(self, vid: str, m: dict, err: str) -> dict:
+        """Video theo mô tả: sửa / dựng lại hỏng thì bản đã có vẫn xem được (Xong + lời báo); chưa có bản nào = Nháp."""
+        if m.get("format") != "hyper":
+            return {"status": "error", "error": err}
+        return {"status": "done" if (self.dir(vid) / "video.mp4").is_file() else "error", "error": err}
 
     def _log(self, msg: str, level: str = "info") -> None:
         if self.store:
@@ -233,6 +347,8 @@ class Studio:
     # ---------------------------------------------------------------- tạo 1 video
 
     def _make(self, vid: str, m: dict) -> None:
+        if m.get("format") == "hyper":
+            return self._make_hyper(vid, m)
         if m.get("format") == "algebra":
             return self._make_algebra(vid, m)
         from .. import dub, phrasing, progress

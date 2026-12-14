@@ -80,6 +80,9 @@ def build(*, areas: dict, has_edit: bool, worker, task: dict | None, last: dict 
             add("make", title=f"{waiting} video chờ tới lượt", wait=True)
         if any(t.name.startswith(("made-chat", "made-ideas")) for t in threading.enumerate()):
             add("make", title="AI đang nghĩ ý tưởng")
+        for m in metas:
+            if m.get("status") == "writing":
+                add("make", title="Soạn kịch bản", step=str(m.get("name") or "")[:60], secs=int(now - (m.get("writing_at") or now)))
 
     # Edit: trình edit tự báo (dytool-edit src/dytool/embed.ts -> POST /host/tasks)
     fresh = now - (edit_tasks.get("at") or 0) < EDIT_STALE_S

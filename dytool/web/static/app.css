@@ -5489,3 +5489,50 @@ html.dy-pm-on .app:has(main.ed-page) > nav.side:not(#_) { z-index: 5000; }   /* 
 #bv-ctx .dpm-i:disabled { color: var(--t3); cursor: default; opacity: .6; }
 #bv-ctx kbd:not(#_) { font: inherit; font-size: 12px; color: var(--t3); border: 0; background: none; box-shadow: none; padding: 0; margin: 0; min-width: 0; }
 #bv-ctx .dpm-sep { height: 1px; margin: 4px 0; background: var(--line); }
+
+/* =====================================================================================================================
+   dytool Create › Video theo mô tả (HyperFrames, made/hyper.py): ô mô tả + màn duyệt kịch bản
+   ===================================================================================================================== */
+.hy-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 0 0 20px; }
+.hy-tabs a { padding: 8px 12px; color: var(--t2); text-decoration: none; font-size: 13.5px; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.hy-tabs a:hover { color: var(--t1); }
+.hy-tabs a[aria-current] { color: var(--t1); font-weight: 600; border-bottom-color: var(--primary); }
+.hy-new { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 28px; }
+.hy-form { gap: 20px; padding-right: 4px; }
+.hy-form > textarea { width: 100%; max-width: none; font-size: 16px; line-height: 1.5; padding: 14px 16px; resize: vertical; flex: none; }
+.hy-form .mk-go select { width: 180px; }
+.hy-setup { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--t2); }
+#hy-setup:empty { display: none; }
+.hy-wait { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.hy-wait .num { color: var(--t3); }
+.hy-wait .err { color: var(--err-text); font-weight: 500; }
+.hy-edit { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 28px; }
+.hy-edit > .mk-col > .btn { align-self: flex-start; flex: none; margin: 16px 0 4px 36px; }
+.hy-scenes { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.hy-scene { display: grid; grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr) 28px; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.hy-n { color: var(--t3); font-size: 13px; padding-top: 30px; }
+.hy-scene label:not(#_), .hy-side > label:not(#_) { display: flex; flex-direction: column; gap: 6px; margin: 0; font-size: 12.5px; font-weight: 400; color: var(--t2); }
+.hy-scene textarea { resize: none; overflow: hidden; line-height: 1.5; min-height: 64px; width: 100%; }
+.hy-x { width: 28px; height: 28px; margin-top: 26px; padding: 0; border: 0; background: none; color: var(--t3); cursor: pointer; display: grid; place-items: center; }
+.hy-x svg { fill: none; stroke: currentColor; stroke-width: 1.6; }
+.hy-x:hover:not(:disabled) { color: var(--err-text); background: var(--tile); }
+.hy-x:disabled { opacity: .35; cursor: default; }
+.hy-side { gap: 16px; }
+.hy-side .mk-sec-h { margin: 8px 0 0; }
+.hy-side .mk-sec-h + * { margin: -6px 0 0; }
+.hy-facts { list-style: none; padding: 0; }
+.hy-facts li { padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 13px; line-height: 1.45; }
+.hy-facts p { margin: 0 0 4px; }
+.hy-facts div { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--t3); }
+.hy-facts a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.hy-foot { display: flex; align-items: center; gap: 16px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 13px; color: var(--t2); }
+.hy-foot .err { color: var(--err-text); }
+.hy-again { margin: 0 0 0 auto; display: flex; gap: 8px; }
+.hy-again input { width: 260px; }
+.made-cap > .row { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 1100px) {
+  .hy-new, .hy-edit { grid-template-columns: 1fr; }
+  .hy-scene { grid-template-columns: 24px minmax(0, 1fr) 28px; }
+  .hy-scene label + label { grid-column: 2; }
+  .hy-x { grid-column: 3; grid-row: 1; }
+}

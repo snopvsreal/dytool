@@ -25,6 +25,8 @@
         <input id="mk-out" type="text" name="outro_text" value="{{ s.outro_text }}" maxlength="60"></div>
       <div class="set-row"><label for="mk-think">Đếm ngược (giây)</label>
         <input id="mk-think" type="number" name="think" value="{{ s.think }}" min="0" max="6"></div>
+      <div class="set-row"><span>Phụ đề</span>
+        <label class="check"><input type="checkbox" name="subs" value="1" {{ 'checked' if s.subs }}> Hiện ở video theo mô tả</label></div>
       <div class="set-row"><span>Tiếng hiệu ứng</span>
         <label class="check"><input type="checkbox" name="sfx" value="1" {{ 'checked' if s.sfx }}> Pop, tích tắc, ding</label></div>
     </div></section>

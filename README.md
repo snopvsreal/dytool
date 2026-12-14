@@ -23,7 +23,7 @@ chức năng có menu riêng; cái nào không dùng thì ẩn ở Cài đặt.
 |---|---|
 | **Giọng nói** | Lồng tiếng video, đọc văn bản, giọng → chữ và phụ đề, đổi giọng, nhân bản giọng, sách nói |
 | **Edit** | Dựng video nhiều lớp ngay trong app: cắt ghép, chữ, hiệu ứng, sửa từng câu lồng tiếng |
-| **Create** | Tự tạo video toán từ đầu: sinh đề, kiểm tra lại đáp án, lời giải hoạt họa, giọng đọc |
+| **Create** | Tự tạo video từ đầu: gõ chủ đề bất kỳ là có video đồ hoạ động kèm giọng đọc; bài toán tự sinh đề, kiểm tra lại đáp án |
 | **Reup** | Tìm video Douyin đang hot, xoá chữ Trung, dịch, lồng tiếng Việt, duyệt rồi đăng theo lịch lên Facebook / TikTok |
 
 **Tài khoản** và **Trình duyệt** nhiều hồ sơ dùng chung cho cả app. Dây chuyền của Reup:
@@ -109,7 +109,8 @@ chức năng có menu riêng; cái nào không dùng thì ẩn ở Cài đặt.
 </td>
 <td valign="top">
 
-### 🧮 Create — video toán tự dựng
+### 🧮 Create — video tự dựng
+- **Theo mô tả**: gõ câu hỏi hoặc ý tưởng về chủ đề bất kỳ → AI soạn kịch bản kèm nguồn → bạn duyệt → video đồ hoạ động có giọng đọc, phụ đề; sửa tiếp bằng lời
 - **Toán tư duy**: quy luật dãy số, mẹo tính nhẩm, phương trình hình khối, toán đố có lời
 - **Giải toán hoạt họa**: phương trình, bất phương trình (trục số), hằng đẳng thức, phân thức, GTNN / GTLN, "Tìm chỗ sai"
 - Công thức **biến hình từng bước** (KaTeX); dán ảnh đề có sẵn, sửa từng bước trước khi dựng
@@ -247,6 +248,7 @@ xem [hướng dẫn cho lập trình viên](docs/DEVELOPMENT.md).
 | Đăng TikTok | [wkaisertexas/tiktok-uploader](https://github.com/wkaisertexas/tiktok-uploader) (MIT) |
 | Xoá chữ trên video | [researchmm/STTN](https://github.com/researchmm/STTN) (MIT) |
 | Phóng to video | [xinntao/Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) (BSD-3) |
+| Video theo mô tả | [HyperFrames](https://github.com/heygen-com/hyperframes) (Apache-2.0) |
 | Công thức toán | [KaTeX](https://github.com/KaTeX/KaTeX) (MIT), [SymPy](https://github.com/sympy/sympy) (BSD) |
 | Edit video | [FFmpeg](https://ffmpeg.org) |
 | Giao diện | [FastAPI](https://github.com/fastapi/fastapi), [htmx](https://github.com/bigskysoftware/htmx), [pywebview](https://github.com/r0x0r/pywebview) |

@@ -9,7 +9,7 @@
 <form class="mk-filter" method="get" action="/made/library">
   <div class="mk-chips">
     <a class="mk-chip-a {{ 'on' if not lf }}" href="/made/library?st={{ lst }}{% if lq %}&q={{ lq|urlencode }}{% endif %}">Mọi dạng</a>
-    {% for fk, f in formats.items() %}
+    {% for fk, f in formats.items() if fk != 'new' %}
     <a class="mk-chip-a {{ 'on' if lf == fk }}" href="/made/library?f={{ fk }}{% if lst %}&st={{ lst }}{% endif %}{% if lq %}&q={{ lq|urlencode }}{% endif %}">{{ f.name }}</a>
     {% endfor %}
   </div>

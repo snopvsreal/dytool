@@ -10,7 +10,7 @@ from __future__ import annotations
 from fastapi import Form, Request
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse, Response
 
-STATUS = {"queued": ("Chờ tạo", "off"), "running": ("Đang tạo", "info"), "done": ("Xong", "ok"), "error": ("Lỗi", "err")}
+STATUS = {"writing": ("Đang soạn", "info"), "draft": ("Bản nháp", "off"), "queued": ("Chờ tạo", "off"), "running": ("Đang tạo", "info"), "done": ("Xong", "ok"), "error": ("Lỗi", "err")}
 
 
 def register(app, store, render, studio, save_as) -> None:
@@ -19,11 +19,13 @@ def register(app, store, render, studio, save_as) -> None:
     from urllib.parse import urlencode
 
     from .. import ai
-    from ..made import formats, puzzles
+    from ..made import formats, hyper, puzzles
     from ..made.ideas import IdeaError
     from ..made.studio import MadeError
 
     F, LV = formats.FORMATS, puzzles.LEVELS
+    # "hyper" = video theo mô tả (made/hyper.py); ý tưởng format "new" (ngoài các dạng toán) cũng dựng bằng nó
+    FX = {**F, "hyper": {"name": "Theo mô tả", "kinds": {}}, "new": {"name": "Theo mô tả", "kinds": {}}}
 
     def note(msg: str, status: int = 200, body: str = "") -> Response:
         r = HTMLResponse(body, status)
@@ -51,8 +53,8 @@ def register(app, store, render, studio, save_as) -> None:
     def base() -> dict:
         items = studio.items()
         ideas = studio.ideas.all()
-        return {"formats": F, "levels": LV, "ST": STATUS, "all_items": items,
-                "busy": any(m.get("status") in ("queued", "running") for m in items),
+        return {"formats": FX, "levels": LV, "ST": STATUS, "all_items": items,
+                "busy": any(m.get("status") in ("queued", "running", "writing") for m in items),
                 "n_new_ideas": sum(1 for x in ideas if x.get("status") != "used"), "current": studio.current}
 
     def lib_filter(items: list[dict], fmt: str, st: str, q: str) -> list[dict]:
@@ -95,7 +97,7 @@ def register(app, store, render, studio, save_as) -> None:
         b = base()
         items = b["all_items"]
         by_fmt = {k: sum(1 for m in items if (m.get("format") or "seq") == k and m.get("status") == "done") for k in F}
-        top = sorted((x for x in studio.ideas.all() if x.get("status") != "used" and x.get("format") in F),
+        top = sorted((x for x in studio.ideas.all() if x.get("status") != "used" and x.get("format") in FX),
                      key=lambda x: -(x.get("score") or 0))[:5]
         return render(request, "made_home.html", **b, by_fmt=by_fmt, top_ideas=top,
                       recent=[m for m in items if m.get("status") == "done"][:12],
@@ -110,8 +112,13 @@ def register(app, store, render, studio, save_as) -> None:
                       working=[m for m in b["all_items"] if m.get("status") in ("queued", "running")])
 
     @app.get("/made/new", response_class=HTMLResponse)
-    def made_new(request: Request, f: str = "seq", k: str = ""):
-        return render(request, "made_new.html", **base(), sel_f=f if f in F else "seq", sel_k=k)
+    def made_new(request: Request, f: str = "", k: str = "", q: str = ""):
+        b = base()
+        if not f:                                        # mặc định: theo mô tả; ?f=<dạng> = các dạng toán
+            return render(request, "made_describe.html", **b, topic=q[:2000], ways=hyper.WAYS, looks=hyper.LOOKS,
+                          lengths=hyper.LENGTHS, provs=providers(), hf=hyper.status(),
+                          drafts=[m for m in b["all_items"] if m.get("status") in ("draft", "writing")][:30])
+        return render(request, "made_new.html", **{**b, "formats": F}, sel_f=f if f in F else "seq", sel_k=k)
 
     @app.get("/made/formats", response_class=HTMLResponse)
     def made_formats(request: Request):
@@ -120,7 +127,93 @@ def register(app, store, render, studio, save_as) -> None:
         for m in b["all_items"]:
             for key in ((m.get("format") or "seq", m.get("kind") or ""), (m.get("format") or "seq", "*")):
                 cnt[key] = cnt.get(key, 0) + 1
-        return render(request, "made_formats.html", **b, cnt=cnt)
+        return render(request, "made_formats.html", **{**b, "formats": F}, cnt=cnt)
+
+    # ---------------------------------------------------------------- video theo mô tả (hyper.py)
+
+    def to(url: str, msg: str = "") -> Response:
+        r = Response(status_code=204)
+        r.headers["HX-Location"] = url
+        if msg:
+            r.headers["HX-Trigger"] = json.dumps({"dy-note": msg})
+        return r
+
+    def fact_view(f: dict) -> dict:
+        """Nguồn AI ghi thường là [tên](link) hoặc link trần -> tên + link bấm được."""
+        import re
+        src = f.get("source") or ""
+        m = re.search(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", src)
+        if m:
+            return {**f, "label": m.group(1), "url": m.group(2)}
+        m = re.search(r"https?://[^\s)]+", src)
+        if m:
+            return {**f, "label": src.replace(m.group(0), "").strip(" -–—:()") or m.group(0).split("/")[2], "url": m.group(0)}
+        return {**f, "label": src, "url": ""}
+
+    @app.get("/made/hyper-setup", response_class=HTMLResponse)
+    def hyper_setup(request: Request):
+        st = hyper.status()
+        r = render(request, "_made_hyper_setup.html", hf=st)
+        if st["installed"]:                              # vừa cài xong: mở lại trang để nút Dựng video bật lên
+            r.headers["HX-Refresh"] = "true"
+        return r
+
+    @app.post("/made/hyper-setup", response_class=HTMLResponse)
+    def hyper_setup_go(request: Request):
+        hyper.install()
+        return render(request, "_made_hyper_setup.html", hf=hyper.status())
+
+    @app.post("/made/hyper")
+    def hyper_new(topic: str = Form(""), way: str = Form(""), look: str = Form(""), secs: int = Form(45), provider: str = Form("")):
+        try:
+            return to(f"/made/hyper/{studio.hyper_new(topic, secs, way, look, provider)}")
+        except MadeError as e:
+            return PlainTextResponse(str(e), 400)
+
+    @app.get("/made/hyper/{vid}", response_class=HTMLResponse)
+    def hyper_page(request: Request, vid: str):
+        import time
+        m = studio.meta(vid)
+        if not m or m.get("format") != "hyper":
+            return RedirectResponse("/made/new", 303)
+        sc = studio.hyper_script(vid)
+        return render(request, "made_hyper.html", **base(), m=m, sc=sc, facts=[fact_view(f) for f in (sc or {}).get("facts", [])],
+                      looks=hyper.LOOKS, hf=hyper.status(), syl=hyper.SYL, waited=int(time.time() - (m.get("writing_at") or time.time())))
+
+    @app.get("/made/hyper/{vid}/state")
+    def hyper_state(vid: str):
+        r = Response(status_code=204)
+        if (studio.meta(vid) or {}).get("status") != "writing":
+            r.headers["HX-Refresh"] = "true"
+        return r
+
+    @app.post("/made/hyper/{vid}/save")
+    def hyper_save(vid: str, body: dict):
+        try:
+            studio.hyper_save(vid, body)
+        except MadeError as e:
+            return PlainTextResponse(str(e), 400)
+        return Response(status_code=204)
+
+    @app.post("/made/hyper/{vid}/rewrite")
+    def hyper_rewrite(vid: str, extra: str = Form("")):
+        try:
+            studio.hyper_write(vid, extra[:500])
+        except MadeError as e:
+            return PlainTextResponse(str(e), 400)
+        return to(f"/made/hyper/{vid}")
+
+    @app.post("/made/hyper/{vid}/build")
+    def hyper_build(request: Request, vid: str, want: str = Form(""), undo: int = Form(0), stay: int = Form(0)):
+        try:
+            studio.hyper_build(vid, want, bool(undo))
+        except MadeError as e:
+            return PlainTextResponse(str(e), 400)
+        if stay:
+            r = made_detail(request, vid)
+            r.headers["HX-Trigger"] = json.dumps({"made-refresh": True})
+            return r
+        return to(f"/made/library?v={vid}")
 
     @app.get("/made/library", response_class=HTMLResponse)
     def made_library(request: Request, v: str = "", f: str = "", st: str = "", q: str = ""):
@@ -263,6 +356,13 @@ def register(app, store, render, studio, save_as) -> None:
         r.headers["HX-Location"] = "/made/ideas"
         return r
 
+    def idea_draft(idea: dict) -> str:
+        """Ý tưởng ngoài các dạng toán -> soạn kịch bản video theo mô tả. -> mã video."""
+        rows = [idea.get("title"), idea.get("desc") or idea.get("angle"), f"Câu mở gợi ý: {idea['hook']}" if idea.get("hook") else ""]
+        vid = studio.hyper_new("\n".join(x for x in rows if x), 45, provider=ai.active() or "")
+        studio.ideas.update(idea["id"], status="used", videos=(idea.get("videos") or []) + [vid])
+        return vid
+
     @app.post("/made/ideas/chat/{cid}/idea/{key}/{act}", response_class=HTMLResponse)
     def chat_idea(request: Request, cid: str, key: str, act: str):
         from ..made.chat import ChatError
@@ -271,6 +371,10 @@ def register(app, store, render, studio, save_as) -> None:
         try:
             saved = studio.chats.save_idea(cid, key)
             msg = "Đã lưu ý tưởng"
+            if act == "make" and saved.get("format") == "new":
+                vid = idea_draft(saved)
+                studio.chats.mark(cid, key, made=True)
+                return to(f"/made/hyper/{vid}")
             if act == "make":
                 ids = studio.enqueue(1, idea=saved)
                 studio.ideas.update(saved["id"], status="used", videos=(saved.get("videos") or []) + ids)
@@ -289,6 +393,8 @@ def register(app, store, render, studio, save_as) -> None:
         if not idea:
             return PlainTextResponse("Không thấy ý tưởng này", 404)
         try:
+            if idea.get("format") == "new":
+                return to(f"/made/hyper/{idea_draft(idea)}")
             ids = studio.enqueue(count, idea=idea)
             studio.ideas.update(iid, status="used", videos=(idea.get("videos") or []) + ids)
         except (MadeError, IdeaError) as e:
@@ -695,7 +801,7 @@ def register(app, store, render, studio, save_as) -> None:
         m = studio.meta(vid)
         if not m:
             return PlainTextResponse("Không thấy video này (có thể đã xoá)", 404)
-        return render(request, "_made_detail.html", m=m, formats=F, levels=LV, ST=STATUS,
+        return render(request, "_made_detail.html", m=m, formats=FX, levels=LV, ST=STATUS,
                       can_dialog=bool(getattr(app.state, "save_dialog", None)))
 
     @app.post("/made/{vid}/caption")
@@ -713,18 +819,31 @@ def register(app, store, render, studio, save_as) -> None:
         except MadeError as e:
             return PlainTextResponse(str(e), 400)
         r = made_detail(request, vid)
-        r.headers["HX-Trigger"] = json.dumps({"dy-note": "Đang tạo lại video (cùng đề)", "made-refresh": True})
+        r.headers["HX-Trigger"] = json.dumps({"dy-note": "Đang vẽ lại video" if (studio.meta(vid) or {}).get("format") == "hyper" else "Đang tạo lại video (cùng đề)", "made-refresh": True})
         return r
 
     @app.post("/made/{vid}/delete")
-    def made_delete(vid: str):
+    def made_delete(vid: str, back: str = ""):
         try:
             studio.delete(vid)
         except MadeError as e:
             return PlainTextResponse(str(e), 400)
+        if back == "new":
+            return to("/made/new", "Đã xoá")
         r = HTMLResponse('<p class="made-empty">Đã xoá video</p>')
         r.headers["HX-Trigger"] = json.dumps({"dy-note": "Đã xoá video", "made-refresh": True})
         return r
+
+    def stem(vid: str) -> str:
+        """Tên file gợi ý khi lưu về máy."""
+        import re
+        import unicodedata
+        m = studio.meta(vid) or {}
+        if m.get("format") != "hyper":
+            return f"toan-tu-duy-{vid}"
+        t = unicodedata.normalize("NFD", (m.get("name") or "video").replace("đ", "d").replace("Đ", "D"))
+        t = re.sub(r"[^a-z0-9]+", "-", "".join(c for c in t if not unicodedata.combining(c)).lower()).strip("-")
+        return t[:60] or f"video-{vid}"
 
     @app.get("/made/{vid}/file/{name}")
     def made_file(vid: str, name: str, dl: int = 0):
@@ -737,7 +856,7 @@ def register(app, store, render, studio, save_as) -> None:
         if not f.is_file():
             return PlainTextResponse("Chưa có file", 404)
         if dl:
-            return FileResponse(f, filename=f"toan-tu-duy-{vid}{f.suffix}")
+            return FileResponse(f, filename=f"{stem(vid)}{f.suffix}")
         return FileResponse(f)
 
     @app.post("/made/{vid}/save-file")
@@ -750,5 +869,5 @@ def register(app, store, render, studio, save_as) -> None:
         if not f.is_file():
             return PlainTextResponse("Chưa có file", 400)
         if name == "video.mp4":
-            return save_as(None, f, f"toan-tu-duy-{vid}.mp4", ".mp4", ("Video MP4 (*.mp4)",), f"video tự tạo {vid}")
-        return save_as(None, f, f"toan-tu-duy-{vid}.jpg", ".jpg", ("Ảnh JPG (*.jpg)",), f"cover video tự tạo {vid}")
+            return save_as(None, f, f"{stem(vid)}.mp4", ".mp4", ("Video MP4 (*.mp4)",), f"video tự tạo {vid}")
+        return save_as(None, f, f"{stem(vid)}.jpg", ".jpg", ("Ảnh JPG (*.jpg)",), f"cover video tự tạo {vid}")

@@ -8,11 +8,11 @@
     <span class="mk-chips-sep" aria-hidden="true"></span>
     <button type="button" class="mk-chip-a {{ 'on' if not ifmt }}" hx-get="/made/ideas/list?st={{ ist }}"
             hx-target="#made-ideas" hx-swap="outerHTML">Mọi dạng</button>
-    {% for fk, f in formats.items() %}
+    {% for fk, f in formats.items() if fk not in ('new', 'hyper') %}
     <button type="button" class="mk-chip-a {{ 'on' if ifmt == fk }}" hx-get="/made/ideas/list?f={{ fk }}&st={{ ist }}"
             hx-target="#made-ideas" hx-swap="outerHTML">{{ f.name }}</button>{% endfor %}
     <button type="button" class="mk-chip-a {{ 'on' if ifmt == 'new' }}" hx-get="/made/ideas/list?f=new&st={{ ist }}"
-            hx-target="#made-ideas" hx-swap="outerHTML">Dạng mới</button>
+            hx-target="#made-ideas" hx-swap="outerHTML">Theo mô tả</button>
   </div>
   <div class="made-ilist">
   {% for x in ideas %}

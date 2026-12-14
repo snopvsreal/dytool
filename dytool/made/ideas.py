@@ -45,7 +45,7 @@ def catalog() -> str:
     for fk, f in formats.FORMATS.items():
         kinds = "; ".join(f"{k} = {v}" for k, v in f["kinds"].items()) or "(không có kiểu con, chỉ chọn độ khó)"
         lines.append(f'- format "{fk}" ({f["name"]}): kind: {kinds}')
-    lines.append('- format "new": ý tưởng toán hay nhưng KHÔNG thuộc các dạng trên (gợi ý để làm thêm dạng mới).')
+    lines.append('- format "new": video đồ hoạ động theo mô tả, mọi chủ đề KHÔNG thuộc các dạng trên.')
     lines.append(f'Chủ đề cho format "word": two_legs ∈ {formats.TWO_LEGS}, four_legs ∈ {formats.FOUR_LEGS}, '
                  f'object ∈ {formats.OBJECTS}, parent ∈ {formats.PARENTS}, names = 2 tên người Việt 1 âm tiết.')
     return "\n".join(lines)

@@ -25,6 +25,8 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 - ✨ **Thanh trạng thái dưới đáy, chung cho cả app**: không có gì thì ghi "Đang rảnh", chức năng nào có việc thì hiện việc đó, tới đâu, mất bao lâu. Bấm vào thì hiện hết việc của Reup, Create, Edit, Giọng nói, xem từng bước hoặc dừng được. Công tắc Chạy tự động cũng nằm ở đây, kèm số video chờ tải, chờ edit, chờ duyệt.
 - 🐛 **Cửa sổ không còn tự phóng to / thu lại** khi bấm nhanh nút Quay lại, Tới. Giữ chuột ở thanh dưới không còn kéo cả app. Nút Quay lại của trình duyệt đổi sang mũi tên ← → để khỏi lẫn với ‹ › của dytool.
 - 🎨 **Khung Hoạt động vẽ lại**: app nào có việc hiện đủ từng bước, app rảnh gom gọn một chỗ. Nhật ký gom theo ngày, lọc riêng lỗi và cảnh báo, giữ 150 dòng. Cập nhật ghi rõ từ bản nào lên bản nào.
+- ✨ **Create làm video về mọi chủ đề, không chỉ toán**: gõ một câu hỏi hay mô tả, AI soạn kịch bản từng cảnh kèm nguồn của từng dữ kiện, bạn sửa rồi bấm Dựng video. Chọn được cách kể (đoán qua manh mối, tìm lỗi sai, chọn A hay B, kể chuyện…), phong cách hình, độ dài. Xong vẫn sửa tiếp bằng lời, về lại bản trước được. Các dạng toán cũ giữ nguyên ở tab Bài toán.
+- ✨ Ý tưởng AI ngoài các dạng toán giờ bấm Tạo video được luôn.
 - ✨ Mở tab bên phải ngay trong Edit: trình duyệt, nhật ký, cài đặt kênh nằm cạnh dự án đang dựng.
 - 🎨 Edit cùng kiểu với phần còn lại: cột công cụ, màn bắt đầu, thanh trạng thái.
 - 🛠️ Phần trăm lúc xuất video trong Edit luôn hiện 100% ở danh sách việc nền.

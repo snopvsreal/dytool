@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Tạo video · Create{% endblock %}
+{% block crumb %}<b>Tạo video</b>{% endblock %}
+{% block main_class %}fit{% endblock %}
+{% block body %}
+{# dytool Create › Tạo video theo mô tả (made/hyper.py): gõ chủ đề -> AI soạn kịch bản -> màn duyệt /made/hyper/<mã> #}
+<div class="head mk-head"><div><h1>Tạo video</h1></div>
+  <div class="row"><a class="btn" href="/made/ideas">Tạo từ ý tưởng AI</a></div></div>
+{% set ntab = 'ask' %}{% include "_made_new_tabs.html" %}
+<div class="fit-fill-row hy-new">
+  <form class="mk-col hy-form" hx-post="/made/hyper" hx-swap="none" hx-disabled-elt="find button[type=submit]" data-keep-scroll="hy-new">
+    <label class="sr-only" for="hy-topic">Chủ đề hoặc mô tả video</label>
+    <textarea id="hy-topic" name="topic" rows="6" maxlength="2000" required
+              placeholder="Vì sao bạch tuộc có tới 3 trái tim?">{{ topic }}</textarea>
+    <fieldset class="mk-kinds mk-show"><legend>Cách kể</legend>
+      {% for k, w in ways.items() %}<label class="mk-chip"><input type="radio" name="way" value="{{ k }}" {{ 'checked' if not k }}><span>{{ w[0] }}</span></label>{% endfor %}
+    </fieldset>
+    <fieldset class="mk-kinds mk-show"><legend>Phong cách hình</legend>
+      {% for k, n in looks.items() %}<label class="mk-chip"><input type="radio" name="look" value="{{ k }}" {{ 'checked' if not k }}><span>{{ n }}</span></label>{% endfor %}
+    </fieldset>
+    <fieldset class="mk-kinds mk-show"><legend>Độ dài</legend>
+      {% for k, n in lengths.items() %}<label class="mk-chip"><input type="radio" name="secs" value="{{ k }}" {{ 'checked' if k == 45 }}><span>{{ n }}</span></label>{% endfor %}
+    </fieldset>
+    <div class="mk-go">
+      {% if provs %}
+      <label>AI<select name="provider">{% for p in provs %}<option value="{{ p.key }}" {{ 'selected' if p.active }}>{{ p.name }}</option>{% endfor %}</select></label>
+      <button class="btn primary lg" type="submit">Soạn kịch bản</button>
+      {% else %}
+      <button class="btn primary lg" type="submit" disabled title="Chưa đăng nhập AI nào">Soạn kịch bản</button>
+      <a class="btn" href="/accounts#ai">Đăng nhập AI</a>
+      {% endif %}
+    </div>
+    {% include "_made_hyper_setup.html" %}
+  </form>
+  <aside class="mk-col mk-side" data-keep-scroll="hy-drafts">
+    <div class="mk-sec-h"><h2>Bản nháp</h2></div>
+    {% for m in drafts %}
+    <a class="mk-wrow" href="/made/hyper/{{ m.id }}"><b>{{ m.name }}</b>
+      <span class="pill {{ ST[m.status][1] }}">{{ ST[m.status][0] }}</span></a>
+    {% else %}<p class="made-empty">Chưa có bản nháp</p>{% endfor %}
+  </aside>
+</div>
+{% endblock %}

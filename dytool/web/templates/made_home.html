@@ -46,7 +46,7 @@
     <div class="mk-empty sm"><b>Chưa có ý tưởng</b><a class="btn sm" href="/made/ideas">Nghĩ ý tưởng</a></div>
     {% endfor %}
     <div class="mk-sec-h"><h2>Dạng bài</h2><a href="/made/formats">Xem mẫu</a></div>
-    {% for fk, f in formats.items() %}
+    {% for fk, f in formats.items() if fk not in ('new', 'hyper') %}
     <a class="mk-frow" href="/made/new?f={{ fk }}">
       <img src="/made/sample/{{ fk }}/{{ (f.kinds|list|first) or '_' }}.jpg" alt="" loading="lazy">
       <span><b>{{ f.name }}</b><small>{{ f.kinds|length or 3 }} kiểu · {{ by_fmt.get(fk, 0) }} video</small></span>
