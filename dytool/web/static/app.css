@@ -5660,4 +5660,6 @@ main.fit > #pf-work > .pfr { flex: 1 1 auto; min-height: 180px; }
 @media (max-width: 1100px) { .pfr { grid-template-columns: minmax(0, 1fr); } .pfr-l { border: 0; padding: 0; } .pfr-r { padding: 16px 0 0; } }
 .pf-tpl .set-row, .pfr-l .set-row { grid-template-columns: minmax(0, 132px) minmax(0, 1fr); gap: 4px 16px; padding: 10px 0; }
 .pf-tpl .set-row > label, .pfr-l .set-row > label, .pf-tpl .set-row > .lbl, .pfr-l .set-row > .lbl { white-space: nowrap; }
+.pj-dv:has(.pf-frame) .set-row { grid-template-columns: 112px minmax(0, 1fr); }
+.pj-dv:has(.pf-frame) .set-row > label, .pj-dv:has(.pf-frame) .set-row > .lbl { white-space: nowrap; }
 .pf-save .btn { flex: none; }

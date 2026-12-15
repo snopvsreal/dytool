@@ -587,7 +587,8 @@ def register(app, render, studio, base, providers, to) -> None:
         f = (base_dir / path).resolve()
         if not re.fullmatch(r"[\w./-]{1,120}", path) or ".." in path or not f.is_file() or base_dir.resolve() not in f.parents:
             return PlainTextResponse("Không có file này", 404)
-        types = {".html": "text/html", ".wav": "audio/wav", ".ttf": "font/ttf", ".js": "application/javascript"}
+        types = {".html": "text/html", ".wav": "audio/wav", ".ttf": "font/ttf", ".js": "application/javascript",
+                 ".jpg": "image/jpeg"}   # ảnh sản phẩm (mẫu Quần áo) ở assets/
         if f.suffix.lower() not in types or (f.suffix.lower() == ".html" and path != "index.html"):
             return PlainTextResponse("Không có file này", 404)
         head = {"Access-Control-Allow-Origin": "*", "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"}
