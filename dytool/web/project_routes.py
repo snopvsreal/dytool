@@ -589,10 +589,11 @@ def register(app, render, studio, base, providers, to) -> None:
             return PlainTextResponse("Không có file này", 404)
         types = {".html": "text/html", ".wav": "audio/wav", ".ttf": "font/ttf", ".js": "application/javascript",
                  ".jpg": "image/jpeg"}   # ảnh sản phẩm (mẫu Quần áo) ở assets/
-        if f.suffix.lower() not in types or (f.suffix.lower() == ".html" and path != "index.html"):
+        if f.suffix.lower() not in types or (f.suffix.lower() == ".html" and path != "index.html"
+                                             and not re.fullmatch(r"compositions/components/[a-z0-9-]{1,60}\.html", path)):   # bộ thành phần (kit.py)
             return PlainTextResponse("Không có file này", 404)
         head = {"Access-Control-Allow-Origin": "*", "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"}
-        if f.suffix == ".html":
+        if f.suffix == ".html" and path == "index.html":
             o = f"{request.url.scheme}://{request.url.netloc}"
             here = f"{o}/made/p/{vid}/hf/{n}/"
             page = re.sub(r'<script src="https://cdn\.jsdelivr\.net/npm/gsap@[^"]*"', f'<script src="{o}/made/hf/gsap.min.js"', f.read_text("utf-8"), count=1)
@@ -602,4 +603,6 @@ def register(app, render, studio, base, providers, to) -> None:
                                                f"img-src data: blob: {here}; font-src data: {here}; media-src blob: {here}; connect-src {here}; "
                                                "form-action 'none'; base-uri 'none'")
             return HTMLResponse(page, headers=head)
+        if f.suffix.lower() == ".html":                      # file thành phần: chỉ để runtime đọc (fetch), mở thẳng thì không chạy gì
+            head["Content-Security-Policy"] = "sandbox; default-src 'none'"
         return FileResponse(f, media_type=types[f.suffix.lower()], headers=head)

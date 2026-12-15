@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import html as _html
 import json
+import unicodedata
 import os
 import re
 import shutil
@@ -427,8 +428,20 @@ def assemble(proj: Path, parts: dict, tm: dict, opts: dict | None = None) -> Non
         gsap = "assets/gsap.min.js"
     esc = lambda s: _html.escape(str(s), quote=True)        # noqa: E731
     acc = o.get("accent") if re.fullmatch(r"#[0-9A-Fa-f]{6}", str(o.get("accent") or "")) else "#FFD54A"   # bộ nhận diện (brands.py)
+    from . import kit
+    kit_warn = o.get("kit_warn") if isinstance(o.get("kit_warn"), list) else []
+
+    def say_at(s: dict, phrase: str) -> float:              # như hàm at() trong trang: giây giọng đọc tới cụm từ
+        norm = lambda x: re.sub(r"[^\w ]", " ", unicodedata.normalize("NFC", x.lower())).split()      # noqa: E731
+        w = [(n, t) for x, t in s.get("words") or [] for n in norm(x)]
+        q = norm(phrase)
+        for i in range(len(w) - len(q) + 1 if q else 0):
+            if all(w[i + k][0] == q[k] for k in range(len(q))):
+                return w[i][1]
+        return s["say_at"]
     secs = "\n".join(f'<section id="{s["id"]}" class="scene clip" data-start="{s["at"]}" data-duration="{round(s["end"] - s["at"], 2)}" '
-                     f'data-track-index="1">\n{parts["scenes"].get(s["id"], "")}\n</section>' for s in tm["scenes"])
+                     f'data-track-index="1">\n{kit.expand(parts["scenes"].get(s["id"], ""), s, lambda p, s=s: say_at(s, p), proj, kit_warn)}\n</section>'
+                     for s in tm["scenes"])
     subs = "" if o.get("subs") is False else "\n".join(
         f'<div id="dy-sub-{i}" class="dy-sub clip" data-start="{x["t0"]}" data-duration="{round(x["t1"] - x["t0"], 2)}" data-track-index="3">'
         f'<span>{esc(x["text"])}</span></div>' for i, x in enumerate(subtitles(tm)))
@@ -441,7 +454,7 @@ def assemble(proj: Path, parts: dict, tm: dict, opts: dict | None = None) -> Non
 <style>
 {"".join(face)}
 html,body{{margin:0}}
-#root{{--dy-accent:{acc};position:relative;width:1080px;height:1920px;overflow:hidden;font-family:"Be Vietnam Pro";background:#14171c;color:#fff}}
+#root{{--dy-accent:{acc};--font-display:"Be Vietnam Pro";--font-body:"Be Vietnam Pro";--brand:var(--dy-accent);--accent:var(--dy-accent);--bg:#14171c;--fg:#fff;position:relative;width:1080px;height:1920px;overflow:hidden;font-family:"Be Vietnam Pro";background:#14171c;color:#fff}}
 #root *{{box-sizing:border-box}}
 #bg,.scene{{position:absolute;inset:0}} #bg{{z-index:0}} .scene{{z-index:2}}
 .dy-sub{{position:absolute;z-index:40;left:80px;width:920px;top:1330px;text-align:center}}
@@ -546,9 +559,12 @@ def dump_parts(parts: dict) -> str:
 def author(sc: dict, tm: dict, look: str = "", provider: str | None = None) -> dict:
     """AI viết phần hình cho cả video."""
     from .. import ai
+    from . import kit
     prompt = f"""Bạn là nhà thiết kế chuyển động giỏi. Viết phần hình cho video dọc "{sc['title']}" bằng HTML / SVG / CSS + GSAP.
 
 {RULES}
+
+{kit.prompt()}
 
 {TASTE}{_look(look)}
 
@@ -567,6 +583,7 @@ def revise(sc: dict, tm: dict, parts: dict, want: str, provider: str | None = No
     """Sửa phần hình theo yêu cầu (người dùng nói, hoặc danh sách lỗi soi được). AI trả lại phần nào đổi thì thay phần đó.
     scene = chỉ nhận HTML mới của cảnh này (người dùng chọn 1 cảnh rồi mới bảo sửa)."""
     from .. import ai
+    from . import kit
     ids = [s["id"] for s in tm["scenes"]]
     prompt = f"""Đây là phần hình của video dọc "{sc['title']}" (HTML / SVG / CSS + GSAP). Sửa đúng theo yêu cầu, giữ nguyên những gì không được nhắc tới.
 
@@ -574,6 +591,8 @@ YÊU CẦU SỬA:
 {want}
 
 {RULES}
+
+{kit.prompt()}
 
 KỊCH BẢN:
 {_board(sc, tm)}

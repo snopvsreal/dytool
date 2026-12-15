@@ -27,6 +27,9 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
   chuyển động (không cần AI), xem bảng đã đọc trước khi dựng.
 - 🎨 Create: dán đề toán vào ô bắt đầu thì app nhận ra ngay ("Bài toán · Giải phương trình"), bấm Theo mô tả nếu hiểu sai.
 
+- ✨ Create › Theo mô tả: AI dùng **bộ 23 khối dựng sẵn** (tiêu đề đập, chữ hiện từng từ, số đếm chạy, vòng phần trăm,
+  biểu đồ, khoanh / tô chữ, màn kết có nút theo dõi, tin nhắn, thông báo điện thoại…) theo phông và màu của kênh — video đẹp,
+  đều tay hơn tự vẽ.
 - ⚡ Create: dựng xong là xem và tua ngay trong app, không chờ xuất MP4 — đổi lời 1 cảnh còn khoảng 1 phút (trước hơn 6 phút).
   MP4 chỉ xuất khi bấm Lưu video / Mở trong Edit, đúng bản đang xem; bản đã xuất thì làm ngay.
 
