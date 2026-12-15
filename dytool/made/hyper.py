@@ -28,6 +28,9 @@ VERSION = "0.10.44"
 DIR = ROOT / "tools" / "hyperframes"
 CLI = DIR / "node_modules" / "hyperframes" / "dist" / "cli.js"
 SKILL = CLI.parent / "skills" / "hyperframes"
+PLAYER = CLI.parent / "hyperframes-player.global.js"          # trình phát nhúng: xem bản HTML có giọng ngay, không cần MP4
+RUNTIME = CLI.parent / "hyperframe.runtime.iife.js"
+GSAP_FILE = CLI.parent / "vendor" / "npm" / "gsap@3.14.2" / "dist" / "gsap.min.js"
 FONTS = Path(__file__).resolve().parent.parent / "assets" / "fonts"
 GSAP = "https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"      # HyperFrames thay bằng bản đóng gói sẵn lúc dựng
 WEIGHTS = {"Regular": 400, "Medium": 500, "SemiBold": 600, "Bold": 700, "ExtraBold": 800}
@@ -207,13 +210,33 @@ def snapshots(proj: Path, times: list[float], out: Path) -> list[Path]:
     return pics
 
 
+STAGE_VI = (("checking effects", "soát hiệu ứng"), ("processing audio", "xử lý tiếng"), ("encod", "ghép video"),
+            ("assembl", "ghép video"), ("captur", "chụp khung hình"), ("compil", "chuẩn bị"), ("measuring", "chuẩn bị"),
+            ("browser", "chuẩn bị"))
+
+
 def render(proj: Path, out: Path, fps: int = 30, draft: bool = False, on_progress=None) -> None:
+    """on_progress(chữ): "25% · soát hiệu ứng 120/820 khung". HyperFrames chỉ in số % máy đọc ở vài chặng — đoạn soát hiệu ứng
+    (có khi vài phút) chỉ có dòng chữ cho người đọc, nên đọc cả dòng đó."""
+    st = {"pct": 0, "what": ""}
+
     def line(ln: str) -> None:
-        if ln.startswith("@hf-progress") and on_progress:
+        if not on_progress:
+            return
+        if ln.startswith("@hf-progress"):
             try:
-                on_progress(int(json.loads(ln.split(" ", 1)[1]).get("pct") or 0))
+                st["pct"] = int(json.loads(ln.split(" ", 1)[1]).get("pct") or 0)
             except ValueError:
-                pass
+                return
+        else:
+            m = re.search(r"(\d+)%\s+(.+)$", ln)
+            if not m:
+                return
+            low = m.group(2).lower()
+            vi = next((v for k, v in STAGE_VI if k in low), "")
+            n = re.search(r"(\d+) of (\d+)", low)
+            st.update(pct=int(m.group(1)), what=(vi + (f" {n.group(1)}/{n.group(2)} khung" if n else "")) if vi else "")
+        on_progress(f"{st['pct']}%" + (f" · {st['what']}" if st["what"] else ""))
     args = ["render", proj, "-o", out, "--fps", fps, "--workers", "2"]
     args += ["--quality", "draft"] if draft else ["--quality", "looks"]
     rc, log, _ = _cli(args, 3600, line)
@@ -384,6 +407,11 @@ def assemble(proj: Path, parts: dict, tm: dict, opts: dict | None = None) -> Non
             if not (fd / f.name).exists():
                 shutil.copyfile(f, fd / f.name)
             face.append(f'@font-face{{font-family:"Be Vietnam Pro";src:url("assets/fonts/{f.name}");font-weight:{w}}}')
+    gsap = GSAP                                           # GSAP nằm trong bản dựng: trình phát, soi lỗi, chụp, xuất MP4 dùng cùng 1 file
+    if GSAP_FILE.is_file():
+        if not (proj / "assets" / "gsap.min.js").is_file():
+            shutil.copyfile(GSAP_FILE, proj / "assets" / "gsap.min.js")
+        gsap = "assets/gsap.min.js"
     esc = lambda s: _html.escape(str(s), quote=True)        # noqa: E731
     secs = "\n".join(f'<section id="{s["id"]}" class="scene clip" data-start="{s["at"]}" data-duration="{round(s["end"] - s["at"], 2)}" '
                      f'data-track-index="1">\n{parts["scenes"].get(s["id"], "")}\n</section>' for s in tm["scenes"])
@@ -412,7 +440,7 @@ html,body{{margin:0}}
 {secs}
 {subs}{wm}{audio}
 </div>
-<script src="{GSAP}"></script>
+<script src="{gsap}"></script>
 <script>
 const S = {json.dumps(S, ensure_ascii=False)}, TOTAL = {tm["total"]};
 const norm = (x) => x.toLowerCase().normalize("NFC").replace(/[^\\p{{L}}\\p{{N}} ]/gu, " ").split(/ +/).filter(Boolean);
@@ -578,7 +606,8 @@ màu chìm vào nền. Cảnh nào đã ổn thì không đụng."""
 # ---------------------------------------------------------------- dựng trọn 1 video (studio.Studio._make_hyper gọi)
 
 STAGES = [("Giọng đọc", ("giọng", "đọc câu")), ("AI vẽ hình", ("ai vẽ", "ai sửa")), ("Soi lỗi", ("soi", "ai xem lại")),
-          ("Dựng video", ("dựng",)), ("Cover", ("cover",))]
+          ("Cover", ("cover",))]
+EXPORT_STAGES = [("Xuất MP4", ("xuất",))]
 
 
 def look_key(sc: dict) -> str:
@@ -674,9 +703,10 @@ def _strip(pics: list[Path], out: Path) -> list[Path]:
 
 
 def build(sc: dict, d: Path, cfg: dict, opts: dict, want: str = "", on_note=None) -> dict:
-    """Kịch bản đã duyệt -> d/video.mp4 + cover.jpg. want = yêu cầu sửa bằng lời (có bản hình cũ thì chỉ sửa bản đó).
-    opts: voice, watermark, subs, fps, review, provider, fresh (bỏ hình cũ), scene (chỉ sửa cảnh này).
-    Xong mới thay video / cover / mốc giờ / ảnh cảnh đang có: lỗi, Dừng thì bản cũ còn nguyên. -> {"duration", "warnings"}"""
+    """Kịch bản đã duyệt -> bản xem d/hf (index.html + giọng, phát bằng <hyperframes-player>) + cover.jpg + ảnh từng cảnh. KHÔNG xuất
+    MP4 (export() làm khi người dùng cần). want = yêu cầu sửa bằng lời (có bản hình cũ thì chỉ sửa bản đó).
+    opts: voice, watermark, subs, review, provider, fresh (bỏ hình cũ), scene (chỉ sửa cảnh này).
+    Xong mới thay cover / mốc giờ / ảnh cảnh đang có: lỗi, Dừng thì bản cũ còn nguyên. -> {"duration", "warnings"}"""
     from .. import dub, progress
     from . import render as R
     proj = d / "hf"
@@ -720,7 +750,7 @@ def build(sc: dict, d: Path, cfg: dict, opts: dict, want: str = "", on_note=None
     progress.step("Soi lỗi")
     rows = look_at(parts)
     bad = lambda rs: sum(r["level"] == "error" for r in rs)        # noqa: E731
-    if ask and ((opts.get("review", True) and (fresh or changed)) or bad(rows)):      # sửa nhỏ bằng lời: chỉ xem lại khi máy soi ra lỗi
+    if ask and ((opts.get("review", True) and fresh) or bad(rows)):      # sửa: chỉ xem lại khi máy soi ra lỗi (đỡ 2–3 phút chờ)
         cuts = [round(s["at"] + x, 2) for s in tm["scenes"][1:] for x in (0.12, 0.37)]
         pics = snapshots(proj, mids, d / "snap") + _strip(snapshots(proj, cuts, d / "snap2"), d / "snap2" / "strip.jpg")
         progress.step("AI xem lại hình")
@@ -754,11 +784,9 @@ def build(sc: dict, d: Path, cfg: dict, opts: dict, want: str = "", on_note=None
         t = f.with_name(f.name + ".tmp")
         t.write_text(text, "utf-8")
         t.replace(f)
-    if not (d / "video.mp4").is_file():                      # video đầu tiên: giữ hình ngay (Dừng lúc xuất thì lần sau không vẽ lại)
+    if not pf.is_file():                                     # bản đầu tiên: giữ hình ngay (Dừng lúc chụp cover thì lần sau không vẽ lại)
         put(pf, data)
-    progress.step("Dựng video")
-    tmp, new_t = d / "video.part.mp4", d / "thumbs.part"
-    render(proj, tmp, fps=int(opts.get("fps") or 30), on_progress=lambda pc: progress.detail(f"{pc}%"))
+    new_t = d / "thumbs.part"
     progress.step("Làm cover")
     a = tm["scenes"][0]                                      # khung không phụ đề: giữa cảnh 1 = cover, 70 % mỗi cảnh = ảnh cảnh
     assemble(proj, parts, tm, dict(o, subs=False))
@@ -774,7 +802,6 @@ def build(sc: dict, d: Path, cfg: dict, opts: dict, want: str = "", on_note=None
                 im.convert("RGB").resize((180, 320)).save(new_t / f"{i}.jpg", quality=86)
     finally:
         assemble(proj, parts, tm, o)
-    swap_in(tmp, d / "video.mp4")                            # thay video TRƯỚC: chỗ duy nhất có thể hỏng vì file đang mở
     put(pf, data)
     put(d / "tm.json", json.dumps(tm, ensure_ascii=False))
     swap_in(d / "cover.part.jpg", d / "cover.jpg")
@@ -783,3 +810,27 @@ def build(sc: dict, d: Path, cfg: dict, opts: dict, want: str = "", on_note=None
     for n in ("snap", "snap2"):
         shutil.rmtree(d / n, ignore_errors=True)
     return {"duration": tm["total"], "warnings": [r["msg"] for r in rows if r["level"] == "error"][:3]}
+
+
+def export(hf: Path, out: Path, fps: int = 30, on_progress=None) -> float:
+    """Xuất MP4 từ đúng bộ file của 1 bản (versions/<n>/hf): ra file tạm, đọc lại được mới đổi tên. -> số giây."""
+    from .. import dub
+    tmp = out.with_name(out.stem + ".part.mp4")
+    tmp.unlink(missing_ok=True)
+    try:
+        render(hf, tmp, fps=fps, on_progress=on_progress)
+        try:
+            dur = dub._duration(tmp)
+        except (subprocess.SubprocessError, ValueError):
+            dur = 0
+        if not dur or dur < 1:
+            raise HyperError("MP4 vừa xuất không đọc được")
+        swap_in(tmp, out)
+        return dur
+    finally:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        for x in out.parent.glob(f".{tmp.stem}.hf-transaction-*"):      # HyperFrames bị Dừng giữa chừng để lại thư mục tạm
+            shutil.rmtree(x, ignore_errors=True)

@@ -113,7 +113,8 @@
 {% set m = c.m %}
 <div id="pj-vid" class="pj-vid" data-sig="{{ c.sig.vid }}" {% if oob %}hx-swap-oob="true"{% endif %}>
   <div class="pj-frame">
-    {% if c.video %}<video src="/made/{{ m.id }}/file/video.mp4?{{ ('v=' ~ m.ver) if m.ver else ('t=' ~ (m.size or 0)) }}" poster="/made/{{ m.id }}/file/cover.jpg?t={{ m.size or 0 }}" preload="metadata" playsinline></video>
+    {% if c.pv %}<hyperframes-player sandbox-origin src="/made/p/{{ m.id }}/hf/{{ c.pv }}/index.html" data-pj-media></hyperframes-player>
+    {% elif c.video %}<video src="/made/{{ m.id }}/file/video.mp4?{{ ('v=' ~ m.ver) if m.ver else ('t=' ~ (m.size or 0)) }}" poster="/made/{{ m.id }}/file/cover.jpg?t={{ m.size or 0 }}" preload="metadata" playsinline data-pj-media></video>
     {% else %}<div class="pj-blank">{% if c.working %}<span class="spin" aria-hidden="true"></span>{% else %}Chưa có video{% endif %}</div>{% endif %}
   </div>
   <div class="pj-ctl">
@@ -135,27 +136,44 @@
 
 {% macro act(c, has_edit) %}
 {% set m = c.m %}
-<div id="pj-act" class="pj-act" {% if c.busy %}data-busy hx-get="/made/p/{{ m.id }}/state" hx-trigger="every 2s[!document.hidden]" hx-swap="outerHTML"{% endif %}>
+<div id="pj-act" class="pj-act" {% if c.busy or c.exporting %}data-busy hx-get="/made/p/{{ m.id }}/state" hx-trigger="every 2s[!document.hidden]" hx-swap="outerHTML"{% endif %}>
   <div class="pj-st">
   {% if m.status == 'queued' %}<span class="spin" aria-hidden="true"></span><span>Chờ tới lượt dựng</span>
   {% elif m.status == 'running' %}<span class="spin" aria-hidden="true"></span>
     <span class="pj-st-t">{% if c.task and c.task.stopping %}Đang dừng{% elif c.task and c.task.stages and c.task.stage_at >= 0 %}{{ c.task.stages[c.task.stage_at].name }} · {{ c.task.stage_at + 1 }}/{{ c.task.stages|length }}{% else %}Đang dựng{% endif %}</span>
     {% if c.task %}<span class="num" data-tick="{{ c.task.elapsed|int }}"></span>
     <button type="button" class="btn sm" hx-post="/worker/cancel" hx-swap="none" {{ 'disabled' if c.task.stopping }}>Dừng</button>{% endif %}
+  {% elif c.exporting %}<span class="spin" aria-hidden="true"></span>
+    <span class="pj-st-t">{% if c.ex.state == 'queued' %}Chờ tới lượt xuất MP4{% elif c.task and c.task.stopping %}Đang dừng{% else %}Đang xuất MP4 bản {{ c.ex.n }}{% if c.task and c.task.detail %} · {{ c.task.detail }}{% endif %}{% endif %}</span>
+    {% if c.task %}<span class="num" data-tick="{{ c.task.elapsed|int }}"></span>
+    <button type="button" class="btn sm" hx-post="/worker/cancel" hx-swap="none" {{ 'disabled' if c.task.stopping }}>Dừng</button>{% endif %}
   {% elif m.status == 'error' and not c.hy %}<span class="err">{{ m.error }}</span>
-  {% elif c.dirty and not c.busy %}<i class="pj-dot" aria-hidden="true"></i><span>Kịch bản đã đổi so với video</span>
+  {% elif c.dirty and not c.busy %}<i class="pj-dot" aria-hidden="true"></i><span>Kịch bản đã đổi so với bản đang xem</span>
+  {% elif c.ex.state == 'done' and c.ex.n == m.ver and c.mp4 %}<span>Đã xuất MP4 bản {{ c.ex.n }}</span>
+  {% elif c.ex.state == 'error' and c.ex.n == m.ver %}<span class="err">Chưa xuất được MP4: {{ c.ex.err }}</span>
   {% endif %}</div>
   {% if c.hf and not c.hf.installed %}{% with hf = c.hf %}{% include "_made_hyper_setup.html" %}{% endwith %}{% endif %}
   <div class="pj-go">
+    {% set same = c.video and not c.dirty and not m.error %}
+    {% set then = c.ex.then if c.ex.state == 'done' and c.ex.n == m.ver else '' %}
+    {% set off = c.busy or c.exporting %}
     {% if c.hy %}
     <button type="button" class="btn {{ 'primary' if c.dirty or not c.video }}" data-pj-go="build" hx-post="/made/p/{{ m.id }}/build" hx-trigger="go" hx-target="#pj-act" hx-swap="outerHTML"
-            {% if not c.sc %}disabled title="Chưa có kịch bản"{% elif c.busy %}disabled title="Đang làm việc trước"{% elif not c.hf.installed %}disabled title="Chưa cài HyperFrames"{% endif %}>{{ 'Dựng lại' if c.video else 'Dựng video' }}</button>
+            {% if not c.sc %}disabled title="Chưa có kịch bản"{% elif c.busy %}disabled title="Đang làm việc trước"{% elif not c.hf.installed %}disabled title="Chưa cài HyperFrames"{% elif same %}disabled title="Kịch bản chưa đổi so với bản đang xem"{% endif %}>{{ 'Dựng bản mới' if c.video else 'Dựng video' }}</button>
     {% elif m.status == 'error' %}
     <button type="button" class="btn primary" hx-post="/made/p/{{ m.id }}/build" hx-target="#pj-act" hx-swap="outerHTML">Tạo lại</button>
     {% endif %}
-    <button type="button" class="btn {{ 'primary' if c.video and not c.dirty }}" {% if not c.video %}disabled title="Chưa có video"{% endif %}
+    {% set why = 'Đang làm việc trước' if off else 'Chưa có video' %}
+    {% if c.mp4 %}
+    <button type="button" class="btn {{ 'primary' if same and then != 'edit' }}" {% if c.busy %}disabled title="{{ why }}"{% endif %}
             data-save-post="/made/{{ m.id }}/save-file" data-save-get="/made/{{ m.id }}/file/video.mp4?dl=1">Lưu video…</button>
-    {% if has_edit %}<button type="button" class="btn" hx-post="/made/{{ m.id }}/edit-app" hx-swap="none" {% if m.status != 'done' or not c.video %}disabled title="{{ 'Đang làm việc trước' if c.busy else 'Chưa có video' }}"{% endif %}>Mở trong Edit</button>{% endif %}
+    {% if has_edit %}<button type="button" class="btn {{ 'primary' if then == 'edit' }}" hx-post="/made/{{ m.id }}/edit-app" hx-swap="none" {% if m.status != 'done' or c.busy %}disabled title="{{ why }}"{% endif %}>Mở trong Edit</button>{% endif %}
+    {% else %}
+    <button type="button" class="btn {{ 'primary' if same }}" hx-post="/made/p/{{ m.id }}/export?then=save&n={{ c.pv }}" hx-target="#pj-act" hx-swap="outerHTML"
+            {% if off or not c.pv or not c.hf.installed %}disabled title="{{ why }}"{% else %}title="Xuất MP4 rồi lưu"{% endif %}>Lưu video…</button>
+    {% if has_edit %}<button type="button" class="btn" hx-post="/made/p/{{ m.id }}/export?then=edit&n={{ c.pv }}" hx-target="#pj-act" hx-swap="outerHTML"
+            {% if off or not c.pv or not c.hf.installed %}disabled title="{{ why }}"{% else %}title="Xuất MP4 rồi mở trong Edit"{% endif %}>Mở trong Edit</button>{% endif %}
+    {% endif %}
   </div>
 </div>
 {% endmacro %}

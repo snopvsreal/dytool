@@ -147,6 +147,14 @@ def register(app: FastAPI, tpl, store, data: Path, worker, video_job, made, rend
         m = made.meta(vid)
         if not m or m.get("status") != "done":
             return PlainTextResponse("Video này chưa tạo xong", 400)
+        if m.get("format") == "hyper":                       # Create: đưa MP4 của bản đang xem sang (chưa xuất thì xuất trước)
+            from ..made.project import _link
+            f, out = made.mp4(vid, m), made.dir(vid) / "video.mp4"
+            if not f:
+                return PlainTextResponse("Bản này chưa xuất MP4", 400)
+            if f != out:
+                _link(f, out)
+            made._write(vid, edit_ver=m.get("ver"), **({"edited_ver": None} if m.get("edited_ver") != m.get("ver") else {}))             # file Edit gửi về thuộc bản này (dù lúc đó đang xem bản khác)
         title = (m.get("idea") or {}).get("title") or m.get("name") or "Video tự tạo"
         try:
             edit_link.invite_made(data, vid, str(title)[:60], back(request))
@@ -196,7 +204,8 @@ def register(app: FastAPI, tpl, store, data: Path, worker, video_job, made, rend
             d = made.dir(vid)
             edit_link.put_back(key, sig, d / "video.mp4", d / edit_link.MARK, False)
             info = edit_link._probe(d / "video.mp4")
-            made._write(vid, duration=round(info["dur"], 1), size=(d / "video.mp4").stat().st_size)
+            made._write(vid, duration=round(info["dur"], 1), size=(d / "video.mp4").stat().st_size,
+                        **({"edited_ver": m.get("edit_ver") or m.get("ver")} if m.get("ver") else {}))
             edit_link.say(key, sig, True, "Đã thay video trong Thư viện của Create.")
             return "Đã thay video trong Thư viện của Create."
         pid, vid = int(ask["pid"]), str(ask["vid"])

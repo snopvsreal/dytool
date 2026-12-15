@@ -12,6 +12,9 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 **dytool thành một app multimedia liền mạch**
 
+- ⚡ Create: dựng xong là xem và tua ngay trong app, không chờ xuất MP4 — đổi lời 1 cảnh còn khoảng 1 phút (trước hơn 6 phút).
+  MP4 chỉ xuất khi bấm Lưu video / Mở trong Edit, đúng bản đang xem; bản đã xuất thì làm ngay.
+
 - ⚡ Trình duyệt trong khung bên phải chạy trực tiếp, không chiếu ảnh (muốn về cách cũ: Cài đặt › Gỡ lỗi);
   link mở tab mới thành tab của khung, phím tắt Ctrl+T / W / L / Tab / 1–9 dùng được trong trang;
   đăng nhập, hộp xin quyền, toàn màn hình chạy ngay trong khung; đăng bài tự động không chen vào trang đang xem.

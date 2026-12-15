@@ -11,7 +11,7 @@ import re
 import time
 
 from fastapi import Form, Request
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 
 PARTS = ("msgs", "mid", "menu", "vid", "cap")
 
@@ -42,19 +42,24 @@ def register(app, render, studio, base, providers, to) -> None:
         chat = studio.chat(vid) if hy else []
         talking = bool(chat and chat[-1].get("state") == "pending")
         working = st in ("queued", "running", "writing")
-        video = studio.has_video(vid) and (hy or st == "done")
+        pv = studio.preview(vid, m) if hy else 0               # số bản phát bằng trang HTML (0 = phát MP4)
+        mp4 = bool(studio.mp4(vid, m)) if hy else studio.has_video(vid)
+        video = bool(pv or mp4) and (hy or st == "done")
+        ex = (m.get("export") or {}) if hy else {}
+        exporting = ex.get("state") in ("queued", "running")
         tm = studio.times(vid, m, sc) if hy else {}
-        task = progress.snapshot() if st == "running" and studio.current == vid else None
+        task = progress.snapshot() if (st == "running" or ex.get("state") == "running") and studio.current == vid else None
         secs = round(sum(hyper.syllables(x["say"]) / hyper.SYL + hyper.GAP for x in sc["scenes"]) + hyper.LEAD + hyper.TAIL) if sc else 0
         d = {"m": m, "hy": hy, "sc": sc, "msgs": chat, "talking": talking, "working": working, "busy": working or talking, "video": video,
              "tm": tm, "task": task, "secs": secs, "facts": [fact_view(f) for f in (sc or {}).get("facts", [])],
              "dirty": hy and studio.dirty(vid, m, sc), "hf": hyper.status() if hy else None, "now": time.time(),
+             "pv": pv, "mp4": mp4, "ex": ex, "exporting": exporting,
              "has_thumbs": (studio.dir(vid) / "thumbs").is_dir(), "looks": hyper.LOOKS, "syl": hyper.SYL,
              "provs": providers() if hy else [], "active": ai.active() or ""}
         h = lambda *a: hashlib.md5(json.dumps(a, ensure_ascii=False, default=str).encode()).hexdigest()[:10]      # noqa: E731
         d["sig"] = {"msgs": h(chat, d["busy"]), "mid": h(m.get("rev"), d["busy"], bool(sc), st == "writing", m.get("ver"), m.get("answer")),
-                    "menu": h(m.get("ver"), m.get("vers"), d["busy"], d["dirty"], video, st == "running"),
-                    "vid": h(m.get("ver"), m.get("size")) if video else h(working),       # chỉ đổi khi nguồn phát đổi
+                    "menu": h(m.get("ver"), m.get("vers"), d["busy"], d["dirty"], video, st == "running", mp4, exporting),
+                    "vid": h(m.get("ver"), pv, m.get("size") if not pv else 0) if video else h(working),       # chỉ đổi khi nguồn phát đổi
                     "cap": h(m.get("caption"), d["busy"])}
         return d
 
@@ -155,6 +160,15 @@ def register(app, render, studio, base, providers, to) -> None:
         return act(request, vid, lambda: studio.redo(vid) if fresh or (studio.meta(vid) or {}).get("format") != "hyper"
                    else studio.hyper_build(vid))
 
+    @app.post("/made/p/{vid}/export", response_class=HTMLResponse)
+    def pj_export(request: Request, vid: str, then: str = "", n: int = 0):
+        """Lưu video / Mở trong Edit khi bản đang xem chưa có MP4: xếp việc xuất. n = bản trang đang phát (lệch = trang cũ)."""
+        box = {}
+        r = act(request, vid, lambda: box.update(ready=studio.hyper_export(vid, then, n)))
+        if box.get("ready") is False:
+            r.headers["HX-Trigger"] = json.dumps({"dy-note": "Đang xuất MP4, xong sẽ báo ở đây"})
+        return r
+
     @app.post("/made/p/{vid}/restore/{n}", response_class=HTMLResponse)
     def pj_restore(request: Request, vid: str, n: int):
         return act(request, vid, lambda: studio.hyper_restore(vid, n))
@@ -162,3 +176,42 @@ def register(app, render, studio, base, providers, to) -> None:
     @app.post("/made/p/{vid}/provider")
     def pj_provider(request: Request, vid: str, provider: str = Form("")):
         return act(request, vid, lambda: studio.set_provider(vid, provider if provider in ai.PROVIDERS else ""))
+
+    # ---------------------------------------------------------------- xem bản HTML (không cần MP4)
+
+    HF_FILES = {"hyperframes-player.global.js": hyper.PLAYER, "hyperframe.runtime.iife.js": hyper.RUNTIME, "gsap.min.js": hyper.GSAP_FILE}
+
+    @app.get("/made/hf/{name}")
+    def hf_lib(name: str):
+        """Trình phát <hyperframes-player> + runtime + GSAP lấy thẳng từ gói HyperFrames đã cài (không gọi mạng)."""
+        f = HF_FILES.get(name)
+        if not f or not f.is_file():
+            return PlainTextResponse("Không có file này", 404)
+        return FileResponse(f, media_type="application/javascript", headers={"Access-Control-Allow-Origin": "*", "Cache-Control": "no-cache"})
+
+    @app.get("/made/p/{vid}/hf/{n}/{path:path}")
+    def hf_file(request: Request, vid: str, n: int, path: str):
+        """Trang HyperFrames của bản n (versions/<n>/hf). Trang chạy trong iframe sandbox không cùng nguồn (sandbox-origin) -> mọi file
+        cần ACAO *. CSP: trang chỉ nạp được thư viện của trình phát + file của chính bản này, không gọi mạng / không gửi gì đi."""
+        try:
+            base_dir = studio.dir(vid) / "versions" / str(n) / "hf"
+        except MadeError:
+            return PlainTextResponse("Mã video không hợp lệ", 404)
+        f = (base_dir / path).resolve()
+        if not re.fullmatch(r"[\w./-]{1,120}", path) or ".." in path or not f.is_file() or base_dir.resolve() not in f.parents:
+            return PlainTextResponse("Không có file này", 404)
+        types = {".html": "text/html", ".wav": "audio/wav", ".ttf": "font/ttf", ".js": "application/javascript"}
+        if f.suffix.lower() not in types or (f.suffix.lower() == ".html" and path != "index.html"):
+            return PlainTextResponse("Không có file này", 404)
+        head = {"Access-Control-Allow-Origin": "*", "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"}
+        if f.suffix == ".html":
+            o = f"{request.url.scheme}://{request.url.netloc}"
+            here = f"{o}/made/p/{vid}/hf/{n}/"
+            page = re.sub(r'<script src="https://cdn\.jsdelivr\.net/npm/gsap@[^"]*"', f'<script src="{o}/made/hf/gsap.min.js"', f.read_text("utf-8"), count=1)
+            # runtime HyperFrames ghi sẵn trong trang (như lệnh `hyperframes play`): không thì trình phát lấy bản trên CDN
+            page = page.replace("<head>", f'<head><script src="{o}/made/hf/hyperframe.runtime.iife.js"></script>', 1)
+            head["Content-Security-Policy"] = (f"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' {o}/made/hf/ {here}; style-src 'unsafe-inline'; "
+                                               f"img-src data: blob: {here}; font-src data: {here}; media-src blob: {here}; connect-src {here}; "
+                                               "form-action 'none'; base-uri 'none'")
+            return HTMLResponse(page, headers=head)
+        return FileResponse(f, media_type=types[f.suffix.lower()], headers=head)

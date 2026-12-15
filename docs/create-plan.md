@@ -27,3 +27,11 @@ Xong trên nhánh `hub-shell`: trang đầu, menu 2 mục, Thư viện dạng l�
 trên GTX 1050 Ti: nghĩ 3 ý tưởng 20 giây, soạn kịch bản 42 giây, dựng lần đầu 14,5 phút (27 giây video; Codex soát mã chạy song
 song lúc đầu), nhắn sửa hình 1 cảnh 6 phút và chỉ phần vẽ của cảnh đó đổi. Dựng lại khi không đổi gì vẫn mất 6 phút 20 giây:
 đợt 2 (xem HTML ngay, xuất MP4 khi cần) là chỗ để bớt chờ.
+
+## Kết quả đợt 2 (2026-12-15)
+
+Dựng = bản xem HTML có giọng (`<hyperframes-player>` của HyperFrames, chạy cách ly), MP4 chỉ xuất khi bấm Lưu video / Mở trong
+Edit, từ đúng bộ file của bản đang xem (so khung MP4 với bản xem ở 1 s, 6 s, 14 s: khớp). Bàn với Codex: xuất xong chỉ báo + nút sáng
+lên (không tự bật hộp thoại), không xuất ngầm, AI xem lại khung hình chỉ ở lần dựng đầu. Codex soát mã 1 lượt, 8 chỗ đã sửa.
+Đo trên GTX 1050 Ti: đổi lời 1 cảnh -> xem được sau 56 giây (đợt 1: 6 phút 20); xuất MP4 video 27 s ~6 phút, phần lớn là bước
+"Checking effects" của HyperFrames.

@@ -758,8 +758,13 @@ def register(app, store, render, studio, save_as) -> None:
             return PlainTextResponse("Không có file này", 404)
         try:
             f = studio.dir(vid) / name
+            hy = (studio.meta(vid) or {}).get("format") == "hyper"
             if v and (studio.dir(vid) / "versions" / str(v) / name).is_file():
                 f = studio.dir(vid) / "versions" / str(v) / name
+            elif hy and name == "video.mp4":              # chỉ MP4 đúng bản (đang xem / bản v); chưa xuất = 404
+                cur = studio.meta(vid) or {}
+                f = studio.mp4(vid) if not v or int(cur.get("ver") or 0) == v else None
+                f = f or studio.dir(vid) / "versions" / str(v or 0) / "khong-co"
         except MadeError:
             return PlainTextResponse("Mã video không hợp lệ", 404)
         if not f.is_file():
@@ -784,6 +789,8 @@ def register(app, store, render, studio, save_as) -> None:
         name = "cover.jpg" if what == "cover" else "video.mp4"
         try:
             f = studio.dir(vid) / name
+            if name == "video.mp4" and (studio.meta(vid) or {}).get("format") == "hyper":
+                f = studio.mp4(vid) or studio.dir(vid) / "khong-co"
         except MadeError:
             return PlainTextResponse("Mã video không hợp lệ", 404)
         if not f.is_file():

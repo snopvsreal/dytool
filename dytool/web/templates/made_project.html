@@ -101,7 +101,10 @@
   };
 
   // ------------------------------------------------ chọn cảnh <-> video
-  const video = () => $('pj-vid').querySelector('video');
+  const video = () => $('pj-vid').querySelector('[data-pj-media]');
+  if (!customElements.get('hyperframes-player') && !document.getElementById('hf-player-js')) {      // trình phát bản HTML (đợt 2)
+    const sc = document.createElement('script'); sc.id = 'hf-player-js'; sc.src = '/made/hf/hyperframes-player.global.js'; document.head.appendChild(sc);
+  }
   const tick = (i) => $('pj-vid').querySelector('.pj-ticks [data-scene="' + i + '"]');
   const seek = (t) => { const v = video(); if (v) { v.currentTime = t; draw(v); } };
   const pick = (i, jump = true, scroll = false) => {
@@ -125,9 +128,9 @@
     const d = v.duration || +root.querySelector('.pj-ticks').dataset.total || 0;
     root.querySelector('[data-pj-time]').textContent = clock(v.currentTime) + ' / ' + clock(d);
   };
-  const toggle = () => { const v = video(); if (v) v.paused ? v.play().catch(() => {}) : v.pause(); };
-  for (const ev of ['timeupdate', 'play', 'pause', 'ended', 'loadedmetadata']) root.addEventListener(ev, (e) => {
-    if (!e.target.matches?.('video')) return;
+  const toggle = () => { const v = video(); if (v) v.paused ? Promise.resolve(v.play()).catch(() => {}) : v.pause(); };
+  for (const ev of ['timeupdate', 'play', 'pause', 'ended', 'loadedmetadata', 'ready', 'durationchange']) root.addEventListener(ev, (e) => {
+    if (!e.target.matches?.('[data-pj-media]')) return;
     root.classList.toggle('playing', !e.target.paused && !e.target.ended); draw(e.target);
   }, true);
 

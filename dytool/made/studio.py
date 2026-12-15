@@ -110,6 +110,8 @@ class Studio(Projects):
 
     def _recover(self) -> None:
         for m in self.items():
+            if (m.get("export") or {}).get("state") in ("queued", "running"):    # app tắt lúc chờ / đang xuất MP4: bấm lại
+                self._write(m["id"], export=None)
             if m.get("status") == "running":           # app tắt giữa lúc tạo
                 self._write(m["id"], **self._failed(m["id"], m, "App bị tắt giữa lúc tạo"))
             elif m.get("status") == "writing":
@@ -176,10 +178,11 @@ class Studio(Projects):
         self.kick()
 
     def delete(self, vid: str) -> None:
-        m = self.meta(vid)
-        if m and m.get("status") == "running":
-            raise MadeError("Đang tạo video này — bấm Dừng trước")
-        shutil.rmtree(self.dir(vid), ignore_errors=True)
+        with self._gate:
+            m = self.meta(vid)
+            if m and (m.get("status") == "running" or (m.get("export") or {}).get("state") == "running"):
+                raise MadeError("Đang làm video này — bấm Dừng trước")
+            shutil.rmtree(self.dir(vid), ignore_errors=True)
 
     def set_caption(self, vid: str, text: str) -> None:
         if not self.meta(vid):
@@ -203,11 +206,15 @@ class Studio(Projects):
     def _loop(self) -> None:
         from .. import progress
         while True:
-            queued = [m for m in self.items() if m.get("status") == "queued"]
+            queued = [m for m in self.items() if m.get("status") == "queued" or (m.get("export") or {}).get("state") == "queued"]
             if not queued:
                 return
             m = queued[-1]                         # cũ nhất trước
             vid = m["id"]
+            if (m.get("export") or {}).get("state") == "queued":
+                if self._run_export(vid):
+                    continue
+                return
             with self.worker._busy:
                 if (self.meta(vid) or {}).get("status") != "queued":     # bị xoá trong lúc chờ
                     continue
@@ -233,12 +240,49 @@ class Studio(Projects):
             if stop:                                # Dừng = dừng cả hàng chờ (bấm Tạo để chạy tiếp)
                 return
 
+    def _run_export(self, vid: str) -> bool:
+        """Xuất MP4 1 bản (project.Projects._export). -> False = bấm Dừng (dừng cả hàng chờ)."""
+        from .. import progress
+        with self.worker._busy:
+            with self._gate:                                # cùng khoá với delete(): không xoá thư mục đúng lúc nhận việc
+                m = self.meta(vid) or {}
+                e = m.get("export") or {}
+                if e.get("state") != "queued":              # bị xoá / bỏ trong lúc chờ
+                    return True
+                e = {**e, "state": "running", "started": time.time()}
+                self._write(vid, export=e)
+
+            def still() -> bool:
+                return ((self.meta(vid) or {}).get("export") or {}).get("id") == e.get("id")
+            progress.begin("made", "Xuất MP4", "Video tự tạo", vid, "")
+            progress.plan(hyper.EXPORT_STAGES)
+            self.current = vid
+            try:
+                self._export(vid, {**(self.meta(vid) or {}), "export": e})
+                self._log(f"Đã xuất MP4 {vid}")
+                return True
+            except progress.Cancelled:
+                if still():
+                    self._write(vid, export=None)
+                self._say(vid, role="ai", text="Đã dừng xuất MP4.")
+                return False
+            except Exception as e2:      # noqa: BLE001
+                err = str(e2)[:300] or type(e2).__name__
+                if still():
+                    self._write(vid, export={**e, "state": "error", "err": err})
+                self._say(vid, role="ai", state="error", text=f"Chưa xuất được MP4: {err}")
+                self._log(f"Xuất MP4 {vid} lỗi: {err}", "error")
+                return True
+            finally:
+                self.current = ""
+                progress.end()
+
     def _failed(self, vid: str, m: dict, err: str) -> dict:
         """Video theo mô tả: sửa / dựng lại hỏng thì bản đã có vẫn xem được (Xong + lời báo)."""
         if m.get("format") != "hyper":
             return {"status": "error", "error": err}
         self._say(vid, role="ai", state="error", text="Đã dừng." if err == "Đã dừng" else f"Chưa dựng được video: {err}", retry="build")
-        return {"status": "done" if (self.dir(vid) / "video.mp4").is_file() else "error", "error": err}
+        return {"status": "done" if self.has_video(vid) else "error", "error": err}
 
     def _log(self, msg: str, level: str = "info") -> None:
         if self.store:

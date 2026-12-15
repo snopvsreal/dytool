@@ -1,11 +1,14 @@
 """Dự án Create = 1 video theo mô tả (made/hyper.py) làm trọn trong 1 màn /made/p/<id>: trò chuyện với AI | kịch bản | video.
 
-Dữ liệu ở data/made/<id>/: meta.json (status, ver = bản đang dùng, vers = danh sách bản), script.json, chat.json, parts.json, tm.json,
-thumbs/<cảnh>.jpg, video.mp4, cover.jpg + versions/<n>/ (bản sao đủ bộ của từng lần dựng, giữ KEEP bản).
+Dữ liệu ở data/made/<id>/: meta.json (status, ver = bản đang dùng, vers = danh sách bản, export = việc xuất MP4 đang chờ), script.json,
+chat.json, parts.json, tm.json, thumbs/<cảnh>.jpg, cover.jpg, hf/ (chỗ dựng) + versions/<n>/ (bản sao đủ bộ của từng lần dựng, giữ KEEP
+bản: hf/index.html + giọng để XEM NGAY bằng <hyperframes-player>, video.mp4 chỉ có khi đã xuất). video.mp4 ở ngoài = file đưa sang
+dytool Edit / Edit gửi về (edited_ver = bản đó); dự án đợt 1 (chưa có hf/) vẫn phát MP4 như cũ.
 
 Luật (bàn với Codex 2026-12-15):
 - Cảnh có mã cố định (hyper.clean_script) -> thêm / xoá / đảo cảnh không phải vẽ lại cả video.
 - Dựng xong mới thay video đang xem và ghi thành 1 bản; lỗi / Dừng -> bản cũ còn nguyên. Về bản cũ = chép file, không dựng lại.
+- Dựng = bản xem HTML (không MP4). MP4 xuất khi bấm Lưu / Mở trong Edit, từ ĐÚNG bộ file của bản đang xem (đợt 2, bàn với Codex).
 - AI chỉ sửa khi được bảo sửa; gắn nhãn "Cảnh 3" thì MÁY chỉ nhận thay đổi của cảnh đó, AI có viết thêm cũng bỏ.
 - Đang trả lời / soạn / dựng thì không sửa kịch bản được; mỗi lần lưu kèm số `rev`, lệch thì từ chối (2 cửa sổ cùng mở).
 """
@@ -109,8 +112,25 @@ class Projects:
             raise MadeError("Đang làm việc trước, chờ xong rồi thử lại")
         return m
 
+    def preview(self, vid: str, m: dict | None = None) -> int:
+        """Số bản có trang xem HTML (đang dùng), 0 = không có (dự án đợt 1 / chưa dựng)."""
+        m = m or self.meta(vid) or {}
+        n = int(m.get("ver") or 0)
+        return n if n and (self.dir(vid) / "versions" / str(n) / "hf" / "index.html").is_file() else 0
+
+    def mp4(self, vid: str, m: dict | None = None) -> Path | None:
+        """MP4 của bản đang dùng: bản dytool Edit gửi về > bản đã xuất > video đợt 1. None = chưa xuất."""
+        m, d = m or self.meta(vid) or {}, self.dir(vid)
+        n = int(m.get("ver") or 0)
+        for f, ok in ((d / "video.mp4", n and m.get("edited_ver") == n), (d / "versions" / str(n) / "video.mp4", n),
+                      (d / "video.mp4", not m.get("vers"))):
+            if ok and f.is_file():
+                return f
+        return None
+
     def has_video(self, vid: str) -> bool:
-        return (self.dir(vid) / "video.mp4").is_file()
+        m = self.meta(vid) or {}
+        return bool(self.preview(vid, m) or self.mp4(vid, m))
 
     def rest(self, vid: str) -> str:
         """Trạng thái lúc không làm gì: có video = Xong, chưa có = Bản nháp."""
@@ -210,9 +230,9 @@ class Projects:
         """Video dựng trước khi có các bản: ghi lại thành bản 1 (trước lần sửa đầu tiên) để còn quay về được."""
         m = self.meta(vid)
         if not m.get("vers") and self.has_video(vid) and (self.dir(vid) / "parts.json").is_file():
-            self._add_version(vid, "", float(m.get("duration") or 0))
+            self._add_version(vid, "", float(m.get("duration") or 0), legacy=True)
 
-    def _add_version(self, vid: str, label: str, duration: float) -> int:
+    def _add_version(self, vid: str, label: str, duration: float, legacy: bool = False) -> int:
         d, m = self.dir(vid), self.meta(vid)
         vers = list(m.get("vers") or [])
         n = max([v["n"] for v in vers] or [0]) + 1
@@ -224,12 +244,29 @@ class Projects:
                 shutil.copyfile(d / f, out / f)
         if (d / "thumbs").is_dir():
             shutil.copytree(d / "thumbs", out / "thumbs")
-        _link(d / "video.mp4", out / "video.mp4")
-        size = (d / "video.mp4").stat().st_size
+        hf, size = d / "hf", 0
+        if (hf / "index.html").is_file():                    # bản xem: trang + giọng CHÉP (lần dựng sau ghi đè voice.wav tại chỗ)
+            for f in hf.rglob("*"):
+                if f.is_file() and not f.name.endswith((".tmp", ".part.mp4")):
+                    t = out / "hf" / f.relative_to(hf)
+                    t.parent.mkdir(parents=True, exist_ok=True)
+                    if f.parent.name == "fonts":                 # font không bao giờ bị ghi lại: liên kết cứng
+                        try:
+                            os.link(f, t)
+                            continue
+                        except OSError:
+                            pass
+                    shutil.copyfile(f, t)
+        if legacy and (d / "video.mp4").is_file():           # video dựng từ trước khi có các bản (MP4)
+            _link(d / "video.mp4", out / "video.mp4")
+            size = (d / "video.mp4").stat().st_size
         vers.append({"n": n, "at": time.time(), "label": " ".join(label.split())[:120], "key": hyper.script_key(self.hyper_script(vid)),
-                     "duration": duration, "size": size})
-        self._write(vid, ver=n, vers=vers[-KEEP:], duration=duration, size=size)
-        for v in vers[:-KEEP]:                               # ghi xong danh sách rồi mới dọn bản cũ
+                     "duration": duration, "mp4": size})
+        keep = {int((m.get("export") or {}).get("n") or 0)}                   # bản đang chờ xuất MP4: không dọn
+        gone = [v for v in vers[:-KEEP] if v["n"] not in keep]
+        vers = [v for v in vers if v not in gone]
+        self._write(vid, ver=n, vers=vers, duration=duration, size=size)
+        for v in gone:                                       # ghi xong danh sách rồi mới dọn bản cũ
             shutil.rmtree(d / "versions" / str(v["n"]), ignore_errors=True)
         return n
 
@@ -238,9 +275,11 @@ class Projects:
             m, d = self._hyper(vid), self.dir(vid)
             v = next((x for x in m.get("vers") or [] if x["n"] == n), None)
             src = d / "versions" / str(n)
-            if not v or not (src / "video.mp4").is_file():
+            if not v or not ((src / "hf" / "index.html").is_file() or (src / "video.mp4").is_file()):
                 raise MadeError("Không còn bản này")
-            _link(src / "video.mp4", d / "video.mp4")        # trước tiên: file đang mở thì dừng ở đây, chưa đổi gì
+            if not (src / "hf").is_dir():                    # bản đợt 1: video.mp4 ngoài = MP4 của bản đó
+                _link(src / "video.mp4", d / "video.mp4")    # trước tiên: file đang mở thì dừng ở đây, chưa đổi gì
+                self._write(vid, edited_ver=None)
             for f in FILES:
                 if (src / f).is_file():
                     tmp = d / (f + ".tmp")
@@ -252,9 +291,62 @@ class Projects:
             if (src / "thumbs").is_dir():
                 shutil.copytree(src / "thumbs", d / "thumbs")
             sc = self.hyper_script(vid) or {}
-            self._write(vid, ver=n, rev=int(m.get("rev") or 0) + 1, status="done", error="", duration=v["duration"], size=v["size"],
+            self._write(vid, ver=n, rev=int(m.get("rev") or 0) + 1, status="done", error="", duration=v["duration"], size=v.get("mp4", v.get("size", 0)),
                         name=sc.get("title") or m.get("name"), caption=sc.get("caption") or "")
             self._say(vid, role="ai", text=f"Đã về bản {n}.")
+
+    # ---------------------------------------------------------------- xuất MP4 (chỉ khi cần)
+
+    def hyper_export(self, vid: str, then: str = "", want_n: int = 0) -> bool:
+        """Xếp việc xuất MP4 cho bản đang xem. then = việc người dùng đang muốn làm (save / edit) để nút đó sáng lên khi xong.
+        -> True nếu MP4 đã có sẵn (làm luôn được)."""
+        with self._gate:
+            m = self._hyper(vid, free=False)
+            if m.get("status") in ("queued", "running", "writing"):
+                raise MadeError("Đang dựng bản mới, chờ xong rồi xuất")
+            n, then = self.preview(vid, m), then if then in ("save", "edit") else ""
+            if want_n and want_n != int(m.get("ver") or 0):
+                raise MadeError("Bản đang xem vừa đổi ở cửa sổ khác. Tải lại trang")
+            if self.mp4(vid, m):
+                if (m.get("export") or {}).get("state") == "done":
+                    self._write(vid, export=None)
+                return True
+            if not n:
+                raise MadeError("Chưa có bản nào để xuất")
+            if not hyper.installed():
+                raise MadeError("Chưa cài HyperFrames")
+            e = m.get("export") or {}
+            if e.get("n") == n and e.get("state") in ("queued", "running"):
+                self._write(vid, export={**e, "then": then or e.get("then", "")})
+            else:
+                self._write(vid, export={"id": f"{time.time():.6f}", "n": n, "state": "queued", "then": then, "at": time.time()})
+        self.kick()
+        return False
+
+    def export_clear(self, vid: str) -> None:
+        m = self.meta(vid) or {}
+        if (m.get("export") or {}).get("state") in ("done", "error"):
+            self._write(vid, export=None)
+
+    def _export(self, vid: str, m: dict) -> None:
+        """Chạy trong hàng chờ (khoá việc nặng, thanh tiến trình chung): render versions/<n>/hf -> versions/<n>/video.mp4."""
+        from .. import progress
+        e, d = m["export"], self.dir(vid)
+        n = int(e["n"])
+        src = d / "versions" / str(n)
+        if not (src / "hf" / "index.html").is_file():
+            raise MadeError(f"Không còn bản {n}")
+        progress.step("Xuất MP4", f"Bản {n}")
+        dur = hyper.export(src / "hf", src / "video.mp4", fps=int(self.settings().get("fps") or 30),
+                           on_progress=progress.detail)
+        size = (src / "video.mp4").stat().st_size
+        with self._gate:
+            cur = self.meta(vid) or {}
+            vers = [{**v, "mp4": size} if v["n"] == n else v for v in cur.get("vers") or []]
+            mine = (cur.get("export") or {}).get("id") == e.get("id")      # trong lúc xuất người dùng đã xếp việc khác: giữ việc đó
+            self._write(vid, vers=vers, **({"export": {**e, "state": "done", "at": time.time()}} if mine else {}),
+                        **({"size": size} if cur.get("ver") == n else {}))
+        self._say(vid, role="ai", text=f"Đã xuất MP4 bản {n} ({round(dur)} giây).")
 
     def times(self, vid: str, m: dict, sc: dict | None) -> dict:
         """Mốc giây từng cảnh của video đang xem; video cũ chưa ghi mốc thì ước lượng theo lời đọc."""
@@ -270,12 +362,13 @@ class Projects:
         if not sc:
             raise MadeError("Chưa có kịch bản")
         want, scene = m.get("want") or "", m.get("want_scene") or ""
-        info = hyper.build(sc, d, self.cfg, {"voice": s["voice"], "watermark": s["watermark"], "subs": s["subs"], "fps": 30,
+        info = hyper.build(sc, d, self.cfg, {"voice": s["voice"], "watermark": s["watermark"], "subs": s["subs"],
                                              "provider": (m.get("ask") or {}).get("provider"), "fresh": m.get("fresh"), "scene": scene},
                            want=want, on_note=lambda t: self._log(t, "warn"))
         n = self._add_version(vid, m.get("want_note") or ("Vẽ lại từ đầu" if m.get("fresh") else ""), round(info["duration"], 1))
         self._write(vid, want="", want_note="", want_scene="", fresh=False, voice=s["voice"] or "Giọng mặc định")
-        self._say(vid, role="ai", ver=n, text=f"Video bản {n} đã xong." if n > 1 else "Video đã xong.")
+        self.export_clear(vid)
+        self._say(vid, role="ai", ver=n, text=f"Bản {n} đã xong, xem ngay được." if n > 1 else "Video đã xong, xem ngay được.")
 
     # ---------------------------------------------------------------- trò chuyện
 

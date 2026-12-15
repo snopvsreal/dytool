@@ -3,7 +3,7 @@
   {% for m in all_items[:6] %}
   {% set st = ST.get(m.status, ('', 'off')) %}
   <a href="/made/p/{{ m.id }}">
-    <span class="rec-c">{% if m.size %}<img src="/made/{{ m.id }}/file/cover.jpg?t={{ m.size }}" alt="" loading="lazy">{% endif %}</span>
+    <span class="rec-c">{% if m.size or m.ver %}<img src="/made/{{ m.id }}/file/cover.jpg?t={{ m.ver or m.size }}" alt="" loading="lazy">{% endif %}</span>
     <b>{{ (m.idea.title if m.idea) or m.name or 'Đề ngẫu nhiên' }}</b>
     <span>{{ formats.get(m.format or 'seq', {}).name }}{% if m.duration %} · <span class="num">{{ m.duration|round|int }} giây</span>{% endif %}</span>
     <span class="pill {{ st[1] }}">{{ st[0] }}</span>
