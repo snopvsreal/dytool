@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "_pj.html" as P with context %}
 {% block title %}{{ c.m.name or 'Video' }} · Create{% endblock %}
-{% block crumb %}<a href="/made/library">Thư viện</a> <span aria-hidden="true">/</span> <b id="pj-name">{{ (c.m.idea.title if c.m.idea) or c.m.name or 'Video toán' }}</b>{% endblock %}
+{% block crumb %}<a href="/made/library">Thư viện</a> <span aria-hidden="true">/</span> {% if c.m.batch and c.bname %}<a href="/made/p/{{ c.m.batch }}?k={{ c.m.id }}">{{ c.bname }}</a> <span aria-hidden="true">/</span> {% endif %}<b id="pj-name">{{ (c.m.idea.title if c.m.idea) or c.m.name or 'Video toán' }}</b>{% endblock %}
 {% block main_class %}fit pj-main{% endblock %}
 {% block body %}
 {# Màn dự án Create: trò chuyện | kịch bản | video (project_routes.py, made/project.py). data-live-hold: tự cập nhật riêng, không vẽ lại cả trang #}

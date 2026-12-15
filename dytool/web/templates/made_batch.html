@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% import "_bt.html" as B with context %}
+{% block title %}{{ b.m.name }} · Create{% endblock %}
+{% block crumb %}<a href="/made/library">Thư viện</a> <span aria-hidden="true">/</span> <b>{{ b.m.name }}</b>{% endblock %}
+{% block main_class %}fit pj-main{% endblock %}
+{% block body %}
+{# Lô bài toán (made/batch.py): bảng các bài | video bài đang chọn. Bảng tự hỏi lại 3 s / lần khi còn bài chờ / đang dựng;
+   mảnh video chỉ gửi lại khi bài đang chọn đổi (X-Bt-Sig) -> video đang xem không bị nạp lại #}
+<div class="pj no-chat bt" id="bt" data-id="{{ b.m.id }}" data-live-hold>
+  {{ B.table(b) }}
+  {{ B.side(b) }}
+</div>
+<script>
+(() => {
+  const root = document.getElementById('bt');
+  if (!root || root.dataset.on) return;
+  root.dataset.on = '1';
+  const id = root.dataset.id, side = () => document.getElementById('bt-side');
+  root.addEventListener('htmx:configRequest', (e) => {
+    e.detail.headers['X-Bt-K'] = side()?.dataset.k || '';
+    e.detail.headers['X-Bt-Sig'] = side()?.dataset.sig || '';
+  });
+  const pick = (tr) => {
+    if (!tr || tr.classList.contains('on')) return;
+    root.querySelectorAll('tr.on').forEach(x => x.classList.remove('on'));
+    tr.classList.add('on');
+    side().dataset.k = tr.dataset.btK; side().dataset.sig = '';
+    history.replaceState(null, '', '/made/p/' + id + '?k=' + tr.dataset.btK);
+    htmx.ajax('GET', '/made/b/' + id + '/state', {source: root, target: '#bt-table', swap: 'outerHTML'});
+  };
+  root.addEventListener('click', (e) => {
+    if (e.target.closest('details, button, a, input, textarea')) return;
+    pick(e.target.closest('tr[data-bt-k]'));
+  });
+  root.addEventListener('keydown', (e) => {
+    const tr = e.target.closest?.('tr[data-bt-k]');
+    if (!tr) return;
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(tr); }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const n = e.key === 'ArrowDown' ? tr.nextElementSibling : tr.previousElementSibling;
+      if (n) { n.focus(); pick(n); }
+    }
+  });
+  // video đang phát: đừng thay mảnh video
+  root.addEventListener('htmx:oobBeforeSwap', (e) => {
+    const v = side()?.querySelector('video');
+    const t = document.getElementById('bt-cap-t');
+    if (e.detail.target?.id === 'bt-side' && ((v && !v.paused && e.detail.target.dataset.k === side().dataset.k) || (t && t.value !== t.defaultValue))) e.detail.shouldSwap = false;
+  });
+})();
+</script>
+{% endblock %}

@@ -11,7 +11,7 @@ import re
 import time
 
 from fastapi import Form, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 
 PARTS = ("msgs", "mid", "menu", "vid", "cap")
 
@@ -55,7 +55,8 @@ def register(app, render, studio, base, providers, to) -> None:
              "dirty": hy and studio.dirty(vid, m, sc), "hf": hyper.status() if hy else None, "now": time.time(),
              "pv": pv, "mp4": mp4, "ex": ex, "exporting": exporting,
              "has_thumbs": (studio.dir(vid) / "thumbs").is_dir(), "looks": hyper.LOOKS, "syl": hyper.SYL,
-             "provs": providers() if hy else [], "active": ai.active() or ""}
+             "provs": providers() if hy else [], "active": ai.active() or "",
+             "bname": (studio.meta(m["batch"]) or {}).get("name", "") if m.get("batch") else ""}
         h = lambda *a: hashlib.md5(json.dumps(a, ensure_ascii=False, default=str).encode()).hexdigest()[:10]      # noqa: E731
         d["sig"] = {"msgs": h(chat, d["busy"]), "mid": h(m.get("rev"), d["busy"], bool(sc), st == "writing", m.get("ver"), m.get("answer")),
                     "menu": h(m.get("ver"), m.get("vers"), d["busy"], d["dirty"], video, st == "running", mp4, exporting),
@@ -88,13 +89,32 @@ def register(app, render, studio, base, providers, to) -> None:
             return PlainTextResponse(str(e), 400)
         return parts(request, vid, sigs(request), note)
 
+    MATHY = re.compile(r"[\dxyzab\s+\-−*/^().,=<>≤≥²³·×÷:√|]{2,200}")
+    MATH_PREFIX = re.compile(r"(?i)^\s*(tìm\s*)?(giá\s*trị\s*)?(min|max|gtnn|gtln|nhỏ\s*nhất|lớn\s*nhất)\s*(của\s*)?(biểu\s*thức\s*)?(A\s*=)?\s*[:]?\s*")
+
+    def as_math(t: str) -> dict | None:
+        """Ô bắt đầu: đề toán bộ giải Python làm được -> {prompt, math}; không chắc thì None (đi đường Theo mô tả)."""
+        t = (t or "").strip()
+        body = MATH_PREFIX.sub("", t) if MATH_PREFIX.match(t) else t
+        if not (MATHY.fullmatch(body) and re.search(r"\d", body) and re.search(r"[xyzab]", body)):
+            return None
+        from ..made.algebra import topics
+        try:
+            r = topics.solve_text(t)
+        except Exception:       # noqa: BLE001 — đề bộ giải không làm được: không nhận
+            return None
+        return {"prompt": (r.get("problem") or {}).get("prompt") or "Bài toán", "math": t}
+
+    @app.post("/made/start/peek", response_class=HTMLResponse)
+    def made_start_peek(request: Request, text: str = Form("")):
+        return render(request, "_made_kind.html", mk=as_math(text[:200]))
+
     @app.post("/made/start")
     def made_start(text: str = Form(""), way: str = Form(""), look: str = Form(""), secs: int = Form(45), provider: str = Form(""),
-                   go: str = Form("write")):
+                   go: str = Form("write"), kind: str = Form("")):
         """Ô nhập ở trang đầu: phương trình / biểu thức -> màn Giải toán; còn lại -> dự án mới."""
         t = text.strip()
-        if not way and go == "write" and re.fullmatch(r"[\dxyzab\s+\-−*/^().,=<>≤≥²³·×÷:√|]{3,200}", t) and re.search(r"[a-z]", t) \
-                and re.search(r"[=<>≤≥]", t) and re.search(r"\d", t):
+        if not way and go == "write" and kind != "desc" and (kind == "math" or as_math(t)):    # chip "Bài toán" dưới ô nhập
             from urllib.parse import quote
             return to("/made/algebra?q=" + quote(t))
         try:
@@ -102,8 +122,102 @@ def register(app, render, studio, base, providers, to) -> None:
         except MadeError as e:
             return PlainTextResponse(str(e), 400)
 
+    # ---------------------------------------------------------------- lô bài toán (made/batch.py)
+
+    def bctx(bid: str, k: str = "") -> dict | None:
+        m = studio.meta(bid)
+        if not m or m.get("format") != "batch":
+            return None
+        v = studio.batch_view(m)
+        ids = [r["m"]["id"] for r in v["rows"]]
+        k = k if k in ids else (v["cover"] or (ids[0] if ids else ""))
+        km = next((r["m"] for r in v["rows"] if r["m"]["id"] == k), None)
+        task = progress.snapshot() if km and km.get("status") == "running" and studio.current == k else None
+        stage = task["stages"][task["stage_at"]]["name"] if task and task.get("stages") and task.get("stage_at", -1) >= 0 else ""
+        h = lambda *a: hashlib.md5(json.dumps(a, ensure_ascii=False, default=str).encode()).hexdigest()[:10]      # noqa: E731
+        side = h(k, (km or {}).get("status"), (km or {}).get("size"), (km or {}).get("caption"), (km or {}).get("error"), stage)
+        busy = v["n"]["running"] + v["n"]["queued"] > 0
+        return {"m": m, "v": v, "k": k, "km": km, "task": task, "stage": stage, "side_sig": side, "busy": busy,
+                "n_done": v["n"]["done"], "now": time.time()}
+
+    def bparts(request: Request, bid: str, k: str = "", note: str = "", err: str = "") -> HTMLResponse:
+        d = bctx(bid, k or request.query_params.get("k", "") or request.headers.get("X-Bt-K", ""))
+        if not d:
+            return PlainTextResponse("Không thấy lô này (có thể đã xoá)", 404)
+        side = request.headers.get("X-Bt-Sig", "") != d["side_sig"]
+        r = render(request, "_bt_parts.html", **base(), b=d, side=side)
+        if note:
+            r.headers["HX-Trigger"] = json.dumps({"dy-note": note})
+        return r
+
+    def bact(request: Request, bid: str, fn, note: str = "", k: str = ""):
+        try:
+            fn()
+        except MadeError as e:
+            return PlainTextResponse(str(e), 400)
+        return bparts(request, bid, k, note)
+
+    @app.get("/made/b/{bid}/state", response_class=HTMLResponse)
+    def bt_state(request: Request, bid: str):
+        return bparts(request, bid)
+
+    @app.post("/made/b/{bid}/row/{i}/{what}", response_class=HTMLResponse)
+    def bt_row(request: Request, bid: str, i: int, what: str, kid: str = Form("")):
+        if what == "swap":
+            box = {}
+            r = bact(request, bid, lambda: box.update(k=studio.batch_swap(bid, i)), "Đang sinh đề mới cho bài này")
+            return bparts(request, bid, box["k"], "Đang sinh đề mới cho bài này") if box.get("k") else r
+        fns = {"retry": (lambda: studio.batch_retry(bid, i), "Dựng lại bài này, cùng đề"),
+               "pick": (lambda: studio.batch_pick(bid, i, kid), "Đã dùng lại đề cũ"),
+               "drop": (lambda: studio.batch_drop(bid, i), "Đã bỏ bài khỏi lô")}
+        if what not in fns:
+            return PlainTextResponse("Không có thao tác này", 404)
+        return bact(request, bid, fns[what][0], fns[what][1], kid if what == "pick" else "")
+
+    @app.post("/made/b/{bid}/add", response_class=HTMLResponse)
+    def bt_add(request: Request, bid: str, n: int = Form(1)):
+        return bact(request, bid, lambda: studio.batch_add(bid, n), f"Đã thêm {n} bài vào hàng chờ")
+
+    @app.post("/made/b/{bid}/save-all")
+    def bt_save_all(request: Request, bid: str):
+        """Chép mọi video đã xong của lô vào 1 thư mục (hộp chọn thư mục của app desktop)."""
+        import shutil
+        from pathlib import Path
+        d = bctx(bid)
+        if not d:
+            return PlainTextResponse("Không thấy lô này", 404)
+        files = [(r["i"], studio.dir(r["m"]["id"]) / "video.mp4") for r in d["v"]["rows"] if r["m"].get("status") == "done"]
+        files = [(i, f) for i, f in files if f.is_file()]
+        if not files:
+            return PlainTextResponse("Chưa có video nào xong", 400)
+        pick = getattr(request.app.state, "folder_dialog", None)
+        if not pick:
+            return PlainTextResponse("Lưu nhiều video một lúc chỉ có trong app dytool", 400)
+        try:
+            dest = pick(str(Path.home() / "Videos"))
+        except Exception as e:      # noqa: BLE001
+            return PlainTextResponse(f"Không mở được hộp chọn thư mục: {e}", 400)
+        if not dest:
+            return Response(status_code=204)
+        out = Path(dest) / slug(d["m"].get("name") or "lo-bai-toan")
+        try:
+            out.mkdir(parents=True, exist_ok=True)
+            for i, f in files:
+                shutil.copy2(f, out / f"{i + 1:02d}.mp4")
+        except OSError as e:
+            return PlainTextResponse(f"Không lưu được vào {out}: {e}", 400)
+        return PlainTextResponse(f"Đã lưu {len(files)} video vào {out}")
+
+    def slug(t: str) -> str:
+        import unicodedata
+        t = unicodedata.normalize("NFD", t.replace("đ", "d").replace("Đ", "D"))
+        return re.sub(r"[^a-z0-9]+", "-", "".join(c for c in t if not unicodedata.combining(c)).lower()).strip("-")[:60] or "lo-bai-toan"
+
     @app.get("/made/p/{vid}", response_class=HTMLResponse)
-    def pj_page(request: Request, vid: str):
+    def pj_page(request: Request, vid: str, k: str = ""):
+        if (studio.meta(vid) or {}).get("format") == "batch":
+            b = bctx(vid, k)
+            return render(request, "made_batch.html", **base(), b=b, side=True)
         d = ctx(vid)
         if not d:
             return RedirectResponse("/made/library", 303)

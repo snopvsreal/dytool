@@ -16,6 +16,7 @@ import time
 from pathlib import Path
 
 from . import chat, formats, hyper, ideas, puzzles, render, script
+from .batch import Batches
 from .project import MadeError, Projects
 
 ID_RE = re.compile(r"^m\d{8}-\d{6}-[0-9a-f]{3}$")
@@ -42,7 +43,7 @@ def _trim(f: Path) -> None:
         tmp.unlink(missing_ok=True)
 
 
-class Studio(Projects):
+class Studio(Projects, Batches):
     def __init__(self, data: Path, cfg: dict, worker, store=None):
         self.root = Path(data) / "made"
         self.root.mkdir(parents=True, exist_ok=True)
@@ -54,6 +55,8 @@ class Studio(Projects):
         self.ideas = ideas.Ideas(self.root)
         self.chats = chat.Chats(self.root, self.ideas)
         self._recover()
+        if any(m.get("status") == "queued" for m in self.items()):      # còn việc chờ từ lần mở trước (vd. lô bài toán dở)
+            self.kick()
 
     # ---------------------------------------------------------------- dữ liệu
 
@@ -178,8 +181,15 @@ class Studio(Projects):
         self.kick()
 
     def delete(self, vid: str) -> None:
+        if (self.meta(vid) or {}).get("format") == "batch":
+            with self._gate:
+                return self.batch_delete(vid)
         with self._gate:
             m = self.meta(vid)
+            if m and m.get("batch"):
+                if m.get("status") == "running":
+                    raise MadeError("Đang làm video này — bấm Dừng trước")
+                self.batch_forget(vid, m["batch"])
             if m and (m.get("status") == "running" or (m.get("export") or {}).get("state") == "running"):
                 raise MadeError("Đang làm video này — bấm Dừng trước")
             shutil.rmtree(self.dir(vid), ignore_errors=True)

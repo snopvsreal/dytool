@@ -1,0 +1,7 @@
+{# Ô bắt đầu: app nhận ra đề toán (project_routes.as_math) -> chip + đổi lại Theo mô tả #}
+{% if mk %}
+<div class="ask-kind" role="radiogroup" aria-label="Làm video theo cách nào" data-mk="math">
+  <label class="mk-chip"><input type="radio" name="kind" value="math" checked><span>Bài toán · {{ mk.prompt }}</span></label>
+  <label class="mk-chip"><input type="radio" name="kind" value="desc"><span>Theo mô tả</span></label>
+</div>
+{% endif %}

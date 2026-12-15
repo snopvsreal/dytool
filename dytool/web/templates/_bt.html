@@ -1,0 +1,71 @@
+{# Màn lô bài toán (project_routes.py bctx, made/batch.py): bảng các bài | video bài đang chọn #}
+
+{% macro table(b, oob=False) %}
+{% set m, v = b.m, b.v %}
+<section id="bt-table" class="bt-mid" {% if b.busy %}hx-get="/made/b/{{ m.id }}/state" hx-trigger="every 3s[!document.hidden]" hx-swap="outerHTML" data-busy{% endif %}
+         {% if oob %}hx-swap-oob="true"{% endif %}>
+  <div class="pj-bar"><b>Các bài <span class="num">{{ v.total }}</span></b>
+    <span class="pj-bar-r num">{{ v.n.done }}/{{ v.total }} xong{% if v.n.error %} · <span class="err">{{ v.n.error }} lỗi</span>{% endif %}</span></div>
+  <div class="pj-scroll" data-keep-scroll="bt-table">
+    <table class="bt-t">
+      <thead><tr><th class="num">#</th><th>Đề</th><th>Đáp án</th><th>Mức</th><th>Video</th><th><span class="sr-only">Thao tác</span></th></tr></thead>
+      <tbody>
+      {% for r in v.rows %}{% set k = r.m %}{% set st = ST.get(k.status, ('Lỗi', 'err')) %}
+      <tr data-bt-k="{{ k.id }}" class="{{ 'on' if k.id == b.k }}" tabindex="0">
+        <td class="num">{{ r.i + 1 }}</td>
+        <td class="bt-q num">{% if k.summary %}{{ k.summary }}{% elif k.terms %}{{ k.terms[:-1]|join(', ') }}, ?{% else %}<span class="t3">Chưa sinh đề</span>{% endif %}</td>
+        <td class="num">{% if k.answer is defined and k.answer is not none %}<b>{{ k.answer }}</b> <span class="bt-ok" title="Python đã tính lại đáp án bằng cách khác">✓</span>{% endif %}</td>
+        <td>{{ levels.get(k.level, '') if k.level else '' }}</td>
+        <td><span class="pill {{ st[1] }}" {% if k.status == 'error' %}title="{{ k.error }}"{% endif %}>{{ 'Đang dựng' if k.status == 'running' else 'Chờ' if k.status == 'queued' else st[0] }}</span></td>
+        <td class="bt-act">
+          <details class="pj-more"><summary class="btn sm" aria-label="Thao tác bài {{ r.i + 1 }}" title="Thao tác"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18" cy="12" r="1"/></svg></summary>
+            <div class="pj-pop" role="menu">
+              {% set wk = k.status in ('queued', 'running') %}
+              <button type="button" role="menuitem" hx-post="/made/b/{{ m.id }}/row/{{ r.i }}/swap" hx-target="#bt-table" hx-swap="outerHTML" {% if wk %}disabled title="Bài này đang chờ / đang dựng"{% endif %}>Đổi đề</button>
+              <button type="button" role="menuitem" hx-post="/made/b/{{ m.id }}/row/{{ r.i }}/retry" hx-target="#bt-table" hx-swap="outerHTML" {% if wk or not k.puzzle_seed %}disabled title="{{ 'Bài này đang chờ / đang dựng' if wk else 'Chưa có đề' }}"{% endif %}>Dựng lại cùng đề</button>
+              {% for o in r.old %}
+              <button type="button" role="menuitem" hx-post="/made/b/{{ m.id }}/row/{{ r.i }}/pick" hx-vals='{"kid": "{{ o.id }}"}' hx-target="#bt-table" hx-swap="outerHTML">Dùng đề cũ: <span class="num">{{ o.summary or 'chưa sinh' }}</span></button>
+              {% endfor %}
+              <button type="button" role="menuitem" class="danger" hx-post="/made/b/{{ m.id }}/row/{{ r.i }}/drop" hx-target="#bt-table" hx-swap="outerHTML"
+                      hx-confirm="Bỏ bài {{ r.i + 1 }} khỏi lô? Video của bài này bị xoá." data-confirm-ok="Bỏ bài" {% if k.status == 'running' %}disabled title="Bài này đang dựng"{% endif %}>Bỏ bài</button>
+            </div></details>
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <form class="bt-add" hx-post="/made/b/{{ m.id }}/add" hx-target="#bt-table" hx-swap="outerHTML">
+      <button type="submit" class="btn sm" name="n" value="1">Thêm bài</button>
+    </form>
+  </div>
+</section>
+{% endmacro %}
+
+{% macro side(b, oob=False) %}
+{% set m, k = b.m, b.km %}
+<section id="bt-side" class="pj-out bt-side" data-sig="{{ b.side_sig }}" data-k="{{ b.k }}" aria-label="Video" {% if oob %}hx-swap-oob="true"{% endif %}>
+  <div class="pj-oh"><span class="bt-side-h">{% if k %}Bài {{ (b.v.rows|selectattr('m.id', 'equalto', b.k)|first).i + 1 }}{% endif %}</span>
+    <button type="button" class="btn sm" data-save-post="/made/b/{{ m.id }}/save-all" {% if not b.n_done %}disabled title="Chưa có video nào xong"{% endif %}>Lưu {{ b.n_done }} video đã xong…</button></div>
+  <div class="pj-vid"><div class="pj-frame">
+    {% if k and k.status == 'done' %}<video src="/made/{{ k.id }}/file/video.mp4?t={{ k.size or 0 }}" poster="/made/{{ k.id }}/file/cover.jpg?t={{ k.size or 0 }}" preload="metadata" playsinline controls></video>
+    {% else %}<div class="pj-blank">{% if k and k.status in ('queued', 'running') %}<span class="spin" aria-hidden="true"></span>{% elif k and k.status == 'error' %}<span class="err">{{ k.error or 'Lỗi' }}</span>{% else %}Chưa có video{% endif %}</div>{% endif %}
+  </div></div>
+  {% if k %}
+  <form class="pj-cap" hx-post="/made/{{ k.id }}/caption" hx-trigger="change from:find textarea" hx-swap="none">
+    <label class="sr-only" for="bt-cap-t">Caption</label>
+    <textarea id="bt-cap-t" name="caption" rows="3" maxlength="2200" placeholder="Caption">{{ k.caption or '' }}</textarea>
+  </form>
+  <div class="pj-act">
+    <div class="pj-st">{% if k.status == 'queued' %}<span class="spin" aria-hidden="true"></span><span>Chờ tới lượt dựng</span>
+      {% elif k.status == 'running' %}<span class="spin" aria-hidden="true"></span><span class="pj-st-t">{{ b.stage or 'Đang dựng' }}</span>
+        {% if b.task %}<span class="num" data-tick="{{ b.task.elapsed|int }}"></span><button type="button" class="btn sm" hx-post="/worker/cancel" hx-swap="none">Dừng</button>{% endif %}
+      {% endif %}</div>
+    <div class="pj-go">
+      <a class="btn" href="/made/p/{{ k.id }}">Mở bài</a>
+      <button type="button" class="btn primary" data-save-post="/made/{{ k.id }}/save-file" data-save-get="/made/{{ k.id }}/file/video.mp4?dl=1" {% if k.status != 'done' %}disabled title="Chưa có video"{% endif %}>Lưu video…</button>
+      {% if has_edit() %}<button type="button" class="btn" hx-post="/made/{{ k.id }}/edit-app" hx-swap="none" {% if k.status != 'done' %}disabled title="Chưa có video"{% endif %}>Mở trong Edit</button>{% endif %}
+    </div>
+  </div>
+  {% endif %}
+</section>
+{% endmacro %}

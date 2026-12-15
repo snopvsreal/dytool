@@ -5511,3 +5511,20 @@ main.pj-main { max-width: none; padding: 0; }
 }
 @media (max-width: 700px) { .tpl { grid-template-columns: repeat(3, minmax(0, 1fr)); } .rec > a { grid-template-columns: 24px minmax(0, 1fr) auto; } .rec > a > span:nth-of-type(2) { display: none; } }
 @media (max-height: 760px) and (min-width: 1101px) { .pj-cap textarea { height: 59px; } }
+
+/* ---- Lô bài toán (made_batch.html, đợt 3) ---- */
+.bt-mid { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.bt-t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.bt-t th { white-space: nowrap; text-align: left; font-weight: 500; color: var(--t2); font-size: 12.5px; position: sticky; top: 0; background: var(--bg, var(--tile)); z-index: 1; }
+.bt-t th, .bt-t td { padding: 0 12px; height: 46px; border-bottom: 1px solid var(--line); }
+.bt-t th:first-child, .bt-t td:first-child { padding-left: 20px; width: 44px; }
+.bt-t tbody tr { cursor: pointer; } .bt-t tbody tr:hover { background: var(--weak); }
+.bt-t tbody tr.on { background: var(--primary-tint); } .bt-t tbody tr:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.bt-q { max-width: 0; width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bt-ok { color: var(--ok, #0f766e); } .bt-act { width: 48px; text-align: right; } .bt .t3 { color: var(--t3); }
+.bt-add { padding: 14px 20px; }
+.bt-side .pj-oh { display: flex; align-items: center; gap: 8px; } .bt-side-h { font-weight: 600; margin-right: auto; }
+.bt-side .pj-vid { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.bt-side video { cursor: default; }
+.bt .pj-blank .err { color: var(--err-text); padding: 12px; text-align: center; }
+.ask-kind { display: flex; gap: 8px; flex-wrap: wrap; padding: 6px 2px 10px; }

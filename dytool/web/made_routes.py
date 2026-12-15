@@ -50,10 +50,10 @@ def register(app, store, render, studio, save_as) -> None:
         return [p for p in all_providers() if p["installed"] and p["logged_in"]]
 
     def base() -> dict:
-        items = studio.items()
+        items = studio.listing()                           # lô = 1 mục, video con ẩn
         ideas = studio.ideas.all()
         return {"formats": FX, "levels": LV, "ST": STATUS, "all_items": items,
-                "busy": any(m.get("status") in ("queued", "running", "writing") for m in items),
+                "busy": any(m.get("status") in ("queued", "running", "writing") for m in studio.items()),
                 "n_new_ideas": sum(1 for x in ideas if x.get("status") != "used"), "current": studio.current}
 
     def lib_filter(items: list[dict], fmt: str, st: str, q: str) -> list[dict]:
@@ -61,6 +61,8 @@ def register(app, store, render, studio, save_as) -> None:
         out = []
         for m in items:
             f = m.get("format") or "seq"
+            if f == "batch":
+                f = m.get("fmt") or "seq"
             if fmt and (f == "hyper" if fmt == "math" else f != fmt):
                 continue
             if st and m.get("status") not in (("queued", "running", "writing") if st == "work" else (st,)):
@@ -218,6 +220,9 @@ def register(app, store, render, studio, save_as) -> None:
             r = Response(status_code=204)                 # 1 video: duyệt đề trước khi dựng
             r.headers["HX-Redirect"] = "/made/algebra?" + qstr(k=kind, level=str(form.get("level") or ""))
             return r
+        if count > 1:                                   # nhiều bài = 1 lô (made/batch.py)
+            bid = studio.batch_new(count, fmt, kind, str(form.get("level") or ""))
+            return to(f"/made/p/{bid}")
         ids = studio.enqueue(count, kind, str(form.get("level") or ""), fmt)
         r = Response(status_code=204)
         r.headers["HX-Trigger"] = json.dumps({"dy-note": f"Đã thêm {len(ids)} video vào hàng chờ tạo"})
@@ -529,9 +534,8 @@ def register(app, store, render, studio, save_as) -> None:
         trap = str(body.get("trap") or "")
         from ..made.algebra import topics
         trap = trap if trap in topics.TRAPS else ""
-        ids = studio.enqueue(n, str(body.get("kind") or ""), lv, "algebra", trap=trap,
-                             style="spot" if body.get("spot") else "")
-        return JSONResponse({"n": len(ids), "redirect": "/made/library"})
+        bid = studio.batch_new(n, "algebra", str(body.get("kind") or ""), lv, trap=trap, style="spot" if body.get("spot") else "")
+        return JSONResponse({"n": n, "redirect": f"/made/p/{bid}"})
 
     @app.post("/made/math/lab/gen")
     def made_math_gen(body: dict):
@@ -734,11 +738,12 @@ def register(app, store, render, studio, save_as) -> None:
 
     @app.post("/made/{vid}/delete")
     def made_delete(vid: str):
+        bid = (studio.meta(vid) or {}).get("batch")
         try:
             studio.delete(vid)
         except MadeError as e:
             return PlainTextResponse(str(e), 400)
-        return to("/made/library", "Đã xoá")
+        return to(f"/made/p/{bid}" if bid and studio.meta(bid) else "/made/library", "Đã xoá")
 
     def stem(vid: str) -> str:
         """Tên file gợi ý khi lưu về máy."""

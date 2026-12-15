@@ -9,6 +9,7 @@
   <label class="sr-only" for="ask-t">Chủ đề video</label>
   <textarea id="ask-t" name="text" rows="3" maxlength="2000" required placeholder="Gõ chủ đề hoặc dán đề toán">{{ topic }}</textarea>
   <input type="hidden" name="way" id="ask-way">
+  <div id="ask-kind"></div>
   <div class="ask-bar">
     <button type="button" class="pj-tag" id="ask-tag" hidden title="Bỏ chọn mẫu"></button>
     <select name="secs" aria-label="Độ dài">{% for k, n in lengths.items() %}<option value="{{ k }}" {{ 'selected' if k == 45 }}>{{ n }}</option>{% endfor %}</select>
@@ -17,7 +18,7 @@
     <span class="ask-sp"></span>
     {% if not provs %}<a class="btn sm" href="/accounts#ai">Đăng nhập AI</a>{% endif %}
     <button class="btn sm ask-talk" type="submit" name="go" value="talk" {% if not provs %}disabled title="Chưa đăng nhập AI nào"{% endif %}>Nghĩ ý tưởng</button>
-    <button class="btn sm primary ask-go" type="submit" name="go" value="write" {% if not provs %}disabled title="Chưa đăng nhập AI nào"{% endif %}>Soạn kịch bản</button>
+    <button class="btn sm primary ask-go" type="submit" name="go" value="write" {% if not provs %}disabled title="Chưa đăng nhập AI nào"{% endif %} data-ai="{{ 1 if provs else 0 }}">Soạn kịch bản</button>
   </div>
 </form>
 {% include "_made_hyper_setup.html" %}
@@ -48,10 +49,29 @@
     way.value = b ? b.dataset.way : ''; tag.hidden = !b; t.placeholder = b ? b.dataset.ph : ph;
     if (b) tag.textContent = b.lastChild.textContent.trim() + ' ×';
     cards.forEach(x => x.setAttribute('aria-pressed', x === b));
+    last = '\0'; peek();
     t.focus();
   };
   cards.forEach(b => b.addEventListener('click', () => pick(way.value === b.dataset.way ? null : b)));
   tag.addEventListener('click', () => pick(null));
+  // app nhận ra đề toán (bộ giải Python) -> chip "Bài toán · …" + nút chính "Dựng lời giải"; bấm "Theo mô tả" để đổi lại
+  const box = document.getElementById('ask-kind'), go = f.querySelector('.ask-go');
+  let timer = 0, last = '';
+  const label = () => {
+    const math = !way.value && box.querySelector('input[value=math]')?.checked;
+    go.textContent = math ? 'Dựng lời giải' : 'Soạn kịch bản';
+    const noai = go.dataset.ai === '0';
+    go.disabled = noai && !math; go.title = noai && !math ? 'Chưa đăng nhập AI nào' : '';
+  };
+  const peek = () => {
+    const v = t.value.trim();
+    if (v === last) return;
+    last = v;
+    if (way.value || v.length < 3 || v.length > 200) { box.innerHTML = ''; label(); return; }
+    htmx.ajax('POST', '/made/start/peek', {target: box, swap: 'innerHTML', values: {text: v}}).then(label);
+  };
+  t.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(peek, 450); });
+  box.addEventListener('change', label);
   t.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && t.value.trim()) { e.preventDefault(); f.requestSubmit(f.querySelector('.ask-go')); }
   });

@@ -474,6 +474,7 @@ def main() -> None:
             own["app"].state.close_float = close_float
             own["app"].state.open_window = open_window
             own["app"].state.save_dialog = save_dialog
+            own["app"].state.folder_dialog = folder_dialog
             # cập nhật trực tiếp (updates.py): đã tải + kiểm tra xong bản mới -> app tự thoát, script áp bản mới rồi mở lại
             own["app"].state.quit_app = quit_now
         _frameless(window, url)
@@ -483,6 +484,14 @@ def main() -> None:
         kind = webview.FileDialog.SAVE if hasattr(webview, "FileDialog") else webview.SAVE_DIALOG
         got = window.create_file_dialog(kind, directory=directory or "", save_filename=filename,
                                         file_types=tuple(types) + ("Mọi file (*.*)",))
+        if not got:
+            return None
+        return got[0] if isinstance(got, (list, tuple)) else str(got)
+
+    def folder_dialog(directory: str = "") -> str | None:
+        """Hộp chọn thư mục của Windows (Create › lô bài toán: Lưu N video đã xong…). None = bấm Huỷ."""
+        kind = webview.FileDialog.FOLDER if hasattr(webview, "FileDialog") else webview.FOLDER_DIALOG
+        got = window.create_file_dialog(kind, directory=directory or "")
         if not got:
             return None
         return got[0] if isinstance(got, (list, tuple)) else str(got)
