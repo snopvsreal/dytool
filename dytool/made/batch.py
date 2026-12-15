@@ -33,7 +33,7 @@ class Batches:
         kname = formats.FORMATS[fmt]["kinds"].get(kind, "") if kind else ""
         name = f"{count} bài {formats.FORMATS[fmt]['name'].lower()}" + (f" · {kname.lower()}" if kname else "")
         self._write(bid, id=bid, created=time.time(), format="batch", status="done", name=name, fmt=fmt, kind=kind,
-                    level=level if level in puzzles.LEVELS else "", trap=trap, style=style, rows=[])
+                    level=level if level in puzzles.LEVELS else "", trap=trap, style=style, rows=[], brand=self.brands.snap())
         self._batch_add_rows(bid, count)
         return bid
 
@@ -45,7 +45,7 @@ class Batches:
 
     def _batch_kids(self, bid: str, n: int, m: dict) -> list[str]:
         ids = self.enqueue(n, m.get("kind") or "", m.get("level") or "", m.get("fmt") or "seq", trap=m.get("trap") or "",
-                           style=m.get("style") or "")
+                           style=m.get("style") or "", brand=self.brand_of(m))
         for k in ids:
             self._write(k, batch=bid)
         return ids

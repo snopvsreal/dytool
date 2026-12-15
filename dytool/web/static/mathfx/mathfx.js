@@ -788,6 +788,8 @@
     version: "0.1.0",
     COLORS: COLORS,
     create: function (host, scene, opts) {
+      // màu nhấn theo bộ nhận diện (made/brands.py); không có = vàng mặc định
+      COLORS.accent = /^#[0-9a-f]{6}$/i.test(scene.accent || "") ? scene.accent : "#FFD54A";
       // chữ của cảnh (đề ghim, nhãn, dấu SAI): nạp đúng các ký tự đó TRƯỚC khi dựng — font tiếng Việt tách theo
       // unicode-range chỉ tải khi gặp chữ có dấu; chưa tải xong mà chụp thì khung đầu khác khung sau (đã gặp).
       var txt = [(scene.pin || {}).prompt || ""];

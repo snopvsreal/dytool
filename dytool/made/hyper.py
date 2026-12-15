@@ -413,6 +413,7 @@ def assemble(proj: Path, parts: dict, tm: dict, opts: dict | None = None) -> Non
             shutil.copyfile(GSAP_FILE, proj / "assets" / "gsap.min.js")
         gsap = "assets/gsap.min.js"
     esc = lambda s: _html.escape(str(s), quote=True)        # noqa: E731
+    acc = o.get("accent") if re.fullmatch(r"#[0-9A-Fa-f]{6}", str(o.get("accent") or "")) else "#FFD54A"   # bộ nhận diện (brands.py)
     secs = "\n".join(f'<section id="{s["id"]}" class="scene clip" data-start="{s["at"]}" data-duration="{round(s["end"] - s["at"], 2)}" '
                      f'data-track-index="1">\n{parts["scenes"].get(s["id"], "")}\n</section>' for s in tm["scenes"])
     subs = "" if o.get("subs") is False else "\n".join(
@@ -427,7 +428,7 @@ def assemble(proj: Path, parts: dict, tm: dict, opts: dict | None = None) -> Non
 <style>
 {"".join(face)}
 html,body{{margin:0}}
-#root{{position:relative;width:1080px;height:1920px;overflow:hidden;font-family:"Be Vietnam Pro";background:#14171c;color:#fff}}
+#root{{--dy-accent:{acc};position:relative;width:1080px;height:1920px;overflow:hidden;font-family:"Be Vietnam Pro";background:#14171c;color:#fff}}
 #root *{{box-sizing:border-box}}
 #bg,.scene{{position:absolute;inset:0}} #bg{{z-index:0}} .scene{{z-index:2}}
 .dy-sub{{position:absolute;z-index:40;left:80px;width:920px;top:1330px;text-align:center}}
@@ -465,6 +466,8 @@ window.__timelines["main"] = tl;
 # ---------------------------------------------------------------- AI dựng hình
 
 RULES = """KHUNG DỰNG (bắt buộc)
+- Màu nhấn của kênh là biến CSS var(--dy-accent): dùng nó (không viết mã màu) cho 1–2 thứ quan trọng nhất mỗi cảnh (chữ khoá,
+  mũi tên chính, đáp án) để đổi màu kênh không phải vẽ lại.
 - Khung 1080×1920. dytool đã có sẵn: #root, #bg (nền suốt video), mỗi cảnh 1 thẻ <section id="s1" class="scene"> phủ kín khung (tự hiện /
   tự ẩn đúng giờ), giọng đọc, phụ đề ở y 1320–1440. Bạn KHÔNG viết các thứ đó, không viết <html>, <script>, <style>, <audio>.
 - Mọi chữ và hình quan trọng nằm trong x 90–890, y 290–1230 (ngoài vùng đó bị nút TikTok hoặc phụ đề che). Nền, hoạ tiết được tràn ra.
@@ -741,7 +744,7 @@ def build(sc: dict, d: Path, cfg: dict, opts: dict, want: str = "", on_note=None
         parts = ask()
     else:
         parts = old["parts"]
-    o = {"title": sc["title"], "watermark": opts.get("watermark"), "subs": opts.get("subs", True)}
+    o = {"title": sc["title"], "watermark": opts.get("watermark"), "subs": opts.get("subs", True), "accent": opts.get("accent")}
     mids = [round(s["at"] + (s["end"] - s["at"]) * 0.7, 2) for s in tm["scenes"]]
 
     def look_at(pt):

@@ -56,7 +56,8 @@ def register(app, render, studio, base, providers, to) -> None:
              "pv": pv, "mp4": mp4, "ex": ex, "exporting": exporting,
              "has_thumbs": (studio.dir(vid) / "thumbs").is_dir(), "looks": hyper.LOOKS, "syl": hyper.SYL,
              "provs": providers() if hy else [], "active": ai.active() or "",
-             "bname": (studio.meta(m["batch"]) or {}).get("name", "") if m.get("batch") else ""}
+             "bname": (studio.meta(m["batch"]) or {}).get("name", "") if m.get("batch") else "",
+             "brands": studio.brands.all(), "brand": studio.brand_of(m)}
         h = lambda *a: hashlib.md5(json.dumps(a, ensure_ascii=False, default=str).encode()).hexdigest()[:10]      # noqa: E731
         d["sig"] = {"msgs": h(chat, d["busy"]), "mid": h(m.get("rev"), d["busy"], bool(sc), st == "writing", m.get("ver"), m.get("answer")),
                     "menu": h(m.get("ver"), m.get("vers"), d["busy"], d["dirty"], video, st == "running", mp4, exporting),
@@ -138,6 +139,7 @@ def register(app, render, studio, base, providers, to) -> None:
         side = h(k, (km or {}).get("status"), (km or {}).get("size"), (km or {}).get("caption"), (km or {}).get("error"), stage)
         busy = v["n"]["running"] + v["n"]["queued"] > 0
         return {"m": m, "v": v, "k": k, "km": km, "task": task, "stage": stage, "side_sig": side, "busy": busy,
+                "brands": studio.brands.all(), "brand": studio.brand_of(m),
                 "n_done": v["n"]["done"], "now": time.time()}
 
     def bparts(request: Request, bid: str, k: str = "", note: str = "", err: str = "") -> HTMLResponse:
@@ -156,6 +158,18 @@ def register(app, render, studio, base, providers, to) -> None:
         except MadeError as e:
             return PlainTextResponse(str(e), 400)
         return bparts(request, bid, k, note)
+
+    @app.post("/made/p/{vid}/brand", response_class=HTMLResponse)
+    def pj_brand(request: Request, vid: str, brand: str = Form("")):
+        box = {}
+        fn = lambda: box.update(n=studio.set_brand(vid, brand))      # noqa: E731
+        if (studio.meta(vid) or {}).get("format") == "batch":
+            r = bact(request, vid, fn)
+        else:
+            r = act(request, vid, fn)
+        if "n" in box:
+            r.headers["HX-Trigger"] = json.dumps({"dy-note": f"Đã đổi bộ nhận diện, dựng lại {box['n']} video" if box["n"] else "Đã đổi bộ nhận diện"})
+        return r
 
     @app.get("/made/b/{bid}/state", response_class=HTMLResponse)
     def bt_state(request: Request, bid: str):

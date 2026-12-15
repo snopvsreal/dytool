@@ -95,6 +95,7 @@ class Projects:
         vid = time.strftime("m%Y%m%d-%H%M%S-") + f"{random.randrange(4096):03x}"
         (self.root / vid).mkdir()
         self._write(vid, id=vid, created=time.time(), format="hyper", name=" ".join(topic.split())[:80], status="draft", rev=0,
+                    brand=self.brands.snap(),
                     ask={"topic": topic, "secs": secs if secs in hyper.LENGTHS else 45, "way": way if way in hyper.WAYS else "",
                          "look": look if look in hyper.LOOKS else "", "provider": provider})
         if mode == "talk":
@@ -358,11 +359,11 @@ class Projects:
         return {s["id"]: [round(s["at"] * k, 2), round(s["end"] * k, 2)] for s in est["scenes"]}
 
     def _make_hyper(self, vid: str, m: dict) -> None:
-        s, d, sc = self.settings(), self.dir(vid), self.hyper_script(vid)
+        s, d, sc = self.cfg_of(m), self.dir(vid), self.hyper_script(vid)
         if not sc:
             raise MadeError("Chưa có kịch bản")
         want, scene = m.get("want") or "", m.get("want_scene") or ""
-        info = hyper.build(sc, d, self.cfg, {"voice": s["voice"], "watermark": s["watermark"], "subs": s["subs"],
+        info = hyper.build(sc, d, self.cfg, {"voice": s["voice"], "watermark": s["watermark"], "subs": s["subs"], "accent": s["accent"],
                                              "provider": (m.get("ask") or {}).get("provider"), "fresh": m.get("fresh"), "scene": scene},
                            want=want, on_note=lambda t: self._log(t, "warn"))
         n = self._add_version(vid, m.get("want_note") or ("Vẽ lại từ đầu" if m.get("fresh") else ""), round(info["duration"], 1))

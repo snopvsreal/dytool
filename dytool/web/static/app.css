@@ -5528,3 +5528,21 @@ main.pj-main { max-width: none; padding: 0; }
 .bt-side video { cursor: default; }
 .bt .pj-blank .err { color: var(--err-text); padding: 12px; text-align: center; }
 .ask-kind { display: flex; gap: 8px; flex-wrap: wrap; padding: 6px 2px 10px; }
+
+/* ---- Bộ nhận diện (made_settings.html, đợt 3) ---- */
+.fit-fill-row.br { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 0; }
+.br-list { display: flex; flex-direction: column; border-right: 1px solid var(--line); padding: 4px 12px 0 0; overflow: auto; }
+.br-list a { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 10px; color: var(--t1); text-decoration: none; flex-wrap: wrap; }
+.br-list a:hover { background: var(--weak); } .br-list a.on { background: var(--primary-tint); font-weight: 600; }
+.br-list small { flex-basis: 100%; padding-left: 22px; color: var(--t3); font-weight: 400; margin-top: -4px; }
+.br-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.br .fit-fill { padding-left: 32px; } .br .mk-set + .mk-set { margin-top: 24px; }
+.br-acc { display: flex; gap: 8px; flex-wrap: wrap; }
+.br-acc label { margin: 0; cursor: pointer; } .br-acc input { position: absolute; opacity: 0; pointer-events: none; }
+.br-acc i { display: block; width: 28px; height: 28px; border-radius: 50%; border: 2px solid transparent; box-shadow: inset 0 0 0 2px var(--bg, #fff); }
+.br-acc input:checked + i { border-color: var(--t1); } .br-acc input:focus-visible + i { outline: 2px solid var(--primary); outline-offset: 2px; }
+.br-go { display: flex; gap: 8px; margin-top: 16px; }
+.pj-brand { display: flex; flex-direction: column; gap: 6px; margin-top: 20px; }
+.pj-brand > label { font-size: 12.5px; color: var(--t2); margin: 0; } .pj-brand > div { display: flex; gap: 8px; } .pj-brand select { flex: 1; min-width: 0; }
+.pj-brand > a { font-size: 13px; }
+.bt-brand { margin: 0 0 0 auto; } .bt-brand + .pj-bar-r { margin-left: 12px; } .bt-brand select { height: 30px; font-size: 13px; }

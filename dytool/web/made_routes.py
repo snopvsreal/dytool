@@ -102,7 +102,8 @@ def register(app, store, render, studio, save_as) -> None:
         if v:
             return RedirectResponse(f"/made/p/{v}", 303)
         return render(request, "made_home.html", **base(), math=F, topic=q[:2000], looks=hyper.LOOKS, lengths=hyper.LENGTHS,
-                      provs=providers(), hf=hyper.status(), n_ideas=len(studio.ideas.all()))
+                      provs=providers(), hf=hyper.status(), n_ideas=len(studio.ideas.all()),
+                      brand_list=studio.brands.all(), brand_default=studio.brands.default_id())
 
     @app.get("/made/recent", response_class=HTMLResponse)
     def made_recent(request: Request):
@@ -156,8 +157,10 @@ def register(app, store, render, studio, save_as) -> None:
                       view="chat" if chat else "saved")
 
     @app.get("/made/settings", response_class=HTMLResponse)
-    def made_settings_page(request: Request):
-        return render(request, "made_settings.html", **base(), s=studio.settings(), profiles=profiles())
+    def made_settings_page(request: Request, b: str = ""):
+        from ..made import brands
+        return render(request, "made_settings.html", **base(), s=studio.settings(), profiles=profiles(), brands=studio.brands.all(),
+                      cur=studio.brands.get(b), default=studio.brands.default_id(), accents=brands.ACCENTS)
 
     # ---------------------------------------------------------------- ảnh mẫu từng dạng (Tạo video, Dạng bài)
 
@@ -349,11 +352,47 @@ def register(app, store, render, studio, save_as) -> None:
         s = studio.settings()
         upd = {}
         for k, dv in s.items():
+            if k in ("voice", "watermark", "outro_text", "tags"):     # nay thuộc bộ nhận diện
+                continue
             if isinstance(dv, bool):
                 upd[k] = form.get(k) in ("1", "on", "true")
             elif k in form:
                 upd[k] = form.get(k)
         studio.save_settings(**upd)
+        return Response(status_code=204)
+
+    # ---------------------------------------------------------------- bộ nhận diện (made/brands.py)
+
+    @app.post("/made/brands/add")
+    def brand_add(copy: str = Form("")):
+        try:
+            b = studio.brands.add(copy)
+        except ValueError as e:
+            return PlainTextResponse(str(e), 400)
+        return to(f"/made/settings?b={b['id']}", "Đã thêm bộ nhận diện")
+
+    @app.post("/made/brands/default")
+    def brand_default(request: Request, b: str = Form("")):
+        studio.brands.set_default(b)
+        if request.headers.get("HX-Current-URL", "").split("?")[0].endswith("/made/settings"):
+            return to(f"/made/settings?b={b}", "Video mới sẽ dùng bộ này")
+        return Response(status_code=204, headers={"HX-Trigger": json.dumps({"dy-note": "Video mới sẽ dùng bộ " + studio.brands.get(b)["name"]})})
+
+    @app.post("/made/brands/{bid}/delete")
+    def brand_delete(bid: str):
+        try:
+            studio.brands.remove(bid)
+        except ValueError as e:
+            return PlainTextResponse(str(e), 400)
+        return to("/made/settings", "Đã xoá bộ nhận diện")
+
+    @app.post("/made/brands/{bid}")
+    async def brand_save(bid: str, request: Request):
+        form = await request.form()
+        try:
+            studio.brands.save(bid, **{k: str(v) for k, v in form.items()})
+        except KeyError:
+            return PlainTextResponse("Không thấy bộ nhận diện này", 404)
         return Response(status_code=204)
 
     # ---------------------------------------------------------------- thử biến hình công thức (P1.1)

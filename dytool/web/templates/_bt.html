@@ -5,6 +5,12 @@
 <section id="bt-table" class="bt-mid" {% if b.busy %}hx-get="/made/b/{{ m.id }}/state" hx-trigger="every 3s[!document.hidden]" hx-swap="outerHTML" data-busy{% endif %}
          {% if oob %}hx-swap-oob="true"{% endif %}>
   <div class="pj-bar"><b>Các bài <span class="num">{{ v.total }}</span></b>
+    <form class="bt-brand" hx-post="/made/p/{{ m.id }}/brand" hx-trigger="change" hx-target="#bt-table" hx-swap="outerHTML"
+          hx-confirm="Đổi bộ nhận diện cho cả lô? {{ v.n.done + v.n.error }} bài đã dựng sẽ dựng lại, mỗi bài vài phút." data-confirm-ok="Đổi và dựng lại">
+      <label class="sr-only" for="bt-brand-s">Bộ nhận diện</label>
+      <select id="bt-brand-s" name="brand" {% if v.n.running %}disabled title="Đang dựng 1 bài, chờ xong rồi đổi"{% else %}title="Bộ nhận diện"{% endif %}>{% for x in b.brands %}<option value="{{ x.id }}" {{ 'selected' if x.id == b.brand.id }}>{{ x.name }}</option>{% endfor %}
+        {% if not b.brand.id %}<option value="" selected>Cài đặt cũ</option>{% endif %}</select>
+    </form>
     <span class="pj-bar-r num">{{ v.n.done }}/{{ v.total }} xong{% if v.n.error %} · <span class="err">{{ v.n.error }} lỗi</span>{% endif %}</span></div>
   <div class="pj-scroll" data-keep-scroll="bt-table">
     <table class="bt-t">

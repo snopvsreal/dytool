@@ -1,3 +1,14 @@
+{% macro brand_pick(c, go) %}
+{# Bộ nhận diện của dự án (bản sao lúc tạo): chọn bộ khác + áp dụng (dựng lại cho khớp) #}
+<form class="pj-brand" hx-post="/made/p/{{ c.m.id }}/brand" hx-target="#pj-act" hx-swap="outerHTML">
+  <label for="pj-brand-s">Bộ nhận diện</label>
+  <div><select id="pj-brand-s" name="brand" {{ 'disabled' if c.busy }}>{% for b in c.brands %}<option value="{{ b.id }}" {{ 'selected' if b.id == c.brand.id }}>{{ b.name }}</option>{% endfor %}
+    {% if not c.brand.id %}<option value="" selected>Cài đặt cũ</option>{% endif %}</select>
+  <button type="submit" class="btn sm" {% if c.busy %}disabled title="Đang làm việc trước"{% endif %}>{{ go }}</button></div>
+  <a href="/made/settings{{ ('?b=' ~ c.brand.id) if c.brand.id }}">Sửa bộ nhận diện</a>
+</form>
+{% endmacro %}
+
 {# Các mảnh của màn dự án (project_routes.py). Trang vẽ lần đầu và lượt cập nhật dùng CHUNG macro này; oob = thay mảnh tại chỗ #}
 
 {% macro msgs(c, oob=False) %}
@@ -44,6 +55,7 @@
       {% if m.code %}<dt>Mã đề</dt><dd class="num">{{ m.code }}</dd>{% endif %}
       {% if m.voice %}<dt>Giọng</dt><dd>{{ m.voice }}</dd>{% endif %}
     </dl>
+    {{ brand_pick(c, 'Áp dụng và dựng lại') }}
     {% if m.format == 'algebra' and (m.code or m.summary) %}<a class="btn" href="/made/algebra?{{ ('code=' ~ m.code|urlencode) if m.code else ('q=' ~ m.summary|urlencode) }}">Sửa đề này</a>{% endif %}
   </div>
 {% elif not sc %}
@@ -84,7 +96,7 @@
     <label>Phong cách hình<select data-k="look" {{ 'disabled' if c.busy }}>{% for k, n in c.looks.items() %}<option value="{{ k }}" {{ 'selected' if k == (sc.look or '') }}>{{ n }}</option>{% endfor %}</select></label>
     {% if c.provs %}<label>AI<select name="provider" hx-post="/made/p/{{ m.id }}/provider" hx-trigger="change" hx-target="#pj-act" hx-swap="outerHTML">
       {% for p in c.provs %}<option value="{{ p.key }}" {{ 'selected' if p.key == ((m.ask or {}).provider or c.active) }}>{{ p.name }}</option>{% endfor %}</select></label>{% endif %}
-    <a href="/made/settings">Giọng đọc, chữ in mờ, phụ đề</a>
+    {{ brand_pick(c, 'Áp dụng và dựng lại' if c.video else 'Áp dụng') }}
   </div>
 {% endif %}
 </section>

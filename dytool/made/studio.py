@@ -15,7 +15,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import chat, formats, hyper, ideas, puzzles, render, script
+from . import brands, chat, formats, hyper, ideas, puzzles, render, script
 from .batch import Batches
 from .project import MadeError, Projects
 
@@ -54,6 +54,7 @@ class Studio(Projects, Batches):
         self.current = ""
         self.ideas = ideas.Ideas(self.root)
         self.chats = chat.Chats(self.root, self.ideas)
+        self.brands = brands.Brands(self.root, self.settings())
         self._recover()
         if any(m.get("status") == "queued" for m in self.items()):      # còn việc chờ từ lần mở trước (vd. lô bài toán dở)
             self.kick()
@@ -83,6 +84,15 @@ class Studio(Projects, Batches):
             s[k] = v
         (self.root / "settings.json").write_text(json.dumps(s, ensure_ascii=False, indent=1), "utf-8")
         return s
+
+    def brand_of(self, m: dict) -> dict:
+        """Bộ nhận diện của dự án: bản sao lúc tạo; dự án tạo trước khi có bộ nhận diện = cấu hình cũ (legacy)."""
+        return m.get("brand") or self.brands.legacy()
+
+    def cfg_of(self, m: dict) -> dict:
+        """Cài đặt kỹ thuật chung + bộ nhận diện của dự án (giọng, chữ in mờ, câu kết, hashtag, màu nhấn)."""
+        b = self.brand_of(m)
+        return {**self.settings(), **{k: b.get(k, "") for k in ("voice", "watermark", "outro_text", "tags", "accent")}}
 
     def dir(self, vid: str) -> Path:
         if not ID_RE.match(vid or ""):
@@ -135,7 +145,7 @@ class Studio(Projects, Batches):
     # ---------------------------------------------------------------- thao tác
 
     def enqueue(self, count: int = 1, kind: str = "", level: str = "", fmt: str = "seq", idea: dict | None = None,
-                trap: str = "", script_: dict | None = None, style: str = "") -> list[str]:
+                trap: str = "", script_: dict | None = None, style: str = "", brand: dict | None = None) -> list[str]:
         """Thêm video vào hàng chờ. idea = ý tưởng (ideas.py): lấy dạng / kiểu / độ khó / chủ đề / câu mở từ đó."""
         count = max(1, min(20, int(count or 1)))
         if idea:
@@ -157,7 +167,7 @@ class Studio(Projects, Batches):
                         kind=kind, level=level if level in puzzles.LEVELS else "",
                         idea=({k: idea.get(k) for k in ("id", "title", "hook", "theme")} if idea else None),
                         trap=trap if fmt == "algebra" else "", reviewed=script_ is not None,
-                        style=style if fmt == "algebra" and style in ("", "spot", "mix") else "")
+                        style=style if fmt == "algebra" and style in ("", "spot", "mix") else "", brand=brand or self.brands.snap())
             if script_ is not None:
                 (self.root / vid / "script.json").write_text(json.dumps(script_, ensure_ascii=False, indent=1),
                                                              "utf-8")
@@ -165,13 +175,45 @@ class Studio(Projects, Batches):
         self.kick()
         return ids
 
+    def set_brand(self, vid: str, bid: str) -> int:
+        """Đổi bộ nhận diện của dự án rồi dựng lại cho khớp. Lô: áp cho mọi bài, dựng lại bài đã xong / lỗi. -> số video dựng lại."""
+        m = self.meta(vid)
+        if not m:
+            raise MadeError("Không thấy dự án này")
+        b = self.brands.snap(bid)
+        if m.get("format") == "batch":
+            kids = [k for r in m.get("rows") or [] for k in r[-1:]]
+            if any((self.meta(k) or {}).get("status") == "running" for k in kids):
+                raise MadeError("Đang dựng 1 bài trong lô — chờ xong hoặc bấm Dừng")
+            self._write(vid, brand=b)
+            n = 0
+            for k in kids:
+                km = self.meta(k) or {}
+                self._write(k, brand=b)
+                if km.get("status") in ("done", "error"):
+                    self.redo(k)
+                    n += 1
+            return n
+        if m.get("format") == "hyper":
+            self._hyper(vid)
+            self._write(vid, brand=b)
+            if self.has_video(vid):
+                self.hyper_build(vid)
+                return 1
+            return 0
+        if m.get("status") in ("queued", "running"):
+            raise MadeError("Video này đang chờ / đang dựng")
+        self._write(vid, brand=b)
+        self.redo(vid)
+        return 1
+
     def redo(self, vid: str) -> None:
         m = self.meta(vid)
         if m and m.get("format") == "hyper":                 # vẽ lại từ đầu theo kịch bản đang có
             return self.hyper_build(vid, fresh=True)
         if not m or m.get("status") in ("queued", "running"):
             raise MadeError("Video này đang chờ / đang tạo")
-        keep = {k: m.get(k) for k in ("id", "created", "format", "kind", "level", "idea", "trap", "reviewed")}
+        keep = {k: m.get(k) for k in ("id", "created", "format", "kind", "level", "idea", "trap", "reviewed", "brand", "batch", "style")}
         d = self.dir(vid)
         for f in d.iterdir():
             if f.name == "script.json" and m.get("reviewed"):      # kịch bản đã duyệt: dựng lại đúng kịch bản đó
@@ -311,7 +353,8 @@ class Studio(Projects, Batches):
         from .. import dub, phrasing, progress
         from ..autoio import _ensure_server
         from ..vi_numbers import spoken
-        s = self.settings()
+        s = self.cfg_of(m)
+        brands.use_accent(s["accent"])
         d = self.dir(vid)
         progress.step("Sinh đề")
         seed = m.get("same") or random.randrange(1 << 30)
@@ -372,7 +415,7 @@ class Studio(Projects, Batches):
         from .. import progress
         from . import mathaudio, mathcheck, mathtok, mathvid
         from .algebra import linear, solve, topics
-        s = self.settings()
+        s = self.cfg_of(m)
         d = self.dir(vid)
         progress.step("Sinh đề")
         sf = d / "script.json"
@@ -403,6 +446,7 @@ class Studio(Projects, Batches):
             raise MadeError("Không biên dịch được cảnh: " + bad[0])
         if s["watermark"]:
             scene["watermark"] = s["watermark"]
+        scene["accent"] = s["accent"]
         sf.write_text(json.dumps(sc, ensure_ascii=False, indent=1), "utf-8")
         meta = sc.get("source_meta") or {}
         kind = meta.get("kind") or m.get("kind") or ""

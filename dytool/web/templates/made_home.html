@@ -15,6 +15,8 @@
     <select name="secs" aria-label="Độ dài">{% for k, n in lengths.items() %}<option value="{{ k }}" {{ 'selected' if k == 45 }}>{{ n }}</option>{% endfor %}</select>
     <select name="look" aria-label="Phong cách hình">{% for k, n in looks.items() %}<option value="{{ k }}">{{ n if k else 'Phong cách' }}</option>{% endfor %}</select>
     {% if provs|length > 1 %}<select name="provider" aria-label="AI">{% for p in provs %}<option value="{{ p.key }}" {{ 'selected' if p.active }}>{{ p.name }}</option>{% endfor %}</select>{% endif %}
+    <select name="brand" aria-label="Bộ nhận diện cho video mới" title="Bộ nhận diện cho video mới" hx-post="/made/brands/default" hx-trigger="change" hx-vals='js:{b: event.target.value}' hx-swap="none">
+      {% for b in brand_list %}<option value="{{ b.id }}" {{ 'selected' if b.id == brand_default }}>{{ b.name }}</option>{% endfor %}</select>
     <span class="ask-sp"></span>
     {% if not provs %}<a class="btn sm" href="/accounts#ai">Đăng nhập AI</a>{% endif %}
     <button class="btn sm ask-talk" type="submit" name="go" value="talk" {% if not provs %}disabled title="Chưa đăng nhập AI nào"{% endif %}>Nghĩ ý tưởng</button>
@@ -37,7 +39,7 @@
 
 <div class="mk-sec-h"><h2>Gần đây</h2>
   <span class="rec-l">{% if n_ideas %}<a href="/made/ideas">Ý tưởng đã lưu <span class="num">{{ n_ideas }}</span></a>{% endif %}
-  <a href="/made/settings">Cài đặt video</a> <a href="/made/library">Thư viện</a></span></div>
+  <a href="/made/settings">Bộ nhận diện</a> <a href="/made/library">Thư viện</a></span></div>
 {% include "_made_recent.html" %}
 <script>
 (() => {
