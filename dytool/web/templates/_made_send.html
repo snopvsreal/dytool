@@ -4,7 +4,7 @@
 {% if off or not chans %}
 <button type="button" class="btn {{ 'primary' if primary }} {{ 'sm' if sm }}" disabled title="{{ off or 'Chưa có kênh nào (Tài khoản › thêm Page / kênh TikTok)' }}">{{ label }}</button>
 {% else %}
-<details class="pj-more mk-send"><summary class="btn {{ 'primary' if primary }} {{ 'sm' if sm }}">{{ label }}</summary>
+<details class="pj-more mk-sendto"><summary class="btn {{ 'primary' if primary }} {{ 'sm' if sm }}">{{ label }}</summary>
   <div class="pj-pop" role="menu">
     {% for ch in chans %}
     <button type="button" role="menuitem" hx-post="{{ url }}" hx-vals='{"pid": {{ ch.id }}}' hx-target="{{ target }}" hx-swap="outerHTML"

@@ -1,0 +1,118 @@
+{# Quảng cáo quần áo (made/product.py): form duyệt sau khi AI đọc ảnh + khung mẫu. Dùng ở /made/product và tab Sản phẩm của màn dự án.
+   d = dữ liệu sản phẩm (product.clean), url = tiền tố ảnh, tpls = các mẫu, surface = AI tả bề mặt vải #}
+
+{% macro tpl_box(tpls, cur, scenes, bgs, off=False) %}
+<div class="pf-tpl" id="pf-tpl">
+  <input type="hidden" name="tpl_cur" value="{{ cur.name }}">
+  <div class="pf-tpls" role="radiogroup" aria-label="Mẫu">
+    {% if cur.id not in tpls|map(attribute='id')|list %}<label><input type="radio" name="tpl_id" value="" checked {{ 'disabled' if off }}><span>{{ cur.name }}</span><small>Đã xoá khỏi danh sách</small></label>{% endif %}
+    {% for t in tpls %}<label><input type="radio" name="tpl_id" value="{{ t.id }}" {{ 'checked' if t.id == cur.id }} {{ 'disabled' if off }}
+      data-tpl='{{ t|tojson|forceescape }}'><span>{{ t.name }}</span>{% if not t.builtin %}<small>Của bạn</small>{% endif %}</label>{% endfor %}
+  </div>
+  <div class="set-list">
+    <div class="set-row"><span class="lbl">Các cảnh</span><div class="pf-sc" id="pf-sc">
+      {% set order = cur.scenes + (scenes.keys()|reject('in', cur.scenes)|list) %}
+      {% for k in order %}<label class="check"><input type="checkbox" name="sc" value="{{ k }}" {{ 'checked' if k in cur.scenes }} {{ 'disabled' if off }}>{{ scenes[k] }}</label>{% endfor %}
+    </div></div>
+    <div class="set-row"><label for="pf-bg">Nền</label><select id="pf-bg" name="bg" {{ 'disabled' if off }}>{% for k, n in bgs.items() %}<option value="{{ k }}" {{ 'selected' if k == cur.bg }}>{{ n }}</option>{% endfor %}</select></div>
+    <div class="set-row"><label for="pf-np">Số chi tiết</label><select id="pf-np" name="npts" {{ 'disabled' if off }}>{% for n in range(1, 5) %}<option {{ 'selected' if n == cur.points }}>{{ n }}</option>{% endfor %}</select></div>
+    <div class="set-row"><span class="lbl">Phụ đề</span><label class="check"><input type="checkbox" name="subs" value="1" {{ 'checked' if cur.subs }} {{ 'disabled' if off }}>Hiện chữ theo lời đọc</label></div>
+    <div class="set-row"><span class="lbl">Lưu mẫu</span><div class="pf-save">
+      <input type="text" name="tpl_name" maxlength="40" placeholder="Tên mẫu mới" aria-label="Tên mẫu mới" {{ 'disabled' if off }}>
+      <button type="button" class="btn sm" hx-post="/made/product/tpl?act=new" hx-include="closest form" hx-target="#pf-tpl" hx-swap="outerHTML" {{ 'disabled' if off }}>Lưu thành mẫu mới</button>
+      <button type="button" class="btn sm" hx-post="/made/product/tpl?act=save" hx-include="closest form" hx-target="#pf-tpl" hx-swap="outerHTML"
+              {% if off or cur.builtin %}disabled title="{{ 'Mẫu có sẵn không sửa được — lưu thành mẫu mới' if cur.builtin else 'Đang làm việc trước' }}"{% endif %}>Lưu vào mẫu này</button>
+      <button type="button" class="btn sm" hx-post="/made/product/tpl?act=del" hx-include="closest form" hx-target="#pf-tpl" hx-swap="outerHTML" hx-confirm="Xoá mẫu {{ cur.name }}?" data-confirm-ok="Xoá mẫu"
+              {% if off or cur.builtin %}disabled title="{{ 'Mẫu có sẵn không xoá được' if cur.builtin else 'Đang làm việc trước' }}"{% endif %}>Xoá mẫu</button>
+    </div></div>
+  </div>
+</div>
+{% endmacro %}
+
+{% macro fields(d, url, surface='', off=False, caption=None) %}
+<input type="hidden" name="photos" value="{{ d.photos|tojson|forceescape }}">
+<input type="hidden" name="points" id="pf-points" value="{{ d.points|tojson|forceescape }}">
+<div class="pf" data-pf data-url="{{ url }}">
+  <div class="pf-pic">
+    <div class="pf-big"><span class="pf-frame" id="pf-big" title="Bấm lên ảnh để đặt điểm cho chi tiết đang chọn"><img id="pf-img" src="{{ url }}{{ d.photos[0].f if d.photos }}" alt="Ảnh sản phẩm"></span></div>
+    <div class="pf-thumbs">{% for p in d.photos %}<button type="button" data-pf-img="{{ loop.index0 }}" class="{{ 'on' if loop.first }}" aria-label="Ảnh {{ loop.index }}"><img src="{{ url }}{{ p.f }}" alt=""></button>{% endfor %}</div>
+  </div>
+  <div class="pf-pts">
+    <div class="pf-pts-h"><b>Chi tiết khoe trong video</b><button type="button" class="btn sm" data-pf-add {{ 'disabled' if off }}>Thêm chi tiết</button></div>
+    <ol id="pf-list"></ol>
+  </div>
+</div>
+<div class="set-list">
+  <div class="set-row"><label for="pf-name">Tên sản phẩm</label><input type="text" id="pf-name" name="name" maxlength="60" value="{{ d.name }}" required {{ 'readonly' if off }}></div>
+  <div class="set-row"><label for="pf-kind">Loại đồ</label><input type="text" id="pf-kind" name="kind" maxlength="40" value="{{ d.kind }}" placeholder="Áo sơ mi, váy, quần jean…" {{ 'readonly' if off }}></div>
+  <div class="set-row"><label for="pf-mat">Chất liệu</label><input type="text" id="pf-mat" name="material" maxlength="40" value="{{ d.material }}" placeholder="{{ ('AI thấy: ' ~ surface) if surface else 'Bạn xác nhận, vd. linen 100%' }}" {{ 'readonly' if off }}></div>
+  <div class="set-row"><label for="pf-col">Màu</label><input type="text" id="pf-col" name="colors" maxlength="140" value="{{ d.colors|join(', ') }}" placeholder="Trắng, be, xanh rêu" {{ 'readonly' if off }}></div>
+  <div class="set-row"><label for="pf-fit">Dáng</label><input type="text" id="pf-fit" name="fit" maxlength="60" value="{{ d.fit }}" placeholder="Rộng, dài qua hông" {{ 'readonly' if off }}></div>
+  <div class="set-row"><label for="pf-sz">Size</label><input type="text" id="pf-sz" name="sizes" maxlength="40" value="{{ d.sizes }}" placeholder="S M L XL" {{ 'readonly' if off }}></div>
+  <div class="set-row"><label for="pf-szn">Gợi ý size</label><input type="text" id="pf-szn" name="size_note" maxlength="120" value="{{ d.size_note }}" placeholder="1m50–1m70, 42–65 kg" {{ 'readonly' if off }}></div>
+  <div class="set-row"><label for="pf-hook">Câu mở</label><input type="text" id="pf-hook" name="hook" maxlength="100" value="{{ d.hook }}" {{ 'readonly' if off }}></div>
+  <div class="set-row"><label for="pf-mix">Gợi ý phối</label><input type="text" id="pf-mix" name="mix" maxlength="140" value="{{ d.mix }}" {{ 'readonly' if off }}></div>
+  <div class="set-row"><label for="pf-cta">Kêu gọi</label><input type="text" id="pf-cta" name="cta" maxlength="90" value="{{ d.cta }}" placeholder="Bấm vào giỏ hàng để chọn size nhé" {{ 'readonly' if off }}></div>
+  <div class="set-row"><label for="pf-price">Giá bán</label><div class="pf-money">
+    <input type="text" id="pf-price" name="price" maxlength="14" value="{{ d.price or '' }}" placeholder="259k" {{ 'readonly' if off }}>
+    <input type="text" name="old_price" maxlength="14" value="{{ d.old_price or '' }}" placeholder="Giá cũ (nếu giảm)" aria-label="Giá cũ" {{ 'readonly' if off }}>
+    <input type="text" name="until" maxlength="30" value="{{ d.until }}" placeholder="Ưu đãi đến…" aria-label="Hạn ưu đãi" {{ 'readonly' if off }}></div></div>
+  {% if caption is not none %}<div class="set-row"><label for="pf-cap">Caption</label><textarea id="pf-cap" name="caption" rows="3" maxlength="600">{{ caption }}</textarea></div>{% endif %}
+</div>
+<script>
+(() => {
+  if (window.__dyPf) { window.__dyPf(); return; }
+  // Điểm chi tiết: danh sách + chấm trên ảnh; bấm ảnh = đặt điểm cho chi tiết đang chọn. Trạng thái nằm ở input#pf-points
+  let act = 0, img = 0;
+  const $ = (id) => document.getElementById(id);
+  const get = () => { try { return JSON.parse($('pf-points').value || '[]'); } catch (e) { return []; } };
+  const put = (a) => { $('pf-points').value = JSON.stringify(a); $('pf-points').dispatchEvent(new Event('input', {bubbles: true})); };
+  const esc = (s) => String(s || '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  function draw() {
+    const box = document.querySelector('[data-pf]'); if (!box) return;
+    const pts = get(), ro = !!box.closest('form')?.querySelector('#pf-name[readonly]');
+    $('pf-img').src = box.dataset.url + JSON.parse(box.closest('form').querySelector('[name=photos]').value)[img].f;
+    box.querySelectorAll('[data-pf-img]').forEach((b) => b.classList.toggle('on', +b.dataset.pfImg === img));
+    $('pf-big').querySelectorAll('.pf-dot').forEach((x) => x.remove());
+    pts.forEach((p, i) => { if (p.img !== img) return;
+      const d = document.createElement('span'); d.className = 'pf-dot' + (i === act ? ' on' : ''); d.textContent = i + 1;
+      d.style.left = (p.x * 100) + '%'; d.style.top = (p.y * 100) + '%'; $('pf-big').appendChild(d); });
+    $('pf-list').innerHTML = pts.map((p, i) => `<li class="${i === act ? 'on' : ''}" data-pf-row="${i}"><button type="button" class="pf-n" data-pf-pick="${i}" aria-label="Chọn chi tiết ${i + 1}">${i + 1}</button>
+      <input type="text" data-k="label" data-i="${i}" maxlength="28" value="${esc(p.label)}" placeholder="Nhãn (vd. Cổ tàu)" aria-label="Nhãn chi tiết ${i + 1}" ${ro ? 'readonly' : ''}>
+      <input type="text" data-k="say" data-i="${i}" maxlength="140" value="${esc(p.say)}" placeholder="Câu đọc" aria-label="Câu đọc chi tiết ${i + 1}" ${ro ? 'readonly' : ''}>
+      <button type="button" class="btn sm pf-x" data-pf-del="${i}" aria-label="Bỏ chi tiết ${i + 1}" ${ro ? 'disabled' : ''}>×</button></li>`).join('');
+    const add = box.querySelector('[data-pf-add]'); if (add && !ro) { add.disabled = pts.length >= 4; add.title = pts.length >= 4 ? 'Tối đa 4 chi tiết' : ''; }
+  }
+  window.__dyPf = () => { act = 0; img = 0; const p = get(); if (p.length) img = p[0].img || 0; draw(); };
+  document.addEventListener('click', (e) => {
+    const t = e.target; if (!t.closest || !t.closest('[data-pf], .pf-pts')) return;
+    if (t.closest('[data-pf-img]')) { img = +t.closest('[data-pf-img]').dataset.pfImg; draw(); return; }
+    if (t.closest('[data-pf-pick]')) { act = +t.closest('[data-pf-pick]').dataset.pfPick; img = get()[act].img; draw(); return; }
+    if (t.closest('[data-pf-del]')) { const a = get(); a.splice(+t.closest('[data-pf-del]').dataset.pfDel, 1); act = 0; put(a); draw(); return; }
+    if (t.closest('[data-pf-add]')) { const a = get(); if (a.length >= 4) return; a.push({img, x: .5, y: .5, label: '', say: ''}); act = a.length - 1; put(a); draw();
+      document.querySelector(`[data-k=label][data-i="${act}"]`)?.focus(); return; }
+    const big = t.closest('#pf-big');
+    if (big && !document.querySelector('#pf-name[readonly]')) { const a = get(); if (!a.length) return;
+      const r = $('pf-img').getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+      if (x < 0 || x > 1 || y < 0 || y > 1) return;
+      a[act] = Object.assign(a[act], {img, x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000}); put(a); draw(); }
+  });
+  document.addEventListener('input', (e) => { const t = e.target; if (!t.dataset || t.dataset.i === undefined || !t.closest('#pf-list')) return;
+    const a = get(); if (!a[+t.dataset.i]) return; a[+t.dataset.i][t.dataset.k] = t.value; $('pf-points').value = JSON.stringify(a); });
+  document.addEventListener('focusin', (e) => { const r = e.target.closest && e.target.closest('[data-pf-row]'); if (!r || +r.dataset.pfRow === act) return;
+    act = +r.dataset.pfRow; img = get()[act].img; document.querySelectorAll('#pf-list li').forEach((li) => li.classList.toggle('on', +li.dataset.pfRow === act));
+    $('pf-img').src = document.querySelector('[data-pf]').dataset.url + JSON.parse(document.querySelector('[data-pf]').closest('form').querySelector('[name=photos]').value)[img].f;
+    $('pf-big').querySelectorAll('.pf-dot').forEach((x) => x.remove());
+    get().forEach((p, i) => { if (p.img !== img) return; const d = document.createElement('span'); d.className = 'pf-dot' + (i === act ? ' on' : ''); d.textContent = i + 1;
+      d.style.left = (p.x * 100) + '%'; d.style.top = (p.y * 100) + '%'; $('pf-big').appendChild(d); }); });
+  // chọn mẫu khác = đặt các ô kiểu theo mẫu đó
+  document.addEventListener('change', (e) => { const t = e.target; if (t.name !== 'tpl_id' || !t.dataset.tpl) return;
+    const tp = JSON.parse(t.dataset.tpl), f = t.closest('form'), box = $('pf-sc');
+    const rows = [...box.children]; rows.sort((a, b) => { const ia = tp.scenes.indexOf(a.querySelector('input').value), ib = tp.scenes.indexOf(b.querySelector('input').value);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); }).forEach((x) => box.appendChild(x));
+    f.querySelectorAll('[name=sc]').forEach((c) => { c.checked = tp.scenes.includes(c.value); });
+    f.bg.value = tp.bg; f.npts.value = tp.points; f.subs.checked = tp.subs; });
+  window.__dyPf();
+})();
+</script>
+{% endmacro %}

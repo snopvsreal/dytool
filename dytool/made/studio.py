@@ -55,6 +55,8 @@ class Studio(Projects, Batches):
         self.ideas = ideas.Ideas(self.root)
         self.chats = chat.Chats(self.root, self.ideas)
         self.brands = brands.Brands(self.root, self.settings())
+        from . import product
+        self.products = product.Templates(self.root)              # mẫu quảng cáo quần áo (product.py)
         self._recover()
         self._batch_repair()
         if any(m.get("status") == "queued" for m in self.items()):      # còn việc chờ từ lần mở trước (vd. lô bài toán dở)
@@ -282,7 +284,7 @@ class Studio(Projects, Batches):
                         continue
                     self._write(vid, status="running", error="", started=time.time())
                 progress.begin("made", "Tạo video tự tạo", "Video tự tạo", vid, "")
-                progress.plan((hyper.DATA_STAGES if (m.get("ask") or {}).get("data") else hyper.STAGES) if m.get("format") == "hyper" else STAGES)
+                progress.plan((hyper.PRODUCT_STAGES if (m.get("ask") or {}).get("product") else hyper.DATA_STAGES if (m.get("ask") or {}).get("data") else hyper.STAGES) if m.get("format") == "hyper" else STAGES)
                 self.current = vid
                 stop = False
                 try:

@@ -58,6 +58,30 @@
     {{ brand_pick(c, 'Áp dụng và dựng lại') }}
     {% if m.format == 'algebra' and (m.code or m.summary) %}<a class="btn" href="/made/algebra?{{ ('code=' ~ m.code|urlencode) if m.code else ('q=' ~ m.summary|urlencode) }}">Sửa đề này</a>{% endif %}
   </div>
+{% elif c.prod %}
+  {# quần áo (made/product.py): sửa sản phẩm / mẫu -> Python viết lại lời -> Dựng bản mới #}
+  {% import "_made_product_form.html" as PF %}
+  <div class="pj-bar" role="tablist">
+    <button type="button" role="tab" data-pj-tab="sc">Sản phẩm</button>
+    <button type="button" role="tab" data-pj-tab="facts">Lời đọc</button>
+    <button type="button" role="tab" data-pj-tab="set">Cài đặt</button>
+    <span class="pj-bar-r num" id="pj-est">{{ sc.scenes|length }} cảnh · {{ c.secs }} giây</span>
+  </div>
+  <div class="pj-scroll pj-dv" data-pj-panel="sc" data-keep-scroll="pj-mid">
+    <form id="pj-pf" hx-post="/made/p/{{ m.id }}/product" hx-target="#pj-act" hx-swap="outerHTML">
+      <input type="hidden" name="rev" value="{{ m.rev or 0 }}">
+      {{ PF.fields(c.prod, '/made/p/' ~ m.id ~ '/photo/', off=c.busy) }}
+      <h3 class="pfr-h">Mẫu</h3>
+      {{ PF.tpl_box(c.tpls, c.prod.tpl, c.scenes, c.bgs, off=c.busy) }}
+      <div class="pj-dv-go"><button type="submit" class="btn" {% if c.busy %}disabled title="Đang làm việc trước"{% endif %}>Lưu</button></div>
+    </form>
+  </div>
+  <div class="pj-scroll" data-pj-panel="facts" data-keep-scroll="pj-facts">
+    <ol class="pj-says">{% for x in sc.scenes %}<li><span class="num">{{ loop.index }}</span><p>{{ x.say }}</p></li>{% endfor %}</ol>
+  </div>
+  <div class="pj-scroll pj-set" data-pj-panel="set">
+    {{ brand_pick(c, 'Áp dụng và dựng lại' if c.video else 'Áp dụng') }}
+  </div>
 {% elif c.dv %}
   {# mẫu số liệu (made/datavid.py): sửa bảng -> Python viết lại lời -> Dựng bản mới. Tab dùng chung tên sc / facts / set với kịch bản #}
   {% import "_made_data_form.html" as DF %}
@@ -183,7 +207,7 @@
     {% if c.task %}<span class="num" data-tick="{{ c.task.elapsed|int }}"></span>
     <button type="button" class="btn sm" hx-post="/worker/cancel" hx-swap="none" {{ 'disabled' if c.task.stopping }}>Dừng</button>{% endif %}
   {% elif m.status == 'error' and not c.hy %}<span class="err">{{ m.error }}</span>
-  {% elif c.dirty and not c.busy %}<i class="pj-dot" aria-hidden="true"></i><span>{{ 'Số liệu' if c.dv else 'Kịch bản' }} đã đổi so với bản đang xem</span>
+  {% elif c.dirty and not c.busy %}<i class="pj-dot" aria-hidden="true"></i><span>{{ 'Số liệu' if c.dv else 'Sản phẩm' if c.prod else 'Kịch bản' }} đã đổi so với bản đang xem</span>
   {% elif c.ex.state == 'done' and c.ex.n == m.ver and c.mp4 %}<span>Đã xuất MP4 bản {{ c.ex.n }}</span>
   {% elif c.ex.state == 'error' and c.ex.n == m.ver %}<span class="err">Chưa xuất được MP4: {{ c.ex.err }}</span>
   {% endif %}</div>

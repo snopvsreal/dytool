@@ -5,8 +5,8 @@
 {% block main_class %}fit pj-main{% endblock %}
 {% block body %}
 {# Màn dự án Create: trò chuyện | kịch bản | video (project_routes.py, made/project.py). data-live-hold: tự cập nhật riêng, không vẽ lại cả trang #}
-<div class="pj {{ 'no-chat' if not c.hy or c.dv }}" id="pj" data-id="{{ c.m.id }}" data-tab="sc" data-syl="{{ c.syl }}" data-live-hold>
-  {% if c.hy and not c.dv %}
+<div class="pj {{ 'no-chat' if not c.hy or c.dv or c.prod }}" id="pj" data-id="{{ c.m.id }}" data-tab="sc" data-syl="{{ c.syl }}" data-live-hold>
+  {% if c.hy and not c.dv and not c.prod %}
   <section class="pj-chat" aria-label="Trò chuyện">
     <div class="pj-scroll" id="pj-chat-scroll">{{ P.msgs(c) }}</div>
     <form class="pj-say" id="pj-say" hx-post="/made/p/{{ c.m.id }}/chat" hx-trigger="go" hx-target="#pj-act" hx-swap="outerHTML">

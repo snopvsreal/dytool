@@ -260,6 +260,12 @@ def clean_script(d: dict) -> dict:
     ("last" = số lớn nhất đã cấp): xoá rồi thêm cảnh không lấy nhầm hình của cảnh cũ."""
     txt = lambda v, n: " ".join(str(v or "").split())[:n]        # noqa: E731
     scenes = [{"id": str(x.get("id") or ""), "say": txt(x.get("say"), 400), "show": txt(x.get("show"), 600)} for x in (d.get("scenes") or []) if isinstance(x, dict)]
+    if isinstance(d.get("product"), dict):                   # mẫu quần áo (product.py): loại cảnh + chi tiết thứ mấy
+        for x, y in zip(scenes, [x for x in (d.get("scenes") or []) if isinstance(x, dict)]):
+            if y.get("kind") in ("hook", "detail", "mix", "colors", "sizes", "price", "cta"):
+                x["kind"] = y["kind"]
+            if isinstance(y.get("pt"), int) and 0 <= y["pt"] < 8:
+                x["pt"] = y["pt"]
     scenes = [x for x in scenes if x["say"]][:MAX_SCENES]
     last = max([int(d.get("last") or 0)] + [int(x["id"][1:]) for x in scenes if re.fullmatch(r"s\d{1,4}", x["id"])])
     seen: set = set()
@@ -275,6 +281,9 @@ def clean_script(d: dict) -> dict:
     if isinstance(d.get("data"), dict):                      # mẫu số liệu (datavid.py): hình do Python vẽ
         from . import datavid
         out["data"] = datavid.clean(d["data"])
+    if isinstance(d.get("product"), dict):
+        from . import product
+        out["product"] = product.clean(d["product"])
     return out
 
 
@@ -614,6 +623,7 @@ màu chìm vào nền. Cảnh nào đã ổn thì không đụng."""
 
 STAGES = [("Giọng đọc", ("giọng", "đọc câu")), ("AI vẽ hình", ("ai vẽ", "ai sửa")), ("Soi lỗi", ("soi", "ai xem lại")),
           ("Cover", ("cover",))]
+PRODUCT_STAGES = [("Giọng đọc", ("giọng", "đọc câu")), ("Dựng cảnh", ("sản phẩm",)), ("Soi lỗi", ("soi",)), ("Cover", ("cover",))]
 DATA_STAGES = [("Giọng đọc", ("giọng", "đọc câu")), ("Vẽ biểu đồ", ("biểu đồ",)), ("Soi lỗi", ("soi",)), ("Cover", ("cover",))]
 EXPORT_STAGES = [("Xuất MP4", ("xuất",))]
 
@@ -645,6 +655,9 @@ def script_key(sc: dict) -> str:
     rows = [sc.get("look") or "", [[x.get("id") or "", x["say"], x["show"]] for x in sc.get("scenes") or []]]
     if sc.get("data"):
         rows.append(sc["data"])
+    if sc.get("product"):
+        rows.append(sc["product"])
+        rows.append([x.get("kind") or "" for x in sc.get("scenes") or []])
     return hashlib.md5(json.dumps(rows, ensure_ascii=False).encode()).hexdigest()
 
 
@@ -729,7 +742,8 @@ def build(sc: dict, d: Path, cfg: dict, opts: dict, want: str = "", on_note=None
     one = opts.get("scene") if opts.get("scene") in ids else ""
     prov = opts.get("provider") or None
     est = plan_times(sc, [syllables(x["say"]) / 4.9 for x in sc["scenes"]])
-    dv = bool(sc.get("data"))                                 # mẫu số liệu: hình do datavid vẽ, không gọi AI
+    pv = bool(sc.get("product"))                              # mẫu quần áo: hình do product.py vẽ từ ảnh của shop
+    dv = bool(sc.get("data")) or pv                           # mẫu số liệu: hình do datavid vẽ, không gọi AI
     if dv:
         old, want = None, ""
     fresh = old is None and not dv
@@ -749,7 +763,14 @@ def build(sc: dict, d: Path, cfg: dict, opts: dict, want: str = "", on_note=None
     tm = plan_times(sc, durs)
     R.build_audio({"total": tm["total"], "say": [(s["say_at"], s["dur"]) for s in tm["scenes"]], "show": {}, "count": None, "think": 0},
                   files, proj / "assets" / "voice.wav", sfx=False)
-    if dv:
+    if pv:
+        from . import product
+        progress.step("Dựng cảnh sản phẩm")
+        product.copy_assets(sc, d, proj)
+        parts = product.parts(sc)
+        if sc["product"]["tpl"].get("subs") is False:
+            opts = dict(opts, subs=False)
+    elif dv:
         from . import datavid
         progress.step("Vẽ biểu đồ")
         parts = datavid.parts(sc)
@@ -807,7 +828,9 @@ def build(sc: dict, d: Path, cfg: dict, opts: dict, want: str = "", on_note=None
     progress.step("Làm cover")
     a = tm["scenes"][0]                                      # khung không phụ đề: giữa cảnh 1 = cover, 70 % mỗi cảnh = ảnh cảnh
     cov = round(a["at"] + (a["end"] - a["at"]) * 0.45, 2)
-    if dv:                                                   # biểu đồ: lúc đã hiện đủ số
+    if pv:                                                   # quần áo: cuối cảnh mở đầu (ảnh + tên đã hiện đủ)
+        cov = round(a["end"] - 0.3, 2)
+    elif dv:                                                 # biểu đồ: lúc đã hiện đủ số
         from . import datavid
         cov = round(tm["scenes"][datavid.cover_scene(sc)]["end"] - 0.25, 2)
     assemble(proj, parts, tm, dict(o, subs=False))

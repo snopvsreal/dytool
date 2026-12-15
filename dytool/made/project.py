@@ -137,6 +137,119 @@ class Projects:
             self._write(vid, ask={**m["ask"], "topic": sc["data"]["title"], "data": sc["data"]["kind"]})
             return self._put_script(vid, sc)
 
+    # ---------------------------------------------------------------- quảng cáo quần áo (product.py)
+
+    UP_RE = r"[0-9a-f]{16}"
+
+    def up_dir(self, tok: str) -> Path:
+        import re as _re
+        if not _re.fullmatch(self.UP_RE, tok or ""):
+            raise MadeError("Phiên tải ảnh không hợp lệ — tải ảnh lại")
+        return self.root / "_up" / tok
+
+    def product_upload(self, files: list[tuple[str, bytes]]) -> tuple[str, list[dict]]:
+        """Ảnh người dùng gửi -> thư mục tạm _up/<tok>/p1.jpg… (xoay đúng chiều, ≤ 1600px). -> (tok, photos)."""
+        import secrets
+        from . import product
+        if not files:
+            raise MadeError("Chưa chọn ảnh nào")
+        if len(files) > product.MAX_PHOTOS:
+            raise MadeError(f"Tối đa {product.MAX_PHOTOS} ảnh mỗi sản phẩm")
+        self._up_cleanup()
+        tok = secrets.token_hex(8)
+        d = self.up_dir(tok)
+        d.mkdir(parents=True)
+        photos = []
+        try:
+            for i, (name, data) in enumerate(files):
+                if len(data) > 40 * 1024 * 1024:
+                    raise MadeError(f"{name}: ảnh quá lớn (> 40 MB)")
+                raw = d / f"raw{i}"
+                raw.write_bytes(data)
+                try:
+                    w, h = product.prepare_photo(raw, d / f"p{i + 1}.jpg")
+                except ValueError as e:
+                    raise MadeError(str(e)) from e
+                finally:
+                    raw.unlink(missing_ok=True)
+                photos.append({"f": f"p{i + 1}.jpg", "w": w, "h": h})
+        except Exception:
+            shutil.rmtree(d, ignore_errors=True)
+            raise
+        return tok, photos
+
+    def _up_cleanup(self) -> None:
+        for x in (self.root / "_up").glob("*") if (self.root / "_up").is_dir() else []:
+            try:
+                if time.time() - x.stat().st_mtime > 86400:
+                    shutil.rmtree(x, ignore_errors=True)
+            except OSError:
+                pass
+
+    def product_analyze(self, tok: str, photos: list[dict], provider: str = "") -> dict:
+        """AI đọc ảnh (bản thu nhỏ 1024px) -> gợi ý điền form."""
+        from PIL import Image
+        from . import product
+        d = self.up_dir(tok)
+        small = []
+        for p in photos[:product.MAX_PHOTOS]:
+            src, dst = d / p["f"], d / ("ai-" + p["f"])
+            if not dst.is_file():
+                with Image.open(src) as im:
+                    im.thumbnail((1024, 1024))
+                    im.save(dst, quality=85)
+            small.append(dst)
+        try:
+            return product.analyze(small, provider or None)
+        except Exception as e:      # noqa: BLE001 — AIError / JSON hỏng: người dùng vẫn tự điền được
+            raise MadeError(f"AI chưa đọc được ảnh: {str(e)[:200]}") from e
+
+    def product_new(self, tok: str, d: dict, caption: str = "", brand: str = "") -> str:
+        """Tạo dự án từ ảnh đã tải + form đã duyệt, vào hàng chờ dựng. -> mã."""
+        from . import product
+        src = self.up_dir(tok)
+        d = product.clean(d)
+        if not d["photos"]:
+            raise MadeError("Chưa có ảnh sản phẩm")
+        b = self.brands.snap(brand) if brand else self.brands.snap()
+        with self._gate:                                     # bấm Dựng 2 lần: lần 2 thấy thư mục tạm đã chuyển đi
+            if not all((src / p["f"]).is_file() for p in d["photos"]):
+                raise MadeError("Ảnh đã hết hạn hoặc đã dùng — tải ảnh lại")
+            vid = time.strftime("m%Y%m%d-%H%M%S-") + f"{random.randrange(4096):03x}"
+            while (self.root / vid).exists():
+                vid = time.strftime("m%Y%m%d-%H%M%S-") + f"{random.randrange(4096):03x}"
+            (self.root / vid).mkdir()
+            src.rename(self.root / vid / "photos")              # chuyển nguyên thư mục (cùng ổ) — không còn ở _up
+        sc = product.script(d, b.get("outro_text") or "")
+        if caption.strip():
+            sc["caption"] = " ".join(caption.split())[:600]
+        self._write(vid, id=vid, created=time.time(), format="hyper", name=sc["title"][:80], status="draft", rev=0, brand=b,
+                    ask={"topic": sc["title"], "secs": 30, "way": "", "look": "", "provider": "", "product": d["tpl"]["id"] or "custom"})
+        self._put_script(vid, sc)
+        for f in (self.root / vid / "photos").glob("ai-*"):  # bản thu nhỏ gửi AI
+            f.unlink(missing_ok=True)
+        if hyper.installed():
+            self.hyper_build(vid)
+        return vid
+
+    def product_save(self, vid: str, d: dict, rev: int) -> dict:
+        """Sửa sản phẩm / mẫu ở màn dự án: viết lại lời đọc (chưa dựng). Ảnh giữ nguyên (đã chép trong dự án)."""
+        from . import product
+        with self._gate:
+            m, old = self._hyper(vid), self.hyper_script(vid)
+            if not old or not old.get("product"):
+                raise MadeError("Dự án này không phải mẫu quần áo")
+            if int(rev or 0) != int(m.get("rev") or 0):
+                raise MadeError("Dự án vừa đổi ở cửa sổ khác. Tải lại trang để sửa tiếp")
+            d = dict(d, photos=old["product"]["photos"])
+            outro = self.brand_of(m).get("outro_text") or ""
+            sc = product.script(d, outro)
+            auto = product.script(old["product"], outro)["caption"]
+            if m.get("caption") and m.get("caption") != auto:          # caption người dùng đã sửa tay: giữ
+                sc["caption"] = m["caption"]
+            self._write(vid, ask={**m["ask"], "topic": sc["title"], "product": sc["product"]["tpl"]["id"] or "custom"})
+            return self._put_script(vid, sc)
+
     def _hyper(self, vid: str, free: bool = True) -> dict:
         m = self.meta(vid)
         if not m or m.get("format") != "hyper":
@@ -221,6 +334,10 @@ class Projects:
             if int(body.get("rev") or 0) != int(m.get("rev") or 0):
                 raise MadeError("Kịch bản vừa đổi ở cửa sổ khác. Tải lại trang để sửa tiếp")
             new = {**old, **{k: body[k] for k in ("title", "look", "scenes") if k in body}}
+            if old.get("product") and isinstance(new.get("scenes"), list):     # quần áo: giữ loại cảnh theo mã (form chỉ gửi lời)
+                was = {x["id"]: x for x in old["scenes"]}
+                new["scenes"] = [dict(x, **{k: was[x.get("id")][k] for k in ("kind", "pt") if k in was.get(x.get("id"), {})})
+                                 for x in new["scenes"] if isinstance(x, dict)]
             if len(hyper.clean_script(new)["scenes"]) < 2:
                 raise MadeError("Kịch bản cần ít nhất 2 cảnh có lời đọc")
             return self._put_script(vid, new)

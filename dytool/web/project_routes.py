@@ -11,6 +11,7 @@ import re
 import time
 
 from fastapi import Form, Request
+from starlette.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 
 PARTS = ("msgs", "mid", "menu", "vid", "cap")
@@ -60,6 +61,8 @@ def register(app, render, studio, base, providers, to) -> None:
              "brands": studio.brands.all(), "brand": studio.brand_of(m)}
         from ..made import send as S
         d.update(chans=S.channels(studio.store), sent=S.history(studio, studio.store, vid, m) if m.get("format") != "batch" else [])
+        if (sc or {}).get("product"):                       # quần áo: form sản phẩm + mẫu
+            d.update(prod=sc["product"], **product_ctx())
         dv = (sc or {}).get("data")
         if dv:                                               # mẫu số liệu: bảng để sửa (Tab giữa tên và số, số kiểu Việt)
             from ..made import datavid
@@ -347,6 +350,127 @@ def register(app, render, studio, base, providers, to) -> None:
             e = p["errors"][0]
             return PlainTextResponse((f"Dòng {e['line']}: " if e["line"] else "") + e["msg"], 400)
         return act(request, vid, lambda: studio.data_save(vid, {**d, "rev": rev}), "Đã lưu số liệu — bấm Dựng bản mới")
+
+    # ---------------------------------------------------------------- quảng cáo quần áo (made/product.py)
+
+    def product_form(form) -> dict:
+        """Form duyệt -> dữ liệu sản phẩm (product.clean làm phần kiểm tra)."""
+        from ..made import product
+        g = lambda k: str(form.get(k) or "")             # noqa: E731
+        try:
+            photos, points = json.loads(g("photos") or "[]"), json.loads(g("points") or "[]")
+        except ValueError:
+            photos, points = [], []
+        known = {t["id"]: t for t in studio.products.all()}
+        base_t = known.get(g("tpl_id")) or {"id": "", "name": g("tpl_cur") or "Mẫu đã dùng", "bg": "blur", "points": 3}   # mẫu đã xoá: giữ bản chụp
+        tpl = {"id": base_t["id"], "name": base_t["name"], "scenes": form.getlist("sc"), "bg": g("bg") or base_t["bg"],
+               "points": g("npts") or base_t["points"], "subs": bool(form.get("subs"))}
+        return {"name": g("name"), "kind": g("kind"), "material": g("material"), "colors": [x for x in re.split(r"[,;/]", g("colors")) if x.strip()],
+                "fit": g("fit"), "sizes": g("sizes"), "size_note": g("size_note"), "hook": g("hook"), "mix": g("mix"), "cta": g("cta"),
+                "price": g("price"), "old_price": g("old_price"), "until": g("until"), "photos": photos, "points": points, "tpl": tpl}
+
+    def product_ctx() -> dict:
+        from ..made import product
+        return {"tpls": studio.products.all(), "scenes": product.SCENES, "bgs": product.BGS}
+
+    @app.get("/made/product", response_class=HTMLResponse)
+    def made_product(request: Request):
+        return render(request, "made_product.html", **base(), ai_ok=bool(ai.active()))
+
+    @app.post("/made/product/upload", response_class=HTMLResponse)
+    async def made_product_upload(request: Request):
+        """Ảnh -> thư mục tạm; ai=1: AI đọc ảnh điền sẵn form. -> bước duyệt."""
+        from ..made import product
+        if int(request.headers.get("content-length") or 0) > 8 * 40 * 1024 * 1024 + 65536:
+            return PlainTextResponse("Ảnh quá lớn — tối đa 8 ảnh, mỗi ảnh ≤ 40 MB", 400)
+        form = await request.form()
+        if not form.get("own"):
+            return PlainTextResponse("Tick xác nhận ảnh do shop chụp / có quyền dùng", 400)
+        files = [(x.filename or "anh", await x.read()) for x in form.getlist("files") if hasattr(x, "read")]
+        try:
+            tok, photos = await run_in_threadpool(studio.product_upload, files)
+        except MadeError as e:
+            return PlainTextResponse(str(e), 400)
+        d, err, surface, caption = {"photos": photos, "tpl": studio.products.all()[0]}, "", "", ""
+        if form.get("ai") == "1":
+            try:
+                a = await run_in_threadpool(studio.product_analyze, tok, photos)
+                d.update({k: a[k] for k in ("name", "kind", "colors", "fit", "points", "hook", "mix", "cta")})
+                surface, caption = a["surface"], a["caption"]
+            except MadeError as e:
+                err = str(e)
+        d = product.clean(d)
+        return render(request, "_made_product_review.html", tok=tok, d=d, ai_err=err, surface=surface, caption=caption,
+                      brand_list=studio.brands.all(), brand_default=studio.brands.default_id(), hf=hyper.status(), **product_ctx())
+
+    @app.get("/made/product/up/{tok}/{name}")
+    def made_product_photo(tok: str, name: str):
+        try:
+            f = studio.up_dir(tok) / name
+        except MadeError:
+            return PlainTextResponse("Không có ảnh này", 404)
+        if not re.fullmatch(r"p\d{1,2}\.jpg", name) or not f.is_file():
+            return PlainTextResponse("Không có ảnh này", 404)
+        return FileResponse(f, media_type="image/jpeg")
+
+    @app.get("/made/p/{vid}/photo/{name}")
+    def pj_photo(vid: str, name: str):
+        try:
+            f = studio.dir(vid) / "photos" / name
+        except MadeError:
+            return PlainTextResponse("Không có ảnh này", 404)
+        if not re.fullmatch(r"p\d{1,2}\.jpg", name) or not f.is_file():
+            return PlainTextResponse("Không có ảnh này", 404)
+        return FileResponse(f, media_type="image/jpeg")
+
+    @app.post("/made/product/create")
+    async def made_product_create(request: Request):
+        form = await request.form()
+        d = product_form(form)
+        if not d["name"].strip():
+            return PlainTextResponse("Gõ tên sản phẩm", 400)
+        try:
+            vid = await run_in_threadpool(studio.product_new, str(form.get("tok") or ""), d, str(form.get("caption") or ""), str(form.get("brand") or ""))
+        except MadeError as e:
+            return PlainTextResponse(str(e), 400)
+        return to(f"/made/p/{vid}")
+
+    @app.post("/made/product/tpl", response_class=HTMLResponse)
+    async def made_product_tpl(request: Request, act: str = ""):
+        """Lưu / xoá mẫu: trả lại khung mẫu (mẫu vừa lưu được chọn)."""
+        from ..made import product
+        form = await request.form()
+        d = product_form(form)
+        t, tid = d["tpl"], str(form.get("tpl_id") or "")
+        try:
+            if act == "new":
+                name = " ".join(str(form.get("tpl_name") or "").split())
+                if not name:
+                    return PlainTextResponse("Gõ tên mẫu mới", 400)
+                cur = studio.products.save(dict(t, name=name))
+            elif act == "save":
+                if studio.products.get(tid).get("builtin"):
+                    return PlainTextResponse("Mẫu có sẵn không sửa được — lưu thành mẫu mới", 400)
+                cur = studio.products.save(dict(t, name=studio.products.get(tid)["name"]), tid)
+            elif act == "del":
+                if studio.products.get(tid).get("builtin"):
+                    return PlainTextResponse("Mẫu có sẵn không xoá được", 400)
+                studio.products.remove(tid)
+                cur = studio.products.all()[0]
+            else:
+                return PlainTextResponse("Thao tác không hợp lệ", 400)
+        except ValueError as e:
+            return PlainTextResponse(str(e), 400)
+        cur = next(x for x in studio.products.all() if x["id"] == cur["id"])
+        return render(request, "_made_product_tpl.html", cur=cur, **product_ctx())
+
+    @app.post("/made/p/{vid}/product")
+    async def pj_product(request: Request, vid: str):
+        form = await request.form()
+        d = product_form(form)
+        if not d["name"].strip():
+            return PlainTextResponse("Gõ tên sản phẩm", 400)
+        return act(request, vid, lambda: studio.product_save(vid, d, int(form.get("rev") or 0)), "Đã lưu — bấm Dựng bản mới")
 
     @app.get("/made/p/{vid}", response_class=HTMLResponse)
     def pj_page(request: Request, vid: str, k: str = ""):

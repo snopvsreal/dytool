@@ -73,6 +73,12 @@ support.tiktok.com (khai báo quảng bá, nhạc thương mại, nội dung AI)
 3. **Mở gói**: clip mở hàng, chữ động theo từng bước, câu chốt.
 Sau đó mới tới 1 món 3 cách phối / Lookbook. Không làm thử đồ AI.
 
+## 7. Kết quả (2026-12-15)
+
+Người dùng chọn hướng khác đề xuất ở mục 6: dựng từ ẢNH sản phẩm gốc, AI tự đọc ảnh, có mẫu riêng dùng lại → đã làm mẫu
+**Quần áo** (`dytool/made/product.py`). Cảnh: mở đầu, chi tiết (phóng vào điểm), gợi ý phối, các màu, size, giá & ưu đãi, kêu gọi.
+Rủi ro trình chiếu ảnh của TikTok Shop vẫn còn — ghi ở trang Hướng dẫn; clip thật (Đo áo, Mở gói) để làm sau.
+
 ## Nguồn
 
 - TikTok — https://ads.tiktok.com/business/vi/blog/tiktok-short-video-best-practice
