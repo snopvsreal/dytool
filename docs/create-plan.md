@@ -35,3 +35,13 @@ Edit, từ đúng bộ file của bản đang xem (so khung MP4 với bản xem 
 lên (không tự bật hộp thoại), không xuất ngầm, AI xem lại khung hình chỉ ở lần dựng đầu. Codex soát mã 1 lượt, 8 chỗ đã sửa.
 Đo trên GTX 1050 Ti: đổi lời 1 cảnh -> xem được sau 56 giây (đợt 1: 6 phút 20); xuất MP4 video 27 s ~6 phút, phần lớn là bước
 "Checking effects" của HyperFrames.
+
+## Kết quả đợt 3 (2026-12-15)
+
+Bàn với Codex: làm A → B → C, để **mẫu số liệu** (Python dựng hẳn, không AI viết số; dán 2 cột Tên | Giá trị) và **file HTML** (chỉ
+nhận composition HyperFrames tự chứa, cách ly cả lúc xuất) sang đợt sau.
+- A. Lô bài toán: 1 dự án cha, bảng các bài, bấm dòng xem video; Đổi đề giữ đề cũ (dùng lại được), Dựng lại cùng đề, Bỏ bài, Thêm bài,
+  Lưu N video đã xong vào 1 thư mục. Thư viện chỉ hiện lô.
+- B. Ô bắt đầu nhận ra đề toán bằng bộ giải Python -> chip "Bài toán · …", nút Dựng lời giải; bấm Theo mô tả để đổi lại.
+- C. Bộ nhận diện thay Cài đặt video chung; dự án giữ bản sao bộ lúc tạo; đổi bộ = áp + dựng lại; màu nhấn cho cả 3 kiểu dựng.
+Codex soát mã 1 lượt, 9 chỗ đã sửa (thao tác lô từ 2 cửa sổ, đua luồng khi đổi bộ, app tắt giữa lúc thêm bài, lưu đè file…).
