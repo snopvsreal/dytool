@@ -19,7 +19,7 @@ ACCENT = "#FFD54A"
 ACCENTS = {"#FFD54A": "Vàng", "#FF8A3D": "Cam", "#FF5C7A": "Hồng", "#4FD1C5": "Ngọc", "#5AA9FF": "Xanh", "#A78BFA": "Tím",
            "#7BE3A0": "Lá"}
 MAX = 12
-_lock = threading.Lock()
+_lock = threading.RLock()            # tạo lần đầu + mọi lần ghi (2 yêu cầu cùng lúc không đè file tạm của nhau)
 
 
 def clean(b: dict) -> dict:
@@ -35,13 +35,21 @@ class Brands:
         self.f = Path(root) / "brands.json"
         self._seed = settings
 
-    def _load(self) -> dict:
+    def _read(self) -> dict | None:
         try:
             d = json.loads(self.f.read_text("utf-8-sig"))
-            if d.get("list"):
-                return d
+            return d if d.get("list") else None
         except (OSError, ValueError):
-            pass
+            return None
+
+    def _load(self) -> dict:
+        d = self._read()
+        if d:
+            return d
+        with _lock:
+            return self._read() or self._first()
+
+    def _first(self) -> dict:
         s = self._seed
         first = clean({"id": "b1", "name": "Mặc định", **{k: s.get(k, "") for k in FIELDS if k not in ("name", "accent")}})
         d = {"list": [first], "default": "b1", "legacy": {k: v for k, v in first.items() if k not in ("id", "name")}}
@@ -118,4 +126,4 @@ def use_accent(hex_: str) -> None:
     """Màu nhấn cho lần dựng toán Python sắp chạy (render.py / board.py đọc hằng số module; dựng 1 video / lần dưới khoá _busy)."""
     from . import board, render
     c = hex_ if re.fullmatch(r"#[0-9A-Fa-f]{6}", hex_ or "") else ACCENT
-    render.ACCENT = render.ORANGE = board.ACCENT = c
+    render.ACCENT = render.ORANGE = render.YELLOW = board.ACCENT = board.HL = board.YELLOW = c

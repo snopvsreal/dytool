@@ -44,11 +44,9 @@ class Batches:
         return m
 
     def _batch_kids(self, bid: str, n: int, m: dict) -> list[str]:
-        ids = self.enqueue(n, m.get("kind") or "", m.get("level") or "", m.get("fmt") or "seq", trap=m.get("trap") or "",
-                           style=m.get("style") or "", brand=self.brand_of(m))
-        for k in ids:
-            self._write(k, batch=bid)
-        return ids
+        """Video con ghi sẵn batch=bid ngay lúc tạo, CHƯA chạy (kick sau khi ghi rows — _batch_repair lo trường hợp app tắt giữa chừng)."""
+        return self.enqueue(n, m.get("kind") or "", m.get("level") or "", m.get("fmt") or "seq", trap=m.get("trap") or "",
+                            style=m.get("style") or "", brand=self.brand_of(m), batch=bid, start=False)
 
     def _batch_add_rows(self, bid: str, n: int) -> None:
         with self._gate:
@@ -58,21 +56,23 @@ class Batches:
                 raise MadeError(f"Một lô tối đa {MAX_ROWS} bài")
             ids = self._batch_kids(bid, n, m)
             self._write(bid, rows=(m.get("rows") or []) + [[k] for k in ids])
+        self.kick()
 
     def batch_add(self, bid: str, n: int = 1) -> None:
         self._batch_add_rows(bid, n)
 
-    def _row(self, m: dict, i: int) -> list[str]:
+    def _row(self, m: dict, i: int, cur: str = "") -> list[str]:
+        """Dòng i, đối chiếu mã đề đang dùng `cur` (trang gửi kèm): lô vừa đổi ở cửa sổ khác thì từ chối, không đụng nhầm bài."""
         rows = m.get("rows") or []
-        if not 0 <= i < len(rows):
-            raise MadeError("Không thấy bài này (lô vừa đổi ở cửa sổ khác?)")
+        if not 0 <= i < len(rows) or (cur and rows[i][-1] != cur):
+            raise MadeError("Lô vừa đổi ở cửa sổ khác — tải lại trang rồi thử lại")
         return rows[i]
 
-    def batch_swap(self, bid: str, i: int) -> str:
+    def batch_swap(self, bid: str, i: int, cur: str = "") -> str:
         """Đổi đề bài i: video con mới (đề khác), đề cũ giữ trong dòng."""
         with self._gate:
             m = self.batch(bid)
-            row = self._row(m, i)
+            row = self._row(m, i, cur)
             cur = self.meta(row[-1]) or {}
             if cur.get("status") in WORKING:
                 raise MadeError("Bài này đang chờ / đang dựng, xong rồi hãy đổi đề")
@@ -80,28 +80,32 @@ class Batches:
             rows = m["rows"]
             rows[i] = row + [k]
             self._write(bid, rows=rows)
-            return k
+        self.kick()
+        return k
 
-    def batch_pick(self, bid: str, i: int, kid: str) -> None:
-        """Dùng lại 1 đề cũ của dòng i (đưa lên cuối dòng)."""
+    def batch_pick(self, bid: str, i: int, kid: str, cur: str = "") -> None:
+        """Dùng lại 1 đề cũ của dòng i (đưa lên cuối dòng). Đề đang dùng còn chờ / đang dựng thì không (mất dấu việc đang chạy)."""
         with self._gate:
             m = self.batch(bid)
-            row = self._row(m, i)
+            row = self._row(m, i, cur)
             if kid not in row:
                 raise MadeError("Không thấy đề này")
+            if (self.meta(row[-1]) or {}).get("status") in WORKING:
+                raise MadeError("Đề mới của bài này đang chờ / đang dựng, xong rồi hãy đổi")
             rows = m["rows"]
             rows[i] = [x for x in row if x != kid] + [kid]
             self._write(bid, rows=rows)
 
-    def batch_retry(self, bid: str, i: int) -> None:
-        m = self.batch(bid)
-        self.redo(self._row(m, i)[-1])
+    def batch_retry(self, bid: str, i: int, cur: str = "") -> None:
+        with self._gate:
+            m = self.batch(bid)
+            self.redo(self._row(m, i, cur)[-1])
 
-    def batch_drop(self, bid: str, i: int) -> None:
+    def batch_drop(self, bid: str, i: int, cur: str = "") -> None:
         """Bỏ bài i khỏi lô (xoá cả các đề cũ của dòng)."""
         with self._gate:
             m = self.batch(bid)
-            row = self._row(m, i)
+            row = self._row(m, i, cur)
             if any((self.meta(k) or {}).get("status") == "running" for k in row):
                 raise MadeError("Bài này đang dựng — bấm Dừng trước")
             rows = m["rows"]
@@ -145,6 +149,22 @@ class Batches:
         cover = next((x["m"]["id"] for x in rows if x["m"].get("status") == "done"), "")
         cm = self.meta(cover) or {} if cover else {}
         return {"rows": rows, "n": n, "total": total, "status": status, "cover": cover, "cover_t": cm.get("size") or 0}
+
+    def _batch_repair(self) -> None:
+        """Mở app: video con có batch mà không nằm trong dòng nào (app tắt giữa lúc thêm bài) -> thêm thành dòng mới;
+        lô đã mất -> bỏ dấu batch (hiện như video thường)."""
+        items = self.items()
+        lots = {m["id"]: m for m in items if m.get("format") == "batch"}
+        for m in items:
+            bid = m.get("batch")
+            if not bid:
+                continue
+            lot = lots.get(bid)
+            if not lot:
+                self._write(m["id"], batch=None)
+            elif not any(m["id"] in r for r in lot.get("rows") or []):
+                lot["rows"] = (lot.get("rows") or []) + [[m["id"]]]
+                self._write(bid, rows=lot["rows"])
 
     def listing(self) -> list[dict]:
         """Thư viện / Gần đây: lô hiện 1 mục (kèm kids_done / kids_total / cover_of), video con ẩn."""

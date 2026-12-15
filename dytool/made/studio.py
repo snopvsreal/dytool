@@ -56,6 +56,7 @@ class Studio(Projects, Batches):
         self.chats = chat.Chats(self.root, self.ideas)
         self.brands = brands.Brands(self.root, self.settings())
         self._recover()
+        self._batch_repair()
         if any(m.get("status") == "queued" for m in self.items()):      # còn việc chờ từ lần mở trước (vd. lô bài toán dở)
             self.kick()
 
@@ -145,7 +146,8 @@ class Studio(Projects, Batches):
     # ---------------------------------------------------------------- thao tác
 
     def enqueue(self, count: int = 1, kind: str = "", level: str = "", fmt: str = "seq", idea: dict | None = None,
-                trap: str = "", script_: dict | None = None, style: str = "", brand: dict | None = None) -> list[str]:
+                trap: str = "", script_: dict | None = None, style: str = "", brand: dict | None = None, batch: str = "",
+                start: bool = True) -> list[str]:
         """Thêm video vào hàng chờ. idea = ý tưởng (ideas.py): lấy dạng / kiểu / độ khó / chủ đề / câu mở từ đó."""
         count = max(1, min(20, int(count or 1)))
         if idea:
@@ -167,16 +169,22 @@ class Studio(Projects, Batches):
                         kind=kind, level=level if level in puzzles.LEVELS else "",
                         idea=({k: idea.get(k) for k in ("id", "title", "hook", "theme")} if idea else None),
                         trap=trap if fmt == "algebra" else "", reviewed=script_ is not None,
-                        style=style if fmt == "algebra" and style in ("", "spot", "mix") else "", brand=brand or self.brands.snap())
+                        style=style if fmt == "algebra" and style in ("", "spot", "mix") else "", brand=brand or self.brands.snap(),
+                        **({"batch": batch} if batch else {}))
             if script_ is not None:
                 (self.root / vid / "script.json").write_text(json.dumps(script_, ensure_ascii=False, indent=1),
                                                              "utf-8")
             ids.append(vid)
-        self.kick()
+        if start:
+            self.kick()
         return ids
 
     def set_brand(self, vid: str, bid: str) -> int:
         """Đổi bộ nhận diện của dự án rồi dựng lại cho khớp. Lô: áp cho mọi bài, dựng lại bài đã xong / lỗi. -> số video dựng lại."""
+        with self._gate:
+            return self._set_brand(vid, bid)
+
+    def _set_brand(self, vid: str, bid: str) -> int:
         m = self.meta(vid)
         if not m:
             raise MadeError("Không thấy dự án này")
@@ -268,9 +276,11 @@ class Studio(Projects, Batches):
                     continue
                 return
             with self.worker._busy:
-                if (self.meta(vid) or {}).get("status") != "queued":     # bị xoá trong lúc chờ
-                    continue
-                self._write(vid, status="running", error="", started=time.time())
+                with self._gate:                       # cùng khoá với đổi bộ nhận diện / thao tác lô: nhận việc không chen giữa
+                    m = self.meta(vid) or {}
+                    if m.get("status") != "queued":     # bị xoá trong lúc chờ
+                        continue
+                    self._write(vid, status="running", error="", started=time.time())
                 progress.begin("made", "Tạo video tự tạo", "Video tự tạo", vid, "")
                 progress.plan(hyper.STAGES if m.get("format") == "hyper" else STAGES)
                 self.current = vid

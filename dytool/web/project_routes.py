@@ -115,7 +115,7 @@ def register(app, render, studio, base, providers, to) -> None:
                    go: str = Form("write"), kind: str = Form("")):
         """Ô nhập ở trang đầu: phương trình / biểu thức -> màn Giải toán; còn lại -> dự án mới."""
         t = text.strip()
-        if not way and go == "write" and kind != "desc" and (kind == "math" or as_math(t)):    # chip "Bài toán" dưới ô nhập
+        if not way and go == "write" and kind != "desc" and as_math(t):      # chip "Bài toán" dưới ô nhập (kiểm lại đúng chữ gửi lên)
             from urllib.parse import quote
             return to("/made/algebra?q=" + quote(t))
         try:
@@ -176,14 +176,15 @@ def register(app, render, studio, base, providers, to) -> None:
         return bparts(request, bid)
 
     @app.post("/made/b/{bid}/row/{i}/{what}", response_class=HTMLResponse)
-    def bt_row(request: Request, bid: str, i: int, what: str, kid: str = Form("")):
+    def bt_row(request: Request, bid: str, i: int, what: str, cur: str = Form(""), kid: str = Form("")):
+        """cur = mã đề đang dùng của dòng lúc trang vẽ (đối chiếu dưới khoá: lô vừa đổi ở cửa sổ khác thì từ chối)."""
         if what == "swap":
             box = {}
-            r = bact(request, bid, lambda: box.update(k=studio.batch_swap(bid, i)), "Đang sinh đề mới cho bài này")
+            r = bact(request, bid, lambda: box.update(k=studio.batch_swap(bid, i, cur)), "Đang sinh đề mới cho bài này")
             return bparts(request, bid, box["k"], "Đang sinh đề mới cho bài này") if box.get("k") else r
-        fns = {"retry": (lambda: studio.batch_retry(bid, i), "Dựng lại bài này, cùng đề"),
-               "pick": (lambda: studio.batch_pick(bid, i, kid), "Đã dùng lại đề cũ"),
-               "drop": (lambda: studio.batch_drop(bid, i), "Đã bỏ bài khỏi lô")}
+        fns = {"retry": (lambda: studio.batch_retry(bid, i, cur), "Dựng lại bài này, cùng đề"),
+               "pick": (lambda: studio.batch_pick(bid, i, kid, cur), "Đã dùng lại đề cũ"),
+               "drop": (lambda: studio.batch_drop(bid, i, cur), "Đã bỏ bài khỏi lô")}
         if what not in fns:
             return PlainTextResponse("Không có thao tác này", 404)
         return bact(request, bid, fns[what][0], fns[what][1], kid if what == "pick" else "")
@@ -213,11 +214,18 @@ def register(app, render, studio, base, providers, to) -> None:
             return PlainTextResponse(f"Không mở được hộp chọn thư mục: {e}", 400)
         if not dest:
             return Response(status_code=204)
-        out = Path(dest) / slug(d["m"].get("name") or "lo-bai-toan")
+        out = Path(dest) / f'{slug(d["m"].get("name") or "lo-bai-toan")}-{bid[-3:]}'      # mã lô: 2 lô cùng tên không chung thư mục
+
+        def free(p: Path) -> Path:                       # lưu lại lần 2: không ghi đè file đã có
+            n = 2
+            while p.exists():
+                p = p.with_name(f"{p.stem.split(' (')[0]} ({n}){p.suffix}")
+                n += 1
+            return p
         try:
             out.mkdir(parents=True, exist_ok=True)
             for i, f in files:
-                shutil.copy2(f, out / f"{i + 1:02d}.mp4")
+                shutil.copy2(f, free(out / f"{i + 1:02d}.mp4"))
         except OSError as e:
             return PlainTextResponse(f"Không lưu được vào {out}: {e}", 400)
         return PlainTextResponse(f"Đã lưu {len(files)} video vào {out}")

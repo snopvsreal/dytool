@@ -27,12 +27,12 @@
           <details class="pj-more"><summary class="btn sm" aria-label="Thao tác bài {{ r.i + 1 }}" title="Thao tác"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18" cy="12" r="1"/></svg></summary>
             <div class="pj-pop" role="menu">
               {% set wk = k.status in ('queued', 'running') %}
-              <button type="button" role="menuitem" hx-post="/made/b/{{ m.id }}/row/{{ r.i }}/swap" hx-target="#bt-table" hx-swap="outerHTML" {% if wk %}disabled title="Bài này đang chờ / đang dựng"{% endif %}>Đổi đề</button>
-              <button type="button" role="menuitem" hx-post="/made/b/{{ m.id }}/row/{{ r.i }}/retry" hx-target="#bt-table" hx-swap="outerHTML" {% if wk or not k.puzzle_seed %}disabled title="{{ 'Bài này đang chờ / đang dựng' if wk else 'Chưa có đề' }}"{% endif %}>Dựng lại cùng đề</button>
+              <button type="button" role="menuitem" hx-post="/made/b/{{ m.id }}/row/{{ r.i }}/swap" hx-vals='{"cur": "{{ k.id }}"}' hx-target="#bt-table" hx-swap="outerHTML" {% if wk %}disabled title="Bài này đang chờ / đang dựng"{% endif %}>Đổi đề</button>
+              <button type="button" role="menuitem" hx-post="/made/b/{{ m.id }}/row/{{ r.i }}/retry" hx-vals='{"cur": "{{ k.id }}"}' hx-target="#bt-table" hx-swap="outerHTML" {% if wk or not k.puzzle_seed %}disabled title="{{ 'Bài này đang chờ / đang dựng' if wk else 'Chưa có đề' }}"{% endif %}>Dựng lại cùng đề</button>
               {% for o in r.old %}
-              <button type="button" role="menuitem" hx-post="/made/b/{{ m.id }}/row/{{ r.i }}/pick" hx-vals='{"kid": "{{ o.id }}"}' hx-target="#bt-table" hx-swap="outerHTML">Dùng đề cũ: <span class="num">{{ o.summary or 'chưa sinh' }}</span></button>
+              <button type="button" role="menuitem" hx-post="/made/b/{{ m.id }}/row/{{ r.i }}/pick" hx-vals='{"kid": "{{ o.id }}", "cur": "{{ k.id }}"}' {% if wk %}disabled title="Đề mới đang chờ / đang dựng"{% endif %} hx-target="#bt-table" hx-swap="outerHTML">Dùng đề cũ: <span class="num">{{ o.summary or 'chưa sinh' }}</span></button>
               {% endfor %}
-              <button type="button" role="menuitem" class="danger" hx-post="/made/b/{{ m.id }}/row/{{ r.i }}/drop" hx-target="#bt-table" hx-swap="outerHTML"
+              <button type="button" role="menuitem" class="danger" hx-post="/made/b/{{ m.id }}/row/{{ r.i }}/drop" hx-vals='{"cur": "{{ k.id }}"}' hx-target="#bt-table" hx-swap="outerHTML"
                       hx-confirm="Bỏ bài {{ r.i + 1 }} khỏi lô? Video của bài này bị xoá." data-confirm-ok="Bỏ bài" {% if k.status == 'running' %}disabled title="Bài này đang dựng"{% endif %}>Bỏ bài</button>
             </div></details>
         </td>
@@ -41,7 +41,8 @@
       </tbody>
     </table>
     <form class="bt-add" hx-post="/made/b/{{ m.id }}/add" hx-target="#bt-table" hx-swap="outerHTML">
-      <button type="submit" class="btn sm" name="n" value="1">Thêm bài</button>
+      <button type="submit" class="btn sm" name="n" value="1" {% if v.total >= 40 %}disabled title="Một lô tối đa 40 bài"{% endif %}>Thêm bài</button>
+      <button type="button" class="btn sm" data-save-post="/made/b/{{ m.id }}/save-all" {% if not v.n.done %}disabled title="Chưa có video nào xong"{% endif %}>Lưu {{ v.n.done }} video đã xong…</button>
     </form>
   </div>
 </section>
@@ -50,8 +51,7 @@
 {% macro side(b, oob=False) %}
 {% set m, k = b.m, b.km %}
 <section id="bt-side" class="pj-out bt-side" data-sig="{{ b.side_sig }}" data-k="{{ b.k }}" aria-label="Video" {% if oob %}hx-swap-oob="true"{% endif %}>
-  <div class="pj-oh"><span class="bt-side-h">{% if k %}Bài {{ (b.v.rows|selectattr('m.id', 'equalto', b.k)|first).i + 1 }}{% endif %}</span>
-    <button type="button" class="btn sm" data-save-post="/made/b/{{ m.id }}/save-all" {% if not b.n_done %}disabled title="Chưa có video nào xong"{% endif %}>Lưu {{ b.n_done }} video đã xong…</button></div>
+  <div class="pj-oh"><span class="bt-side-h">{% if k %}Bài {{ (b.v.rows|selectattr('m.id', 'equalto', b.k)|first).i + 1 }}{% endif %}</span></div>
   <div class="pj-vid"><div class="pj-frame">
     {% if k and k.status == 'done' %}<video src="/made/{{ k.id }}/file/video.mp4?t={{ k.size or 0 }}" poster="/made/{{ k.id }}/file/cover.jpg?t={{ k.size or 0 }}" preload="metadata" playsinline controls></video>
     {% else %}<div class="pj-blank">{% if k and k.status in ('queued', 'running') %}<span class="spin" aria-hidden="true"></span>{% elif k and k.status == 'error' %}<span class="err">{{ k.error or 'Lỗi' }}</span>{% else %}Chưa có video{% endif %}</div>{% endif %}

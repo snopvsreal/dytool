@@ -58,7 +58,7 @@
   tag.addEventListener('click', () => pick(null));
   // app nhận ra đề toán (bộ giải Python) -> chip "Bài toán · …" + nút chính "Dựng lời giải"; bấm "Theo mô tả" để đổi lại
   const box = document.getElementById('ask-kind'), go = f.querySelector('.ask-go');
-  let timer = 0, last = '';
+  let timer = 0, last = '', seq = 0;
   const label = () => {
     const math = !way.value && box.querySelector('input[value=math]')?.checked;
     go.textContent = math ? 'Dựng lời giải' : 'Soạn kịch bản';
@@ -70,9 +70,12 @@
     if (v === last) return;
     last = v;
     if (way.value || v.length < 3 || v.length > 200) { box.innerHTML = ''; label(); return; }
-    htmx.ajax('POST', '/made/start/peek', {target: box, swap: 'innerHTML', values: {text: v}}).then(label);
+    const my = ++seq;                      // chỉ nhận trả lời của lần hỏi mới nhất
+    fetch('/made/start/peek', {method: 'POST', body: new URLSearchParams({text: v})}).then(r => r.ok ? r.text() : '')
+      .then(h => { if (my === seq && t.value.trim() === v) { box.innerHTML = h; label(); } });
   };
-  t.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(peek, 450); });
+  // chữ đổi = bỏ chip cũ ngay (Enter trong lúc chờ không gửi nhầm "Bài toán")
+  t.addEventListener('input', () => { clearTimeout(timer); seq++; if (box.innerHTML) { box.innerHTML = ''; label(); } last = ''; timer = setTimeout(peek, 450); });
   box.addEventListener('change', label);
   t.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && t.value.trim()) { e.preventDefault(); f.requestSubmit(f.querySelector('.ask-go')); }

@@ -16,15 +16,17 @@
   if (!root || root.dataset.on) return;
   root.dataset.on = '1';
   const id = root.dataset.id, side = () => document.getElementById('bt-side');
+  // bài muốn xem (root.dataset.want) tách khỏi bài đang hiện (#bt-side data-k): chọn bài khác thì luôn nhận mảnh video mới
   root.addEventListener('htmx:configRequest', (e) => {
-    e.detail.headers['X-Bt-K'] = side()?.dataset.k || '';
-    e.detail.headers['X-Bt-Sig'] = side()?.dataset.sig || '';
+    const s = side(), want = root.dataset.want || s?.dataset.k || '';
+    e.detail.headers['X-Bt-K'] = want;
+    e.detail.headers['X-Bt-Sig'] = want === s?.dataset.k ? (s?.dataset.sig || '') : '';
   });
   const pick = (tr) => {
     if (!tr || tr.classList.contains('on')) return;
     root.querySelectorAll('tr.on').forEach(x => x.classList.remove('on'));
     tr.classList.add('on');
-    side().dataset.k = tr.dataset.btK; side().dataset.sig = '';
+    root.dataset.want = tr.dataset.btK;
     history.replaceState(null, '', '/made/p/' + id + '?k=' + tr.dataset.btK);
     htmx.ajax('GET', '/made/b/' + id + '/state', {source: root, target: '#bt-table', swap: 'outerHTML'});
   };
@@ -42,11 +44,17 @@
       if (n) { n.focus(); pick(n); }
     }
   });
-  // video đang phát: đừng thay mảnh video
+  // cùng 1 bài: video đang phát / caption đang gõ dở thì đừng thay mảnh video; khác bài thì thay
   root.addEventListener('htmx:oobBeforeSwap', (e) => {
-    const v = side()?.querySelector('video');
+    if (e.detail.target?.id !== 'bt-side') return;
+    const f = e.detail.fragment, nk = (f?.querySelector?.('#bt-side') || f?.firstElementChild || f)?.dataset?.k;
+    const s = side(), v = s?.querySelector('video'), t = document.getElementById('bt-cap-t');
+    if (nk && nk === s.dataset.k && ((v && !v.paused) || (t && t.value !== t.defaultValue))) e.detail.shouldSwap = false;
+  });
+  // caption lưu xong: mốc "chưa sửa" = chữ vừa lưu
+  root.addEventListener('htmx:afterRequest', (e) => {
     const t = document.getElementById('bt-cap-t');
-    if (e.detail.target?.id === 'bt-side' && ((v && !v.paused && e.detail.target.dataset.k === side().dataset.k) || (t && t.value !== t.defaultValue))) e.detail.shouldSwap = false;
+    if (t && e.detail.successful && e.detail.elt.contains(t)) t.defaultValue = t.value;
   });
 })();
 </script>
