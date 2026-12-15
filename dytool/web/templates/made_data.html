@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ kinds[kind] }} · Create{% endblock %}
+{% block crumb %}<a href="/made">Tạo video</a> <span aria-hidden="true">/</span> <b>Mẫu số liệu</b>{% endblock %}
+{% block main_class %}fit{% endblock %}
+{% import "_made_data_form.html" as DF %}
+{% block body %}
+{# dytool Create › Biểu đồ / Xếp hạng (made/datavid.py): dán bảng 2 cột -> xem bảng đã đọc -> Dựng video. Python làm hết, không AI #}
+<div class="head mk-head"><div><h1>Mẫu số liệu</h1></div></div>
+<form class="fit-fill-row dvn" id="dvn" hx-post="/made/data/create" hx-swap="none" data-form-err>
+  <div class="fit-fill dvn-l">
+    {{ DF.fields(kinds, kind, '', '', '', '') }}
+    <div class="dvn-go">
+      <label class="dvn-brand">Bộ nhận diện<select name="brand">{% for b in brand_list %}<option value="{{ b.id }}" {{ 'selected' if b.id == brand_default }}>{{ b.name }}</option>{% endfor %}</select></label>
+      <button type="submit" class="btn primary" id="dvn-go" disabled {% if not hf.installed %}data-off="Chưa cài HyperFrames"{% endif %}>Dựng video</button>
+    </div>
+    {% if not hf.installed %}{% include "_made_hyper_setup.html" %}{% endif %}
+  </div>
+  <div class="fit-fill dvn-r" id="dvn-peek" aria-live="polite">{% with p = none, blank = true %}{% include "_made_data_peek.html" %}{% endwith %}</div>
+</form>
+<script>
+(() => {
+  const f = document.getElementById('dvn');
+  if (!f || f.dataset.on) return; f.dataset.on = '1';
+  const go = document.getElementById('dvn-go'), box = document.getElementById('dvn-peek');
+  let timer = 0, seq = 0;
+  const peek = () => {
+    const my = ++seq;
+    fetch('/made/data/peek', {method: 'POST', body: new URLSearchParams(new FormData(f))}).then(r => r.ok ? r.text() : '')
+      .then(h => { if (my !== seq || !h) return; box.innerHTML = h;
+        const ok = !!box.querySelector('[data-dv-ok]') && f.title.value.trim();
+        go.disabled = !ok || !!go.dataset.off; go.title = go.dataset.off || (ok ? '' : 'Bảng hoặc tiêu đề chưa đúng'); });
+  };
+  // chữ đổi = bỏ mọi trả lời của bảng cũ (seq tăng ngay), tắt nút tới khi bảng mới đọc xong
+  f.addEventListener('input', () => { clearTimeout(timer); seq++; go.disabled = true; timer = setTimeout(peek, 350); });
+  f.addEventListener('change', (e) => { if (e.target.name !== 'kind') return; clearTimeout(timer); seq++; go.disabled = true; timer = setTimeout(peek, 50); });
+})();
+</script>
+{% endblock %}

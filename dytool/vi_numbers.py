@@ -75,6 +75,9 @@ def _num(s: str) -> str:
     s = s.strip()
     if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", s):
         return read_int(int(s.replace(".", "")))
+    m = re.fullmatch(r"(\d{1,3}(?:\.\d{3})+),(\d+)", s)          # "1.234,5" = nghìn chấm + thập phân phẩy
+    if m:
+        return _num(m.group(1).replace(".", "") + "," + m.group(2))
     m = re.fullmatch(r"(\d+)[,.](\d+)", s)
     if m:
         frac = m.group(2)

@@ -105,6 +105,38 @@ class Projects:
             self.hyper_write(vid)
         return vid
 
+    # ---------------------------------------------------------------- mẫu số liệu (datavid.py — Python làm hết, không AI)
+
+    def data_new(self, d: dict, brand: str = "") -> str:
+        """Dự án Biểu đồ / Xếp hạng: kịch bản sinh từ số liệu, vào hàng chờ dựng luôn. -> mã."""
+        from . import datavid
+        d = datavid.clean(d)
+        b = self.brands.snap(brand) if brand else self.brands.snap()
+        vid = time.strftime("m%Y%m%d-%H%M%S-") + f"{random.randrange(4096):03x}"
+        (self.root / vid).mkdir()
+        self._write(vid, id=vid, created=time.time(), format="hyper", name=d["title"][:80] or datavid.KINDS[d["kind"]], status="draft", rev=0,
+                    brand=b, ask={"topic": d["title"], "secs": 45, "way": "", "look": "", "provider": "", "data": d["kind"]})
+        self._put_script(vid, datavid.script(d, b.get("outro_text") or ""))
+        if hyper.installed():
+            self.hyper_build(vid)
+        return vid
+
+    def data_save(self, vid: str, d: dict) -> dict:
+        """Sửa số liệu ở màn dự án: viết lại lời đọc theo số mới (chưa dựng — người dùng bấm Dựng bản mới)."""
+        from . import datavid
+        with self._gate:
+            m, old = self._hyper(vid), self.hyper_script(vid)
+            if not old or not old.get("data"):
+                raise MadeError("Dự án này không phải mẫu số liệu")
+            if int(d.get("rev") or 0) != int(m.get("rev") or 0):
+                raise MadeError("Số liệu vừa đổi ở cửa sổ khác. Tải lại trang để sửa tiếp")
+            sc = datavid.script(d, self.brand_of(m).get("outro_text") or "")
+            auto = datavid.script(old["data"], self.brand_of(m).get("outro_text") or "")["caption"]
+            if m.get("caption") and m.get("caption") != auto:          # caption người dùng đã sửa tay: giữ
+                sc["caption"] = m["caption"]
+            self._write(vid, ask={**m["ask"], "topic": sc["data"]["title"], "data": sc["data"]["kind"]})
+            return self._put_script(vid, sc)
+
     def _hyper(self, vid: str, free: bool = True) -> dict:
         m = self.meta(vid)
         if not m or m.get("format") != "hyper":

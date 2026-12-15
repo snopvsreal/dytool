@@ -1867,6 +1867,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                 ("Đăng nhập Douyin", "/accounts#douyin", "Lệnh")]
         create = [("Tạo video · Create", "/made", "Trang"), ("Thư viện Create", "/made/library", "Trang"),
                   ("Tạo video toán", "/made/new?f=seq", "Lệnh"), ("Giải toán hoạt họa", "/made/algebra", "Lệnh"),
+                  ("Biểu đồ số liệu", "/made/data?k=bar", "Lệnh"), ("Xếp hạng số liệu", "/made/data?k=rank", "Lệnh"),
                   ("Ý tưởng đã lưu", "/made/ideas", "Trang"), ("Bộ nhận diện Create", "/made/settings", "Trang")]
         both = [("Tài khoản", "/accounts", "Trang"), ("Trình duyệt · hồ sơ", "/browsers", "Trang"),
                 ("Proxy", "/browsers/proxies", "Trang"), ("Cài đặt", "/settings", "Trang"),

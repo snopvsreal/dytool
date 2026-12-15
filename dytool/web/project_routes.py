@@ -58,6 +58,10 @@ def register(app, render, studio, base, providers, to) -> None:
              "provs": providers() if hy else [], "active": ai.active() or "",
              "bname": (studio.meta(m["batch"]) or {}).get("name", "") if m.get("batch") else "",
              "brands": studio.brands.all(), "brand": studio.brand_of(m)}
+        dv = (sc or {}).get("data")
+        if dv:                                               # mẫu số liệu: bảng để sửa (Tab giữa tên và số, số kiểu Việt)
+            from ..made import datavid
+            d.update(dv=dv, kinds=datavid.KINDS, table="\n".join(f"{r['name']}\t{datavid.fmt(r['value'], dv['dec'])}" for r in dv["rows"]))
         h = lambda *a: hashlib.md5(json.dumps(a, ensure_ascii=False, default=str).encode()).hexdigest()[:10]      # noqa: E731
         d["sig"] = {"msgs": h(chat, d["busy"]), "mid": h(m.get("rev"), d["busy"], bool(sc), st == "writing", m.get("ver"), m.get("answer")),
                     "menu": h(m.get("ver"), m.get("vers"), d["busy"], d["dirty"], video, st == "running", mp4, exporting),
@@ -234,6 +238,55 @@ def register(app, render, studio, base, providers, to) -> None:
         import unicodedata
         t = unicodedata.normalize("NFD", t.replace("đ", "d").replace("Đ", "D"))
         return re.sub(r"[^a-z0-9]+", "-", "".join(c for c in t if not unicodedata.combining(c)).lower()).strip("-")[:60] or "lo-bai-toan"
+
+    # ---------------------------------------------------------------- mẫu số liệu (made/datavid.py)
+
+    def data_form(kind: str, title: str, table: str, unit: str, source: str) -> tuple[dict, dict]:
+        from ..made import datavid
+        p = datavid.parse(table, kind, unit)
+        d = {"kind": kind, "title": title, "unit": p["unit"], "source": source, "dec": p["dec"], "rows": p["rows"]}
+        return p, d
+
+    @app.get("/made/data", response_class=HTMLResponse)
+    def made_data(request: Request, k: str = "bar"):
+        from ..made import datavid
+        return render(request, "made_data.html", **base(), kind=k if k in datavid.KINDS else "bar", kinds=datavid.KINDS,
+                      brand_list=studio.brands.all(), brand_default=studio.brands.default_id(), hf=hyper.status())
+
+    @app.post("/made/data/peek", response_class=HTMLResponse)
+    def made_data_peek(request: Request, kind: str = Form("bar"), title: str = Form(""), table: str = Form(""), unit: str = Form(""),
+                       source: str = Form("")):
+        """Bảng đã đọc (xem trước khi dựng): tên, số theo kiểu Việt, lỗi theo dòng."""
+        from ..made import datavid
+        p, d = data_form(kind, title, table, unit, source)
+        return render(request, "_made_data_peek.html", p=p, d=d, fmt=datavid.fmt, kinds=datavid.KINDS, ranked=datavid.ranked,
+                      blank=not table.strip())
+
+    @app.post("/made/data/create")
+    def made_data_create(request: Request, kind: str = Form("bar"), title: str = Form(""), table: str = Form(""), unit: str = Form(""),
+                         source: str = Form(""), brand: str = Form("")):
+        p, d = data_form(kind, title, table, unit, source)
+        if not title.strip():
+            return PlainTextResponse("Gõ tiêu đề video", 400)
+        if p["errors"]:
+            e = p["errors"][0]
+            return PlainTextResponse((f"Dòng {e['line']}: " if e["line"] else "") + e["msg"], 400)
+        try:
+            vid = studio.data_new(d, brand)
+        except MadeError as e:
+            return PlainTextResponse(str(e), 400)
+        return to(f"/made/p/{vid}")
+
+    @app.post("/made/p/{vid}/data")
+    def pj_data(request: Request, vid: str, kind: str = Form("bar"), title: str = Form(""), table: str = Form(""), unit: str = Form(""),
+                source: str = Form(""), rev: int = Form(0)):
+        p, d = data_form(kind, title, table, unit, source)
+        if not title.strip():
+            return PlainTextResponse("Gõ tiêu đề video", 400)
+        if p["errors"]:
+            e = p["errors"][0]
+            return PlainTextResponse((f"Dòng {e['line']}: " if e["line"] else "") + e["msg"], 400)
+        return act(request, vid, lambda: studio.data_save(vid, {**d, "rev": rev}), "Đã lưu số liệu — bấm Dựng bản mới")
 
     @app.get("/made/p/{vid}", response_class=HTMLResponse)
     def pj_page(request: Request, vid: str, k: str = ""):

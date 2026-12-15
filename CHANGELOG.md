@@ -15,6 +15,8 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 - ✨ Create: tạo nhiều bài toán một lúc thành 1 **lô** — bảng đề / đáp án / trạng thái, xem từng video, đổi đề (giữ đề cũ),
   dựng lại, thêm bài, lưu mọi video đã xong vào 1 thư mục.
 - ✨ Create: **Bộ nhận diện** — mỗi bộ có giọng, tên kênh in mờ, câu kết, hashtag, màu nhấn; video nhớ bộ lúc tạo.
+- ✨ Create: mẫu **Biểu đồ** và **Xếp hạng** — dán bảng số liệu từ Excel / Sheets, app tự viết lời đọc và vẽ biểu đồ
+  chuyển động (không cần AI), xem bảng đã đọc trước khi dựng.
 - 🎨 Create: dán đề toán vào ô bắt đầu thì app nhận ra ngay ("Bài toán · Giải phương trình"), bấm Theo mô tả nếu hiểu sai.
 
 - ⚡ Create: dựng xong là xem và tua ngay trong app, không chờ xuất MP4 — đổi lời 1 cảnh còn khoảng 1 phút (trước hơn 6 phút).

@@ -282,7 +282,7 @@ class Studio(Projects, Batches):
                         continue
                     self._write(vid, status="running", error="", started=time.time())
                 progress.begin("made", "Tạo video tự tạo", "Video tự tạo", vid, "")
-                progress.plan(hyper.STAGES if m.get("format") == "hyper" else STAGES)
+                progress.plan((hyper.DATA_STAGES if (m.get("ask") or {}).get("data") else hyper.STAGES) if m.get("format") == "hyper" else STAGES)
                 self.current = vid
                 stop = False
                 try:

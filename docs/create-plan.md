@@ -45,3 +45,8 @@ nhận composition HyperFrames tự chứa, cách ly cả lúc xuất) sang đ�
 - B. Ô bắt đầu nhận ra đề toán bằng bộ giải Python -> chip "Bài toán · …", nút Dựng lời giải; bấm Theo mô tả để đổi lại.
 - C. Bộ nhận diện thay Cài đặt video chung; dự án giữ bản sao bộ lúc tạo; đổi bộ = áp + dựng lại; màu nhấn cho cả 3 kiểu dựng.
 Codex soát mã 1 lượt, 9 chỗ đã sửa (thao tác lô từ 2 cửa sổ, đua luồng khi đổi bộ, app tắt giữa lúc thêm bài, lưu đè file…).
+
+## Kết quả đợt 3 D — mẫu số liệu (2026-12-15)
+
+Codex phản biện thiết kế (8 ý) rồi soát mã (10 lỗi, đã sửa hết). Biểu đồ cột ngang và Xếp hạng: dán bảng -> xem bảng đã đọc -> Dựng
+video; Python viết lời và vẽ hình, không AI. Sửa số ở tab Số liệu của màn dự án rồi Dựng bản mới. Còn hoãn: file HTML (E).

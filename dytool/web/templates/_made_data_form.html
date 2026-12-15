@@ -1,0 +1,13 @@
+{# Ô nhập mẫu số liệu: dùng ở trang Mẫu số liệu và tab Số liệu của màn dự án #}
+{% macro fields(kinds, kind, title, table, unit, source, off=False) %}
+<div class="dvn-kind" role="radiogroup" aria-label="Kiểu">
+  {% for k, n in kinds.items() %}<label><input type="radio" name="kind" {{ "disabled" if off }} value="{{ k }}" {{ 'checked' if k == kind }}><span>{{ n }}</span></label>{% endfor %}
+</div>
+<div class="set-list">
+  <div class="set-row"><label for="dv-title">Tiêu đề</label><input id="dv-title" type="text" name="title" maxlength="90" value="{{ title }}" placeholder="Dân số 5 thành phố lớn nhất" required {{ "readonly" if off }}></div>
+  <div class="set-row dvn-tab"><label for="dv-table">Bảng</label>
+    <textarea id="dv-table" name="table" rows="9" wrap="off" spellcheck="false" {{ "readonly" if off }} placeholder="Dán 2 cột từ Excel / Sheets, hoặc gõ mỗi dòng: Tên  số&#10;Hà Nội	8,4&#10;TP Hồ Chí Minh	9,3">{{ table }}</textarea></div>
+  <div class="set-row"><label for="dv-unit">Đơn vị</label><input id="dv-unit" type="text" name="unit" maxlength="24" value="{{ unit }}" placeholder="Tự nhận từ bảng (triệu người, %, tỷ đồng…)"></div>
+  <div class="set-row"><label for="dv-src">Nguồn</label><input id="dv-src" type="text" name="source" maxlength="120" value="{{ source }}" placeholder="Tổng cục Thống kê 2024"></div>
+</div>
+{% endmacro %}

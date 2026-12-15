@@ -32,6 +32,8 @@
   <button type="button" data-way="explain" data-ph="Vì sao trời xanh mà hoàng hôn lại đỏ?"><span class="tp tp-ex"><svg viewBox="0 0 90 160" aria-hidden="true"><circle cx="45" cy="62" r="17"/><path d="M45 30v9M45 85v9M13 62h9M68 62h9M22 39l7 7M61 78l7 7M68 39l-7 7M29 78l-7 7M12 122h66M24 132h42"/></svg></span>Giải thích</button>
   <button type="button" data-way="wrong" data-ph="Ai cũng tin dơi bị mù, thật ra thì sao?"><span class="tp tp-wr"><b>Dơi bị mù</b><em>SAI</em></span>Tìm chỗ sai</button>
   <button type="button" data-way="story" data-ph="Chuyện chiếc xe đạp đầu tiên về làng"><span class="tp tp-st"><b>Ngày xưa,<br>ở một<br>ngôi làng…</b></span>Kể chuyện</button>
+  <a href="/made/data?k=bar"><span class="tp tp-dv" aria-hidden="true"><b>Dân số</b><i style="width:88%"></i><i style="width:64%"></i><i style="width:40%"></i><i style="width:22%"></i></span>Biểu đồ</a>
+  <a href="/made/data?k=rank"><span class="tp tp-dv tp-rk" aria-hidden="true"><b>Top 4</b><i style="width:88%" data-n="#1"></i><i style="width:66%" data-n="#2"></i><i style="width:50%" data-n="#3"></i><i style="width:34%" data-n="#4"></i></span>Xếp hạng</a>
   {% for k, n in [('seq', 'Quy luật số'), ('mental', 'Tính nhẩm'), ('shapes', 'Hình khối'), ('word', 'Toán đố'), ('algebra', 'Giải toán')] %}
   <a href="{{ '/made/algebra' if k == 'algebra' else '/made/new?f=' ~ k }}"><span class="tp"><img src="/made/sample/{{ k }}/{{ (math[k].kinds|list|first) or '_' }}.jpg" alt="" loading="lazy"></span>{{ n }}</a>
   {% endfor %}

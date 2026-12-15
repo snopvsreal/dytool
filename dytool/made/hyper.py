@@ -270,8 +270,12 @@ def clean_script(d: dict) -> dict:
         seen.add(x["id"])
     facts = [{"claim": txt(f.get("claim"), 240), "source": txt(f.get("source"), 400), "sure": bool(f.get("sure", True))}
              for f in (d.get("facts") or []) if isinstance(f, dict) and f.get("claim")][:12]
-    return {"title": txt(d.get("title"), 120), "way": d.get("way") if d.get("way") in WAYS else "",
-            "scenes": scenes, "last": last, "facts": facts, "caption": txt(d.get("caption"), 600)}
+    out = {"title": txt(d.get("title"), 120), "way": d.get("way") if d.get("way") in WAYS else "",
+           "scenes": scenes, "last": last, "facts": facts, "caption": txt(d.get("caption"), 600)}
+    if isinstance(d.get("data"), dict):                      # mẫu số liệu (datavid.py): hình do Python vẽ
+        from . import datavid
+        out["data"] = datavid.clean(d["data"])
+    return out
 
 
 def syllables(text: str) -> int:
@@ -610,6 +614,7 @@ màu chìm vào nền. Cảnh nào đã ổn thì không đụng."""
 
 STAGES = [("Giọng đọc", ("giọng", "đọc câu")), ("AI vẽ hình", ("ai vẽ", "ai sửa")), ("Soi lỗi", ("soi", "ai xem lại")),
           ("Cover", ("cover",))]
+DATA_STAGES = [("Giọng đọc", ("giọng", "đọc câu")), ("Vẽ biểu đồ", ("biểu đồ",)), ("Soi lỗi", ("soi",)), ("Cover", ("cover",))]
 EXPORT_STAGES = [("Xuất MP4", ("xuất",))]
 
 
@@ -638,6 +643,8 @@ def script_key(sc: dict) -> str:
     """Dấu nhận biết mọi thứ làm đổi VIDEO (lời, hình, thứ tự cảnh, phong cách) — tiêu đề, caption không tính."""
     import hashlib
     rows = [sc.get("look") or "", [[x.get("id") or "", x["say"], x["show"]] for x in sc.get("scenes") or []]]
+    if sc.get("data"):
+        rows.append(sc["data"])
     return hashlib.md5(json.dumps(rows, ensure_ascii=False).encode()).hexdigest()
 
 
@@ -722,7 +729,10 @@ def build(sc: dict, d: Path, cfg: dict, opts: dict, want: str = "", on_note=None
     one = opts.get("scene") if opts.get("scene") in ids else ""
     prov = opts.get("provider") or None
     est = plan_times(sc, [syllables(x["say"]) / 4.9 for x in sc["scenes"]])
-    fresh = old is None
+    dv = bool(sc.get("data"))                                 # mẫu số liệu: hình do datavid vẽ, không gọi AI
+    if dv:
+        old, want = None, ""
+    fresh = old is None and not dv
     diff, hit = _diff(sc, old) if old else ("", set())
     changed, tag = bool(diff), one
     if hit - {one}:                                          # còn cảnh khác cũng vừa đổi: phải nhận cả phần vẽ của chúng
@@ -739,7 +749,11 @@ def build(sc: dict, d: Path, cfg: dict, opts: dict, want: str = "", on_note=None
     tm = plan_times(sc, durs)
     R.build_audio({"total": tm["total"], "say": [(s["say_at"], s["dur"]) for s in tm["scenes"]], "show": {}, "count": None, "think": 0},
                   files, proj / "assets" / "voice.wav", sfx=False)
-    if ask:
+    if dv:
+        from . import datavid
+        progress.step("Vẽ biểu đồ")
+        parts = datavid.parts(sc)
+    elif ask:
         progress.step("AI vẽ hình" if fresh else "AI sửa hình")
         parts = ask()
     else:
@@ -773,7 +787,7 @@ def build(sc: dict, d: Path, cfg: dict, opts: dict, want: str = "", on_note=None
             if on_note:
                 on_note(f"AI không xem lại được hình: {str(e)[:160]}")
             rows = look_at(parts)
-    if bad(rows):
+    if bad(rows) and not dv:
         progress.step("AI sửa lỗi hình")
         new = _bg(lambda: revise(sc, tm, parts, "Sửa hết các lỗi máy soi được:\n" + issues_text(rows), prov, scene=one))()
         nr = look_at(new)
@@ -792,10 +806,14 @@ def build(sc: dict, d: Path, cfg: dict, opts: dict, want: str = "", on_note=None
     new_t = d / "thumbs.part"
     progress.step("Làm cover")
     a = tm["scenes"][0]                                      # khung không phụ đề: giữa cảnh 1 = cover, 70 % mỗi cảnh = ảnh cảnh
+    cov = round(a["at"] + (a["end"] - a["at"]) * 0.45, 2)
+    if dv:                                                   # biểu đồ: lúc đã hiện đủ số
+        from . import datavid
+        cov = round(tm["scenes"][datavid.cover_scene(sc)]["end"] - 0.25, 2)
     assemble(proj, parts, tm, dict(o, subs=False))
     try:
         from PIL import Image
-        pics = snapshots(proj, [round(a["at"] + (a["end"] - a["at"]) * 0.45, 2), *mids], d / "snap")
+        pics = snapshots(proj, [cov, *mids], d / "snap")
         shutil.rmtree(new_t, ignore_errors=True)
         new_t.mkdir()
         with Image.open(pics[0]) as im:

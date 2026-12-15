@@ -1,0 +1,18 @@
+{# Bảng đã đọc (project_routes.made_data_peek): tên + số kiểu Việt, lỗi theo dòng. data-dv-ok = dựng được #}
+{% if blank or not p %}
+<div class="dvn-none">Bảng đã đọc sẽ hiện ở đây</div>
+{% else %}
+<div class="dvn-h"><b>{{ kinds[d.kind] }}</b><span class="num">{{ p.rows|length }} dòng{% if d.unit %} · {{ d.unit }}{% endif %} · số kiểu {{ '1,234.5' if p.style == 'en' else '1.234,5' }}</span></div>
+{% if p.errors %}<ul class="dvn-err">{% for e in p.errors %}<li>{% if e.line %}<span class="num">Dòng {{ e.line }}</span> {% endif %}{{ e.msg }}</li>{% endfor %}</ul>
+{% else %}<i data-dv-ok hidden></i>{% endif %}
+{% if p.rows %}
+{% set mx = p.rows|map(attribute='value')|map('abs')|max or 1 %}
+<table class="dvn-t">
+  <thead><tr><th>#</th><th>Tên</th><th class="r">Giá trị</th><th></th></tr></thead>
+  <tbody>{% for r in (ranked(d) if d.kind == 'rank' else p.rows) %}
+    <tr><td class="num">{{ r.rank if d.kind == 'rank' else loop.index }}</td><td>{{ r.name }}</td><td class="r num">{{ fmt(r.value, p.dec) }}{{ '%' if d.unit == '%' }}</td>
+      <td class="dvn-bar"><i style="width: {{ (r.value|abs / mx * 100)|round(1) }}%" class="{{ 'neg' if r.value < 0 }}"></i></td></tr>
+  {% endfor %}</tbody>
+</table>
+{% endif %}
+{% endif %}
