@@ -330,14 +330,14 @@ class Projects:
 
     # ---------------------------------------------------------------- xuất MP4 (chỉ khi cần)
 
-    def hyper_export(self, vid: str, then: str = "", want_n: int = 0) -> bool:
+    def hyper_export(self, vid: str, then: str = "", want_n: int = 0, send: int = 0) -> bool:
         """Xếp việc xuất MP4 cho bản đang xem. then = việc người dùng đang muốn làm (save / edit) để nút đó sáng lên khi xong.
         -> True nếu MP4 đã có sẵn (làm luôn được)."""
         with self._gate:
             m = self._hyper(vid, free=False)
             if m.get("status") in ("queued", "running", "writing"):
                 raise MadeError("Đang dựng bản mới, chờ xong rồi xuất")
-            n, then = self.preview(vid, m), then if then in ("save", "edit") else ""
+            n, then = self.preview(vid, m), then if then in ("save", "edit", "send") else ""
             if want_n and want_n != int(m.get("ver") or 0):
                 raise MadeError("Bản đang xem vừa đổi ở cửa sổ khác. Tải lại trang")
             if self.mp4(vid, m):
@@ -349,10 +349,13 @@ class Projects:
             if not hyper.installed():
                 raise MadeError("Chưa cài HyperFrames")
             e = m.get("export") or {}
-            if e.get("n") == n and e.get("state") in ("queued", "running"):
-                self._write(vid, export={**e, "then": then or e.get("then", "")})
+            had = e.get("send") or []
+            had = had if isinstance(had, list) else [had]
+            sp = {"send": sorted(set(had) | {int(send)}) if e.get("n") == n else [int(send)]} if send else {}
+            if e.get("n") == n and e.get("state") in ("queued", "running"):       # xuất xong tự gửi ĐÚNG bản n vào các kênh này
+                self._write(vid, export={**e, "then": then or e.get("then", ""), **sp})
             else:
-                self._write(vid, export={"id": f"{time.time():.6f}", "n": n, "state": "queued", "then": then, "at": time.time()})
+                self._write(vid, export={"id": f"{time.time():.6f}", "n": n, "state": "queued", "then": then, "at": time.time(), **sp})
         self.kick()
         return False
 
@@ -376,10 +379,19 @@ class Projects:
         with self._gate:
             cur = self.meta(vid) or {}
             vers = [{**v, "mp4": size} if v["n"] == n else v for v in cur.get("vers") or []]
-            mine = (cur.get("export") or {}).get("id") == e.get("id")      # trong lúc xuất người dùng đã xếp việc khác: giữ việc đó
-            self._write(vid, vers=vers, **({"export": {**e, "state": "done", "at": time.time()}} if mine else {}),
+            ce = cur.get("export") or {}
+            mine = ce.get("id") == e.get("id")      # trong lúc xuất người dùng đã xếp việc khác: giữ việc đó
+            sends = (ce if mine else e).get("send") or []       # gồm cả kênh bấm thêm lúc đang xuất
+            self._write(vid, vers=vers, **({"export": {**ce, "state": "done", "at": time.time()}} if mine else {}),
                         **({"size": size} if cur.get("ver") == n else {}))
         self._say(vid, role="ai", text=f"Đã xuất MP4 bản {n} ({round(dur)} giây).")
+        if sends and getattr(self, "on_send", None):      # bấm Gửi vào kênh lúc chưa có MP4: gửi bản vừa xuất
+            for pid in (sends if isinstance(sends, list) else [sends]):
+                try:
+                    r = self.on_send(vid, int(pid), src / "video.mp4")
+                    self._log(f"{m.get('name') or vid}: {r['msg']}")
+                except Exception as x:      # noqa: BLE001 — MP4 đã xuất xong, gửi lại bằng nút được
+                    self._log(f"{m.get('name') or vid}: chưa gửi được vào kênh — {x}", "warn")
 
     def times(self, vid: str, m: dict, sc: dict | None) -> dict:
         """Mốc giây từng cảnh của video đang xem; video cũ chưa ghi mốc thì ước lượng theo lời đọc."""

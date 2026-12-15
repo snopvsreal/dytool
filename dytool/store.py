@@ -474,6 +474,14 @@ class Store:
                 score(v.get("likes"), v.get("create_ts"), v.get("meta"))))
         return True
 
+    def add_made(self, page_id: int, v: dict) -> None:
+        """Video gửi từ Create (made/send.py): ghi THẲNG Chờ duyệt (không qua "new" — luồng tự động sẽ tưởng là video cần tải)."""
+        now = int(time.time())
+        self.x("INSERT INTO videos(id, page_id, source, desc, desc_vi, caption, duration, meta, status, found_at, updated_at, ai)"
+               " VALUES (?,?,?,?,?,?,?,?,'review',?,?,'')",
+               (v["id"], page_id, "made", v.get("desc", ""), v.get("desc_vi", ""), v.get("caption", ""), v.get("duration"),
+                json.dumps(v.get("meta", {}), ensure_ascii=False), now, now))
+
     def set_video(self, vid: str, page_id: int, **fields) -> None:
         fields["updated_at"] = int(time.time())
         cols = ", ".join(f"{k}=?" for k in fields)

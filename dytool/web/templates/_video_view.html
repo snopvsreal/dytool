@@ -18,7 +18,7 @@
 {# video chưa edit: tự dựng được trong dytool Edit. hand = đang tự dựng -> đó là nút chính, "Để dytool tự edit" thế chỗ Edit lại #}
 {% set raw_open = has_edit() and not edited and v.status in ('new', 'downloaded', 'failed') %}
 {% set hand = raw_open and v.hand %}
-{% set own = v.source == 'edit' %}{# tự dựng trong dytool Edit: không có video Douyin gốc #}
+{% set own = v.source in ('edit', 'made') %}{# tự dựng trong dytool Edit: không có video Douyin gốc #}
 {% set posted = v.status in ('uploading', 'scheduled', 'uploaded') %}
 <div class="vv" data-vkey="{{ v.page_id }}:{{ v.id }}" {{ 'data-own' if own }} data-ch-name="{{ v.page_name }}" data-tab-img="{{ thumb_url(v.page_id, v.id) or ('/avatars/' ~ v.page_id) }}" data-tab-name="{{ vtitle|truncate(60, true, '…') }}">
   {# ĐẦU HỘP (thiết kế lại 2026-12-08): kênh + trạng thái + trước / sau · tên video · dải số liệu (trước ở tab Thông tin) #}
@@ -44,7 +44,7 @@
       {% if not own %}<span class="num" title="Lượt thích trên Douyin"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M8 13.5S2.5 10.2 2.5 6.3A2.8 2.8 0 0 1 8 5a2.8 2.8 0 0 1 5.5 1.3c0 3.9-5.5 7.2-5.5 7.2Z"/></svg>{{ '{:,}'.format(v.likes or 0) }}</span>{% endif %}
       <span class="num">{{ (v.duration or 0)|round|int }} giây</span>
       {% if v.score is not none and not own %}<span class="num" title="{{ vscore_parts(v.likes, v.create_ts, vmeta)|join(' · ') }}">Điểm {{ v.score|round|int }}</span>{% endif %}
-      {% if own %}<span>Tự dựng trong dytool Edit</span>{% else %}<span class="vv-dy">Douyin:
+      {% if own %}<span>{{ 'Từ Create' if v.source == 'made' else 'Tự dựng trong dytool Edit' }}</span>{% else %}<span class="vv-dy">Douyin:
         {% if vmeta.nickname %}<a href="{{ 'https://www.douyin.com/user/' ~ vmeta.author_sec if vmeta.author_sec else 'https://www.douyin.com/search/' ~ (vmeta.nickname|urlencode) ~ '?type=user' }}"
            target="_blank" rel="noopener" title="Mở kênh tác giả trên douyin.com">{{ vmeta.nickname }} ↗</a>
         {% else %}<span class="muted">chưa rõ tác giả</span>

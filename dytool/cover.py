@@ -348,7 +348,34 @@ def _cleaned(d: Path, k: int, flip: bool = False):
     return img
 
 
+def use_image(data: Path, pid: int, vid: str, img: Path, title: str = "") -> dict:
+    """Cover làm sẵn (video gửi từ Create): dùng nguyên ảnh, không xoá chữ / không vẽ tiêu đề. Tạo lại cover = làm từ video như cũ."""
+    from PIL import Image
+    d = folder(data, pid, vid)
+    with _lock(d.name):
+        tmp = d.with_name(d.name + ".new")
+        shutil.rmtree(tmp, ignore_errors=True)
+        tmp.mkdir(parents=True)
+        with Image.open(img) as im:
+            im = im.convert("RGB")
+            im.save(tmp / "f0.jpg", quality=93)
+            im.save(tmp / "cover.jpg", quality=92)
+            th = im.copy()
+            th.thumbnail((360, 640), Image.LANCZOS)
+            th.save(tmp / "t0.jpg", quality=85)
+        st = {"cands": [{"t": 0.0, "score": 0}], "pick": 0, "title": short_title(title), "style": "plain", "ai": False, "ai_err": "",
+              "off": False, "flip": False, "made": int(time.time()), "from_create": True}
+        _save_state(tmp, st)
+        shutil.rmtree(d, ignore_errors=True)
+        tmp.replace(d)
+        return st
+
+
 def _render(d: Path, st: dict) -> None:
+    if st.get("from_create") and st.get("pick", 0) == 0:          # cover của Create: giữ nguyên ảnh
+        shutil.copyfile(d / "f0.jpg", d / "cover.tmp.jpg")
+        (d / "cover.tmp.jpg").replace(d / "cover.jpg")
+        return
     img = compose(_cleaned(d, st["pick"], bool(st.get("flip"))), st.get("title") or "", st.get("style") or "frame")
     tmp = d / "cover.tmp.jpg"
     img.save(tmp, quality=92)
@@ -417,6 +444,9 @@ def edit(data: Path, pid: int, vid: str, pick: int | None = None, title: str | N
             if r.get("ai_err"):
                 raise CoverError("AI chưa chọn được: " + r["ai_err"])
             st.update(r)
+        if st.get("from_create") and ((title is not None and clean_lines(title) != st.get("title"))
+                                      or (style is not None and style in STYLES and style != st.get("style"))):
+            st.pop("from_create")          # sửa tiêu đề / kiểu = làm cover kiểu kênh từ ảnh của Create
         if pick is not None:
             if not 0 <= pick < len(st["cands"]):
                 raise CoverError("Không có khung này")

@@ -5585,3 +5585,16 @@ main.pj-main { max-width: none; padding: 0; }
 .dvn .set-row > label, .pj-dv .set-row > label { padding-top: 0; }
 .dvn-tab textarea { white-space: pre; overflow-x: auto; min-height: 200px; }
 .pj-dv .dvn-kind { margin-top: 4px; }
+
+/* ---- Create: gửi vào Chờ duyệt của kênh (_made_send.html) ---- */
+.pj-send { display: flex; align-items: flex-start; gap: 12px; justify-content: space-between; padding: 8px 0 0; }
+.pj-send:empty { display: none; }
+.mk-sent { list-style: none; margin: 0; padding: 0; min-width: 0; flex: 1; }
+.mk-sent li { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.mk-sent-go { border: 0; background: none; padding: 0; color: var(--t1); font: inherit; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.mk-sent-go:hover:not(:disabled) { text-decoration: underline; } .mk-sent-go:disabled { color: var(--t3); cursor: default; }
+.mk-send { margin-left: auto; flex: none; }
+.mk-send .pj-pop { right: 0; left: auto; bottom: 100%; top: auto; min-width: 240px; max-height: 320px; overflow: auto; }
+.mk-send .pj-pop button { display: flex; flex-direction: column; align-items: flex-start; gap: 0; }
+.mk-send .pj-pop small { color: var(--t3); font-size: 12px; }
+.bt-add .mk-send .pj-pop { bottom: auto; top: 100%; left: 0; right: auto; }

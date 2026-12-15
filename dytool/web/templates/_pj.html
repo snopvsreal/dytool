@@ -188,6 +188,12 @@
   {% elif c.ex.state == 'error' and c.ex.n == m.ver %}<span class="err">Chưa xuất được MP4: {{ c.ex.err }}</span>
   {% endif %}</div>
   {% if c.hf and not c.hf.installed %}{% with hf = c.hf %}{% include "_made_hyper_setup.html" %}{% endwith %}{% endif %}
+  {% import "_made_send.html" as SND %}
+  <div class="pj-send">
+    {{ SND.sent_list(c.sent) }}
+    {{ SND.pick(c.chans, '/made/p/' ~ m.id ~ '/send', '#pj-act', c.sent,
+                off=('Đang làm việc trước' if c.busy or c.exporting else '' if c.video else 'Chưa có video')) }}
+  </div>
   <div class="pj-go">
     {% set same = c.video and not c.dirty and not m.error %}
     {% set then = c.ex.then if c.ex.state == 'done' and c.ex.n == m.ver else '' %}

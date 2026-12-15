@@ -58,6 +58,8 @@ def register(app, render, studio, base, providers, to) -> None:
              "provs": providers() if hy else [], "active": ai.active() or "",
              "bname": (studio.meta(m["batch"]) or {}).get("name", "") if m.get("batch") else "",
              "brands": studio.brands.all(), "brand": studio.brand_of(m)}
+        from ..made import send as S
+        d.update(chans=S.channels(studio.store), sent=S.history(studio, studio.store, vid, m) if m.get("format") != "batch" else [])
         dv = (sc or {}).get("data")
         if dv:                                               # mẫu số liệu: bảng để sửa (Tab giữa tên và số, số kiểu Việt)
             from ..made import datavid
@@ -140,11 +142,14 @@ def register(app, render, studio, base, providers, to) -> None:
         task = progress.snapshot() if km and km.get("status") == "running" and studio.current == k else None
         stage = task["stages"][task["stage_at"]]["name"] if task and task.get("stages") and task.get("stage_at", -1) >= 0 else ""
         h = lambda *a: hashlib.md5(json.dumps(a, ensure_ascii=False, default=str).encode()).hexdigest()[:10]      # noqa: E731
-        side = h(k, (km or {}).get("status"), (km or {}).get("size"), (km or {}).get("caption"), (km or {}).get("error"), stage)
+        sent = S.history(studio, studio.store, k, km) if km and km.get("status") == "done" else []
+        side = h(k, (km or {}).get("status"), (km or {}).get("size"), (km or {}).get("caption"), (km or {}).get("error"), stage,
+                 [(x["id"], x["status"]) for x in sent])
         busy = v["n"]["running"] + v["n"]["queued"] > 0
         return {"m": m, "v": v, "k": k, "km": km, "task": task, "stage": stage, "side_sig": side, "busy": busy,
                 "brands": studio.brands.all(), "brand": studio.brand_of(m),
-                "n_done": v["n"]["done"], "now": time.time()}
+                "n_done": v["n"]["done"], "now": time.time(), "chans": S.channels(studio.store),
+                "sent": sent}
 
     def bparts(request: Request, bid: str, k: str = "", note: str = "", err: str = "") -> HTMLResponse:
         d = bctx(bid, k or request.query_params.get("k", "") or request.headers.get("X-Bt-K", ""))
@@ -162,6 +167,61 @@ def register(app, render, studio, base, providers, to) -> None:
         except MadeError as e:
             return PlainTextResponse(str(e), 400)
         return bparts(request, bid, k, note)
+
+    # ---------------------------------------------------------------- gửi vào Chờ duyệt của kênh (made/send.py, đợt 4)
+
+    from ..made import send as S
+
+    def send_one(vid: str, pid: int, src=None) -> dict:
+        try:
+            return S.send(studio, studio.store, studio.worker.data, vid, pid, src)
+        except S.SendError as e:
+            raise MadeError(str(e)) from e
+    studio.on_send = send_one                                 # việc xuất MP4 xong tự gửi (project.py _export)
+
+    @app.post("/made/p/{vid}/send", response_class=HTMLResponse)
+    def pj_send(request: Request, vid: str, pid: int = Form(...)):
+        """Gửi bản đang xem vào Chờ duyệt kênh `pid`. Video theo mô tả chưa có MP4: xuất trước, xong tự gửi đúng bản đó."""
+        box = {}
+
+        def go():
+            m = studio.meta(vid) or {}
+            if not studio.store.one("SELECT 1 FROM pages WHERE id=?", (pid,)):
+                raise MadeError("Không còn kênh này")
+            if m.get("format") == "hyper" and not studio.mp4(vid, m) and \
+                    not studio.hyper_export(vid, then="send", want_n=int(m.get("ver") or 0), send=pid):
+                box["msg"] = "Đang xuất MP4, xong sẽ tự vào Chờ duyệt của kênh"
+            else:                                            # có MP4 sẵn (hoặc vừa xuất xong đúng lúc bấm): gửi luôn
+                box["msg"] = send_one(vid, pid)["msg"]
+        r = act(request, vid, go)
+        if box.get("msg") and r.status_code == 200:
+            r.headers["HX-Trigger"] = json.dumps({"dy-note": box["msg"]})
+        return r
+
+    @app.post("/made/b/{bid}/send", response_class=HTMLResponse)
+    def bt_send(request: Request, bid: str, pid: int = Form(...)):
+        """Gửi mọi bài đã xong của lô vào 1 kênh; bài chờ / lỗi bỏ qua. Báo số theo từng loại."""
+        box = {"sent": 0, "had": 0, "skip": 0, "err": []}
+
+        def go():
+            if not studio.store.one("SELECT 1 FROM pages WHERE id=?", (pid,)):
+                raise MadeError("Không còn kênh này")
+            for row in studio.batch_view(studio.batch(bid))["rows"]:
+                k = row["m"]
+                if k.get("status") != "done":
+                    box["skip"] += 1
+                    continue
+                try:
+                    st = send_one(k["id"], pid)["state"]
+                    box["had" if st == "exists" else "sent"] += 1
+                except MadeError as e:
+                    box["err"].append(str(e))
+        r = bact(request, bid, go)
+        if r.status_code == 200:
+            parts_ = [f"Đã gửi {box['sent']} bài" if box["sent"] else "", f"{box['had']} bài đã có sẵn" if box["had"] else "",
+                      f"bỏ qua {box['skip']} bài chưa xong / lỗi" if box["skip"] else "", f"{len(box['err'])} bài không gửi được: {box['err'][0]}" if box["err"] else ""]
+            r.headers["HX-Trigger"] = json.dumps({"dy-note": ", ".join(x for x in parts_ if x) or "Chưa có bài nào xong"})
+        return r
 
     @app.post("/made/p/{vid}/brand", response_class=HTMLResponse)
     def pj_brand(request: Request, vid: str, brand: str = Form("")):

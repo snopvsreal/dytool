@@ -1,0 +1,25 @@
+{# Gửi video Create vào Chờ duyệt của kênh (made/send.py). Dùng ở màn video (_pj.html act) và màn lô (_bt.html) #}
+{% macro pick(chans, url, target, sent=[], off='', label='Gửi vào kênh…', primary=False, sm=False) %}
+{% set have = sent|selectattr('cur')|map(attribute='pid')|list %}
+{% if off or not chans %}
+<button type="button" class="btn {{ 'primary' if primary }} {{ 'sm' if sm }}" disabled title="{{ off or 'Chưa có kênh nào (Tài khoản › thêm Page / kênh TikTok)' }}">{{ label }}</button>
+{% else %}
+<details class="pj-more mk-send"><summary class="btn {{ 'primary' if primary }} {{ 'sm' if sm }}">{{ label }}</summary>
+  <div class="pj-pop" role="menu">
+    {% for ch in chans %}
+    <button type="button" role="menuitem" hx-post="{{ url }}" hx-vals='{"pid": {{ ch.id }}}' hx-target="{{ target }}" hx-swap="outerHTML"
+            {% if ch.id in have %}disabled title="Bản này đã ở kênh này"{% endif %}>
+      <span>{{ ch.name }}</span><small>{{ 'TikTok' if ch.platform == 'tiktok' else 'Facebook' }}{{ ' · đang tắt' if not ch.enabled }}{{ ' · đã có' if ch.id in have }}</small></button>
+    {% endfor %}
+  </div></details>
+{% endif %}
+{% endmacro %}
+
+{% macro sent_list(sent) %}
+{% if sent %}
+<ul class="mk-sent">{% for x in sent[:4] %}
+  <li><button type="button" class="mk-sent-go" {% if x.status != 'deleted' %}data-vview="{{ x.pid }}:{{ x.id }}" title="Xem ở kênh"{% else %}disabled{% endif %}>{{ x.page }}</button>
+    <span class="pill {{ 'ok' if x.status in ('uploaded', 'scheduled') else 'warn' if x.status == 'review' else 'off' }}">{{ x.label }}</span></li>
+{% endfor %}</ul>
+{% endif %}
+{% endmacro %}

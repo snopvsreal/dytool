@@ -50,3 +50,9 @@ Codex soát mã 1 lượt, 9 chỗ đã sửa (thao tác lô từ 2 cửa sổ, 
 
 Codex phản biện thiết kế (8 ý) rồi soát mã (10 lỗi, đã sửa hết). Biểu đồ cột ngang và Xếp hạng: dán bảng -> xem bảng đã đọc -> Dựng
 video; Python viết lời và vẽ hình, không AI. Sửa số ở tab Số liệu của màn dự án rồi Dựng bản mới. Còn hoãn: file HTML (E).
+
+## Kết quả đợt 4 — gửi vào Chờ duyệt của kênh (2026-12-15)
+
+Người dùng bảo "Làm đợt 4" (= đồng ý đưa video Create sang kênh reup). Codex góp 8 ý cho phương án và soát mã (7 ý, sửa 6 — ý lật
+cover không xảy ra vì hộp sửa cover không có nút lật). Nút "Gửi vào kênh…" ở màn video / màn lô -> chỉ vào Chờ duyệt, người dùng
+vẫn duyệt trước khi đăng. Chống trùng theo nội dung file, dòng chỉ xuất hiện khi đủ file + cover, xuất MP4 rồi tự gửi đúng bản.
