@@ -358,20 +358,21 @@ def register(app, render, studio, base, providers, to) -> None:
         from ..made import product
         g = lambda k: str(form.get(k) or "")             # noqa: E731
         try:
-            photos, points = json.loads(g("photos") or "[]"), json.loads(g("points") or "[]")
+            photos, points, facts = (json.loads(g(k) or "[]") for k in ("photos", "points", "facts"))
         except ValueError:
-            photos, points = [], []
+            photos, points, facts = [], [], []
         known = {t["id"]: t for t in studio.products.all()}
-        base_t = known.get(g("tpl_id")) or {"id": "", "name": g("tpl_cur") or "Mẫu đã dùng", "bg": "blur", "points": 3}   # mẫu đã xoá: giữ bản chụp
-        tpl = {"id": base_t["id"], "name": base_t["name"], "scenes": form.getlist("sc"), "bg": g("bg") or base_t["bg"],
+        base_t = known.get(g("tpl_id")) or {"id": "", "name": g("tpl_cur") or "Mẫu đã dùng", "style": "soft", "points": 3}   # mẫu đã xoá: giữ bản chụp
+        tpl = {"id": base_t["id"], "name": base_t["name"], "scenes": form.getlist("sc"), "style": g("style") or base_t["style"],
                "points": g("npts") or base_t["points"], "subs": bool(form.get("subs"))}
-        return {"name": g("name"), "kind": g("kind"), "material": g("material"), "colors": [x for x in re.split(r"[,;/]", g("colors")) if x.strip()],
+        return {"category": g("category"), "facts": facts, "surface": g("surface"), "name": g("name"), "kind": g("kind"), "material": g("material"), "colors": [x for x in re.split(r"[,;/]", g("colors")) if x.strip()],
                 "fit": g("fit"), "sizes": g("sizes"), "size_note": g("size_note"), "hook": g("hook"), "mix": g("mix"), "cta": g("cta"),
                 "price": g("price"), "old_price": g("old_price"), "until": g("until"), "photos": photos, "points": points, "tpl": tpl}
 
     def product_ctx() -> dict:
         from ..made import product
-        return {"tpls": studio.products.all(), "scenes": product.SCENES, "bgs": product.BGS}
+        from ..made import product_ai, product_styles
+        return {"tpls": studio.products.all(), "scenes": product.SCENES, "styles": product_styles.STYLES, "cats": product_ai.CATEGORIES}
 
     @app.get("/made/product", response_class=HTMLResponse)
     def made_product(request: Request):
@@ -391,16 +392,18 @@ def register(app, render, studio, base, providers, to) -> None:
             tok, photos = await run_in_threadpool(studio.product_upload, files)
         except MadeError as e:
             return PlainTextResponse(str(e), 400)
-        d, err, surface, caption = {"photos": photos, "tpl": studio.products.all()[0]}, "", "", ""
+        d, err, caption, sug = {"photos": photos, "tpl": studio.products.all()[0]}, "", "", {}
         if form.get("ai") == "1":
             try:
                 a = await run_in_threadpool(studio.product_analyze, tok, photos)
-                d.update({k: a[k] for k in ("name", "kind", "colors", "fit", "points", "hook", "mix", "cta")})
-                surface, caption = a["surface"], a["caption"]
+                d.update({k: a[k] for k in ("category", "facts", "surface", "name", "kind", "colors", "fit", "points", "tpl") if k in a})
+                d.update({k: a.get(k) or "" for k in ("hook", "mix", "cta")})
+                caption, err = a.get("caption") or "", a.get("lines_err") or ""
+                sug = {"style": a["styles"][0], "why": a.get("why") or ""}
             except MadeError as e:
                 err = str(e)
         d = product.clean(d)
-        return render(request, "_made_product_review.html", tok=tok, d=d, ai_err=err, surface=surface, caption=caption,
+        return render(request, "_made_product_review.html", tok=tok, d=d, ai_err=err, surface=d["surface"], caption=caption, sug=sug,
                       brand_list=studio.brands.all(), brand_default=studio.brands.default_id(), hf=hyper.status(), **product_ctx())
 
     @app.get("/made/product/up/{tok}/{name}")
@@ -434,6 +437,17 @@ def register(app, render, studio, base, providers, to) -> None:
         except MadeError as e:
             return PlainTextResponse(str(e), 400)
         return to(f"/made/p/{vid}")
+
+    @app.post("/made/product/rewrite")
+    async def made_product_rewrite(request: Request):
+        """Đổi mẫu -> AI viết lại lời theo giọng phong cách đang chọn (chỉ chữ). -> JSON để trang điền lại các ô."""
+        form = await request.form()
+        d = product_form(form)
+        try:
+            w = await run_in_threadpool(studio.product_rewrite, d, d["tpl"]["style"])
+        except MadeError as e:
+            return PlainTextResponse(str(e), 400)
+        return JSONResponse(w)
 
     @app.post("/made/product/tpl", response_class=HTMLResponse)
     async def made_product_tpl(request: Request, act: str = ""):

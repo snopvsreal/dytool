@@ -4,11 +4,11 @@
   <input type="hidden" name="tok" value="{{ tok }}">
   <div class="fit-fill pfr-l">
     {% if ai_err %}<p class="err">{{ ai_err }} — tự điền các ô dưới đây.</p>{% endif %}
-    {{ PF.fields(d, '/made/product/up/' ~ tok ~ '/', surface, caption=caption) }}
+    {{ PF.fields(d, '/made/product/up/' ~ tok ~ '/', surface, caption=caption, cats=cats) }}
   </div>
   <div class="fit-fill pfr-r">
     <h2 class="pfr-h">Mẫu</h2>
-    {{ PF.tpl_box(tpls, d.tpl, scenes, bgs) }}
+    {{ PF.tpl_box(tpls, d.tpl, scenes, styles, sug=sug) }}
     <div class="pfr-go">
       <label class="dvn-brand">Bộ nhận diện<select name="brand">{% for b in brand_list %}<option value="{{ b.id }}" {{ 'selected' if b.id == brand_default }}>{{ b.name }}</option>{% endfor %}</select></label>
       <button type="submit" class="btn primary" {% if not hf.installed %}disabled title="Chưa cài HyperFrames"{% endif %}>Dựng video</button>

@@ -5643,14 +5643,21 @@ main.fit > #pf-work > .pfr { flex: 1 1 auto; min-height: 180px; }
 #pf-list li.on .pf-n { background: #FFD54A; color: #14171c; }
 .pf-money { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: 8px; }
 .pf-tpls { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-.pf-tpls label { display: flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--line); cursor: pointer; }
+.pf-tpls { display: grid !important; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.pf-tpls label { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); cursor: pointer; position: relative; }
+.pf-tpls label > span { font-weight: 600; }
+.pf-tpls em { font-style: normal; font-size: 11.5px; color: var(--t3); }
+.pf-tpls em.pf-sug { color: var(--primary-text); font-weight: 600; }
+.pf-facts { margin: 0; padding-left: 18px; color: var(--t2); font-size: 13px; }
+.pf-rw { color: var(--t3); font-size: 12.5px; align-self: center; }
 .pf-tpls label:has(input:checked) { border-color: var(--primary); background: var(--primary-tint); }
 .pf-tpls input { position: absolute; opacity: 0; pointer-events: none; }
-.pf-tpls small { color: var(--t3); font-size: 11.5px; }
+.pf-tpls small { color: var(--t3); font-size: 12px; line-height: 1.35; }
 .pf-sc { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .pf-save { display: flex; flex-wrap: wrap; gap: 6px; }
 .pf-save input { flex: 1 1 160px; }
 @container (max-width: 640px) { .pf { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 1100px) { .pfr { grid-template-columns: minmax(0, 1fr); } .pfr-l { border: 0; padding: 0; } .pfr-r { padding: 16px 0 0; } }
-.pf-tpl .set-row, .pfr-l .set-row { grid-template-columns: minmax(0, 120px) minmax(0, 1fr); gap: 4px 16px; padding: 10px 0; }
+.pf-tpl .set-row, .pfr-l .set-row { grid-template-columns: minmax(0, 132px) minmax(0, 1fr); gap: 4px 16px; padding: 10px 0; }
+.pf-tpl .set-row > label, .pfr-l .set-row > label, .pf-tpl .set-row > .lbl, .pfr-l .set-row > .lbl { white-space: nowrap; }
 .pf-save .btn { flex: none; }

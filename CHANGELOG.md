@@ -17,9 +17,12 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 - ✨ Create: **Bộ nhận diện** — mỗi bộ có giọng, tên kênh in mờ, câu kết, hashtag, màu nhấn; video nhớ bộ lúc tạo.
 - ✨ Create: **Gửi vào kênh…** — đưa video tự tạo (hoặc cả lô) vào Chờ duyệt của một kênh, kèm caption và cover của Create;
   bạn vẫn duyệt trước khi đăng. Mỗi bản chỉ vào 1 kênh 1 lần, có danh sách đã gửi kèm trạng thái.
-- ✨ Create: mẫu **Quần áo** — thả ảnh sản phẩm, AI đọc ảnh điền sẵn tên, màu, dáng, chi tiết đáng khoe (bấm lên ảnh để chỉnh
-  điểm), bạn điền giá / size / ưu đãi; video phóng vào từng chi tiết, có cảnh giá gạch, bảng size, nhiều màu. 4 mẫu có sẵn và
-  **lưu mẫu riêng** để dùng lại.
+- ✨ Create: mẫu **Quần áo · giày dép** — thả ảnh sản phẩm, AI nhận ra loại (áo, quần, váy, áo khoác, giày, dép, túi,
+  phụ kiện), soi đúng chỗ của loại đó (giày: mũi, thân, cổ, dây, đế, gót…), đặt điểm chi tiết và **gợi ý mẫu hợp nhất**; bạn
+  điền giá / size / ưu đãi. 6 mẫu dùng cho mọi sản phẩm, mỗi mẫu 1 kiểu riêng: **Tối giản, Sale sôi động, Sang trọng, Đường
+  phố, Tạp chí, Soi kỹ thuật** — lời đọc viết theo giọng của mẫu, đổi mẫu thì bấm **AI viết lại lời**. Chuyển động mượt: phóng
+  vào chi tiết rồi đẩy máy chậm, sóng lan quanh điểm, nhãn lộ dần, giá đếm số chạy lên, nút mua có vệt sáng. **Lưu mẫu riêng**
+  để dùng lại.
 - ✨ Create: mẫu **Biểu đồ** và **Xếp hạng** — dán bảng số liệu từ Excel / Sheets, app tự viết lời đọc và vẽ biểu đồ
   chuyển động (không cần AI), xem bảng đã đọc trước khi dựng.
 - 🎨 Create: dán đề toán vào ô bắt đầu thì app nhận ra ngay ("Bài toán · Giải phương trình"), bấm Theo mô tả nếu hiểu sai.

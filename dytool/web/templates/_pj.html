@@ -70,9 +70,9 @@
   <div class="pj-scroll pj-dv" data-pj-panel="sc" data-keep-scroll="pj-mid">
     <form id="pj-pf" hx-post="/made/p/{{ m.id }}/product" hx-target="#pj-act" hx-swap="outerHTML">
       <input type="hidden" name="rev" value="{{ m.rev or 0 }}">
-      {{ PF.fields(c.prod, '/made/p/' ~ m.id ~ '/photo/', off=c.busy) }}
+      {{ PF.fields(c.prod, '/made/p/' ~ m.id ~ '/photo/', c.prod.surface, off=c.busy, cats=c.cats) }}
       <h3 class="pfr-h">Mẫu</h3>
-      {{ PF.tpl_box(c.tpls, c.prod.tpl, c.scenes, c.bgs, off=c.busy) }}
+      {{ PF.tpl_box(c.tpls, c.prod.tpl, c.scenes, c.styles, off=c.busy) }}
       <div class="pj-dv-go"><button type="submit" class="btn" {% if c.busy %}disabled title="Đang làm việc trước"{% endif %}>Lưu</button></div>
     </form>
   </div>

@@ -1,22 +1,26 @@
 {# Quảng cáo quần áo (made/product.py): form duyệt sau khi AI đọc ảnh + khung mẫu. Dùng ở /made/product và tab Sản phẩm của màn dự án.
    d = dữ liệu sản phẩm (product.clean), url = tiền tố ảnh, tpls = các mẫu, surface = AI tả bề mặt vải #}
 
-{% macro tpl_box(tpls, cur, scenes, bgs, off=False) %}
+{% macro tpl_box(tpls, cur, scenes, styles, off=False, sug={}) %}
 <div class="pf-tpl" id="pf-tpl">
   <input type="hidden" name="tpl_cur" value="{{ cur.name }}">
   <div class="pf-tpls" role="radiogroup" aria-label="Mẫu">
     {% if cur.id not in tpls|map(attribute='id')|list %}<label><input type="radio" name="tpl_id" value="" checked {{ 'disabled' if off }}><span>{{ cur.name }}</span><small>Đã xoá khỏi danh sách</small></label>{% endif %}
     {% for t in tpls %}<label><input type="radio" name="tpl_id" value="{{ t.id }}" {{ 'checked' if t.id == cur.id }} {{ 'disabled' if off }}
-      data-tpl='{{ t|tojson|forceescape }}'><span>{{ t.name }}</span>{% if not t.builtin %}<small>Của bạn</small>{% endif %}</label>{% endfor %}
+      data-tpl='{{ t|tojson|forceescape }}'><span>{{ t.name }}</span><small>{{ styles[t.style].feature }}</small>
+      {% if sug and sug.style == t.style and t.builtin %}<em class="pf-sug" title="{{ sug.why }}">AI gợi ý</em>{% elif not t.builtin %}<em>Của bạn</em>{% endif %}</label>{% endfor %}
   </div>
   <div class="set-list">
     <div class="set-row"><span class="lbl">Các cảnh</span><div class="pf-sc" id="pf-sc">
       {% set order = cur.scenes + (scenes.keys()|reject('in', cur.scenes)|list) %}
       {% for k in order %}<label class="check"><input type="checkbox" name="sc" value="{{ k }}" {{ 'checked' if k in cur.scenes }} {{ 'disabled' if off }}>{{ scenes[k] }}</label>{% endfor %}
     </div></div>
-    <div class="set-row"><label for="pf-bg">Nền</label><select id="pf-bg" name="bg" {{ 'disabled' if off }}>{% for k, n in bgs.items() %}<option value="{{ k }}" {{ 'selected' if k == cur.bg }}>{{ n }}</option>{% endfor %}</select></div>
+    <div class="set-row"><label for="pf-st">Phong cách</label><select id="pf-st" name="style" {{ 'disabled' if off }}>{% for k, v in styles.items() %}<option value="{{ k }}" {{ 'selected' if k == cur.style }}>{{ v.name }}</option>{% endfor %}</select></div>
     <div class="set-row"><label for="pf-np">Số chi tiết</label><select id="pf-np" name="npts" {{ 'disabled' if off }}>{% for n in range(1, 5) %}<option {{ 'selected' if n == cur.points }}>{{ n }}</option>{% endfor %}</select></div>
     <div class="set-row"><span class="lbl">Phụ đề</span><label class="check"><input type="checkbox" name="subs" value="1" {{ 'checked' if cur.subs }} {{ 'disabled' if off }}>Hiện chữ theo lời đọc</label></div>
+    <div class="set-row"><span class="lbl">Lời đọc</span><div class="pf-save">
+      <button type="button" class="btn sm" data-pf-rewrite {{ 'disabled' if off }}>AI viết lại lời theo mẫu này</button>
+      <span class="pf-rw" aria-live="polite"></span></div></div>
     <div class="set-row"><span class="lbl">Lưu mẫu</span><div class="pf-save">
       <input type="text" name="tpl_name" maxlength="40" placeholder="Tên mẫu mới" aria-label="Tên mẫu mới" {{ 'disabled' if off }}>
       <button type="button" class="btn sm" hx-post="/made/product/tpl?act=new" hx-include="closest form" hx-target="#pf-tpl" hx-swap="outerHTML" {{ 'disabled' if off }}>Lưu thành mẫu mới</button>
@@ -29,8 +33,10 @@
 </div>
 {% endmacro %}
 
-{% macro fields(d, url, surface='', off=False, caption=None) %}
+{% macro fields(d, url, surface='', off=False, caption=None, cats={}) %}
 <input type="hidden" name="photos" value="{{ d.photos|tojson|forceescape }}">
+<input type="hidden" name="facts" value="{{ d.facts|tojson|forceescape }}">
+<input type="hidden" name="surface" value="{{ d.surface }}">
 <input type="hidden" name="points" id="pf-points" value="{{ d.points|tojson|forceescape }}">
 <div class="pf" data-pf data-url="{{ url }}">
   <div class="pf-pic">
@@ -44,7 +50,9 @@
 </div>
 <div class="set-list">
   <div class="set-row"><label for="pf-name">Tên sản phẩm</label><input type="text" id="pf-name" name="name" maxlength="60" value="{{ d.name }}" required {{ 'readonly' if off }}></div>
-  <div class="set-row"><label for="pf-kind">Loại đồ</label><input type="text" id="pf-kind" name="kind" maxlength="40" value="{{ d.kind }}" placeholder="Áo sơ mi, váy, quần jean…" {{ 'readonly' if off }}></div>
+  <div class="set-row"><label for="pf-cat">Loại sản phẩm</label><select id="pf-cat" name="category" {{ 'disabled' if off }}>{% for k, v in cats.items() %}<option value="{{ k }}" {{ 'selected' if k == d.category }}>{{ v.name }}</option>{% endfor %}</select></div>
+  {% if d.facts %}<div class="set-row"><span class="lbl">AI thấy</span><ul class="pf-facts">{% for f in d.facts %}<li>{{ f.text }}</li>{% endfor %}</ul></div>{% endif %}
+  <div class="set-row"><label for="pf-kind">Loại cụ thể</label><input type="text" id="pf-kind" name="kind" maxlength="40" value="{{ d.kind }}" placeholder="Áo sơ mi, giày sneaker cổ thấp…" {{ 'readonly' if off }}></div>
   <div class="set-row"><label for="pf-mat">Chất liệu</label><input type="text" id="pf-mat" name="material" maxlength="40" value="{{ d.material }}" placeholder="{{ ('AI thấy: ' ~ surface) if surface else 'Bạn xác nhận, vd. linen 100%' }}" {{ 'readonly' if off }}></div>
   <div class="set-row"><label for="pf-col">Màu</label><input type="text" id="pf-col" name="colors" maxlength="140" value="{{ d.colors|join(', ') }}" placeholder="Trắng, be, xanh rêu" {{ 'readonly' if off }}></div>
   <div class="set-row"><label for="pf-fit">Dáng</label><input type="text" id="pf-fit" name="fit" maxlength="60" value="{{ d.fit }}" placeholder="Rộng, dài qua hông" {{ 'readonly' if off }}></div>
@@ -111,7 +119,20 @@
     const rows = [...box.children]; rows.sort((a, b) => { const ia = tp.scenes.indexOf(a.querySelector('input').value), ib = tp.scenes.indexOf(b.querySelector('input').value);
       return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); }).forEach((x) => box.appendChild(x));
     f.querySelectorAll('[name=sc]').forEach((c) => { c.checked = tp.scenes.includes(c.value); });
-    f.bg.value = tp.bg; f.npts.value = tp.points; f.subs.checked = tp.subs; });
+    f.elements.style.value = tp.style; f.npts.value = tp.points; f.subs.checked = tp.subs; });
+  // AI viết lại lời theo phong cách đang chọn (chỉ chữ, không gửi lại ảnh) -> điền lại các ô
+  document.addEventListener('click', async (e) => { const b = e.target.closest && e.target.closest('[data-pf-rewrite]'); if (!b || b.disabled) return;
+    const f = b.closest('form'), st = b.parentNode.querySelector('.pf-rw'); b.disabled = true; st.textContent = 'AI đang viết…';
+    const snap = () => JSON.stringify([get().map((p) => p.label), f.elements.style.value]), was = snap();
+    try { const r = await fetch('/made/product/rewrite', {method: 'POST', body: new URLSearchParams(new FormData(f))});
+      if (!r.ok) throw new Error(await r.text()); const w = await r.json();
+      if (snap() !== was) { st.textContent = 'Mẫu / chi tiết đã đổi — bấm viết lại'; b.disabled = false; return; }   // phản hồi cũ không ghi đè
+      ['hook', 'mix', 'cta'].forEach((k) => { if (w[k] && f[k]) f[k].value = w[k]; });
+      if (w.caption && f.caption) f.caption.value = w.caption;
+      const a = get(); a.forEach((p, i) => { if (w.says[i]) p.say = w.says[i]; }); put(a); draw();
+      f.dispatchEvent(new Event('input', {bubbles: true})); st.textContent = 'Đã viết lại';
+    } catch (err) { st.textContent = ''; window.__dyToast ? window.__dyToast(String(err.message || err)) : alert(err.message || err); }
+    b.disabled = false; });
   window.__dyPf();
 })();
 </script>

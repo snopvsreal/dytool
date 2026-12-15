@@ -199,10 +199,29 @@ class Projects:
                     im.thumbnail((1024, 1024))
                     im.save(dst, quality=85)
             small.append(dst)
+        from . import product_ai
         try:
-            return product.analyze(small, provider or None)
+            r = product_ai.read_photos(small, provider or None)          # bước 1: loại sản phẩm, điều nhìn thấy, điểm, phong cách hợp
         except Exception as e:      # noqa: BLE001 — AIError / JSON hỏng: người dùng vẫn tự điền được
             raise MadeError(f"AI chưa đọc được ảnh: {str(e)[:200]}") from e
+        tpl = next((t for t in self.products.all() if t["builtin"] and t["style"] == r["styles"][0]), self.products.all()[0])
+        p = product.clean({**r, "photos": photos, "tpl": tpl})
+        try:
+            w = product_ai.write_lines(p, tpl["style"], provider or None)  # bước 2: lời theo giọng của mẫu gợi ý
+        except Exception as e:      # noqa: BLE001 — có điều đọc được rồi: vẫn điền, lời để trống
+            return {**r, "tpl": tpl, "lines_err": f"AI chưa viết được lời: {str(e)[:160]}"}
+        for pt, say in zip(r["points"], w["says"]):
+            pt["say"] = say
+        return {**r, **{k: w[k] for k in ("hook", "mix", "cta", "caption")}, "tpl": tpl}
+
+    def product_rewrite(self, p: dict, style: str, provider: str = "") -> dict:
+        """Đổi mẫu: viết lại lời theo giọng phong cách mới từ điều đã đọc (không gửi lại ảnh)."""
+        from . import product, product_ai
+        p = product.clean(p)
+        try:
+            return product_ai.write_lines(p, style, provider or None)
+        except Exception as e:      # noqa: BLE001
+            raise MadeError(f"AI chưa viết được lời: {str(e)[:200]}") from e
 
     def product_new(self, tok: str, d: dict, caption: str = "", brand: str = "") -> str:
         """Tạo dự án từ ảnh đã tải + form đã duyệt, vào hàng chờ dựng. -> mã."""
