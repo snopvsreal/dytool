@@ -8,6 +8,11 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## Chưa phát hành
+
+- ⚡ Create › Theo mô tả: **xuất MP4 nhanh gấp đôi** — dùng trình duyệt dựng hình riêng (tự tải 1 lần ở nền) và chụp
+  khung bằng nhiều luồng theo sức máy: video 47 giây xuất khoảng 1 phút (trước khoảng 2 phút rưỡi).
+
 ## [0.13.0] — 2026-12-16
 
 **dytool thành một app multimedia liền mạch**

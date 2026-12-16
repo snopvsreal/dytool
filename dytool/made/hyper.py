@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 VERSION = "0.10.44"
 DIR = ROOT / "tools" / "hyperframes"
 CLI = DIR / "node_modules" / "hyperframes" / "dist" / "cli.js"
+CACHE = DIR / "cache"                                          # HYPERFRAMES_CACHE_DIR: trình duyệt dựng hình riêng nằm trong thư mục dytool
 SKILL = CLI.parent / "skills" / "hyperframes"
 PLAYER = CLI.parent / "hyperframes-player.global.js"          # trình phát nhúng: xem bản HTML có giọng ngay, không cần MP4
 RUNTIME = CLI.parent / "hyperframe.runtime.iife.js"
@@ -100,6 +101,7 @@ def install() -> None:
                 tail = (p.stderr or p.stdout or "").strip().splitlines()[-3:]
                 raise HyperError("npm báo lỗi: " + " | ".join(tail)[:300])
             _job.update(state="done", msg="Đã cài xong", at=time.time())
+            ensure_shell()
         except Exception as e:      # noqa: BLE001
             _job.update(state="error", msg=str(e)[:300], at=time.time())
     threading.Thread(target=run, daemon=True, name="hyperframes-install").start()
@@ -116,8 +118,108 @@ def _node() -> str:
     return n
 
 
-def browser() -> str:
-    """Trình duyệt để dựng hình: Edge có sẵn trên Windows, không có thì Chromium của Playwright / nhân no1tdBrowser."""
+def _shell_ok(exe: Path) -> bool:
+    """Bản chép / tải dở (thiếu DLL…) thì không chạy được --version -> coi như chưa có."""
+    try:
+        r = subprocess.run([str(exe), "--version"], capture_output=True, text=True, timeout=30)
+        return r.returncode == 0 and "Chrome" in (r.stdout or "")
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+_shell_cache: dict = {}
+
+
+def shell() -> str | None:
+    """chrome-headless-shell của HyperFrames (tải về CACHE). Khởi động ~1 s / lần — Edge mất ~50 s mỗi lần mở các luồng chụp
+    (đo 2026-12-16: xuất video 16 s 88 s -> 38 s). Đã kiểm tra chạy được (nhớ theo đường dẫn + giờ sửa)."""
+    hit = [p for p in CACHE.glob("chrome/chrome-headless-shell/win64-*/chrome-headless-shell-win64/chrome-headless-shell.exe")]
+    hit.sort(key=lambda p: [int(x) for x in re.findall(r"\d+", p.parent.parent.name)], reverse=True)
+    for p in hit:
+        k = (str(p), p.stat().st_mtime)
+        if k not in _shell_cache:
+            _shell_cache[k] = _shell_ok(p)
+        if _shell_cache[k]:
+            return str(p)
+    return None
+
+
+_shell_job: dict = {}
+
+
+def ensure_shell() -> None:
+    """Tải trình duyệt dựng hình 1 lần ở nền (~110 MB tải, ~290 MB giải nén). Máy đã có bản trong ~/.cache/hyperframes
+    (dùng CLI trước đây) thì chép vào. Lỗi -> vẫn dựng bằng Edge; thử lại sau 30 phút. App chính + Beta dùng chung tools/:
+    chép vào thư mục tạm riêng từng tiến trình, chỉ đổi tên khi đích chưa có (không xoá bản đang được dùng)."""
+    if not installed() or shell():
+        return
+    with _lock:
+        if _shell_job.get("state") == "running" or (_shell_job.get("state") == "error" and time.time() - _shell_job["at"] < 1800):
+            return
+        _shell_job.clear()
+        _shell_job.update(state="running", at=time.time())
+
+    def copy_home() -> None:
+        home = sorted((Path.home() / ".cache" / "hyperframes" / "chrome" / "chrome-headless-shell").glob("win64-*"))
+        if not home or not _shell_ok(home[-1] / "chrome-headless-shell-win64" / "chrome-headless-shell.exe"):
+            return
+        dst = CACHE / "chrome" / "chrome-headless-shell" / home[-1].name
+        if dst.exists():
+            return
+        tmp = dst.with_name(f"{dst.name}.part{os.getpid()}")
+        shutil.rmtree(tmp, ignore_errors=True)
+        try:
+            shutil.copytree(home[-1], tmp)
+            tmp.rename(dst)
+        except OSError:
+            pass
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def run():
+        try:
+            copy_home()
+            if not shell():
+                env = _env(pick=False)
+                args = [_node(), str(CLI), "browser", "ensure"]
+                r = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8",
+                                   errors="replace", env=env, cwd=str(DIR), timeout=1800)
+                if r.returncode != 0 or not shell():            # tải dở / hỏng: tải lại từ đầu
+                    r = subprocess.run(args + ["--force"], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                       encoding="utf-8", errors="replace", env=env, cwd=str(DIR), timeout=1800)
+                if not shell():
+                    raise HyperError(" | ".join((r.stderr or r.stdout or "").strip().splitlines()[-2:])[:200] or "tải không xong")
+            _shell_job.update(state="done", at=time.time())
+        except Exception as e:      # noqa: BLE001
+            _shell_job.update(state="error", msg=str(e)[:200], at=time.time())
+    threading.Thread(target=run, daemon=True, name="hyperframes-shell").start()
+
+
+def _free_ram_gb() -> float:
+    try:
+        import ctypes
+
+        class MS(ctypes.Structure):
+            _fields_ = [("len", ctypes.c_ulong), ("load", ctypes.c_ulong), ("total", ctypes.c_ulonglong),
+                        ("avail", ctypes.c_ulonglong)] + [(f"x{i}", ctypes.c_ulonglong) for i in range(5)]
+        m = MS()
+        m.len = ctypes.sizeof(MS)
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):
+            return m.avail / 2 ** 30
+    except Exception:       # noqa: BLE001
+        pass
+    return 8.0
+
+
+def workers() -> int:
+    """Số luồng chụp khung: đo trên i3-10100F (8 luồng) video 47 s: 2 -> 98 s, 4 -> 69 s, 6 -> 62 s. Chừa 2 luồng CPU cho app,
+    mỗi luồng ~0,5 GB RAM (Chrome + khung đệm) trên phần RAM còn trống, chừa 1,5 GB."""
+    by_ram = int((_free_ram_gb() - 1.5) / 0.5)
+    return max(1, min(6, (os.cpu_count() or 4) - 2, by_ram))
+
+
+def browser() -> str | None:
+    """Trình duyệt dự phòng khi chưa có shell(): Edge có sẵn trên Windows, không có thì Chromium của Playwright / nhân no1tdBrowser."""
     for base in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"):
         p = Path(os.environ.get(base, "") or "x") / "Microsoft" / "Edge" / "Application" / "msedge.exe"
         if p.is_file():
@@ -133,16 +235,24 @@ def browser() -> str:
             return str(hit[-1])
     except Exception:       # noqa: BLE001
         pass
-    raise HyperError("Không tìm thấy trình duyệt để dựng hình (cần Microsoft Edge)")
+    return None                                             # không có: để HyperFrames tự tìm / tự tải trình duyệt của nó
 
 
-def _env() -> dict:
+def _env(pick: bool = True) -> dict:
     cfg = DIR / "config"
     env = {k: v for k, v in os.environ.items() if not k.endswith("_API_KEY")}
     node = str(Path(_node()).parent)
     env.update(PATH=node + os.pathsep + env.get("PATH", ""), HYPERFRAMES_NO_TELEMETRY="1", DO_NOT_TRACK="1",
                HYPERFRAMES_CONFIG_DIR=str(cfg), HYPERFRAMES_FONT_CACHE_DIR=str(cfg / "fonts"),
-               HYPERFRAMES_BROWSER_PATH=browser(), HYPERFRAMES_SKIP_SKILLS="1", NO_COLOR="1")
+               HYPERFRAMES_CACHE_DIR=str(CACHE), HYPERFRAMES_SKIP_SKILLS="1", NO_COLOR="1")
+    env.pop("HYPERFRAMES_BROWSER_PATH", None)
+    if pick:
+        exe = shell()
+        if not exe:
+            ensure_shell()
+            exe = browser()
+        if exe:
+            env["HYPERFRAMES_BROWSER_PATH"] = exe
     for key, name in (("HYPERFRAMES_FFMPEG_PATH", "ffmpeg"), ("HYPERFRAMES_FFPROBE_PATH", "ffprobe")):
         f = shutil.which(name)
         if f:
@@ -238,7 +348,7 @@ def render(proj: Path, out: Path, fps: int = 30, draft: bool = False, on_progres
             n = re.search(r"(\d+) of (\d+)", low)
             st.update(pct=int(m.group(1)), what=(vi + (f" {n.group(1)}/{n.group(2)} khung" if n else "")) if vi else "")
         on_progress(f"{st['pct']}%" + (f" · {st['what']}" if st["what"] else ""))
-    args = ["render", proj, "-o", out, "--fps", fps, "--workers", "2"]
+    args = ["render", proj, "-o", out, "--fps", fps, "--workers", workers()]
     args += ["--quality", "draft"] if draft else ["--quality", "looks"]
     rc, log, _ = _cli(args, 3600, line)
     if rc != 0 or not Path(out).is_file():

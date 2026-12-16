@@ -59,6 +59,9 @@ class Studio(Projects, Batches):
         self.products = product.Templates(self.root)              # mẫu quảng cáo quần áo (product.py)
         self._recover()
         self._batch_repair()
+        t = threading.Timer(20, hyper.ensure_shell)              # trình duyệt dựng hình riêng (tải 1 lần, nền)
+        t.daemon = True
+        t.start()
         if any(m.get("status") == "queued" for m in self.items()):      # còn việc chờ từ lần mở trước (vd. lô bài toán dở)
             self.kick()
 
