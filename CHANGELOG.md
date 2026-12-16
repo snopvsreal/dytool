@@ -8,7 +8,7 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
-## Chưa phát hành
+## [0.13.0] — 2026-12-16
 
 **dytool thành một app multimedia liền mạch**
 
