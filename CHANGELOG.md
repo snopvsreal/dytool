@@ -8,6 +8,15 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.13.1] — 2026-12-22
+
+**Sửa lỗi trình cài**
+
+- 🛠️ Trình cài: hết lỗi **"Cài thư viện lỗi (mã -196608)"** khi bấm Đổi… rồi chọn thẳng gốc ổ đĩa (ví dụ `D:\`) — đường dẫn
+  bị ghi thiếu dấu gạch chéo nên tệp chép một nơi, bước cài thư viện tìm một nơi khác.
+- 🛠️ Trình cài: bước cài thư viện hỏng ngay từ đầu thì hiện luôn lý do, không chỉ mã số.
+- 🎨 Trình cài: dòng giới thiệu ở màn đầu không còn bị ô thư mục che mất chữ.
+
 ## [0.13.0] — 2026-12-16
 
 **dytool thành một app multimedia liền mạch**

@@ -133,8 +133,19 @@ class Engine
         if (O.Repair) Dir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
         if (string.IsNullOrEmpty(Dir)) Dir = InstalledDir();
         if (string.IsNullOrEmpty(Dir)) Dir = @"C:\dytool";
+        Dir = FullDir(Dir);
         LogPath = !string.IsNullOrEmpty(O.Log) ? O.Log : Path.Combine(Path.GetTempPath(), "dytool-setup.log");
         Build();
+    }
+
+    // "D:dytool" (thieu dau \ sau o dia: Path.Combine("D:", "dytool") khi chon thang goc o) la duong dan theo thu muc
+    // hien tai cua o do -> tep chep mot noi, PowerShell tim noi khac va thoat ma -196608. Luon doi ra duong dan day du.
+    public static string FullDir(string p)
+    {
+        p = p.Trim();
+        if (p.Length >= 2 && p[1] == ':' && (p.Length == 2 || (p[2] != '\\' && p[2] != '/'))) p = p.Substring(0, 2) + "\\" + p.Substring(2);
+        p = Path.GetFullPath(p);
+        return p.Length > 3 ? p.TrimEnd('\\') : p;
     }
 
     public static string InstalledDir()
@@ -148,7 +159,7 @@ class Engine
                     if (k != null)
                     {
                         string v = k.GetValue("InstallLocation") as string;
-                        if (!string.IsNullOrEmpty(v)) return v.TrimEnd('\\');
+                        if (!string.IsNullOrEmpty(v)) return FullDir(v);
                     }
                 }
             }
@@ -689,7 +700,7 @@ class Engine
         p.RedirectStandardOutput = true; p.RedirectStandardError = true;
         p.StandardOutputEncoding = Encoding.UTF8; p.StandardErrorEncoding = Encoding.UTF8;
         Log("$ powershell " + args);
-        libCur = null;
+        libCur = null; libLast = "";
         cur = new Process();
         cur.StartInfo = p;
         cur.OutputDataReceived += delegate(object o, DataReceivedEventArgs e) { if (e.Data != null) OnLibLine(e.Data); };
@@ -703,7 +714,8 @@ class Engine
         if (rc != 0)
         {
             Failed = true;
-            if (Error == "") Error = "Cài thư viện lỗi (mã " + rc + ")";
+            // loi truoc buoc 1/7 (PowerShell khong chay duoc script): ma so khong noi len gi -> kem dong cuoi no in ra
+            if (Error == "") Error = "Cài thư viện lỗi (mã " + rc + ")" + (libCur == null && libLast != "" ? ": " + libLast : "");
             if (libCur != null) { libCur.State = St.Err; libCur.Detail = Error; libCur.Frac = -1; }
             Fire();
             return;
@@ -713,11 +725,13 @@ class Engine
         Fire();
     }
 
+    string libLast = "";      // dong cuoi setup_app.ps1 / PowerShell in ra
+
     void OnLibLine(string raw)
     {
         string line = raw.Trim();
         if (line.Length == 0) return;
-        if (!line.StartsWith("@@p|")) Log(line);
+        if (!line.StartsWith("@@p|")) { Log(line); libLast = line; }
         if (line.StartsWith("▸"))
         {
             string rest = line.Substring(1).Trim();
@@ -1168,7 +1182,7 @@ class SetupForm : Form
             d.Description = "Chọn thư mục cài dytool (nên để ở ổ C:, không để trong AppData)";
             d.SelectedPath = Path.GetDirectoryName(eng.Dir) ?? @"C:\";
             if (d.ShowDialog(this) != DialogResult.OK) return;
-            string p = d.SelectedPath.TrimEnd('\\');
+            string p = Engine.FullDir(d.SelectedPath);
             if (!p.ToLowerInvariant().EndsWith("dytool")) p = Path.Combine(p, "dytool");
             if (p.IndexOf("AppData", StringComparison.OrdinalIgnoreCase) >= 0)
                 MessageBox.Show(this, "Một số máy Windows chặn chạy chương trình trong AppData — nên chọn thư mục khác, ví dụ C:\\dytool.",
@@ -1357,7 +1371,7 @@ class SetupForm : Form
         {
             title = eng.O.Repair ? "Cài đặt lại thư viện" : "Cài đặt dytool " + ver;
             sub = eng.O.Repair ? "Tải lại / sửa các phần dytool cần (Python, FFmpeg, model…). Phần nào đã đúng thì giữ nguyên."
-                               : "Dựng video, lồng tiếng và giọng nói AI tiếng Việt, tự tạo video, reup Douyin — chạy ngay trên máy bạn.";
+                               : "Dựng video, giọng nói AI tiếng Việt, tự tạo video, reup Douyin — chạy ngay trên máy bạn.";
         }
         else if (screen == Scr.Install)
         {
