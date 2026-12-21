@@ -8,6 +8,15 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.13.2] — 2026-12-22
+
+**Sửa lỗi đăng nhập Hugging Face**
+
+- 🛠️ Đăng nhập Hugging Face: hết kẹt ở bước **"Cấp quyền cho dytool"**. Hugging Face đổi ô nhập mã thành 8 ô rời nên tool
+  không điền được; giờ tool tự điền mã rồi bấm Continue và Authorize.
+- 🛠️ Tài khoản Hugging Face có tham gia tổ chức: tool tự chọn không cấp quyền vào tổ chức nào.
+- 🎨 Quá 30 giây tool chưa tự bấm được thì thanh tiến trình hiện mã để bạn tự nhập.
+
 ## [0.13.1] — 2026-12-22
 
 **Sửa lỗi trình cài**

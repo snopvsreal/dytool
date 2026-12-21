@@ -21,21 +21,40 @@ class HFError(RuntimeError):
     pass
 
 
-_ALLOW_JS = r"""(code) => {
-  // trang xác nhận thiết bị: điền mã nếu ô trống, bấm nút cho phép (không bấm Từ chối / Huỷ)
+_ALLOW_JS = r"""([code, byUser]) => {
+  // 2 trang của Hugging Face, trả {did, note}: did = 'code' đã điền mã / chọn xong, lượt sau bấm · 'click' đã bấm · '' chưa làm được gì
   const vis = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
-  for (const i of document.querySelectorAll('input[type=text], input:not([type])')) {
-    if (vis(i) && !i.value && /code/i.test((i.name || '') + (i.id || '') + (i.placeholder || ''))) {
-      i.value = code; i.dispatchEvent(new Event('input', {bubbles: true}));
-    }
-  }
+  const raw = code.replace(/[^a-zA-Z0-9]/g, '');
   const ok = /^(authorize|allow|approve|confirm|continue|submit|grant|cho phép|xác nhận|tiếp tục)/i;
   const no = /(deny|cancel|reject|decline|từ chối|huỷ|hủy)/i;
-  for (const b of document.querySelectorAll('button, input[type=submit]')) {
-    const t = (b.innerText || b.value || '').trim();
-    if (vis(b) && !b.disabled && ok.test(t) && !no.test(t)) { b.click(); return t; }
+  const err = [...document.querySelectorAll('form [class*="red"], form .alert-error')].filter(vis)
+    .map(e => e.innerText.trim()).filter(Boolean)[0] || '';
+  const btn = [...document.querySelectorAll('button, input[type=submit]')].find(b => {
+    const t = (b.innerText || b.value || '').trim(); return vis(b) && ok.test(t) && !no.test(t); });
+  // trang 1: mã 8 ký tự = 8 ô rời, mỗi ô 1 chữ, không tên / id; đủ 8 ô thì nút Continue mới mở
+  const form = document.querySelector('form[action*="/oauth/device/verify"]');
+  const boxes = form ? [...form.querySelectorAll('input[type=text]')].filter(vis) : [];
+  const typed = boxes.map(i => i.value).join('').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  if (form && (!btn || btn.disabled || typed !== raw.toUpperCase())) {
+    if (byUser && typed) return {did: '', note: 'người dùng đang nhập mã'};      // đã nhờ người dùng nhập -> không ghi đè
+    const put = (i, v) => { i.focus(); i.value = v; i.dispatchEvent(new Event('input', {bubbles: true})); };
+    if (boxes.length === raw.length) {
+      for (const i of boxes) put(i, '');            // trang gộp chữ cũ với chữ mới -> xoá hết rồi mới điền
+      boxes.forEach((i, k) => put(i, raw[k]));
+    } else if (boxes.length === 1) put(boxes[0], code);
+    else return {did: '', note: boxes.length + ' ô mã ' + err};
+    return {did: 'code', note: err};
   }
-  return '';
+  // trang 2: tài khoản có tổ chức -> bắt chọn quyền với tổ chức; chưa chọn thì trình duyệt chặn nút Authorize. dytool chỉ tải
+  // model công khai -> luôn chọn "không cấp quyền tổ chức nào", kể cả khi trang chọn sẵn mục khác
+  const orgs = [...document.querySelectorAll('input[type=radio][name=orgAccess]')];
+  if (orgs.length) {
+    const n = orgs.find(o => o.value === 'none');
+    if (n && !n.checked) { n.click(); return {did: 'code', note: 'chọn không cấp quyền tổ chức'}; }   // lượt sau mới bấm: chờ trang vẽ lại
+    if (!n || !n.checked) return {did: '', note: 'không chọn được mục quyền tổ chức'};
+  }
+  if (btn && !btn.disabled) { btn.click(); return {did: 'click', note: err}; }
+  return {did: '', note: (btn ? 'nút đang khoá ' : 'không thấy nút ') + err};
 }"""
 
 _AGREE_JS = r"""() => {
@@ -134,7 +153,7 @@ def browser_login(data_dir: Path, timeout_min: int = 10) -> str:
                 except Exception as e:
                     print(f"Trang Hugging Face tải chậm ({type(e).__name__}) — cứ đăng nhập trong cửa sổ đang mở", flush=True)
                 ls.write(st, steps, "Chờ bạn đăng nhập Hugging Face", wait_sec=timeout_min * 60)
-                user, dev, clicks, last_click = None, None, 0, 0.0
+                user, dev, clicks, last_click, opened, told = None, None, 0, 0.0, 0.0, False
                 while "resp" not in got and time.time() < deadline:
                     try:
                         page = _live_page(ctx)
@@ -152,7 +171,12 @@ def browser_login(data_dir: Path, timeout_min: int = 10) -> str:
                             page.goto(dev["verification_uri"], wait_until="domcontentloaded", timeout=60_000)
                         except Exception:
                             pass
-                        last_click = time.time()
+                        last_click = opened = time.time()
+                        if told:        # đang nhờ người dùng bấm hộ -> mã trên thanh tiến trình phải là mã mới
+                            told = False
+                            opened -= 30
+                    elif dev and "/login" in page.url:
+                        pass            # Hugging Face bắt đăng nhập lại: để người dùng gõ, xong trang tự quay về bước xác nhận
                     elif dev and "/oauth" not in page.url and time.time() - last_click > 15:
                         try:    # trang không ở bước xác nhận (người dùng bấm đi chỗ khác) -> mở lại
                             page.goto(dev["verification_uri"], wait_until="domcontentloaded", timeout=60_000)
@@ -161,11 +185,21 @@ def browser_login(data_dir: Path, timeout_min: int = 10) -> str:
                         last_click = time.time()
                     elif dev and "/oauth" in page.url and clicks < 6 and time.time() - last_click > 3:
                         try:    # điền mã thiết bị + bấm cho phép (2 trang: nhập mã, rồi xác nhận quyền)
-                            if page.evaluate(_ALLOW_JS, dev["user_code"]):
-                                clicks += 1
+                            r = page.evaluate(_ALLOW_JS, [dev["user_code"], told])
+                            clicks += r["did"] == "click"
+                            print(f"Cấp quyền: {page.url.split('?')[0]} — {r['did'] or 'chưa bấm được'} {r['note']}".rstrip(),
+                                  flush=True)
+                            if r["did"] == "code":      # nút Continue vừa mở khoá -> bấm ngay lượt kế
+                                last_click = time.time() - 2
+                            else:
+                                last_click = time.time()
                         except Exception:
-                            pass
-                        last_click = time.time()
+                            last_click = time.time()    # trang đang chuyển
+                    if dev and not told and time.time() - opened > 30:
+                        told = True     # trang đổi giao diện, tool không tự bấm được -> người dùng tự làm được với mã này
+                        ls.write(st, steps, "Cấp quyền cho dytool", wait_sec=max(60, int(deadline - time.time())),
+                                 msg=f"Tool chưa tự bấm được — trong cửa sổ: nhập mã {dev['user_code']} → Continue → "
+                                     "Authorize (có hỏi quyền tổ chức thì chọn “Do not grant”)")
                     _pause(page, 1500)
                 if "resp" not in got:
                     fail(f"Hết {timeout_min} phút mà chưa đăng nhập / cấp quyền Hugging Face — bấm Đăng nhập Hugging "
