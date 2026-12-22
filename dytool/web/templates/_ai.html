@@ -4,17 +4,17 @@
 {% set busy = items|selectattr('job')|selectattr('job.state', 'equalto', 'installing')|list %}
 {% set dots = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg>' %}
 <div id="ai-box" hx-get="/partials/ai" hx-swap="outerHTML" hx-target="this"
-     hx-trigger="every {{ '2s' if busy else '8s' }} [!document.hidden && !document.querySelector('#ai-box details[open]')]">
+     hx-trigger="every {{ '2s' if busy else '8s' }} [!document.hidden && !document.querySelector('#ai-box details[open]')], ai-refresh from:body">
   {% if msg %}<div class="notice {{ 'warn' if msg_err }}" role="status" style="margin:8px 0">{{ msg }}</div>{% endif %}
   {% for a in items %}
   {% set on = a.active and a.installed and a.logged_in %}
   {% set installing = a.job and a.job.state == 'installing' %}
   <section class="acc-row" aria-labelledby="h-ai-{{ a.key }}">
     <div class="acc-main">
-      <span class="acc-ico ai" aria-hidden="true">{{ a.name[:2] }}</span>
+      <span class="acc-ico ai" aria-hidden="true"><img src="/static/ai/{{ a.key }}.svg" alt="" width="20" height="20"></span>
       <div class="acc-info">
         <div class="acc-line"><h3 id="h-ai-{{ a.key }}">{{ a.name }}</h3>
-          {% if installing %}<span class="pill info">Đang cài…</span>
+          {% if installing %}<span class="pill info">{{ a.job.msg or "Đang cài…" }}</span>
           {% elif not a.installed %}<span class="pill off">Chưa cài</span>
           {% elif on %}<span class="pill ok">Đang dùng</span>
           {% elif a.logged_in %}<span class="pill ok">Đã đăng nhập</span>
@@ -39,6 +39,9 @@
             {% if a.logged_in %}
             <button role="menuitem" hx-post="/ai/{{ a.key }}/test" hx-target="#ai-box" hx-swap="outerHTML">Thử</button>
             <button role="menuitem" hx-post="/ai/{{ a.key }}/login" hx-target="#ai-box" hx-swap="outerHTML">Đăng nhập lại</button>
+            {% endif %}
+            {% if a.key == 'gemini' %}
+            <button role="menuitem" hx-post="/ai/gemini/login-ext" hx-target="#ai-box" hx-swap="outerHTML">Đăng nhập bằng trình duyệt thường</button>
             {% endif %}
             {% if a.managed %}
             <button role="menuitem" hx-post="/ai/{{ a.key }}/install" hx-target="#ai-box" hx-swap="outerHTML">Cập nhật bản mới nhất</button>

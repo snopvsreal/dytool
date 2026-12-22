@@ -191,7 +191,7 @@
   {% if not bare %}
   {# THANH TRẠNG THÁI dưới đáy, dùng chung mọi app (người dùng 2026-12-14: "1 thanh phía dưới giống dytool edit, đang làm tác vụ gì thì báo
      hết về đó, chia rõ Reup / Create / Edit đang làm gì"): vẽ sẵn cùng trang, hỏi lại 2 s / lần #}
-  <footer class="dybar" id="runcard" aria-label="Đang làm gì" hx-get="/partials/runcard" hx-swap="innerHTML"
+  <footer class="dybar" id="runcard" data-note-seq="{{ note_seq() }}" aria-label="Đang làm gì" hx-get="/partials/runcard" hx-swap="innerHTML"
           hx-trigger="every 2s [!document.hidden], dy-bar, visibilitychange[!document.hidden] from:document">{% include "_statusbar.html" %}</footer>
   {# ô chi tiết của 1 app, nổi ngay trên ô vừa bấm (trên cả khung trình edit) — script __dySbPop #}
   <div class="sb-pop" id="sb-pop" role="dialog" aria-label="Chi tiết việc đang làm" data-rp-body hidden></div>
@@ -260,6 +260,74 @@
 
 {# Vùng đọc to cho trình đọc màn hình: chỉ được cập nhật (hx-swap-oob) khi bước đăng nhập đổi, không theo từng giây #}
 <div id="sr-live" class="sr-only" aria-live="polite"></div>
+<script>
+  // THÔNG BÁO góc dưới bên phải (người dùng 2026-12-23), mọi lời báo của dytool: __dyNotice({level: ok|warn|err, title, text, href, vview,
+  // key, ttl}). Máy chủ gửi kèm phản hồi thanh trạng thái (notices.py); lời đáp sau khi bấm nút = __dyToast. Khung nằm NGOÀI <body>:
+  // chuyển trang (hx-boost thay body) thẻ vẫn còn; tải lại hẳn trang thì vẽ lại từ sessionStorage.
+  if (!window.__dyNotice) {
+    const MAX = 3, TTL = { ok: 6000, err: 12000, warn: 0 };          // 0 = ở lại tới khi đóng
+    const live = [], html = document.documentElement;
+    const box = document.createElement('div'); box.id = 'dy-notes'; box.setAttribute('role', 'region'); box.setAttribute('aria-label', 'Thông báo');
+    const ICO = { ok: 'm3.5 8.5 3 3 6-7', warn: 'M8 3.5v5.5M8 12v.5', err: 'm4.5 4.5 7 7m0-7-7 7' };
+    const svg = (d) => `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="${d}"/></svg>`;
+    let last = +(sessionStorage.getItem('dy-note-last') || 0) || +(document.getElementById('runcard')?.dataset.noteSeq || 0);
+    const save = () => { try {
+      sessionStorage.setItem('dy-note-last', last);
+      sessionStorage.setItem('dy-note-live', JSON.stringify(live.map(n => ({ ...n, el: undefined, t: undefined, end: 0, left: n.end ? n.end - Date.now() : n.left }))));
+    } catch (_) {} };
+    // hộp showModal() phủ lên mọi thứ -> khung phải nằm trong hộp đó; không che hàng nút dính đáy của hộp duyệt video
+    const place = () => {
+      const top = [...document.querySelectorAll('dialog:modal')].pop() || html;
+      if (box.parentNode !== top) top.appendChild(box);
+      const bar = document.getElementById('runcard')?.getBoundingClientRect();
+      let y = bar?.height ? innerHeight - bar.top : 0;
+      document.querySelectorAll('.rv-actions, .vs-foot, .io-foot').forEach(f => { const r = f.getBoundingClientRect();
+        if (r.height && f.checkVisibility?.({ visibilityProperty: true }) !== false && r.right > innerWidth - 360 && r.bottom > innerHeight - y - 90 && r.top > innerHeight / 2) y = Math.max(y, innerHeight - r.top); });
+      box.style.bottom = (y + 12) + 'px';
+    };
+    const drop = (n) => { const i = live.indexOf(n); if (i < 0) return; live.splice(i, 1); clearTimeout(n.t); n.el.remove(); save(); };
+    const run = (n) => { clearTimeout(n.t); n.end = 0; if (n.left > 0) { n.end = Date.now() + n.left; n.t = setTimeout(() => drop(n), n.left); } };
+    const hold = (n) => { if (n.end) { n.left = Math.max(1500, n.end - Date.now()); n.end = 0; clearTimeout(n.t); } };
+    const draw = (n) => {
+      const el = n.el = document.createElement('div'); el.className = 'dn dn-' + n.level; el.setAttribute('role', n.level === 'ok' ? 'status' : 'alert');
+      el.innerHTML = `<span class="dn-i">${svg(ICO[n.level])}</span><div class="dn-b"><b></b><p hidden></p></div><button type="button" class="dn-x" aria-label="Đóng thông báo" title="Đóng">${svg(ICO.err)}</button>`;
+      el.querySelector('b').textContent = n.title + (n.n > 1 ? ` ×${n.n}` : '');
+      if (n.text) { const p = el.querySelector('p'); p.textContent = n.text; p.title = n.text; p.hidden = false; }
+      if (n.vview || n.href || (n.level === 'err' && n.id)) {
+        const a = document.createElement('button'); a.type = 'button'; a.className = 'dn-a'; a.textContent = n.vview ? 'Mở video' : n.href ? 'Mở' : 'Nhật ký';
+        if (n.vview) a.dataset.vview = n.vview; else if (!n.href) a.dataset.act = 'log';
+        a.addEventListener('click', () => { if (n.href && !n.vview) (window.__dyGo || ((u) => { location.href = u; }))(n.href); setTimeout(() => drop(n), 0); });
+        el.querySelector('.dn-b').appendChild(a);
+      }
+      el.querySelector('.dn-x').addEventListener('click', () => drop(n));
+      box.appendChild(el); if (!held()) run(n);
+    };
+    // rê chuột / Tab vào chồng thẻ -> giữ CẢ chồng (1 thẻ biến mất là các thẻ khác dịch chỗ, trôi khỏi con trỏ)
+    const held = () => box.matches(':hover') || box.contains(document.activeElement);
+    ['pointerenter', 'focusin'].forEach(k => box.addEventListener(k, () => live.forEach(hold)));
+    ['pointerleave', 'focusout'].forEach(k => box.addEventListener(k, () => setTimeout(() => { if (!held()) live.forEach(run); }, 0)));
+    window.__dyNotice = (o) => {
+      const n = { level: 'ok', text: '', href: '', vview: '', n: 1, ...o }; n.key = n.key || n.level + n.title;
+      n.left = n.ttl ?? TTL[n.level] ?? 6000;
+      const old = live.find(x => x.key === n.key);
+      if (old) { if (old.title === n.title) n.n = old.n + 1; drop(old); }
+      // quá 3 thẻ: bỏ tin xong cũ nhất trước, rồi lỗi, giữ việc cần người dùng xử lý
+      while (live.length >= MAX) drop(live.find(x => x.level === 'ok') || live.find(x => x.level === 'err') || live[0]);
+      live.push(n); place(); draw(n); save();
+    };
+    document.addEventListener('close', () => setTimeout(place, 0), true);       // hộp chứa khung vừa đóng -> đưa khung ra ngoài
+    addEventListener('resize', place); document.addEventListener('htmx:afterSettle', () => { if (live.length) place(); });
+    addEventListener('pagehide', save);
+    document.addEventListener('htmx:configRequest', (e) => { if (e.detail.path === '/partials/runcard') e.detail.headers['X-Note-Since'] = String(last); });
+    document.addEventListener('htmx:afterRequest', (e) => {
+      const h = e.detail.xhr?.getResponseHeader?.('X-Dy-Notices'); if (!h) return;
+      try { JSON.parse(h).forEach(n => { if (n.id > last) { last = n.id; window.__dyNotice(n); } }); } catch (_) {}
+      save();
+    });
+    try { JSON.parse(sessionStorage.getItem('dy-note-live') || '[]').forEach(n => { if (n.left === 0 || n.left > 300) { live.push(n); place(); draw(n); } }); } catch (_) {}
+    save();
+  }
+</script>
 <script>
   // Chuyển trang kiểu boost chỉ thay <body>, giữ <head> cũ -> sau khi app được cập nhật / sửa CSS, cửa sổ đang mở vẫn
   // dùng app.css cũ và trang mới vỡ bố cục. Trang mới mang số phiên bản CSS (data-css): khác thì nạp lại CSS ngay.
@@ -1238,7 +1306,7 @@
       // hộp dytool nằm trong chính ô trang (tìm trong trang, xin quyền, hộp nhắc)
       s.scr.querySelectorAll('.bv-card:not([hidden])').forEach(e => out.push(box(e)));
       // thông báo nổi, nhãn tên mục: không nhận chuột nên elementFromPoint không thấy
-      document.querySelectorAll('#dy-toast.show, #side-tip').forEach(e => { const q = box(e);
+      document.querySelectorAll('#dy-notes .dn, #side-tip').forEach(e => { const q = box(e);
         if (e.checkVisibility?.({ visibilityProperty: true }) !== false && q[2] > r.left && q[0] < r.right && q[3] > r.top && q[1] < r.bottom) out.push(q); });
       return out;
     };
@@ -2086,15 +2154,7 @@
       if (e.target.id === 'pal-list') e.target.querySelector('.pal-item')?.classList.add('sel');
     });
     // htmx bỏ qua phản hồi lỗi (4xx/5xx) và lỗi mạng -> trước đây bấm nút xong không thấy gì. Hiện thông báo nổi.
-    const toast = window.__dyToast = (msg, ok) => {
-      let t = document.getElementById('dy-toast');
-      if (!t) { t = document.createElement('div'); t.id = 'dy-toast'; t.setAttribute('role', 'alert'); }
-      // hộp showModal() nằm trên mọi thứ khác -> thông báo phải ở TRONG hộp đó, không thì bị che (2026-12-12)
-      const top = [...document.querySelectorAll('dialog:modal')].pop() || document.body;
-      if (t.parentNode !== top) top.appendChild(t);
-      t.textContent = msg; t.classList.toggle('ok', !!ok); t.classList.add('show');
-      clearTimeout(window.__dyToastT); window.__dyToastT = setTimeout(() => t.classList.remove('show'), ok ? 3500 : 7000);
-    };
+    const toast = window.__dyToast = (msg, ok) => window.__dyNotice({ level: ok ? 'ok' : 'err', title: String(msg), ttl: ok ? 4000 : 10000 });
     // thao tác xong rồi chuyển trang (303) không mang theo header -> máy chủ để lời "Đã …" trong cookie dy_note 1 lần
     const flashNote = () => {
       const m = document.cookie.match(/(?:^|; )dy_note=([^;]*)/);

@@ -1238,6 +1238,9 @@ class Worker:
         from . import notify
         notify.event("captcha", "Douyin đang đòi xác minh — mở máy tính, giải trong cửa sổ douyin.com rồi bấm Đã giải "
                                 "xong. Tới lúc đó dytool không quét được video mới.")
+        from . import notices
+        notices.push("Douyin đòi xác minh", "Giải trong cửa sổ douyin.com, xong dytool tự quét tiếp", "warn", key="captcha",
+                     href="/reup#can-xu-ly")
         if not (self.captcha_embed and self.captcha_embed()):
             self.open_captcha_window()
         if self.on_captcha:         # app desktop: cửa sổ nổi hướng dẫn + câu hỏi đã dịch cạnh cửa sổ douyin.com
@@ -1296,6 +1299,8 @@ class Worker:
             self.captcha = None
         self._last_scan.clear()                 # quét tiếp ngay (nguồn chưa quét được đứng đầu)
         self.store.log("Douyin đã hết đòi xác minh — quét nguồn tiếp")
+        from . import notices
+        notices.push("Douyin đã hết đòi xác minh", key="captcha")
         if not self._loop_alive():              # Chạy tự động tắt: quét lại kênh bị dừng vì captcha (lúc bấm Quét nguồn)
             for pid in pages:
                 try:

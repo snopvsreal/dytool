@@ -288,12 +288,6 @@ a.pill:hover { background: var(--active); color: var(--t1); }
   background: var(--ok-base); color: #fff; font-size: 11px; font-weight: 700; flex: none; }
 .notice.warn { background: var(--warn-tint); flex-wrap: wrap; }
 .notice.warn::before { content: "!"; background: var(--warn-base); }
-#dy-toast { position: fixed; left: 50%; bottom: 46px; transform: translate(-50%, 16px); max-width: min(560px, 90vw);
-  padding: 10px 16px; border-radius: 0; background: var(--raised); color: var(--t1); font-size: 13px;
-  box-shadow: var(--shadow-float); border-left: 3px solid var(--err-base); opacity: 0; pointer-events: none;
-  transition: opacity .2s, transform .2s; z-index: 50; }
-#dy-toast.show { opacity: 1; transform: translate(-50%, 0); }
-@media (prefers-reduced-motion: reduce) { #dy-toast { transition: none; } }
 .setup-card { background: var(--primary-tint); border-color: transparent; }
 .done { padding: 6px 10px; border-radius: 0; background: var(--ok-tint); color: var(--ok-text); font-size: 13px; }
 
@@ -607,7 +601,6 @@ a.chip:hover { background: var(--active); text-decoration: none; }
 .pal-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pal-kind { flex: none; font-size: 11px; color: var(--t3); }
 .pal-empty { padding: 14px; color: var(--t3); font-size: 13px; }
-#dy-toast.ok { border-left-color: var(--ok-base); }
 
 /* ---------- Hôm nay ---------- */
 .todo { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
@@ -1171,7 +1164,6 @@ input.switch:checked::after, .tgl.on span { transform: translateX(16px); }
 /* ---------- hộp nổi ---------- */
 .palette, .vview { border-radius: 0; }
 .palette::backdrop, .vview::backdrop { background: #0d1311a6; backdrop-filter: blur(2px); }
-#dy-toast { border-radius: 0; font-size: 13.5px; padding: 12px 18px; }
 .pal-box input { font-size: 16px; }
 .pal-item { padding: 10px 12px; }
 
@@ -5694,3 +5686,26 @@ main.fit > #pf-work > .pfr { flex: 1 1 auto; min-height: 180px; }
 .sd-pace { padding: 0; gap: 0; border: 1px solid var(--line); background: transparent; }
 .sd-pace span { padding: 8px 4px; }
 .sd-pace input:checked + span { background: var(--primary-tint); color: var(--primary-text); box-shadow: none; }
+
+/* =====================================================================================================================
+   THÔNG BÁO góc dưới bên phải (#dy-notes, base.html __dyNotice; người dùng 2026-12-23): thẻ vuông xếp chồng, tin mới dưới cùng.
+   Khung nằm ngoài <body> nên tự đặt phông chữ. */
+#dy-notes { position: fixed; right: 12px; bottom: 40px; z-index: 60005; width: min(340px, calc(100vw - 24px)); display: flex; flex-direction: column;
+  gap: 8px; pointer-events: none; font: 13px/18px var(--font); font-feature-settings: "cv11", "ss01"; color: var(--t1); }
+.dn { --dn: var(--ok-base); display: grid; grid-template-columns: 20px minmax(0, 1fr) 24px; gap: 0 8px; align-items: start; padding: 11px 8px 11px 12px;
+  background: var(--raised); box-shadow: var(--shadow-float); border-left: 3px solid var(--dn); pointer-events: auto; animation: dn-in .18s ease-out; }
+.dn-err { --dn: var(--err-base); }
+.dn-warn { --dn: var(--warn-base); }
+.dn-i { display: grid; place-items: center; width: 20px; height: 18px; color: var(--dn); }
+.dn-b { min-width: 0; }
+.dn-b b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.dn-b p { margin: 2px 0 0; color: var(--t2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.dn-b p[hidden] { display: none; }
+.dn-a { margin: 6px 0 0; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--primary); cursor: pointer; }
+.dn-a:hover { text-decoration: underline; }
+.dn-x { display: grid; place-items: center; width: 24px; height: 24px; margin: -3px 0; padding: 0; border: 0; background: none; color: var(--t3); cursor: pointer; }
+.dn-x:hover { color: var(--t1); background: var(--tile); }
+.dn-x svg { width: 12px; height: 12px; }
+.dn-a:focus-visible, .dn-x:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+@keyframes dn-in { from { opacity: 0; transform: translateX(16px); } }
+@media (prefers-reduced-motion: reduce) { .dn { animation: none; } }

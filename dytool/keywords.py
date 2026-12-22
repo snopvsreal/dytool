@@ -3,7 +3,7 @@ nhiều video hot mà vẫn đúng ý (người dùng 2026-11-30): ngắn 2–4 
 câu dài, không dấu câu — Douyin xếp theo nhiều like nên cụm phổ biến ra nhiều video hot hơn cụm dài kiểu câu (nhật ký:
 câu dịch máy 15+ chữ chỉ ra 11–34 video, nửa bị lọc).
 
-AI (Claude / Codex / Gemini CLI, ai.py) viết cụm chính + 2 gợi ý (1 cụm rộng hơn = nhiều video hơn, 1 cụm sát ý hơn);
+AI (Claude / Codex / Antigravity CLI, ai.py) viết cụm chính + 2 gợi ý (1 cụm rộng hơn = nhiều video hơn, 1 cụm sát ý hơn);
 gõ sẵn tiếng Trung thì AI rút gọn / sửa cho phổ biến và GIỮ chữ người dùng gõ làm 1 gợi ý (bấm để dùng nguyên văn).
 Chưa có AI / lỗi -> dịch máy Google, rồi MyMemory; mọi cụm qua `tidy` (bỏ dấu câu, hashtag). Nghĩa tiếng Việt của cụm
 tiếng Trung: `to_vi`. Nhớ kết quả trong bộ nhớ: xem trước lúc gõ và lúc bấm Thêm nguồn dùng chung 1 lần."""

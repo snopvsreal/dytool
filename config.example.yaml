@@ -44,7 +44,7 @@ edit:
     source_lang: zh
     translator: claude        # claude = dịch bằng AI (CLI chọn ở Cài đặt › AI, dịch tự nhiên nhất)
                               # google (miễn phí nhưng hay bị Google chặn bằng captcha)
-    anthropic_api_key: ""     # KHÔNG dùng nữa: dytool dịch bằng Claude / Codex / Gemini CLI (Cài đặt › AI)
+    anthropic_api_key: ""     # KHÔNG dùng nữa: dytool dịch bằng Claude / Codex / Antigravity CLI (Cài đặt › AI)
     claude_model: claude-sonnet-5-5
     style: outline            # outline = chữ trắng viền đen (kiểu video ngắn) | box = hộp nền mờ
     font: Be Vietnam Pro ExtraBold   # đóng gói ở dytool/assets/fonts

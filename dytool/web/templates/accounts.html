@@ -116,6 +116,8 @@
   {% endfor %}
   <h2 class="acc-grp" id="ai">AI</h2>
   <div hx-get="/partials/ai" hx-trigger="load" hx-swap="outerHTML"><p class="acc-note">Đang kiểm tra…</p></div>
+  {# đăng nhập Antigravity (dòng cuối nhóm AI); để ngoài #ai-box vì khối đó tự vẽ lại #}
+  <div id="agy-login" class="lp-slot" hx-get="/partials/login/agy" hx-trigger="load, every 1s [!document.hidden]" hx-swap="innerHTML"></div>
   <h2 class="acc-grp" id="giong-noi">Giọng nói</h2>
   {% include "_voice_accs.html" %}
 </div>

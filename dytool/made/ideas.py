@@ -1,4 +1,4 @@
-"""Ý tưởng video cho dytool Create — phần DUY NHẤT dùng AI CLI (Claude / Codex / Gemini qua ai.ask).
+"""Ý tưởng video cho dytool Create — phần DUY NHẤT dùng AI CLI (Claude / Codex / Antigravity qua ai.ask).
 
 Người dùng 2026-12-10: "ý tưởng phải hay, phải độc lạ xíu", "AI CLI chỉ để lấy ý tưởng, video vẫn dùng backend".
 - 2 lượt hỏi AI: (1) nghĩ nhiều gấp đôi số cần, (2) tự chấm (độc lạ, câu mở gây tò mò, hợp người xem Việt) và chỉ giữ

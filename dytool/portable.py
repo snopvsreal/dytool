@@ -10,7 +10,7 @@ Biến môi trường đặt ngay lúc nạp gói dytool (dytool/__init__.py) ->
 backend tải Douyin, uv) dùng theo. `migrate()` (chạy nền lúc mở app) chép những thứ bản cài cũ đã để ngoài vào thư mục
 cài: Python mà các .venv đang dùng (rồi sửa pyvenv.cfg — lần mở sau chạy bằng Python trong thư mục), uv.exe, model
 HuggingFace dytool dùng. Bản ngoài KHÔNG bị xoá (có thể chương trình khác đang dùng).
-Không gói được: WebView2 / Visual C++ Runtime (thành phần Windows), phiên đăng nhập của Claude / Codex / Gemini CLI
+Không gói được: WebView2 / Visual C++ Runtime (thành phần Windows), phiên đăng nhập của Claude / Codex / Antigravity CLI
 (~\\.claude, ~\\.codex, ~\\.gemini — dùng chung với chính các CLI đó).
 """
 from __future__ import annotations

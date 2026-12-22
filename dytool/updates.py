@@ -12,7 +12,7 @@ Thành phần (`PARTS`):
   Volume/ (cài đặt, cookie) + .venv cũ, `uv sync` lại; lỗi thì giữ bản cũ. Bản đang có ghi ở `.dytool-rev.json`.
 - Nhân trình duyệt no1tdBrowser: `browsers.install_engine` (bản sao GitHub, SHA256).
 - FFmpeg (tools/ffmpeg, bản BtbN): tải lại bản `latest`, SHA256.
-- AI CLI (Claude / Codex / Gemini dytool tự cài): `npm install @latest` (`ai.install`).
+- AI CLI (Claude / Codex / Antigravity dytool tự cài): npm @latest, Antigravity = bản phát hành GitHub (`ai.install`).
 - Model giọng nói: ghim bản (voice_model.py) — chỉ hiện trạng thái / tải nếu thiếu.
 Việc nặng (backend tải, FFmpeg, nhân trình duyệt) giữ khoá `_busy` của worker -> không chạy song song với tải / edit
 / đăng. App beta (instance.py) không cập nhật gì: beta dùng chung .venv / vendor / tools với app chính.
@@ -64,7 +64,7 @@ PARTS = {
     "ffmpeg": {"name": "FFmpeg", "desc": "Xử lý video"},
     "ai-claude": {"name": "Claude CLI", "desc": "AI"},
     "ai-codex": {"name": "Codex CLI", "desc": "AI"},
-    "ai-gemini": {"name": "Gemini CLI", "desc": "AI"},
+    "ai-gemini": {"name": "Antigravity CLI", "desc": "AI"},
     "voice": {"name": "Model giọng nói", "desc": "OmniVoice"},
     "libs": {"name": "Thư viện Python", "desc": "torch, whisper, demucs…"},
 }
@@ -130,6 +130,10 @@ def _write_json(p: Path, d: dict) -> None:
 
 def _set(part: str, state: str, msg: str = "", pct: int | None = None) -> None:
     _job[part] = {"state": state, "msg": msg, "pct": pct, "at": time.time()}
+    if state in ("done", "error"):
+        from . import notices
+        notices.push(f"{PARTS.get(part, {}).get('name', part)}: {'đã cập nhật' if state == 'done' else 'cập nhật lỗi'}",
+                     "" if state == "done" else msg, "ok" if state == "done" else "err", key=f"upd:{part}")
 
 
 def _beta() -> bool:
@@ -215,12 +219,7 @@ def _ffmpeg_check() -> None:
 
 def _ai_pkg_version(provider: str) -> str | None:
     from . import ai
-    pkg = ai.PROVIDERS[provider]["npm"]
-    for base in (ai.CLI_DIR / "node_modules", ai.CLI_DIR / "lib" / "node_modules"):
-        d = _read_json(base / pkg / "package.json")
-        if d.get("version"):
-            return d["version"]
-    return None
+    return ai.installed_version(provider)
 
 
 def _torch_variant() -> str:
@@ -268,8 +267,11 @@ def _fetch_ffmpeg() -> dict:
             "page": rel.get("html_url")}
 
 
-def _fetch_npm(provider: str) -> dict:
+def _fetch_ai(provider: str) -> dict:
     from . import ai
+    if repo := ai.PROVIDERS[provider].get("github"):
+        rel = _gh(f"https://api.github.com/repos/{repo}/releases/latest").json()
+        return {"version": rel["tag_name"].lstrip("vV"), "page": rel.get("html_url")}
     pkg = ai.PROVIDERS[provider]["npm"]
     r = httpx.get(f"https://registry.npmjs.org/{pkg}/latest", timeout=20, follow_redirects=True)
     r.raise_for_status()
@@ -316,7 +318,7 @@ def check(force: bool = False) -> None:
     jobs = {"dytool": _fetch_dytool, "tdl": _fetch_tdl, "browser": _fetch_browser, "ffmpeg": _fetch_ffmpeg}
     for p in ("claude", "codex", "gemini"):
         if _ai_pkg_version(p):
-            jobs[f"ai-{p}"] = (lambda p=p: _fetch_npm(p))
+            jobs[f"ai-{p}"] = (lambda p=p: _fetch_ai(p))
     errs: dict[str, str] = {}
     failed: set[str] = set()
 

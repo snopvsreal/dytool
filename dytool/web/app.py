@@ -272,9 +272,19 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         ups = [{"label": j.get("msg") or "Đang cập nhật", "done": j.get("pct") or 0, "total": 100 if j.get("pct") is not None else 0}
                for j in list(updates._job.values()) if j and j.get("state") in ("downloading", "installing")]
         ed = edit_app.LIVE["app"]
-        return activity.build(areas=_areas.load(), has_edit=edit_app.dist_dir() is not None, worker=worker, task=task, last=run_last(), raw_last=progress.last(),
+        out = activity.build(areas=_areas.load(), has_edit=edit_app.dist_dir() is not None, worker=worker, task=task, last=run_last(), raw_last=progress.last(),
                               studio=getattr(app.state, "made", None), vs_tasks={**_vs_tasks, **voice_api.tasks()}, vs_jobs=_vs_jobs, vs_state=health()["vs"],
                               model=voice_model.state(), updates=ups, edit_tasks=ed.state.tasks if ed else {})
+        notices.observe(out)                # việc vừa xong / lỗi -> thẻ thông báo góc dưới bên phải
+        return out
+
+    def _note_login(name: str, path: Path) -> None:
+        """Kết quả 1 lần đăng nhập (file trạng thái của loginstate) -> thông báo."""
+        from .. import loginstate
+        d = loginstate.read(path) or {}
+        ok = d.get("state") == "done"
+        notices.push(f"Đăng nhập {name}: {'xong' if ok else 'chưa được'}", "" if ok else d.get("msg") or "", "ok" if ok else "err",
+                     key=f"login:{name}", href="" if ok else "/accounts")
 
     def _made_nav() -> dict:
         """Số cho menu dytool Create: ý tưởng chưa dùng, video đang tạo, video lỗi (đọc data/made, nhẹ)."""
@@ -302,7 +312,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     def uses_reup() -> bool:
         """Đang thật sự dùng Reup (khu bật + có kênh) -> mới nhắc Douyin, video lỗi…"""
         return _areas.on("reup") and store.one("SELECT 1 FROM pages LIMIT 1") is not None
-    tpl.env.globals.update(area_on=_areas.on, uses_reup=uses_reup)
+    from .. import notices
+    tpl.env.globals.update(area_on=_areas.on, uses_reup=uses_reup, note_seq=notices.seq)
 
     def render(request: Request, name: str, **ctx):
         # navc: số video theo trạng thái cho huy hiệu trên menu (Chờ duyệt / Lỗi)
@@ -1628,7 +1639,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         store.log("Đang tải model giọng nói ở nền (3,3 GB)")
         return HTMLResponse("", headers={"HX-Trigger": "services-changed"})
 
-    # ---------------- AI qua CLI (Claude / Codex / Gemini) — không dùng API key ----------------
+    # ---------------- AI qua CLI (Claude / Codex / Antigravity) — không dùng API key ----------------
     @app.get("/partials/ai", response_class=HTMLResponse)
     def ai_partial(request: Request, msg: str = "", msg_err: bool = False):
         from .. import ai
@@ -1637,7 +1648,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     @app.post("/ai/{provider}/{action}", response_class=HTMLResponse)
     def ai_action(request: Request, provider: str, action: str):
         from .. import ai
-        if provider not in ai.PROVIDERS or action not in ("install", "login", "use", "test"):
+        if provider not in ai.PROVIDERS or action not in ("install", "login", "login-ext", "use", "test"):
             return PlainTextResponse("Thao tác không hợp lệ", 400)
         name = ai.PROVIDERS[provider]["name"]
         try:
@@ -1645,7 +1656,9 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                 ai.install(provider)
                 store.log(f"Đang cài {name}…")
                 return ai_partial(request, msg=f"Đang cài {name} (vài phút, tải ~50–150 MB)…")
-            if action == "login":
+            if action == "login" and provider == "gemini" and ai.exe(provider):
+                return agy_login_start(request)             # đăng nhập trong khung bên phải, không cửa sổ đen
+            if action in ("login", "login-ext"):
                 ai.login(provider)
                 return ai_partial(request, msg=ai.PROVIDERS[provider]["login_hint"])
             if action == "use":
@@ -1724,7 +1737,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             todo.append({"kind": "vs", "n": dub_wait, "title": "Chờ lồng tiếng", "sub": "Video cần lồng tiếng — máy chủ giọng nói đang tắt",
                          "action": "/services/voicestudio", "btn": "Bật giọng nói"})
         if need_key:
-            todo.append({"kind": "key", "n": None, "title": "Chưa cài AI", "sub": "Cài và đăng nhập Claude / Codex / Gemini CLI để dịch, lồng tiếng",
+            todo.append({"kind": "key", "n": None, "title": "Chưa cài AI", "sub": "Cài và đăng nhập Claude / Codex / Antigravity CLI để dịch, lồng tiếng",
                          "href": "/accounts#ai", "btn": "Cài AI"})
         # chưa dùng Reup (khu tắt / chưa có kênh): chỉ còn việc của tài khoản, không nhắc Douyin, AI, model giọng nói
         return todo if uses_reup() else [t for t in todo if t["kind"] == "acc" or t.get("captcha")]
@@ -1797,8 +1810,12 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
 
     @app.get("/partials/runcard", response_class=HTMLResponse)
     def runcard(request: Request):
-        """Thanh trạng thái dưới đáy (_statusbar.html)."""
-        return render(request, "_statusbar.html")
+        """Thanh trạng thái dưới đáy (_statusbar.html) + thông báo mới (header X-Dy-Notices, base.html __dyNotice)."""
+        r = render(request, "_statusbar.html")
+        n = request.headers.get("x-note-since", "")
+        if n.isdigit() and len(n) < 16 and (h := notices.header(int(n))):
+            r.headers["X-Dy-Notices"] = h
+        return r
 
     @app.post("/worker/last/dismiss", response_class=HTMLResponse)
     def worker_last_dismiss(request: Request, id: int = 0):
@@ -1877,7 +1894,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         both = [("Tài khoản", "/accounts", "Trang"), ("Trình duyệt · hồ sơ", "/browsers", "Trang"),
                 ("Proxy", "/browsers/proxies", "Trang"), ("Cài đặt", "/settings", "Trang"),
                 ("Hướng dẫn sử dụng", "/guide", "Trang"), ("Bắt đầu · thiết lập lần đầu", "/guide#bat-dau", "Trang"),
-                ("Thêm tài khoản / kênh", "/accounts", "Lệnh"), ("Cài / đăng nhập AI (Claude, Codex, Gemini)", "/accounts#ai", "Lệnh"),
+                ("Thêm tài khoản / kênh", "/accounts", "Lệnh"), ("Cài / đăng nhập AI (Claude, Codex, Antigravity)", "/accounts#ai", "Lệnh"),
                 ("Cập nhật dytool, douyinDownloader, trình duyệt…", "/settings?upd=1", "Lệnh")]
         cmds = hub + (reup if on["reup"] else []) + (create if on["make"] else []) + both
         items = [{"label": l, "href": h, "kind": k} for l, h, k in cmds if not ql or ql in fold(l)]
@@ -2169,6 +2186,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                     err = lines[-1][:200] if lines else f"mã {p.returncode}"
                     loginstate.fail(data / "douyin_login.json", err)
                     store.log(f"Đăng nhập Douyin lỗi: {err} (chi tiết: data/douyin_login.log)", "error")
+                _note_login("Douyin", data / "douyin_login.json")
             import threading
             threading.Thread(target=report, daemon=True).start()
         # bấm từ trang Cài đặt -> quay lại mục Douyin (có thanh tiến trình đăng nhập ở đó); nơi khác -> Tổng quan
@@ -2255,6 +2273,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                     err = lines[-1][:200] if lines else f"mã {p.returncode}"
                     loginstate.fail(st, err)
                     store.log(f"Đăng nhập ElevenLabs lỗi: {err} (chi tiết: data/elevenlabs_login.log)", "error")
+                _note_login("ElevenLabs", st)
             threading.Thread(target=report, daemon=True).start()
         else:                                   # đang đăng nhập -> bấm lại = mở lại khung trình duyệt của lần đó
             emb = _embed_login(data / "elevenlabs", launch=False)
@@ -2352,10 +2371,68 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                         err = lines[-1][:200] if lines else f"mã {p.returncode}"
                         loginstate.fail(st, err)
                         store.log(f"Đăng nhập Hugging Face lỗi: {err} (chi tiết: data/hf_login.log)", "error")
+                    _note_login("Hugging Face", st)
                 threading.Thread(target=report, daemon=True).start()
             else:                               # đang đăng nhập -> bấm lại = mở lại khung trình duyệt của lần đó
                 emb = _embed_login(data / "huggingface", launch=False)
         return _pane_cookie(HTMLResponse("", headers={"HX-Refresh": "true"}), locals().get("emb"))
+
+    def agy_login_start(request: Request):
+        """Tài khoản › AI › Antigravity › Đăng nhập: agy_login.browser_login ở tiến trình riêng, trang Google trong khung."""
+        from .. import loginstate
+        if not _auto_profile(data / "antigravity", "dytool · Antigravity", "Đăng nhập Antigravity"):
+            return PlainTextResponse("Không tạo được hồ sơ trình duyệt — dùng ⋯ › Đăng nhập bằng trình duyệt thường", 400)
+        st = data / "antigravity_login.json"
+        with _spawn_lock:
+            p = procs.get("agy")
+            if not p or p.poll() is not None:
+                loginstate.write(st, loginstate.AGY_STEPS, "Mở trình duyệt")
+                emb = _embed_login(data / "antigravity")
+                log = open(data / "antigravity_login.log", "w", encoding="utf-8")
+                try:
+                    procs["agy"] = p = subprocess.Popen(
+                        [sys.executable, "-m", "dytool.cli", "-c", str(ROOT / config_path), "agy-login"],
+                        cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+                except Exception:
+                    log.close()
+                    _unhold(emb)
+                    raise
+                store.log("Mở trang đăng nhập Google cho Antigravity CLI")
+
+                def report():
+                    from .. import ai
+                    p.wait()
+                    log.close()
+                    _unhold(emb)
+                    lines = [ln for ln in (data / "antigravity_login.log").read_text("utf-8", "replace").splitlines()
+                             if ln.strip()]
+                    if p.returncode == 0:
+                        ai.logged_in("gemini", fresh=True)
+                        store.log("Đăng nhập Antigravity CLI xong")
+                    else:
+                        err = lines[-1][:200] if lines else f"mã {p.returncode}"
+                        loginstate.fail(st, err)
+                        store.log(f"Đăng nhập Antigravity CLI lỗi: {err}", "error")
+                    _note_login("Antigravity", st)
+                threading.Thread(target=report, daemon=True).start()
+            else:                               # đang đăng nhập -> bấm lại = mở lại khung trình duyệt của lần đó
+                emb = _embed_login(data / "antigravity", launch=False)
+        return _pane_cookie(HTMLResponse("", headers={"HX-Refresh": "true"}), emb)
+
+    @app.get("/partials/login/agy", response_class=HTMLResponse)
+    def agy_login_partial(request: Request):
+        from .. import loginstate
+        path = data / "antigravity_login.json"
+        r = _login_view(request, "Đăng nhập Antigravity", path, _alive("agy"), "/partials/login/agy", data / "antigravity")
+        d = loginstate.read(path) or {}
+        if d.get("state") == "done" and d.get("ts") not in el_done and not _alive("agy"):
+            el_done.add(d.get("ts"))
+            r.headers["HX-Trigger"] = "ai-refresh"          # xong -> danh sách AI vẽ lại (Đã đăng nhập)
+        return r
+
+    @app.post("/partials/login/agy/dismiss", response_class=HTMLResponse)
+    def agy_login_dismiss():
+        return _dismiss(data / "antigravity_login.json", _alive("agy"))
 
     @app.get("/partials/login/hf", response_class=HTMLResponse)
     def hf_login_partial(request: Request):
@@ -3184,7 +3261,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         def watch():    # lưu kết quả ngay khi đăng nhập xong, kể cả khi người dùng đã rời trang Tài khoản
             p.wait()
             log.close()
-            _finish_login(key)
+            if _finish_login(key) and (a := store.one("SELECT name, platform FROM accounts WHERE id=?", (aid,))):
+                _note_login(f"{'TikTok' if a['platform'] == 'tiktok' else 'Facebook'} · {a['name']}", acc_dir / "login_state.json")
             _unhold(emb)
         import threading
         threading.Thread(target=watch, daemon=True).start()
@@ -3563,7 +3641,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         n = lambda sql: store.one(sql)["n"]
         steps = [
             {"key": "ai", "done": ai.ready(), "title": "Cài và đăng nhập AI",
-             "sub": "Claude, Codex hoặc Gemini CLI — đăng nhập bằng tài khoản, không cần API key. AI dịch phụ đề, "
+             "sub": "Claude, Codex hoặc Antigravity CLI — đăng nhập bằng tài khoản, không cần API key. AI dịch phụ đề, "
                     "lồng tiếng và từ khoá.", "href": "/accounts#ai", "btn": "Mở Tài khoản › AI"},
             {"key": "douyin", "done": cookie_status(cfg["douyin"].get("cookie", ""))["logged_in"],
              "title": "Đăng nhập Douyin", "sub": "Quét mã QR bằng app Douyin trong cửa sổ mở ra — cần để tìm và tải video.",

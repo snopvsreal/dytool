@@ -107,7 +107,8 @@ def build(*, areas: dict, has_edit: bool, worker, task: dict | None, last: dict 
     for j in list(vs_jobs.values()):
         age = now - (j.get("at") or 0)
         if j.get("state") in ("ok", "err"):
-            recent("voice", j.get("label") or "Đọc văn bản", j.get("at"), j["state"] == "ok", j.get("msg") or "")
+            recent("voice", j.get("label") or "Đọc văn bản", j.get("at"), j["state"] == "ok", j.get("msg") or "",
+                   quiet=j["state"] == "ok")          # đọc thử vài giây, trang tự phát -> khỏi báo xong
         if j.get("state") == "run":
             add("voice", title=j.get("label") or "Đọc văn bản", secs=int(age))
         elif j.get("state") == "err" and age < ERR_S:
@@ -124,7 +125,8 @@ def build(*, areas: dict, has_edit: bool, worker, task: dict | None, last: dict 
         m = (studio.meta(raw_last["video"]) or {}) if raw_last["kind"] == "made" and studio is not None else {}
         bad = not raw_last["stopped"] and (m.get("status") == "error" or bool(last and last["tone"] == "err"))
         recent(_owner(raw_last["kind"], raw_last["title"]), m.get("name") or raw_last["title"], raw_last["at"], not bad,
-               "Đã dừng" if raw_last["stopped"] else (m.get("error") if m else (last or {}).get("detail")) if bad else raw_last["page"] if not m else "")
+               "Đã dừng" if raw_last["stopped"] else (m.get("error") if m else (last or {}).get("detail")) if bad else raw_last["page"] if not m else "",
+               kind=raw_last["kind"], vview=(last or {}).get("vview") or "")
     if last:                            # edit / đăng video (app.run_last)
         note(_owner("edit", last["title"]), {"muted": "ok"}.get(last["tone"], last["tone"]), last["head"],
              " · ".join(x for x in (last["title"], last["page"]) if x), id=last["id"] if last["tone"] == "err" else None, vview=last.get("vview"),

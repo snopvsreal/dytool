@@ -14,6 +14,7 @@ TT_STEPS = ["Mở trình duyệt", "Tải tiktok.com", "Chờ bạn đăng nhậ
 EL_STEPS = ["Mở trình duyệt", "Tải elevenlabs.io", "Chờ bạn đăng nhập ElevenLabs", "Tạo API key", "Lưu key"]
 HF_STEPS = ["Mở trình duyệt", "Tải huggingface.co", "Chờ bạn đăng nhập Hugging Face", "Cấp quyền cho dytool", "Lưu token",
             "Đồng ý điều khoản G-OmniVoice"]
+AGY_STEPS = ["Mở trình duyệt", "Tải trang đăng nhập Google", "Chờ bạn đăng nhập Google", "Xác nhận với Antigravity"]
 
 HINTS = {
     "Mở trình duyệt": "Đang mở trình duyệt của tool…",
@@ -40,6 +41,10 @@ HINTS = {
                             "Authorize trong cửa sổ.",
     "Lưu token": "Đã có token — đang lưu.",
     "Đồng ý điều khoản G-OmniVoice": "Đang mở trang G-OmniVoice và bấm đồng ý điều khoản để được tải model.",
+    "Tải trang đăng nhập Google": "Đang mở trang đăng nhập Google…",
+    "Chờ bạn đăng nhập Google": "Trong trình duyệt vừa mở: đăng nhập tài khoản Google rồi bấm cho phép Antigravity. Tool không "
+                                "đọc mật khẩu, tự nhận khi xong.",
+    "Xác nhận với Antigravity": "Đã đăng nhập — đang chờ Antigravity CLI xác nhận.",
     "Tìm các Page": "Đang tìm các Page bạn quản lý (khoảng 10–30 giây)…",
 }
 

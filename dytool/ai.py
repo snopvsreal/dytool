@@ -1,5 +1,8 @@
 """AI cho dytool (dịch phụ đề, dịch lồng tiếng theo số âm tiết, rút gọn câu, từ khoá Douyin) qua CLI đăng nhập bằng
-tài khoản — KHÔNG dùng API key (người dùng yêu cầu): Claude CLI (Claude Code), Codex CLI (ChatGPT), Gemini CLI (Google).
+tài khoản — KHÔNG dùng API key (người dùng yêu cầu): Claude CLI (Claude Code), Codex CLI (ChatGPT), Antigravity CLI (Google).
+
+Google đã khoá Gemini CLI với tài khoản cá nhân (2026-12) -> thay bằng Antigravity CLI `agy`. Khoá provider vẫn là "gemini"
+để lựa chọn cũ (data/ai.json, dự án Create) còn đúng. agy không có trên npm: tải bản phát hành GitHub, khớp SHA256.
 
 - Chọn CLI ở Tài khoản › AI, lưu ở data/ai.json {"provider": "codex"}.
 - Cài: npm install -g --prefix <ROOT>/tools/ai-cli <gói> (Node.js có sẵn trên máy, không có thì tải Node bản zip chính thức
@@ -24,6 +27,9 @@ DATA = ROOT / "data"
 CLI_DIR = ROOT / "tools" / "ai-cli"          # npm --prefix: CLI dytool tự cài
 NODE_DIR = ROOT / "tools" / "node"           # Node.js bản zip khi máy chưa có
 HOME = Path.home()
+AGY_REPO = "google-antigravity/antigravity-cli"
+AGY_ASSET = "agy_cli_windows_x64.zip"
+AGY_REV = CLI_DIR / "agy.json"               # bản agy dytool đã cài: {"version": "1.6.2"}
 
 PROVIDERS = {
     "claude": {"name": "Claude CLI", "by": "Anthropic · tài khoản Claude (Pro / Max)", "npm": "@anthropic-ai/claude-code",
@@ -34,10 +40,13 @@ PROVIDERS = {
     "codex": {"name": "Codex CLI", "by": "OpenAI · tài khoản ChatGPT (Plus / Pro)", "npm": "@openai/codex",
               "bin": "codex", "login": ["login"], "creds": [HOME / ".codex" / "auth.json"], "status": ["login", "status"],
               "login_hint": "Trình duyệt mở trang đăng nhập ChatGPT — đăng nhập xong cửa sổ tự báo thành công."},
-    "gemini": {"name": "Gemini CLI", "by": "Google · tài khoản Google (miễn phí có giới hạn)", "npm": "@google/gemini-cli",
-               "bin": "gemini", "login": [], "creds": [HOME / ".gemini" / "oauth_creds.json"],
-               "login_hint": "Cửa sổ Gemini mở ra: chọn \"Login with Google\" và đăng nhập trong trình duyệt. Xong gõ /quit để đóng."},
+    # creds trống: phiên đăng nhập nằm trong Windows Credential Manager, chỉ hỏi được bằng `login --status` (mã thoát 0 / 1)
+    "gemini": {"name": "Antigravity CLI", "by": "Google · tài khoản Google (miễn phí có giới hạn)", "github": AGY_REPO,
+               "bin": "agy", "login": ["login"], "creds": [], "status": ["login", "--status"],
+               "login_hint": "Trình duyệt mở trang đăng nhập Google — đăng nhập xong quay lại đây, đóng cửa sổ đen."},
 }
+# agy không có cờ tắt công cụ: cấm bằng quyền (deny thắng mọi quyền khác). Chỉ còn đọc file, để xem ảnh kèm đề bài
+AGY_DENY = ["command(*)", "write_file(*)", "read_url(*)", "execute_url(*)", "download_url(*)", "mcp(*)"]
 
 _jobs: dict[str, dict] = {}        # cài đặt đang chạy: provider -> {state: installing|done|error, msg}
 _lock = threading.Lock()
@@ -69,7 +78,7 @@ _login_cache: dict[str, tuple[float, bool]] = {}
 
 def logged_in(provider: str, fresh: bool = False) -> bool:
     """Đã đăng nhập? Hỏi chính CLI (`claude auth status` JSON loggedIn, `codex login status`) — file đăng nhập cũ / hết
-    hạn vẫn còn trên đĩa nên chỉ xem file là không đủ. Gemini chưa có lệnh này -> xem file. Nhớ 20 giây.
+    hạn vẫn còn trên đĩa nên chỉ xem file là không đủ. Nhớ 20 giây.
     Hết 20 giây: trả ngay kết quả cũ, hỏi lại CLI ở luồng nền — hỏi CLI mất 1,5 s lúc rảnh, 5-10 s lúc máy bận (đang
     đăng bài); trang Hôm nay / Cài đặt đứng chờ việc này làm cả app như bị đơ."""
     hit = _login_cache.get(provider)
@@ -103,6 +112,8 @@ def _check_login(provider: str) -> bool:
             out = (p.stdout or "") + (p.stderr or "")
             if provider == "claude":
                 ok = '"loggedIn": true' in out.replace("\n", "")
+            elif provider == "gemini":
+                ok = p.returncode == 0
             else:
                 ok = p.returncode == 0 and "logged in" in out.lower() and "not logged in" not in out.lower()
         except (OSError, subprocess.SubprocessError):
@@ -114,6 +125,7 @@ def _check_login(provider: str) -> bool:
 def _env() -> dict:
     env = dict(os.environ)
     env["PATH"] = os.pathsep.join([str(CLI_DIR), str(NODE_DIR), env.get("PATH", "")])
+    env["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true"               # agy cập nhật ở hộp Cập nhật, không tự đổi file giữa lúc chạy
     env.pop("ANTHROPIC_API_KEY", None)                        # dùng tài khoản đã đăng nhập, không dùng key
     return env
 
@@ -200,8 +212,85 @@ def _install_node() -> None:
     shutil.rmtree(tmp, ignore_errors=True)
 
 
+def _install_agy() -> None:
+    """Antigravity CLI: zip của bản phát hành GitHub mới nhất (1 file .exe) -> tools/ai-cli/agy.exe, bắt buộc khớp SHA256."""
+    import hashlib
+    import zipfile
+    import httpx
+    from . import updates
+    if sys.platform != "win32":
+        raise AIError("Máy này cài Antigravity CLI theo hướng dẫn ở antigravity.google rồi quay lại đăng nhập")
+    rel = updates._gh(f"https://api.github.com/repos/{AGY_REPO}/releases/latest").json()
+    a = next((x for x in rel.get("assets", []) if x["name"] == AGY_ASSET), None)
+    digest = (a or {}).get("digest") or ""
+    if not a or not digest.startswith("sha256:") \
+            or not a["browser_download_url"].startswith(f"https://github.com/{AGY_REPO}/releases/download/"):
+        raise AIError("Không tìm thấy bản Antigravity CLI cho Windows (kèm SHA256) trên GitHub")
+    CLI_DIR.mkdir(parents=True, exist_ok=True)
+    for old in CLI_DIR.glob("agy.old-*.exe"):                 # bản cũ lần trước còn chạy nên chưa xoá được
+        try:
+            old.unlink()
+        except OSError:
+            pass
+    part, new, cur = CLI_DIR / "agy.zip.part", CLI_DIR / "agy.new.exe", CLI_DIR / "agy.exe"
+    try:
+        h, done, total, shown = hashlib.sha256(), 0, a.get("size") or 1, -1
+        with httpx.stream("GET", a["browser_download_url"], timeout=httpx.Timeout(60, connect=20), follow_redirects=True) as r:
+            r.raise_for_status()
+            with part.open("wb") as f:
+                for b in r.iter_bytes(1 << 20):
+                    f.write(b)
+                    h.update(b)
+                    done += len(b)
+                    if done * 100 // total != shown:
+                        shown = done * 100 // total
+                        _jobs["gemini"]["msg"] = f"Đang tải {done >> 20} / {total >> 20} MB"
+        if h.hexdigest() != digest[7:].lower():
+            raise AIError("File Antigravity CLI tải về không khớp SHA256 — không cài")
+        _jobs["gemini"]["msg"] = "Đang giải nén…"
+        with zipfile.ZipFile(part) as z:
+            exes = [n for n in z.namelist() if n.lower().endswith(".exe")]
+            if len(exes) != 1:
+                raise AIError("Gói Antigravity CLI khác cấu trúc quen thuộc — không cài")
+            with z.open(exes[0]) as src, new.open("wb") as dst:
+                shutil.copyfileobj(src, dst, 1 << 20)
+        old = None
+        if cur.exists():                                       # đang chạy thì không ghi đè được, nhưng đổi tên được
+            old = CLI_DIR / f"agy.old-{int(time.time())}.exe"
+            cur.replace(old)
+        try:
+            new.replace(cur)
+        except OSError:
+            if old:
+                old.replace(cur)
+            raise
+        AGY_REV.write_text(json.dumps({"version": rel["tag_name"].lstrip("vV")}), "utf-8")
+        if old:
+            try:
+                old.unlink()
+            except OSError:
+                pass
+    finally:
+        part.unlink(missing_ok=True)
+        new.unlink(missing_ok=True)
+
+
+def installed_version(provider: str) -> str | None:
+    """Phiên bản CLI do dytool tự cài (None = chưa cài / người dùng tự cài)."""
+    info = PROVIDERS[provider]
+    files = [AGY_REV] if "github" in info and exe(provider) == str(CLI_DIR / "agy.exe") else \
+        [CLI_DIR / d / info["npm"] / "package.json" for d in ("node_modules", "lib/node_modules")] if "npm" in info else []
+    for f in files:
+        try:
+            if v := json.loads(f.read_text("utf-8-sig")).get("version"):
+                return v
+        except (OSError, ValueError):
+            pass
+    return None
+
+
 def install(provider: str) -> None:
-    """Cài / cập nhật CLI ở luồng nền (npm install -g --prefix tools/ai-cli). Tiến độ ở _jobs[provider]."""
+    """Cài / cập nhật CLI ở luồng nền (npm install -g --prefix tools/ai-cli; Antigravity: _install_agy). Tiến độ ở _jobs[provider]."""
     if provider not in PROVIDERS:
         raise AIError("Không có CLI này")
     with _lock:
@@ -211,7 +300,14 @@ def install(provider: str) -> None:
         _jobs[provider] = {"state": "installing", "msg": "Đang cài…", "at": time.time()}
 
     def run():
+        from . import notices
         try:
+            if "github" in PROVIDERS[provider]:
+                _install_agy()
+                _login_cache.pop(provider, None)
+                _jobs[provider] = {"state": "done", "msg": "Đã cài xong", "at": time.time()}
+                notices.push(f"{PROVIDERS[provider]['name']}: đã cài xong", key=f"upd:ai-{provider}")
+                return
             npm = _npm()
             CLI_DIR.mkdir(parents=True, exist_ok=True)
             env = dict(os.environ)
@@ -224,8 +320,10 @@ def install(provider: str) -> None:
                 tail = (p.stderr or p.stdout or "").strip().splitlines()[-3:]
                 raise AIError("npm báo lỗi: " + " | ".join(tail)[:300])
             _jobs[provider] = {"state": "done", "msg": "Đã cài xong", "at": time.time()}
+            notices.push(f"{PROVIDERS[provider]['name']}: đã cài xong", key=f"upd:ai-{provider}")
         except Exception as e:
             _jobs[provider] = {"state": "error", "msg": str(e)[:300], "at": time.time()}
+            notices.push(f"{PROVIDERS[provider]['name']}: cài lỗi", str(e), "err", key=f"upd:ai-{provider}")
     threading.Thread(target=run, daemon=True, name=f"ai-install-{provider}").start()
 
 
@@ -287,15 +385,32 @@ def _codex_ignore_cfg(e: str) -> bool:
     return _codex_flag[e]
 
 
+def _agy_reply(out: str) -> tuple[str, str]:
+    """stdout stream-json của agy -> (câu trả lời, lỗi). Dòng không phải JSON (vd lời mời đăng nhập) bỏ qua."""
+    text = err = ""
+    for line in out.splitlines():
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(ev, dict) and ev.get("event") == "result":
+            r = ev.get("result") or {}
+            if r.get("status") == "SUCCESS":
+                text, err = r.get("response") or "", ""
+            else:
+                text, err = "", str(r.get("error") or r.get("status") or "")
+    return text, err
+
+
 def ask(prompt: str, provider: str | None = None, timeout: int = 600, images: list[Path] | None = None,
         effort: str | None = None, started=None) -> str:
     """Gửi 1 đề bài, trả lời bằng chữ. Lỗi (chưa cài / chưa đăng nhập / CLI lỗi / hết hạn mức) -> AIError rõ ràng.
     images: ảnh kèm theo — chép vào thư mục làm việc tên 1.jpg, 2.jpg… (đề bài gọi theo tên đó); Claude đọc bằng công
-    cụ Read (--allowedTools Read), Codex qua -i, Gemini qua @tên file (cover.py).
-    effort: mức suy nghĩ ("low" = nhanh; hiện chỉ Codex nhận). started(p): nhận tiến trình CLI để tắt giữa chừng (edit_chat.py)."""
+    cụ Read (--allowedTools Read), Codex qua -i, Antigravity đọc bằng công cụ xem file (cover.py).
+    effort: mức suy nghĩ ("low" = nhanh; Codex và Antigravity nhận). started(p): nhận tiến trình CLI để tắt giữa chừng (edit_chat.py)."""
     provider = provider or active()
     if not provider:
-        raise AIError("Chưa chọn AI — vào Tài khoản › AI, cài và đăng nhập Claude / Codex / Gemini CLI")
+        raise AIError("Chưa chọn AI — vào Tài khoản › AI, cài và đăng nhập Claude / Codex / Antigravity CLI")
     info = PROVIDERS[provider]
     e = exe(provider)
     if not e:
@@ -310,6 +425,7 @@ def ask(prompt: str, provider: str | None = None, timeout: int = 600, images: li
             name = f"{i + 1}{Path(img).suffix.lower() or '.jpg'}"
             shutil.copyfile(img, work / name)
             names.append(name)
+        stdin = prompt
         if provider == "claude":
             argv, out_file = [e, "-p", "--output-format", "text"], None
             if names:
@@ -326,16 +442,27 @@ def ask(prompt: str, provider: str | None = None, timeout: int = 600, images: li
                 argv += ["-i", n]
             argv += ["-o", str(out_file), "-"]
         else:
-            argv, out_file = [e, "-p", "Làm đúng yêu cầu trong phần dưới đây."
-                              + (" Ảnh: " + " ".join("@" + n for n in names) if names else "")], None
+            # `agy -p` không đọc stdin, dòng lệnh Windows chỉ chứa ~32.000 ký tự -> đưa đề bài qua stdin kiểu stream-json
+            # (chỉ nhận chữ; ảnh thì dặn agy tự mở). --no-server: không để lại tiến trình nền
+            out_file = None
+            deny = AGY_DENY if names else [*AGY_DENY, "read_file(*)"]
+            argv = [e, "--no-server", "--input-format", "stream-json", "--output-format", "stream-json",
+                    "--disable-slash-commands", "--settings", json.dumps({"permissions": {"deny": deny}})]
+            if effort:
+                argv += ["--effort", effort]
+            body = (f"Mở xem các ảnh này trong thư mục làm việc trước khi trả lời: {', '.join(names)}\n\n" if names else "") + prompt
+            stdin = json.dumps({"event": "user", "message": {"content": body}}) + "\n"
         try:
-            p = _run(argv, timeout, input=prompt, cwd=str(work), env=env, started=started)
+            p = _run(argv, timeout, input=stdin, cwd=str(work), env=env, started=started)
         except subprocess.TimeoutExpired as ex:
             raise AIError(f"{info['name']} không trả lời sau {timeout // 60} phút") from ex
         text = out_file.read_text("utf-8", "replace") if out_file and out_file.exists() else p.stdout
+        agy_err = ""
+        if provider == "gemini":
+            text, agy_err = _agy_reply(p.stdout)
         if p.returncode != 0 or not text.strip():
             _login_cache.pop(provider, None)
-            msg = (p.stderr or p.stdout or "").strip().splitlines()
+            msg = (agy_err or p.stderr or p.stdout or "").strip().splitlines()
             raise AIError(f"{info['name']} lỗi (mã {p.returncode}): " + " | ".join(msg[-3:])[:300])
         return text.strip()
     finally:

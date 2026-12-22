@@ -8,6 +8,21 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.14.0] — 2026-12-23
+
+**Khung thông báo, Antigravity thay Gemini, giọng đọc không còn nuốt câu**
+
+- ✨ **Khung thông báo** ở góc dưới bên phải: đăng nhập xong hay chưa được, video edit / đăng / tạo xong hoặc lỗi, Douyin đòi xác
+  minh… đều hiện thành thẻ, bấm **Mở** để tới đúng chỗ. Đổi trang thẻ vẫn còn, tin trùng gộp lại.
+- ✨ **Antigravity CLI thay Gemini CLI** — Google đã khoá Gemini CLI với tài khoản cá nhân. Ai đang dùng Gemini: vào
+  **Tài khoản › AI**, bấm **Cài** rồi **Đăng nhập** ở dòng Antigravity.
+- ✨ Đăng nhập Antigravity ngay trong khung bên phải, như ElevenLabs và Hugging Face.
+- ✨ Giọng nói › **API**: app khác trên máy (hoặc trong mạng nhà) gọi được giọng của dytool, theo kiểu API của OpenAI.
+- ✨ Giọng nói: chọn **kiểu đọc** Thong thả hoặc Liền mạch, nhớ riêng cho từng giọng.
+- 🛠️ Giọng nói: đoạn tiếng Việt dài không còn bị **nuốt câu**, ngắt nghỉ đúng ở dấu câu.
+- 🛠️ Giọng nói: số 24, 34, 24h đọc là "mươi bốn" thay vì "mươi tứ"; đọc đúng các chữ BTC, ETH, ETF, RSI, EMA, USDT.
+- 🎨 Trang Tài khoản có logo của từng AI, ElevenLabs và Hugging Face.
+
 ## [0.13.2] — 2026-12-22
 
 **Sửa lỗi đăng nhập Hugging Face**

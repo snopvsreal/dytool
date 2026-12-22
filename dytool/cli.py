@@ -157,6 +157,16 @@ def cmd_elevenlabs_login(cfg, args):
         raise SystemExit(str(e))
 
 
+def cmd_agy_login(cfg, args):
+    """Đăng nhập Antigravity CLI trong trình duyệt của tool (agy_login.py)."""
+    from . import agy_login
+    try:
+        con.print(agy_login.browser_login(cfg["_data"]))
+    except agy_login.AgyError as e:
+        con.print(str(e))
+        raise SystemExit(1)
+
+
 def cmd_hf_login(cfg, args):
     """Mở cửa sổ Hugging Face để tự đăng nhập, tool lấy token + đồng ý điều khoản G-OmniVoice."""
     from . import hf_login
@@ -227,6 +237,8 @@ def main():
                    ).set_defaults(f=cmd_elevenlabs_login)
     sub.add_parser("hf-login", help="đăng nhập Hugging Face trong trình duyệt của tool, lấy token + đồng ý điều khoản "
                    "G-OmniVoice").set_defaults(f=cmd_hf_login)
+    sub.add_parser("agy-login", help="đăng nhập Antigravity CLI (Google) trong trình duyệt của tool"
+                   ).set_defaults(f=cmd_agy_login)
     sub.add_parser("douyin-login", help="đăng nhập douyin.com trong trình duyệt của tool, lưu cookie "
                    "(mọi hệ điều hành)").set_defaults(f=cmd_douyin_login)
     p = sub.add_parser("cookie", help="(chỉ macOS/Linux) lấy cookie douyin.com từ Chrome đã đăng nhập, ghi vào config")

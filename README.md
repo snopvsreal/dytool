@@ -133,7 +133,7 @@ chức năng có menu riêng; cái nào không dùng thì ẩn ở Cài đặt.
 <td valign="top">
 
 ### 👥 Tài khoản & trình duyệt
-- Mọi tài khoản ở 1 trang: Douyin, Facebook, TikTok, AI (Claude / Codex / Gemini CLI), ElevenLabs, Hugging Face
+- Mọi tài khoản ở 1 trang: Douyin, Facebook, TikTok, AI (Claude / Codex / Antigravity CLI), ElevenLabs, Hugging Face
 - Mỗi tài khoản 1 **hồ sơ trình duyệt** riêng (no1tdBrowser, dấu vân tay, proxy tĩnh / xoay)
 - **Trình duyệt ngay trong app**: link mở ở tab bên phải bằng đúng hồ sơ của tài khoản
 - Đăng nhập do bạn tự làm — dytool không đọc mật khẩu; passkey qua Windows Hello
@@ -179,7 +179,7 @@ dữ liệu (`data\`, `config.yaml`). Lỗi thư viện: Start Menu › **dytool
 
 Chỉ cần đọc văn bản, giọng → chữ hay dựng video thì chọn công cụ ở Trang chủ là dùng được. Các bước dưới đây dành cho việc **reup và đăng kênh**:
 
-1. **Tài khoản › AI** — bấm *Cài* rồi *Đăng nhập* 1 trong Claude / Codex / Gemini CLI (đăng nhập bằng tài khoản, không
+1. **Tài khoản › AI** — bấm *Cài* rồi *Đăng nhập* 1 trong Claude / Codex / Antigravity CLI (đăng nhập bằng tài khoản, không
    cần API key). AI dùng để dịch, viết caption, chọn cover và nghĩ ý tưởng.
 2. **Tài khoản › Douyin** — *Đăng nhập* trong tab trình duyệt mở ra bên phải.
 3. **Tài khoản** — *Thêm tài khoản* Facebook hoặc TikTok → *Đăng nhập*. dytool tự tạo hồ sơ trình duyệt riêng và tự tìm
@@ -201,7 +201,7 @@ Trong app có trang **Hướng dẫn**: các bước trên tự đánh dấu khi
 <details>
 <summary><b>Có cần API key hay trả phí dịch vụ nào không?</b></summary>
 
-Không. AI dịch dùng CLI của Claude / Codex / Gemini đăng nhập bằng tài khoản của bạn. Giọng nói (OmniVoice), nhận
+Không. AI dịch dùng CLI của Claude / Codex / Antigravity đăng nhập bằng tài khoản của bạn. Giọng nói (OmniVoice), nhận
 dạng giọng (Whisper), đọc chữ trên video (RapidOCR) và tách giọng (Demucs) đều chạy ngay trên máy.
 </details>
 

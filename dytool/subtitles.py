@@ -153,7 +153,7 @@ def translate(lines: list[str], cfg: dict, durations: list[float] | None = None)
 
 def _claude(cfg: dict, prompt: str) -> str:
     """Hỏi AI. Không dùng API key nữa (người dùng yêu cầu): đi qua CLI đăng nhập bằng tài khoản — Claude / Codex /
-    Gemini CLI, chọn ở Tài khoản › AI (ai.py). Tên hàm giữ nguyên cho các chỗ gọi cũ."""
+    Antigravity CLI, chọn ở Tài khoản › AI (ai.py). Tên hàm giữ nguyên cho các chỗ gọi cũ."""
     from . import ai
     return ai.ask(prompt)
 

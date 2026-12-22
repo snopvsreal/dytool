@@ -526,7 +526,7 @@ def op_again(work: Path, req: dict) -> dict:
     from .dub import PACES
     from .subtitles import retranslate_line
     if not ai.ready():
-        raise Fail("Dịch lại cần AI. Đăng nhập Claude, Codex hoặc Gemini ở hộp Trợ lý AI, hoặc tự sửa chữ.")
+        raise Fail("Dịch lại cần AI. Đăng nhập Claude, Codex hoặc Antigravity ở hộp Trợ lý AI, hoặc tự sửa chữ.")
     say(pct=20, msg="AI đang dịch lại câu…")
     cfg = _wording(req)
     rate = PACES.get(req.get("pace") or "normal", PACES["normal"])["rate"]
