@@ -1,0 +1,17 @@
+{# Giọng nói › API › ô thử: kết quả lần thử gần nhất (voice_api.VoiceApi.trial), tự hỏi lại khi đang đọc #}
+{% set t = api.trial %}{% set j = t.job if t else None %}{% set run = j and not j.finished.is_set() %}
+<div id="api-try-out" class="api-out" aria-live="polite" {% if run %}hx-get="/partials/vs-api-try" hx-trigger="every 1s [!document.hidden]" hx-swap="outerHTML"{% endif %}>
+  {% if run %}
+    <div class="api-row"><span class="spin" aria-hidden="true"></span><span>{{ (j.detail or 'Đọc') if j.started else 'Đang chờ lượt' }}</span>
+      <button type="button" class="btn sm" hx-post="/voicestudio/api/job/{{ j.id }}/stop" hx-swap="none">Huỷ</button></div>
+  {% elif j and j.error %}
+    <p class="api-bad" role="alert">{{ j.why or j.error.message or 'Không đọc được, xem Giọng nói › Máy chủ' }}</p>
+  {% elif j and j.result %}
+    {% set w = j.result[1] %}
+    <div class="api-row"><audio controls {{ 'autoplay' if poll }} src="/voicestudio/api/out?src=try&amp;play=1&amp;t={{ t.at|int }}"></audio>
+      <button type="button" class="btn sm" data-save-post="/voicestudio/api/out/save?src=try" data-save-get="/voicestudio/api/out?src=try">Tải MP3</button>
+      {% if w %}<button type="button" class="btn sm" data-save-post="/voicestudio/api/out/save?src=try&amp;what=srt" data-save-get="/voicestudio/api/out?src=try&amp;what=srt">Tải SRT</button>{% endif %}</div>
+    {% if w %}<p class="api-words" data-api-words>{% for x in w.words %}<span data-a="{{ x[1] }}" data-b="{{ x[2] }}">{{ x[0] }}</span> {% endfor %}</p>
+    <p class="muted api-match">Khớp {{ (w.matched * 100)|round|int }} %</p>{% endif %}
+  {% endif %}
+</div>

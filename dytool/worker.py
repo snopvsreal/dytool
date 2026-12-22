@@ -449,13 +449,14 @@ class Worker:
     PLAIN = {"id": 0, "name": "Không theo kênh", "settings": json.dumps({
         "dub_enabled": True, "subs_enabled": True, "hflip": False, "rotate_deg": 0, "tint_opacity": 0})}
 
-    def edit_file(self, page_id: int, src: Path, dst: Path, label: str = "", should_stop=None) -> None:
+    def edit_file(self, page_id: int, src: Path, dst: Path, label: str = "", should_stop=None, page: dict | None = None) -> None:
         """Trang Giọng nói › Lồng tiếng video: edit + lồng tiếng 1 file người dùng tải lên theo Cài đặt kênh `page_id` (0 = không theo kênh)
         (không thêm vào hàng video của kênh, không đăng). Chờ việc nặng đang chạy xong (khoá _busy) rồi mới làm; bấm
         Dừng = ném progress.Cancelled. Kênh bật lồng tiếng: bật giọng nói và chờ tối đa 5 phút."""
         from . import progress, services
         from .editor import edit
-        page = self.store.one("SELECT * FROM pages WHERE id=?", (page_id,)) if page_id else self.PLAIN
+        # page = cài đặt gửi thẳng (API giọng nói, voice_api_more.py)
+        page = page or (self.store.one("SELECT * FROM pages WHERE id=?", (page_id,)) if page_id else self.PLAIN)
         if not page:
             raise RuntimeError("Không có kênh này")
         with self._busy:

@@ -133,11 +133,12 @@ def cancelled() -> bool:
     return _cancel.is_set()
 
 
-def cancel() -> str:
-    """Nút Dừng. Trả về 'none' (không có việc), 'late' (đã bấm đăng — để chạy xong), 'ok'."""
+def cancel(caption: str | None = None) -> str:
+    """Nút Dừng. Trả về 'none' (không có việc), 'late' (đã bấm đăng — để chạy xong), 'ok'. caption = chỉ dừng nếu đúng là việc có nhãn đó
+    (API giọng nói huỷ việc của nó, không được đụng video khác vừa chen vào)."""
     with _lock:
         t = STATE["task"]
-        if not t:
+        if not t or caption is not None and t["caption"] != caption:
             return "none"
         if _ctl["no_return"]:
             return "late"

@@ -1,20 +1,42 @@
-{# Giọng nói › API › Nhật ký: việc đang chạy / chờ + các lần gọi gần đây (voice_api.VoiceApi) #}
+{# Giọng nói › API › Hoạt động: yêu cầu đang làm / chờ, việc nền (voice_api_jobs), các lần gọi gần đây #}
+{% set kept = api.box.all() %}{% set ids = kept|map(attribute='id')|list %}
+{% set ST = {'queued': ('Đang chờ', 'off', 'run'), 'running': ('Đang làm', 'run', 'run'), 'completed': ('Xong', 'ok', 'ok'), 'failed': ('Lỗi', 'err', 'err'), 'cancelled': ('Đã huỷ', 'off', 'err')} %}
 <div id="api-log" hx-get="/partials/vs-api-log" hx-trigger="every 3s [!document.hidden]" hx-swap="outerHTML">
-  <div class="api-h"><p class="kd-gh">Nhật ký</p>
-    {% if api.rows %}<button type="button" class="btn sm ghost" hx-post="/voicestudio/api/log/clear" hx-target="#api-log" hx-swap="outerHTML">Xoá nhật ký</button>{% endif %}</div>
-  <table class="api-t"><tbody>
-    {% for j in api.jobs() %}
-      <tr><td class="api-at">{{ 'Đang làm' if j.started else 'Đang chờ' }}</td><td><b>{{ j.key.name }}</b></td>
-        <td>{{ j.detail or j.what }}</td><td class="api-n"></td>
-        <td class="api-n"><button type="button" class="btn sm" hx-post="/voicestudio/api/job/{{ j.id }}/stop" hx-target="#api-log" hx-swap="outerHTML">Huỷ</button></td></tr>
+  <table class="api-t"><colgroup><col style="width:94px"><col><col style="width:88px"></colgroup><tbody>
+    {% for j in api.jobs() if not j.rec %}
+      <tr data-st="run"><td class="api-at">{{ vnt(j.at, '%H:%M %d/%m') }}</td>
+        <td class="api-w"><b>{{ j.key.name }}</b> · {{ j.what }}{% if j.started and j.detail %}<span class="muted">{{ j.detail }}</span>{% endif %}
+          <div class="api-acts"><button type="button" class="btn sm" hx-post="/voicestudio/api/job/{{ j.id }}/stop" hx-target="#api-log" hx-swap="outerHTML">Huỷ</button></div></td>
+        <td class="api-n"><span class="pill {{ 'run' if j.started else 'off' }}">{{ 'Đang làm' if j.started else 'Đang chờ' }}</span></td></tr>
     {% endfor %}
-    {% for r in api.rows[:60] %}
-      <tr><td class="api-at">{{ vnt(r.at, '%H:%M:%S %d/%m') }}</td>
-        <td>{% if r.key %}<b>{{ r.key }}</b>{% else %}<span class="muted">{{ r.ip }}</span>{% endif %}</td>
-        <td class="api-w">{{ r.what }}{% if r.get('voice') %} · {{ r.voice }}{% endif %}{% if r.get('chars') %} · {{ r.chars }} ký tự{% endif %}{% if r.get('n', 1) > 1 %} · {{ r.n }} lần{% endif %}
+    {% for r in kept %}
+      {% set j = api.kept_job(r.id) %}{% set s = ST[r.status] %}{% set q = r.req %}{% set res = r.result or {} %}
+      <tr data-st="{{ s[2] }}"><td class="api-at">{{ vnt(r.created, '%H:%M %d/%m') }}</td>
+        <td class="api-w" title="{{ r.id }}"><b>{{ r.key_name }}</b> · {{ api_kind[r.kind] }} · việc nền{% if q.voice_name %} · {{ q.voice_name }}{% endif %}{% if r['items'] is sequence %} · {{ r['items']|length }} câu{% endif %}{% if q.chars %} · {{ q.chars }} ký tự{% endif %}
+          {%- if r.result %} · {{ '%d:%02d'|format(r.result.duration|int // 60, r.result.duration|int % 60) }}{% endif %}
+          {%- if j and j.detail %}<span class="muted">{{ j.detail }}</span>{% elif r.error and r.status == 'failed' %}<span class="api-bad">{{ r.error.message }}</span>
+          {%- elif res.failed %}<span class="api-bad">{{ res.failed }} câu lỗi: {{ r['items']|selectattr('status', 'equalto', 'failed')|map(attribute='error.message')|first }}</span>{% endif %}
+          {%- if r.hook and r.hook.error %}<span class="{{ 'api-bad' if r.hook.state == 'failed' else 'muted' }}">Webhook: {{ r.hook.error }}{{ ', sẽ gửi lại' if r.hook.state == 'pending' }}</span>{% endif %}
+        <div class="api-acts">
+          {% if s[2] == 'run' %}<button type="button" class="btn sm" hx-post="/voicestudio/api/kept/{{ r.id }}/cancel" hx-target="#api-log" hx-swap="outerHTML">Huỷ</button>
+          {% else %}
+            {% if r.status == 'completed' %}
+              {% if r.kind == 'speech' or (res.main and r.kind != 'isolation') %}<button type="button" class="btn sm" data-save-post="/voicestudio/api/out/save?src={{ r.id }}&amp;what=audio" data-save-get="/voicestudio/api/out?src={{ r.id }}&amp;what=audio">{{ q.format|upper }}</button>{% endif %}
+              {% for f in res.files or [] if f != res.main or r.kind == 'isolation' %}<button type="button" class="btn sm" data-save-post="/voicestudio/api/out/save?src={{ r.id }}&amp;what={{ f }}" data-save-get="/voicestudio/api/out?src={{ r.id }}&amp;what={{ f }}">{{ {'all': 'ZIP', 'vocals': 'Giọng', 'voice': 'Giọng', 'background': 'Nhạc nền', 'video': 'Video', 'audio': 'Tiếng'}[f.rsplit('.', 1)[0]] }}</button>{% endfor %}
+              {% if r.kind in ('transcription', 'conversion') or (q.timestamps and (r.kind == 'speech' or res.main)) %}<button type="button" class="btn sm" data-save-post="/voicestudio/api/out/save?src={{ r.id }}&amp;what=srt" data-save-get="/voicestudio/api/out?src={{ r.id }}&amp;what=srt">SRT</button>{% endif %}
+            {% endif %}
+            {% if r.status != 'completed' or res.failed %}<button type="button" class="btn sm" hx-post="/voicestudio/api/kept/{{ r.id }}/retry" hx-target="#api-log" hx-swap="outerHTML">Thử lại</button>{% endif %}
+            <button type="button" class="btn sm ghost danger" hx-post="/voicestudio/api/kept/{{ r.id }}/drop" hx-target="#api-log" hx-swap="outerHTML"
+                    hx-confirm="Xoá việc này và file kết quả?" data-confirm-ok="Xoá">Xoá</button>
+          {% endif %}</div></td>
+        <td class="api-n"><span class="pill {{ s[1] }}">{{ 'Đang huỷ' if j and j.cancel.is_set() else s[0] }}</span></td></tr>
+    {% endfor %}
+    {% for r in api.rows if r.get('job') not in ids or not r.get('job') %}
+      <tr data-st="{{ 'ok' if r.status < 400 else 'err' }}"><td class="api-at">{{ vnt(r.at, '%H:%M %d/%m') }}</td>
+        <td class="api-w"><b>{{ r.key or r.ip }}</b> · {{ r.what }}{% if r.get('voice') %} · {{ r.voice }}{% endif %}{% if r.get('chars') %} · {{ r.chars }} ký tự{% endif %}{% if r.get('n', 1) > 1 %} · {{ r.n }} lần{% endif %}{% if r.get('secs') is number %} · {{ '%.1f'|format(r.secs)|replace('.', ',') }} s{% endif %}
           {%- if r.get('note') %}<span class="{{ 'api-bad' if r.status >= 400 and r.status != 499 else 'muted' }}">{{ r.note }}</span>{% endif %}</td>
-        <td class="api-n">{{ '%.1f'|format(r.secs)|replace('.', ',') ~ ' s' if r.get('secs') is not none and r.get('secs') is defined }}</td>
         <td class="api-n"><span class="pill {{ 'ok' if r.status < 400 else 'off' if r.status == 499 else 'err' }}">{{ r.status }}</span></td></tr>
-    {% else %}{% if not api.jobs() %}<tr><td class="muted">Chưa có lần gọi nào</td></tr>{% endif %}{% endfor %}
+    {% endfor %}
+    <tr class="api-none"><td class="muted" colspan="3">Chưa có lần gọi nào</td></tr>
   </tbody></table>
 </div>

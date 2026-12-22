@@ -5682,6 +5682,51 @@ main.fit > #pf-work > .pfr { flex: 1 1 auto; min-height: 180px; }
 .api-ex .kd-tabs button[aria-selected=true] { color: var(--t1); font-weight: 600; border-color: var(--t1); }
 .api-ex pre.vs-log { margin: 8px 0 0; max-height: none; white-space: pre-wrap; overflow-wrap: anywhere; }
 .api-ex pre[hidden] { display: none; }
+/* 3 tab Tổng quan · Hoạt động · Kết nối, ô thử (2026-12-23) */
+.api .api-body[hidden] { display: none; }
+.api .api-body > .kd-gh:first-child, .api .api-body > .api-h:first-child { margin-top: 0; }
+.api .kd-tabs button { position: relative; padding: 0; border: 0; background: none; font: inherit; font-size: 13.5px; color: var(--t3); cursor: pointer; }
+.api .kd-tabs button:hover { color: var(--t1); }
+.api .kd-tabs button:is([aria-selected=true], [aria-pressed=true]) { color: var(--t1); font-weight: 600; }
+.api .kd-bar { min-height: 44px; padding: 0 24px; }
+.api .api-ex .kd-tabs { order: 1; flex: 1 0 100%; flex-wrap: wrap; }
+.api [data-api-tabs] button[aria-selected=true]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--t1); }
+.api [data-api-f] { align-self: center; gap: 16px; }
+.api [data-api-f] button { padding: 4px 0; font-size: 13px; }
+.api-try textarea { width: 100%; min-height: 88px; resize: vertical; }
+.api-try-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; }
+.api-try-row select { flex: 0 1 200px; width: auto; min-width: 120px; }
+.api-try-row #api-try-p { flex-basis: 130px; }
+.api-try-row .check { margin: 0; }
+.api-try-row > .btn:first-of-type { margin-left: auto; }
+.api-out { margin-top: 12px; }
+.api-out audio { flex: 1 1 240px; min-width: 0; max-width: 480px; height: 36px; }
+.api-words { margin: 8px 0 0; font-size: 14px; line-height: 26px; max-height: 208px; overflow-y: auto; }
+.api-words span { padding: 2px 1px; cursor: pointer; }
+.api-words span:hover { background: var(--tile); }
+.api-words span.on { background: var(--primary-tint); color: var(--primary-text); }
+.api-match { margin: 4px 0 0; font-size: 12.5px; }
+.api-acts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; width: max-content; max-width: calc(100% + 88px); }
+.api-acts .btn { padding: 0 8px; }
+.api-sc { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.api-sc .btn { margin-left: auto; }
+.api-sc .check { margin: 0; font-size: 13px; }
+.api-keys code, .api-use { white-space: nowrap; }
+.api-keys tr.k > td { border-bottom: 0; padding-bottom: 4px; }
+.api-keys tr.q > td { padding-top: 0; }
+#api-log td { vertical-align: top; }
+#api-log .api-t { table-layout: fixed; }
+#api-log td { overflow-wrap: anywhere; }
+#api-p-log .api-h { flex-wrap: nowrap; gap: 8px; }
+#api-p-log .api-h .btn { margin-right: 0; padding: 0 8px; }
+#api-p-log .api-h .kd-tabs { flex-wrap: nowrap; min-width: 0; }
+#api-p-log .api-h .btn { flex: none; }
+.api-docs { margin-top: 8px; }
+.api-docs td:nth-child(2) { width: 1%; white-space: nowrap; }
+.api-none { display: none; }
+#api-log tbody:not(:has([data-st])) .api-none, [data-f=run] tbody:not(:has([data-st=run])) .api-none,
+[data-f=ok] tbody:not(:has([data-st=ok])) .api-none, [data-f=err] tbody:not(:has([data-st=err])) .api-none { display: table-row; }
+[data-f=run] tr[data-st]:not([data-st=run]), [data-f=ok] tr[data-st]:not([data-st=ok]), [data-f=err] tr[data-st]:not([data-st=err]) { display: none; }
 .sd-pace.off { opacity: .45; }
 .sd-pace { padding: 0; gap: 0; border: 1px solid var(--line); background: transparent; }
 .sd-pace span { padding: 8px 4px; }

@@ -316,9 +316,16 @@
     <li>Viết <code>[pause 500ms]</code> để nghỉ, <code>[[từ|cách đọc]]</code> để sửa cách đọc 1 từ.</li>
     <li><b>Dùng giọng dytool trong app khác</b> (<a href="/voicestudio?tab=api">Giọng nói › API</a>): bật <b>Bật API</b>, chọn
       <b>Giọng mặc định</b>, gõ tên app rồi bấm <b>Tạo khoá</b> và chép khoá (chỉ hiện 1 lần). App nào dùng được API của OpenAI thì đổi
-      địa chỉ (base URL) thành <code>http://127.0.0.1:3920/v1</code> và dán khoá; mục <b>Ví dụ</b> có sẵn mã Python, PowerShell, cURL.
+      địa chỉ (base URL) thành <code>http://127.0.0.1:3920/v1</code> và dán khoá; tab <b>Kết nối</b> có sẵn mã Python, PowerShell, cURL.
       Đọc văn bản và nghe ra chữ đều được; dytool phải đang mở. Mỗi lần làm 1 yêu cầu, tối đa 5 yêu cầu chờ; đọc lâu nên đặt thời gian
-      chờ của app dài (vài phút). <b>Mạng nhà</b> cho máy khác cùng mạng gọi. n8n chạy trong Docker trên máy này dùng
+      chờ của app dài (vài phút). Bài dài (tới 100.000 ký tự) thì giao <b>việc nền</b>: app nhận mã ngay, quay lại lấy file sau, tắt dytool giữa
+      chừng thì lần mở sau đọc tiếp; kết quả giữ 24 giờ, tải được ở tab <b>Hoạt động</b>. Thêm <code>"timestamps": true</code> để có mốc
+      từng từ và phụ đề SRT. Tab <b>Tổng quan</b> có ô <b>Thử đọc</b>; tab <b>Kết nối</b> có ví dụ và nút <b>Chép tài liệu cho AI</b> để nhờ
+      Claude / Codex viết script. Muốn Claude Code / Codex tự đọc văn bản, nghe ra chữ, đổi giọng ngay trong lúc trò chuyện: chép lệnh ở mục
+      <b>Cho AI dùng giọng nói (MCP)</b>, chạy 1 lần rồi mở lại app đó. Việc nền còn làm được: đọc hàng loạt nhiều giọng (mỗi câu 1 file, ghép
+      thành hội thoại), đổi giọng 1 file, tách giọng khỏi nhạc, lồng tiếng video tiếng Trung. App chỉ hỗ trợ ElevenLabs thì đổi địa chỉ gốc thành
+      <code>http://127.0.0.1:3920/elevenlabs</code> và dán khoá dytool vào ô API key. Mỗi khoá bật / tắt được từng quyền ngay dưới tên khoá.
+      <b>Mạng nhà</b> cho máy khác cùng mạng gọi. n8n chạy trong Docker trên máy này dùng
       <code>http://host.docker.internal:3920/v1</code>.</li>
     <li>Máy chủ giọng nói tự bật khi cần và tự tắt khi rảnh để trả bộ nhớ card đồ hoạ.</li>
     <li>Chạy lồng tiếng bằng card đồ hoạ hay CPU: <a href="/voicestudio?tab=server">Giọng nói › Máy chủ</a>. Mặc định

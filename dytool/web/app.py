@@ -757,6 +757,9 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     # ----- việc chạy nền (đọc thử / tạo giọng nói / nghe thử giọng thiết kế): ô kết quả tự hỏi lại -----
     from ..voice_api import VoiceApi
     voice_api = VoiceApi(cfg, data)
+    voice_api.dub_file = worker.edit_file
+    from ..instance import PORT as _my_port
+    voice_api.own_ports |= {_my_port, 8010}
     _vs_jobs: dict = {}         # khoá -> {"state": "run"|"ok"|"err", "msg", "at", "label", "file"}
     JOB_RE = __import__("re").compile(r"^[a-z0-9-]{1,40}$")
 
@@ -5219,7 +5222,13 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
             profs = vs_api.profiles(cfg)
         except vs_api.VSError:
             profs = vs_api.cached_profiles()
-        return {"api": voice_api, "api_voices": profs, "api_err": "", "api_new": "", **kw}
+        import shutil
+        from .. import ai
+        from ..voice_api import KIND, SCOPES
+        from ..voice_api_docs import ROUTES
+        own = None if shutil.which("claude") else ai.exe("claude")       # bản dytool tự cài không nằm trong PATH
+        cl = f'& "{own}"' if own else "claude"
+        return {"api": voice_api, "api_voices": profs, "api_err": "", "api_new": "", "api_routes": [r[:3] for r in ROUTES], "api_kind": KIND, "api_claude": cl, "api_scopes": SCOPES, **kw}
 
     def _api_box(request: Request, **kw) -> HTMLResponse:
         return tpl.TemplateResponse(request, "_vs_api.html", _api_ctx(**kw))
@@ -5246,11 +5255,24 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         return await run_in_threadpool(_api_box, request)
 
     @app.post("/voicestudio/api/key", response_class=HTMLResponse)
-    def vs_api_key(request: Request, name: str = Form("")):
+    def vs_api_key(request: Request, name: str = Form(""), scope: list[str] = Form([])):
         try:
-            return _api_box(request, api_new=voice_api.new_key(name))
+            return _api_box(request, api_new=voice_api.new_key(name, scope or None))
         except ValueError as e:
             return _api_box(request, api_err=str(e))
+
+    @app.post("/voicestudio/api/key/{kid}/scope")
+    async def vs_api_key_scope(request: Request, kid: str):
+        """Bật / tắt 1 quyền của khoá, có hiệu lực ngay."""
+        form = await request.form()
+        voice_api.set_scope(kid, str(form.get("scope") or ""), form.get("on") == "1")
+        return Response(status_code=204)
+
+    @app.post("/voicestudio/api/key/{kid}/hook")
+    def vs_api_key_hook(kid: str):
+        """Mã ký webhook của khoá, trang chép vào khay nhớ tạm."""
+        s = voice_api.hook_secret(kid)
+        return PlainTextResponse(s) if s else PlainTextResponse("Không còn khoá này", 400)
 
     @app.post("/voicestudio/api/key/{kid}/drop", response_class=HTMLResponse)
     def vs_api_key_drop(request: Request, kid: str):
@@ -5260,12 +5282,104 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
 
     @app.get("/partials/vs-api-log", response_class=HTMLResponse)
     def vs_api_log(request: Request):
-        return tpl.TemplateResponse(request, "_vs_api_log.html", {"api": voice_api})
+        from ..voice_api import KIND
+        return tpl.TemplateResponse(request, "_vs_api_log.html", {"api": voice_api, "api_kind": KIND})
 
     @app.post("/voicestudio/api/job/{jid}/stop", response_class=HTMLResponse)
     def vs_api_job_stop(request: Request, jid: str):
         voice_api.cancel_job(jid)
         return vs_api_log(request)
+
+    def _api_kept(request: Request, jid: str, act) -> HTMLResponse:
+        """Thao tác 1 việc nền trong bảng Hoạt động."""
+        from ..voice_api import Err
+        r = voice_api.box.get(jid)
+        if not r:
+            return PlainTextResponse("Việc này không còn nữa", 400)
+        try:
+            act(r)
+        except Err as e:
+            return PlainTextResponse(e.message, 400)
+        return vs_api_log(request)
+
+    @app.post("/voicestudio/api/kept/{jid}/cancel", response_class=HTMLResponse)
+    def vs_api_kept_cancel(request: Request, jid: str):
+        return _api_kept(request, jid, lambda r: voice_api.kept_cancel(r, "Đã huỷ trong dytool"))
+
+    @app.post("/voicestudio/api/kept/{jid}/retry", response_class=HTMLResponse)
+    def vs_api_kept_retry(request: Request, jid: str):
+        return _api_kept(request, jid, voice_api.kept_retry)
+
+    @app.post("/voicestudio/api/kept/{jid}/drop", response_class=HTMLResponse)
+    def vs_api_kept_drop(request: Request, jid: str):
+        return _api_kept(request, jid, voice_api.kept_drop)
+
+    def _api_out(src: str, what: str):
+        """File tải về: src = try (ô thử) | mã việc nền; what = audio | srt | tên file của việc. -> (Path | bytes, tên, đuôi, kiểu) hoặc None."""
+        from ..voice_api import MIMES, subs
+        if src == "try":
+            t = voice_api.trial
+            if not t or not t["job"].result:
+                return None
+            audio, words = t["job"].result
+            if what == "audio":
+                return audio, "dytool-thu.mp3", ".mp3", "audio/mpeg"
+            return (subs(words["segs"], "srt").encode("utf-8"), "dytool-thu.srt", ".srt", "application/x-subrip") if words else None
+        r = voice_api.box.get(src)
+        if not r or r["status"] != "completed":
+            return None
+        d = voice_api.box.dir(r)
+        if f := voice_api.main_file(r) if what == "audio" else voice_api.out_file(r, what):
+            ext = f.suffix[1:]
+            return f, f"dytool-{src[4:12]}{'' if what == 'audio' else '-' + f.stem}.{ext}", "." + ext, MIMES[ext]
+        if what == "srt" and (d / "transcript.json").is_file():
+            segs = json.loads((d / "transcript.json").read_text("utf-8"))["segs"]
+            return subs(segs, "srt").encode("utf-8"), f"dytool-{src[4:12]}.srt", ".srt", "application/x-subrip"
+        return None
+
+    @app.get("/voicestudio/api/out")
+    def vs_api_out(src: str = "", what: str = "audio", play: int = 0):
+        out = _api_out(src, what)
+        if not out:
+            return PlainTextResponse("File này không còn nữa", 404)
+        body, name, _, kind = out
+        if isinstance(body, Path):
+            return FileResponse(body, media_type=kind, filename=name)
+        return Response(body, media_type=kind, headers={} if play else {"Content-Disposition": f'attachment; filename="{name}"'})
+
+    @app.post("/voicestudio/api/out/save")
+    def vs_api_out_save(src: str = "", what: str = "audio"):
+        if not getattr(app.state, "save_dialog", None):
+            return Response(status_code=404)
+        out = _api_out(src, what)
+        if not out:
+            return PlainTextResponse("File này không còn nữa", 400)
+        body, name, ext, _ = out
+        return _save_as(None, body, name, ext, ("Phụ đề (*.srt)",) if ext == ".srt" else ("File nén (*.zip)",) if ext == ".zip" else ("Video (*.mp4)",) if ext == ".mp4" else (f"Âm thanh (*{ext})",), "kết quả API")
+
+    @app.post("/voicestudio/api/try", response_class=HTMLResponse)
+    def vs_api_try(request: Request, text: str = Form(""), voice: str = Form(""), pace: str = Form("relaxed"), stamps: str = Form("")):
+        from ..voice_api import Err
+        try:
+            voice_api.try_say(voice or "default", text, pace, stamps == "1")
+        except Err as e:
+            return PlainTextResponse(e.message, 400)
+        return vs_api_trial(request)
+
+    @app.get("/partials/vs-api-try", response_class=HTMLResponse)
+    def vs_api_trial(request: Request):
+        return tpl.TemplateResponse(request, "_vs_api_try.html", {"api": voice_api, "poll": True})
+
+    @app.get("/voicestudio/api/docs/{name}")
+    def vs_api_docs(name: str):
+        """Tài liệu để chép: ai.md (đưa cho AI viết script) | openapi.json. Không chứa khoá thật."""
+        from .. import voice_api_docs as docs
+        url = voice_api.urls()[0]
+        if name == "ai.md":
+            return PlainTextResponse(docs.markdown(url))
+        if name == "openapi.json":
+            return PlainTextResponse(json.dumps(docs.spec(url), ensure_ascii=False, indent=1))
+        return PlainTextResponse("Không có", 404)
 
     @app.post("/voicestudio/api/log/clear", response_class=HTMLResponse)
     def vs_api_log_clear(request: Request):

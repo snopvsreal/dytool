@@ -1,13 +1,18 @@
-{# Giọng nói › API (voice_api.py): địa chỉ, khoá, ví dụ, nhật ký | cột Cài đặt. Mọi thao tác POST trả lại cả khối này. #}
+{# Giọng nói › API (voice_api.py): Tổng quan (địa chỉ, ô thử) · Hoạt động · Kết nối (khoá, ví dụ, tài liệu) | cột Cài đặt. Mọi thao tác POST trả lại cả khối này. #}
 {% set on = api.set.get('on') %}
 {% set dv = (api_voices|selectattr('id', 'equalto', api.set.get('voice'))|list) %}
 {% set vname = (dv[0].name if dv else 'default') %}
 {% set k = api_new or 'KHOÁ_API' %}
-{% set url = api.urls()[0] %}
+{% set url = api.urls()[0] %}{% set mcp = url[:-3] ~ '/mcp' %}
+{% macro ex(kind) %}<span data-ex="{{ kind }}">{{ vname if kind.startswith('voice') else 'Xin chào các bạn' }}</span>{% endmacro %}
 <div class="sd kd srv api" id="vs-api" data-p="set">
   <section class="sd-ed sd-main" aria-label="API giọng nói">
-    <div class="api-body" data-keep-scroll="vs-api">
-      <div class="api-row">
+    <div class="kd-bar"><div class="kd-tabs" role="tablist" aria-label="API" data-api-tabs>
+      {% for k, t in (('home', 'Tổng quan'), ('log', 'Hoạt động'), ('link', 'Kết nối')) %}<button type="button" role="tab" id="api-t-{{ k }}" data-k="{{ k }}" aria-controls="api-p-{{ k }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ t }}</button>{% endfor %}
+    </div></div>
+
+    <div class="api-body" role="tabpanel" id="api-p-home" aria-labelledby="api-t-home" data-keep-scroll="vs-api-home">
+      <div class="api-row"><span class="api-l">Trạng thái</span>
         <span class="pill {{ 'ok' if api.running else 'err' if on else 'off' }}">{{ 'Đang mở' if api.running else 'Chưa mở được' if on else 'Đang tắt' }}</span>
         {% if on and api.error %}<span class="api-bad" role="status">{{ api.error }}</span>{% endif %}
       </div>
@@ -15,18 +20,48 @@
       <div class="api-row"><span class="api-l">{{ 'Địa chỉ' if loop.first else 'Mạng nhà' }}</span><code>{{ u }}</code>
         <button type="button" class="btn sm" data-copy="{{ u }}">Chép</button></div>
       {% endfor %}
+      <p class="kd-gh">Thử đọc</p>
+      <form class="api-try" hx-post="/voicestudio/api/try" hx-target="#api-try-out" hx-swap="outerHTML" hx-disabled-elt="find .btn.primary" data-api-try>
+        <label class="sr-only" for="api-try-t">Văn bản</label>
+        <textarea id="api-try-t" name="text" rows="3" maxlength="4096" required placeholder="Gõ câu cần đọc">Xin chào các bạn</textarea>
+        <div class="api-try-row">
+          <label class="sr-only" for="api-try-v">Giọng</label>
+          <select id="api-try-v" name="voice" required>
+            {% for v in api_voices %}<option value="{{ v.id }}" {{ 'selected' if dv and v.id == dv[0].id }}>{{ v.name }}</option>{% else %}<option value="">Chưa có giọng nào</option>{% endfor %}</select>
+          <label class="sr-only" for="api-try-p">Kiểu đọc</label>
+          <select id="api-try-p" name="pace"><option value="relaxed">Thong thả</option><option value="flow">Liền mạch</option></select>
+          <label class="check"><input type="checkbox" name="stamps" value="1"> Mốc từng từ</label>
+          <button type="button" class="btn" data-api-curl>Chép lệnh cURL</button>
+          <button class="btn primary" {{ 'disabled' if not api_voices }}>Đọc thử</button>
+        </div>
+      </form>
+      {% include "_vs_api_try.html" %}
+    </div>
 
+    <div class="api-body" role="tabpanel" id="api-p-log" aria-labelledby="api-t-log" data-keep-scroll="vs-api-log" data-f="" hidden>
+      <div class="api-h">
+        <div class="kd-tabs" role="group" aria-label="Lọc" data-api-f>
+          {% for k, t in (('', 'Tất cả'), ('run', 'Đang làm'), ('ok', 'Xong'), ('err', 'Lỗi, đã huỷ')) %}<button type="button" data-k="{{ k }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ t }}</button>{% endfor %}
+        </div>
+        <button type="button" class="btn sm ghost" hx-post="/voicestudio/api/log/clear" hx-target="#api-log" hx-swap="outerHTML">Xoá nhật ký</button></div>
+      {% include "_vs_api_log.html" %}
+    </div>
+
+    <div class="api-body" role="tabpanel" id="api-p-link" aria-labelledby="api-t-link" data-keep-scroll="vs-api-link" hidden>
       <p class="kd-gh">Khoá API</p>
       {% if api_new %}
       <div class="api-new" data-live-hold role="status"><b>Chép khoá này ngay, dytool không hiện lại</b>
         <div class="api-row"><code>{{ api_new }}</code><button type="button" class="btn sm primary" data-copy="{{ api_new }}">Chép khoá</button></div></div>
       {% endif %}
-      <table class="api-t"><tbody>
+      <table class="api-t api-keys"><tbody>
         {% for x in api['keys'] %}
-        <tr><td><b>{{ x.name }}</b></td><td><code>dyt_…{{ x.tail }}</code></td>
-          <td class="muted">{{ 'dùng ' ~ vnt(x.used, '%H:%M %d/%m') if x.used else 'chưa dùng' }}</td>
+        <tr class="k"><td><b>{{ x.name }}</b></td><td><code>dyt_…{{ x.tail }}</code></td>
+          <td class="muted api-use">{{ 'dùng ' ~ vnt(x.used, '%H:%M %d/%m') if x.used else 'chưa dùng' }}</td>
           <td class="api-n"><button type="button" class="btn sm ghost danger" hx-post="/voicestudio/api/key/{{ x.id }}/drop" hx-target="#vs-api" hx-swap="outerHTML"
               hx-confirm="Thu hồi khoá “{{ x.name }}”? App đang dùng khoá này sẽ không gọi được nữa." data-confirm-ok="Thu hồi">Thu hồi</button></td></tr>
+        <tr class="q"><td colspan="4"><div class="api-sc">
+          {% for s, t in api_scopes.items() %}<label class="check"><input type="checkbox" value="{{ s }}" {{ 'checked' if x.scopes is not defined or s in x.scopes }} data-api-scope="/voicestudio/api/key/{{ x.id }}/scope"> {{ t }}</label>{% endfor %}
+          <button type="button" class="btn sm ghost" data-api-hook="/voicestudio/api/key/{{ x.id }}/hook" title="Dùng để kiểm chữ ký webhook">Chép mã ký webhook</button></div></td></tr>
         {% endfor %}
       </tbody></table>
       <form class="api-add" hx-post="/voicestudio/api/key" hx-target="#vs-api" hx-swap="outerHTML" hx-disabled-elt="find button">
@@ -36,29 +71,118 @@
       {% if api_err %}<p class="api-bad" role="alert">{{ api_err }}</p>{% endif %}
 
       <div class="api-ex" data-api-ex>
+        <div class="api-h"><p class="kd-gh">Cho AI dùng giọng nói (MCP)</p>
+          <div class="kd-tabs" role="tablist" aria-label="App AI">
+            {% for t in ('Claude Code', 'Codex', 'App khác') %}<button type="button" role="tab" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ t }}</button>{% endfor %}
+          </div>
+          <button type="button" class="btn sm" data-copy-ex>Chép</button></div>
+<pre class="vs-log">{{ api_claude|safe }} mcp add --scope user --transport http dytool {{ mcp }} --header "Authorization: Bearer {{ k }}"</pre>
+<pre class="vs-log" hidden># thêm vào cuối file %USERPROFILE%\.codex\config.toml
+[mcp_servers.dytool]
+url = "{{ mcp }}"
+http_headers = { Authorization = "Bearer {{ k }}" }
+tool_timeout_sec = 120</pre>
+<pre class="vs-log" hidden>{
+  "mcpServers": {
+    "dytool": {
+      "type": "http",
+      "url": "{{ mcp }}",
+      "headers": { "Authorization": "Bearer {{ k }}" }
+    }
+  }
+}</pre>
+      </div>
+
+      <div class="api-ex" data-api-ex="code">
         <div class="api-h"><p class="kd-gh">Ví dụ</p>
           <div class="kd-tabs" role="tablist" aria-label="Ngôn ngữ ví dụ">
-            {% for t in ('Python', 'PowerShell', 'cURL', 'Giọng → chữ') %}<button type="button" role="tab" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ t }}</button>{% endfor %}
+            {% for t in ('Python', 'Bài dài', 'Nhiều giọng', 'PowerShell', 'cURL', 'Giọng → chữ', 'Đổi giọng', 'Lồng tiếng video', 'ElevenLabs', 'Webhook') %}<button type="button" role="tab" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ t }}</button>{% endfor %}
           </div>
           <button type="button" class="btn sm" data-copy-ex>Chép</button></div>
 <pre class="vs-log">from openai import OpenAI
 
 ai = OpenAI(base_url="{{ url }}", api_key="{{ k }}", timeout=1800, max_retries=0)
-r = ai.audio.speech.create(model="omnivoice", voice="{{ vname }}", input="Xin chào các bạn")
+r = ai.audio.speech.create(model="omnivoice", voice="{{ ex('voice') }}", input="{{ ex('text') }}")
 r.write_to_file("doc.mp3")</pre>
-<pre class="vs-log" hidden>$b = [Text.Encoding]::UTF8.GetBytes('{"model":"omnivoice","voice":"{{ vname }}","input":"Xin chào các bạn"}')
+<pre class="vs-log" hidden>import time, requests
+
+s = requests.Session()
+s.headers["Authorization"] = "Bearer {{ k }}"
+text = open("kichban.txt", encoding="utf-8").read()
+r = s.post("{{ url }}/audio/speech/jobs", json={"voice": "{{ ex('voice') }}", "input": text, "timestamps": True})
+r.raise_for_status()
+job = r.json()
+while job["status"] in ("queued", "running", "cancelling"):
+    time.sleep(3)
+    job = s.get(job["url"]).json()
+    print(job["status"], job["progress"])
+if job["status"] != "completed":
+    raise SystemExit(job["error"])
+open("doc.mp3", "wb").write(s.get(job["result"]["audio_url"]).content)
+open("doc.srt", "wb").write(s.get(job["result"]["transcript_url"], params={"format": "srt"}).content)</pre>
+<pre class="vs-log" hidden>import time, requests
+
+s = requests.Session()
+s.headers["Authorization"] = "Bearer {{ k }}"
+r = s.post("{{ url }}/audio/batch/jobs", json={"merge": True, "gap_ms": 400, "items": [
+    {"voice": "{{ ex('voice') }}", "input": "{{ ex('text') }}"},
+    {"voice": "{{ (api_voices|rejectattr('name', 'equalto', vname)|map(attribute='name')|first) or vname }}", "input": "Chào bạn, hôm nay mình nói về gì?"},
+]})
+r.raise_for_status()
+job = r.json()
+while job["status"] in ("queued", "running", "cancelling"):
+    time.sleep(3)
+    job = s.get(job["url"]).json()
+    print(job["status"], job["progress"])
+if job["status"] != "completed" or job["result"]["failed"]:
+    raise SystemExit(job["error"] or [x["error"] for x in job["items"] if x["error"]])
+open("hoi-thoai.mp3", "wb").write(s.get(job["result"]["audio_url"]).content)
+open("tung-cau.zip", "wb").write(s.get(job["url"] + "/files/all.zip").content)</pre>
+<pre class="vs-log" hidden>$b = [Text.Encoding]::UTF8.GetBytes('{"model":"omnivoice","voice":"{{ ex('voice-ps') }}","input":"{{ ex('text-ps') }}"}')
 Invoke-WebRequest "{{ url }}/audio/speech" -Method Post -Headers @{Authorization = "Bearer {{ k }}"} -ContentType "application/json" -Body $b -OutFile doc.mp3 -UseBasicParsing -TimeoutSec 1800</pre>
 <pre class="vs-log" hidden>curl {{ url }}/audio/speech \
   -H "Authorization: Bearer {{ k }}" \
   -H "Content-Type: application/json" \
   --data-binary @- -o doc.mp3 &lt;&lt;'EOF'
-{"model":"omnivoice","voice":"{{ vname }}","input":"Xin chào các bạn"}
+{"model":"omnivoice","voice":"{{ ex('voice') }}","input":"{{ ex('text') }}"}
 EOF</pre>
 <pre class="vs-log" hidden>curl {{ url }}/audio/transcriptions \
   -H "Authorization: Bearer {{ k }}" \
   -F file=@doc.mp3 -F model=whisper-1 -F language=vi -F response_format=srt</pre>
+<pre class="vs-log" hidden># trả về mã việc, hỏi GET /v1/jobs/&lt;mã&gt; tới khi completed rồi tải result.audio_url
+curl {{ url }}/audio/voice-conversion/jobs \
+  -H "Authorization: Bearer {{ k }}" \
+  -F file=@video.mp4 -F "voice={{ ex('voice') }}" -F separate=true</pre>
+<pre class="vs-log" hidden># video tiếng Trung thành tiếng Việt, chạy lâu (clip 5 giây mất khoảng 8 phút trên GTX 1050 Ti); xong thì tải result.files (video.mp4, audio.m4a)
+curl {{ url }}/video/dubbing/jobs \
+  -H "Authorization: Bearer {{ k }}" \
+  -F file=@video.mp4 -F subtitles=true -F original_audio=under</pre>
+<pre class="vs-log" hidden>from elevenlabs import ElevenLabs
+
+ai = ElevenLabs(base_url="{{ url[:-3] }}/elevenlabs", api_key="{{ k }}", timeout=1800)
+voice = next(v for v in ai.voices.get_all().voices if v.name == "{{ ex('voice') }}")
+audio = ai.text_to_speech.convert(voice.voice_id, text="{{ ex('text') }}")
+open("doc.mp3", "wb").write(b"".join(audio))</pre>
+<pre class="vs-log" hidden># gửi kèm "webhook_url" lúc giao việc nền, dytool POST về đây khi việc xong / lỗi / huỷ
+from flask import Flask, request
+from standardwebhooks import Webhook      # pip install flask standardwebhooks
+
+app, check = Flask(__name__), Webhook("MÃ_KÝ_WEBHOOK")
+
+@app.post("/dytool")
+def done():
+    e = check.verify(request.data, request.headers)      # sai chữ ký thì báo lỗi
+    print(e["type"], e["data"]["id"], e["data"]["result"])
+    return "", 204
+
+app.run(port=5000)</pre>
       </div>
-      {% include "_vs_api_log.html" %}
+      <p class="kd-gh">Tài liệu</p>
+      <div class="api-row"><button type="button" class="btn" data-copy-url="/voicestudio/api/docs/ai.md">Chép tài liệu cho AI</button>
+        <button type="button" class="btn" data-copy-url="/voicestudio/api/docs/openapi.json">Chép OpenAPI</button></div>
+      <table class="api-t api-docs"><tbody>
+        {% for m, p, t in api_routes %}<tr><td class="api-at"><code>{{ m }}</code></td><td><code>/v1{{ p }}</code></td><td>{{ t }}</td></tr>{% endfor %}
+      </tbody></table>
     </div>
   </section>
 
@@ -86,22 +210,56 @@ EOF</pre>
     </select>
     <div class="sd-grp">
       <p class="sd-gh">Giới hạn</p>
-      <dl class="kd-kv"><dt>Văn bản</dt><dd>4.096 ký tự / lần</dd><dt>File âm thanh</dt><dd>25 MB, 2 giờ</dd><dt>Hàng chờ</dt><dd>5 yêu cầu</dd>
+      <dl class="kd-kv"><dt>Văn bản</dt><dd>4.096 ký tự, việc nền 100.000</dd><dt>Hàng loạt</dt><dd>500 câu</dd><dt>File âm thanh</dt><dd>25 MB, việc nền 200 MB, 2 giờ, tách nhạc 30 phút</dd><dt>Video</dt><dd>500 MB, 30 phút</dd><dt>Hàng chờ</dt><dd>5 yêu cầu, 50 việc nền</dd>
+        <dt>Giữ kết quả</dt><dd>24 giờ</dd>
         <dt>Định dạng</dt><dd>mp3, opus, aac, flac, wav, pcm</dd></dl>
     </div>
   </div>
 </div>
 <script>
-  if (!window.__dyVsApi) { window.__dyVsApi = 1;
+  if (!window.__dyVsApi3) { window.__dyVsApi3 = 1;
+    const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
     const copy = (t) => { const ok = () => window.__dyToast?.('Đã chép', true), no = () => window.__dyToast?.('Không chép được, bôi đen rồi Ctrl + C');
       navigator.clipboard ? navigator.clipboard.writeText(t).then(ok, no) : no(); };
-    document.addEventListener('click', (e) => {
+    const tab = (k) => { window.__dyApiTab = k;         // giữ tab khi khối này được vẽ lại (đổi cài đặt, tạo khoá)
+      $$('[data-api-tabs] [role=tab]').forEach(b => { const on = b.dataset.k === k; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $('#api-p-' + b.dataset.k).hidden = !on; }); };
+    // câu + giọng đang gõ ở ô thử đi thẳng vào các ví dụ
+    const fill = () => { const f = $('[data-api-try]'); if (!f) return;
+      const v = f.voice.selectedOptions[0]?.textContent || 'default', js = (s) => JSON.stringify(s).slice(1, -1);
+      $$('#vs-api [data-ex]').forEach(x => { const [k, ps] = x.dataset.ex.split('-'), s = js(k === 'voice' ? v : f.text.value || 'Xin chào các bạn');
+        x.textContent = ps ? s.replaceAll("'", "''") : s; }); };
+    window.__dyApiInit = () => { if (!$('#vs-api')) return; tab(window.__dyApiTab || 'home');
+      const s = window.__dyApiTry, f = $('[data-api-try]');
+      if (s && f) { f.text.value = s.text; f.pace.value = s.pace; f.stamps.checked = s.stamps; if ([...f.voice.options].some(o => o.value === s.voice)) f.voice.value = s.voice; }
+      fill(); };
+    document.addEventListener('change', async (e) => { const c = e.target.closest?.('[data-api-scope]'); if (!c) return;
+      const ok = await fetch(c.dataset.apiScope, { method: 'POST', body: new URLSearchParams({ scope: c.value, on: c.checked ? '1' : '0' }) }).then(r => r.ok, () => false);
+      if (!ok) { c.checked = !c.checked; window.__dyToast?.('Chưa đổi được quyền'); } });
+    document.addEventListener('input', (e) => { const f = e.target.closest?.('[data-api-try]'); if (!f) return;
+      window.__dyApiTry = { text: f.text.value, pace: f.pace.value, stamps: f.stamps.checked, voice: f.voice.value }; fill(); });
+    document.addEventListener('keydown', (e) => { const b = e.target.closest?.('[data-api-tabs] [role=tab]'); if (!b || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+      const all = $$('[data-api-tabs] [role=tab]'), n = all[(all.indexOf(b) + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length]; tab(n.dataset.k); n.focus(); });
+    document.addEventListener('click', async (e) => {
+      const t = e.target.closest('[data-api-tabs] [role=tab]'); if (t) return tab(t.dataset.k);
+      const f = e.target.closest('[data-api-f] button');
+      if (f) { $$('[data-api-f] button').forEach(b => b.setAttribute('aria-pressed', b === f)); $('#api-p-log').dataset.f = f.dataset.k; return; }
       const c = e.target.closest('[data-copy]'); if (c) return copy(c.dataset.copy);
+      const u = e.target.closest('[data-copy-url]');
+      if (u) { try { const r = await fetch(u.dataset.copyUrl); if (!r.ok) throw 0; copy(await r.text()); } catch { window.__dyToast?.('Không lấy được tài liệu'); } return; }
+      const w = e.target.closest('[data-api-words] [data-a]');
+      if (w) { const a = $('#api-try-out audio'); if (a) { a.currentTime = +w.dataset.a; a.play(); } return; }
+      const hk = e.target.closest('[data-api-hook]');
+      if (hk) { const r = await fetch(hk.dataset.apiHook, { method: 'POST' }), s = await r.text(); return r.ok ? copy(s) : window.__dyToast?.(s); }
+      if (e.target.closest('[data-api-curl]')) return copy($$('[data-api-ex=code] pre')[4].textContent);
       const box = e.target.closest('[data-api-ex]'); if (!box) return;
-      const pres = [...box.querySelectorAll('pre')];
+      const pres = $$('pre', box);
       if (e.target.closest('[data-copy-ex]')) return copy(pres.find(p => !p.hidden).textContent);
-      const tabs = [...box.querySelectorAll('[role=tab]')], i = tabs.indexOf(e.target.closest('[role=tab]')); if (i < 0) return;
+      const tabs = $$('[role=tab]', box), i = tabs.indexOf(e.target.closest('[role=tab]')); if (i < 0) return;
       tabs.forEach((t, n) => t.setAttribute('aria-selected', n === i)); pres.forEach((p, n) => { p.hidden = n !== i; });
     });
+    // chữ đang đọc tới đâu sáng tới đó
+    document.addEventListener('timeupdate', (e) => { const o = e.target.closest?.('#api-try-out'); if (!o) return;
+      const t = e.target.currentTime; $$('[data-a]', o).forEach(x => x.classList.toggle('on', t >= +x.dataset.a && t < +x.dataset.b)); }, true);
   }
+  window.__dyApiInit();
 </script>
