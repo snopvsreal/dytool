@@ -8,6 +8,19 @@ Ký hiệu: ✨ mới · 🎨 giao diện · 🛠️ sửa lỗi · ⚡ nhanh h�
 
 ---
 
+## [0.15.0] — 2026-12-23
+
+**API giọng nói làm được nhiều việc hơn: bài dài, nhiều giọng, lồng tiếng video, nối với AI**
+
+- ✨ Giọng nói › **API** có ô đọc thử, bảng Hoạt động (nghe, tải, làm lại, huỷ) và ví dụ chép là chạy.
+- ✨ API: **việc nền** cho bài dài tới 100.000 ký tự, tắt app mở lại vẫn làm tiếp; kèm mốc từng từ và phụ đề SRT.
+- ✨ API: đọc **hàng loạt nhiều giọng** (ghép được thành hội thoại), đổi giọng 1 file, tách giọng khỏi nhạc.
+- ✨ API: **lồng tiếng video** tiếng Trung sang tiếng Việt, kèm phụ đề. Việc này chạy lâu, nhất là trên card yếu.
+- ✨ **Claude Code, Codex và AI khác** dùng được giọng của dytool qua MCP: chép lệnh ở Giọng nói › API › Kết nối.
+- ✨ App chỉ hỗ trợ **ElevenLabs** mà cho đổi địa chỉ máy chủ thì trỏ được về dytool, đọc bằng giọng đã lưu trên máy bạn.
+- ✨ **Webhook** có chữ ký: việc xong, lỗi hay bị huỷ thì dytool tự báo cho app của bạn.
+- ✨ Mỗi khoá API bật / tắt riêng từng quyền. Khoá đang dùng vẫn đủ quyền như cũ.
+
 ## [0.14.0] — 2026-12-23
 
 **Khung thông báo, Antigravity thay Gemini, giọng đọc không còn nuốt câu**
