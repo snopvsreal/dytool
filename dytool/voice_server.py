@@ -24,6 +24,7 @@ import shutil
 import tempfile
 import threading
 import time
+import unicodedata
 import uuid
 from pathlib import Path
 
@@ -401,6 +402,45 @@ def short_duration(chunk: str, language: str | None, speed: float | None = None)
     return round(max(0.6, n * SYL_S + SHORT_PAD) / max(0.5, min(2.0, float(speed or 1.0))), 2)
 
 
+def long_duration(chunk: str, language: str | None, speed: float | None = None, estimate: float = 0.0) -> float | None:
+    """Thời lượng cho đoạn tiếng Việt > SHORT_MAX tiếng, None = để OmniVoice tự ước lượng (tiếng khác, câu ngắn).
+
+    OmniVoice ước lượng theo tốc độ của GIỌNG MẪU: mẫu nói nhanh (Trúc Ly) -> thiếu ~16-30 % thời gian -> model nuốt cả câu.
+    Lấy số lớn hơn giữa nhịp đọc tự nhiên (phrasing) và ước lượng đó (`estimate`, giây ở tốc độ 1): không đoạn nào bị ngắn hơn trước,
+    giọng mẫu đọc chậm vẫn giữ nhịp chậm."""
+    if (language or "vi").lower() not in ("vi", "vie", "vietnamese"):
+        return None
+    from . import phrasing
+    from .vi_numbers import spoken
+    marks = re.findall(r"\[[^\]\n]{1,40}\]", chunk)           # [laughter]…: có tiếng nhưng không phải chữ
+    text = spoken(re.sub(r"\s+", " ", re.sub(r"\[[^\]\n]{1,40}\]", " ", chunk)).strip())     # số đọc ra nhiều tiếng
+    words = re.findall(r"[^\W\d_]+", text)
+    if len(words) <= SHORT_MAX:
+        return None
+    extra = 0.8 * len(marks)
+    for w in words:                     # từ nước ngoài nhiều âm tiết, chữ viết tắt đọc từng chữ cái
+        if w.isascii() and w.isupper() and 2 <= len(w) <= 5 and not text.isupper():
+            n = len(w)
+        else:
+            plain = "".join(c for c in unicodedata.normalize("NFD", w.lower()) if not unicodedata.combining(c))
+            n = len(re.findall(r"[aeiouy]+", plain))
+        extra += max(0, n - 1) / phrasing.ARTIC_RATE
+    # sàn = câu dài nhất của short_duration: câu 13 tiếng không được ngắn hơn câu 12 tiếng
+    d = max(phrasing.natural_duration(text) + extra, float(estimate or 0), SHORT_MAX * SYL_S + SHORT_PAD)
+    return round(d / max(0.5, min(2.0, float(speed or 1.0))), 2)
+
+
+def model_estimate(model, chunk: str, prompt=None) -> float:
+    """Giây OmniVoice tự ước lượng cho đoạn này (hàm trong của gói đã ghim bản); không hỏi được thì 0."""
+    try:
+        n = model._estimate_target_tokens(chunk, prompt.ref_text if prompt else None,
+                                          prompt.ref_audio_tokens.size(-1) if prompt else None)
+        return n / model.audio_tokenizer.config.frame_rate
+    except Exception as e:
+        print(f"Không hỏi được thời lượng ước lượng: {e}", flush=True)
+        return 0.0
+
+
 def synthesize(text: str, *, language: str | None = "vi", profile: dict | None = None, ref_audio: Path | None = None,
                ref_text: str = "", instruct: str = "", seed: int | None = None, duration: float | None = None,
                speed: float | None = None, gen: dict | None = None,
@@ -438,6 +478,9 @@ def synthesize(text: str, *, language: str | None = "vi", profile: dict | None =
                     d = max(0.3, (float(duration) - pause_s) * len(chunk.strip()) / speech_chars)
                 else:
                     d = short_duration(chunk, language, speed)
+                    if d is None:
+                        d = long_duration(chunk, language, speed,
+                                          model_estimate(model, chunk.strip(), kw.get("voice_clone_prompt")))
                 audio = model.generate(text=chunk.strip(), duration=d, speed=None if d else speed,
                                        **kw, **gen)[0]
                 out.append(np.asarray(audio, dtype=np.float32))
