@@ -141,29 +141,6 @@ def split_text(text: str, language: str = "vi", limit: int = CHUNK) -> list[tupl
     return [(back(t), gap if i < len(done) - 1 else 0.0) for i, (t, gap) in enumerate(done)]
 
 
-def read_time(text: str, language: str = "vi") -> float | None:
-    """Giây cần để đọc 1 đoạn tiếng Việt. Không gửi `duration` thì OmniVoice tự ước lượng thiếu -> NUỐT cả câu (giọng Trúc Ly mất câu
-    ở 3 / 4 lần thử, có duration thì 0 / 4). None = để máy chủ tự tính (tiếng khác; câu ngắn đã có voice_server.short_duration)."""
-    if language != "vi":
-        return None
-    import unicodedata
-    from . import phrasing
-    extra = sum(min(10.0, float(n.replace(",", ".")) / (1000 if u.lower() == "ms" else 1))
-                for n, u in re.findall(r"\[pause\s+(\d+(?:[.,]\d+)?)\s*(ms|s)\]", text, re.I))
-    t = re.sub(r"\[\[(?:[^\]|]*\|)?([^\]]*)\]\]", r"\1", text)        # [[từ|cách đọc]]: đọc phần sau
-    marks = re.findall(r"\[[^\]\n]{1,40}\]", t)
-    extra += 0.8 * sum(not m.lower().startswith("[pause") for m in marks)        # [laughter]…
-    t = re.sub(r"\s+", " ", re.sub(r"\[[^\]\n]{1,40}\]", " ", t)).strip()
-    words = re.findall(r"[^\W\d_]+", t)
-    if len(words) <= 12:
-        return None
-    for w in words:                     # từ nước ngoài nhiều âm tiết, chữ viết tắt đọc từng chữ cái
-        plain = "".join(c for c in unicodedata.normalize("NFD", w) if not unicodedata.combining(c))
-        n = len(w) if w.isupper() and 2 <= len(w) <= 5 and w.isascii() else len(re.findall(r"[aeiouy]+", plain.lower()))
-        extra += max(0, n - 1) / phrasing.ARTIC_RATE
-    return phrasing.natural_duration(t) + extra
-
-
 def wav_pcm(data: bytes) -> bytes:
     with wave.open(io.BytesIO(data)) as w:
         if (w.getframerate(), w.getnchannels(), w.getsampwidth()) != (SR, 1, 2):
@@ -429,9 +406,7 @@ class VoiceApi:
                 j.check()
                 j.done, j.detail = i, f"Đọc đoạn {i + 1}/{len(chunks)}" if len(chunks) > 1 else "Đọc văn bản"
                 body = {"model": "omnivoice", "voice": prof["id"], "input": text, "language": language, "seed": seed}
-                if d := read_time(text, language):
-                    body["duration"] = round(d / base, 2)
-                elif base != 1:
+                if base != 1:
                     body["speed"] = base
                 if style:
                     body.update(voice_brief.gen_params(style))
