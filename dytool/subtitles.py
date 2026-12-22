@@ -9,11 +9,11 @@ from pathlib import Path
 HASHTAG = re.compile(r"#\S+")
 
 
-def load_pcm(path: Path, sr: int = 16000):
-    """Giải mã audio bằng ffmpeg -> numpy float32 mono (tránh lỗi PyAV của faster-whisper)."""
+def load_pcm(path: Path, sr: int = 16000, max_s: float = 0):
+    """Giải mã audio bằng ffmpeg -> numpy float32 mono (tránh lỗi PyAV của faster-whisper). max_s: chỉ lấy chừng đó giây đầu."""
     import numpy as np
     r = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(path), "-vn", "-ac", "1", "-ar", str(sr),
-                        "-f", "f32le", "-"], capture_output=True)
+                        *(["-t", str(max_s)] if max_s else []), "-f", "f32le", "-"], capture_output=True)
     if r.returncode:        # lỗi giữa chừng cũng báo lỗi (không nhận âm thanh cụt — Codex soát 2026-12-05)
         if not r.stdout and Path(path).is_file() and not has_audio(path):   # video không có luồng tiếng: im lặng
             return np.zeros(0, dtype=np.float32)

@@ -5663,3 +5663,30 @@ main.fit > #pf-work > .pfr { flex: 1 1 auto; min-height: 180px; }
 .pj-dv:has(.pf-frame) .set-row { grid-template-columns: 112px minmax(0, 1fr); }
 .pj-dv:has(.pf-frame) .set-row > label, .pj-dv:has(.pf-frame) .set-row > .lbl { white-space: nowrap; }
 .pf-save .btn { flex: none; }
+
+/* =====================================================================================================================
+   GIỌNG NÓI › API (người dùng 2026-12-22): địa chỉ, khoá, ví dụ, nhật ký | cột Cài đặt chung kiểu .sd
+   ===================================================================================================================== */
+.api .api-body { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 16px 24px 24px; }
+.api .kd-gh { margin: 24px 0 6px; }
+.api-row { display: flex; align-items: center; gap: 12px; min-height: 40px; min-width: 0; }
+.api-row code { min-width: 0; overflow-wrap: anywhere; user-select: all; }
+.api-l { flex: none; width: 72px; font-size: 13px; color: var(--t3); }
+.api-t { width: 100%; border-collapse: collapse; }
+.api-t td { padding: 8px 16px 8px 0; font-size: 13px; line-height: 20px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.api-t td:last-child { padding-right: 0; }
+.api-t .api-n { width: 1%; white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+.api-t .api-at { width: 1%; white-space: nowrap; color: var(--t3); font-variant-numeric: tabular-nums; }
+.api-w span { display: block; overflow-wrap: anywhere; }
+.api-bad { color: var(--err-text); font-size: 13px; }
+.api-add { display: flex; gap: 8px; margin-top: 12px; }
+.api-add input { flex: 0 1 280px; min-width: 0; }
+.api-new { margin: 0 0 8px; padding: 12px 16px; border: 1px solid var(--primary); background: var(--primary-tint); font-size: 13px; }
+.api-h { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 24px; min-height: 32px; }
+.api-h .kd-gh { margin: 0; }
+.api-h > .btn { margin-left: auto; }
+.api-ex .kd-tabs { align-self: center; gap: 16px; }
+.api-ex .kd-tabs button { padding: 4px 0; border: 0; border-bottom: 2px solid transparent; background: none; font: inherit; font-size: 13px; color: var(--t3); cursor: pointer; }
+.api-ex .kd-tabs button[aria-selected=true] { color: var(--t1); font-weight: 600; border-color: var(--t1); }
+.api-ex pre.vs-log { margin: 8px 0 0; max-height: none; white-space: pre-wrap; overflow-wrap: anywhere; }
+.api-ex pre[hidden] { display: none; }

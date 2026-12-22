@@ -21,11 +21,12 @@
    Công cụ như "Pinned", Máy chủ cuối; icon nét mảnh (.vs-side .vs-ic) #}
 {% set nav = [('main', '', [('home', 'Trang chủ'), ('voices', 'Giọng'), ('eleven', 'ElevenLabs'), ('history', 'Lịch sử')]),
               ('tools', 'Công cụ', [('speak', 'Đọc'), ('convert', 'Đổi giọng'), ('dubfile', 'Lồng tiếng video'), ('stt', 'Giọng → chữ'), ('pron', 'Phát âm')]),
-              ('sys', '', [('server', 'Máy chủ')])] %}
+              ('sys', '', [('api', 'API'), ('server', 'Máy chủ')])] %}
 {% set nav_on = 'speak' if tab in ('batch', 'book', 'story', 'brief') else tab %}
 {# icon từng mục #}
 {% set icons = {
   'home': '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',
+  'api': '<path d="m8 7-5 5 5 5M16 7l5 5-5 5M13.5 4l-3 16"/>',
   'server': '<rect x="3" y="4" width="18" height="7"/><rect x="3" y="13" width="18" height="7"/><path d="M7 7.5h.01M7 16.5h.01"/>',
   'speak': '<path d="M4 7V5h16v2M9 19h6M12 5v14"/>',
   'brief': '<path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 17v4M17 19h4"/>',
@@ -831,6 +832,9 @@
       </div>
     </div>
   </div>
+
+{# ======================= API cho app khác (voice_api.py) ======================= #}
+{% elif tab == 'api' %}{% include "_vs_api.html" %}
 
 {# ======================= Máy chủ (V5, kiểu ElevenLabs): trạng thái + bộ nhớ + giọng các kênh + nhật ký | cột Cài đặt ======================= #}
 {% else %}

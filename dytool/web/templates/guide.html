@@ -314,6 +314,12 @@
       Giọng của chính bạn còn có nút <b>Dùng làm mẫu</b>: đưa đoạn nghe thử thẳng vào hộp Giọng mới (điền sẵn tên), chọn quyền dùng giọng,
       gõ câu thử rồi <b>Lưu giọng</b> — dytool nhân bản bằng OmniVoice và đọc ngay câu đó.</li>
     <li>Viết <code>[pause 500ms]</code> để nghỉ, <code>[[từ|cách đọc]]</code> để sửa cách đọc 1 từ.</li>
+    <li><b>Dùng giọng dytool trong app khác</b> (<a href="/voicestudio?tab=api">Giọng nói › API</a>): bật <b>Bật API</b>, chọn
+      <b>Giọng mặc định</b>, gõ tên app rồi bấm <b>Tạo khoá</b> và chép khoá (chỉ hiện 1 lần). App nào dùng được API của OpenAI thì đổi
+      địa chỉ (base URL) thành <code>http://127.0.0.1:3920/v1</code> và dán khoá; mục <b>Ví dụ</b> có sẵn mã Python, PowerShell, cURL.
+      Đọc văn bản và nghe ra chữ đều được; dytool phải đang mở. Mỗi lần làm 1 yêu cầu, tối đa 5 yêu cầu chờ; đọc lâu nên đặt thời gian
+      chờ của app dài (vài phút). <b>Mạng nhà</b> cho máy khác cùng mạng gọi. n8n chạy trong Docker trên máy này dùng
+      <code>http://host.docker.internal:3920/v1</code>.</li>
     <li>Máy chủ giọng nói tự bật khi cần và tự tắt khi rảnh để trả bộ nhớ card đồ hoạ.</li>
     <li>Chạy lồng tiếng bằng card đồ hoạ hay CPU: <a href="/voicestudio?tab=server">Giọng nói › Máy chủ</a>. Mặc định
       Tự động — card lỗi thì dytool tự chuyển sang CPU (chậm hơn) và đọc lại câu đó, video không hỏng.</li>

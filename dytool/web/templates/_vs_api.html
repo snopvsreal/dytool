@@ -1,0 +1,107 @@
+{# Giọng nói › API (voice_api.py): địa chỉ, khoá, ví dụ, nhật ký | cột Cài đặt. Mọi thao tác POST trả lại cả khối này. #}
+{% set on = api.set.get('on') %}
+{% set dv = (api_voices|selectattr('id', 'equalto', api.set.get('voice'))|list) %}
+{% set vname = (dv[0].name if dv else 'default') %}
+{% set k = api_new or 'KHOÁ_API' %}
+{% set url = api.urls()[0] %}
+<div class="sd kd srv api" id="vs-api" data-p="set">
+  <section class="sd-ed sd-main" aria-label="API giọng nói">
+    <div class="api-body" data-keep-scroll="vs-api">
+      <div class="api-row">
+        <span class="pill {{ 'ok' if api.running else 'err' if on else 'off' }}">{{ 'Đang mở' if api.running else 'Chưa mở được' if on else 'Đang tắt' }}</span>
+        {% if on and api.error %}<span class="api-bad" role="status">{{ api.error }}</span>{% endif %}
+      </div>
+      {% for u in api.urls() %}
+      <div class="api-row"><span class="api-l">{{ 'Địa chỉ' if loop.first else 'Mạng nhà' }}</span><code>{{ u }}</code>
+        <button type="button" class="btn sm" data-copy="{{ u }}">Chép</button></div>
+      {% endfor %}
+
+      <p class="kd-gh">Khoá API</p>
+      {% if api_new %}
+      <div class="api-new" data-live-hold role="status"><b>Chép khoá này ngay, dytool không hiện lại</b>
+        <div class="api-row"><code>{{ api_new }}</code><button type="button" class="btn sm primary" data-copy="{{ api_new }}">Chép khoá</button></div></div>
+      {% endif %}
+      <table class="api-t"><tbody>
+        {% for x in api['keys'] %}
+        <tr><td><b>{{ x.name }}</b></td><td><code>dyt_…{{ x.tail }}</code></td>
+          <td class="muted">{{ 'dùng ' ~ vnt(x.used, '%H:%M %d/%m') if x.used else 'chưa dùng' }}</td>
+          <td class="api-n"><button type="button" class="btn sm ghost danger" hx-post="/voicestudio/api/key/{{ x.id }}/drop" hx-target="#vs-api" hx-swap="outerHTML"
+              hx-confirm="Thu hồi khoá “{{ x.name }}”? App đang dùng khoá này sẽ không gọi được nữa." data-confirm-ok="Thu hồi">Thu hồi</button></td></tr>
+        {% endfor %}
+      </tbody></table>
+      <form class="api-add" hx-post="/voicestudio/api/key" hx-target="#vs-api" hx-swap="outerHTML" hx-disabled-elt="find button">
+        <label class="sr-only" for="api-name">Tên khoá</label>
+        <input id="api-name" type="text" name="name" maxlength="40" required autocomplete="off" placeholder="Tên app sẽ dùng, vd. n8n">
+        <button class="btn">+ Tạo khoá</button></form>
+      {% if api_err %}<p class="api-bad" role="alert">{{ api_err }}</p>{% endif %}
+
+      <div class="api-ex" data-api-ex>
+        <div class="api-h"><p class="kd-gh">Ví dụ</p>
+          <div class="kd-tabs" role="tablist" aria-label="Ngôn ngữ ví dụ">
+            {% for t in ('Python', 'PowerShell', 'cURL', 'Giọng → chữ') %}<button type="button" role="tab" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ t }}</button>{% endfor %}
+          </div>
+          <button type="button" class="btn sm" data-copy-ex>Chép</button></div>
+<pre class="vs-log">from openai import OpenAI
+
+ai = OpenAI(base_url="{{ url }}", api_key="{{ k }}", timeout=1800, max_retries=0)
+r = ai.audio.speech.create(model="omnivoice", voice="{{ vname }}", input="Xin chào các bạn")
+r.write_to_file("doc.mp3")</pre>
+<pre class="vs-log" hidden>$b = [Text.Encoding]::UTF8.GetBytes('{"model":"omnivoice","voice":"{{ vname }}","input":"Xin chào các bạn"}')
+Invoke-WebRequest "{{ url }}/audio/speech" -Method Post -Headers @{Authorization = "Bearer {{ k }}"} -ContentType "application/json" -Body $b -OutFile doc.mp3 -UseBasicParsing -TimeoutSec 1800</pre>
+<pre class="vs-log" hidden>curl {{ url }}/audio/speech \
+  -H "Authorization: Bearer {{ k }}" \
+  -H "Content-Type: application/json" \
+  --data-binary @- -o doc.mp3 &lt;&lt;'EOF'
+{"model":"omnivoice","voice":"{{ vname }}","input":"Xin chào các bạn"}
+EOF</pre>
+<pre class="vs-log" hidden>curl {{ url }}/audio/transcriptions \
+  -H "Authorization: Bearer {{ k }}" \
+  -F file=@doc.mp3 -F model=whisper-1 -F language=vi -F response_format=srt</pre>
+      </div>
+      {% include "_vs_api_log.html" %}
+    </div>
+  </section>
+
+  <div class="sd-tabs"><span class="sd-tt">Cài đặt</span></div>
+  <div class="sd-pane sd-set">
+    <label class="sd-tg"><b>Bật API</b>
+      <input type="checkbox" class="switch" {{ 'checked' if on }} hx-post="/voicestudio/api/set" hx-vals='{"on": "{{ 0 if on else 1 }}"}'
+             hx-trigger="change" hx-target="#vs-api" hx-swap="outerHTML"></label>
+    <p class="sd-lab">Phạm vi</p>
+    <div class="theme-seg" role="group" aria-label="Phạm vi" style="grid-template-columns:1fr 1fr">
+      <button type="button" aria-pressed="{{ 'false' if api.lan else 'true' }}" hx-post="/voicestudio/api/set" hx-vals='{"lan": "0"}'
+              hx-target="#vs-api" hx-swap="outerHTML"><span>Chỉ máy này</span></button>
+      <button type="button" aria-pressed="{{ 'true' if api.lan else 'false' }}" hx-post="/voicestudio/api/set" hx-vals='{"lan": "1"}'
+              hx-target="#vs-api" hx-swap="outerHTML" data-confirm-ok="Mở"
+              {% if not api.lan %}hx-confirm="Mở API cho máy khác cùng mạng nhà? Khoá và nội dung gửi qua http không mã hoá, chỉ mở ở mạng bạn tin tưởng. Windows hỏi tường lửa thì bấm Cho phép."{% endif %}><span>Mạng nhà</span></button>
+    </div>
+    <label class="sd-lab" for="api-port">Cổng</label>
+    <input id="api-port" type="number" name="port" min="1024" max="65535" value="{{ api.port }}" hx-post="/voicestudio/api/set" hx-trigger="change"
+           hx-target="#vs-api" hx-swap="outerHTML">
+    <label class="sd-lab" for="api-voice">Giọng mặc định</label>
+    <select id="api-voice" name="voice" hx-post="/voicestudio/api/set" hx-trigger="change" hx-target="#vs-api" hx-swap="outerHTML"
+            title="Dùng khi app gửi voice là default, alloy, nova… (tên giọng của OpenAI)">
+      <option value="">{{ 'Chưa chọn' if api_voices else 'Chưa có giọng nào' }}</option>
+      {% for v in api_voices %}<option value="{{ v.id }}" {{ 'selected' if dv and v.id == dv[0].id }}>{{ v.name }}</option>{% endfor %}
+    </select>
+    <div class="sd-grp">
+      <p class="sd-gh">Giới hạn</p>
+      <dl class="kd-kv"><dt>Văn bản</dt><dd>4.096 ký tự / lần</dd><dt>File âm thanh</dt><dd>25 MB, 2 giờ</dd><dt>Hàng chờ</dt><dd>5 yêu cầu</dd>
+        <dt>Định dạng</dt><dd>mp3, opus, aac, flac, wav, pcm</dd></dl>
+    </div>
+  </div>
+</div>
+<script>
+  if (!window.__dyVsApi) { window.__dyVsApi = 1;
+    const copy = (t) => { const ok = () => window.__dyToast?.('Đã chép', true), no = () => window.__dyToast?.('Không chép được, bôi đen rồi Ctrl + C');
+      navigator.clipboard ? navigator.clipboard.writeText(t).then(ok, no) : no(); };
+    document.addEventListener('click', (e) => {
+      const c = e.target.closest('[data-copy]'); if (c) return copy(c.dataset.copy);
+      const box = e.target.closest('[data-api-ex]'); if (!box) return;
+      const pres = [...box.querySelectorAll('pre')];
+      if (e.target.closest('[data-copy-ex]')) return copy(pres.find(p => !p.hidden).textContent);
+      const tabs = [...box.querySelectorAll('[role=tab]')], i = tabs.indexOf(e.target.closest('[role=tab]')); if (i < 0) return;
+      tabs.forEach((t, n) => t.setAttribute('aria-selected', n === i)); pres.forEach((p, n) => { p.hidden = n !== i; });
+    });
+  }
+</script>

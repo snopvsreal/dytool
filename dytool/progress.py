@@ -15,6 +15,7 @@ _lock = threading.Lock()
 STATE: dict = {"task": None, "last": None}
 _cancel = threading.Event()
 _ctl = {"owner": None, "no_return": False}
+_tl = threading.local()                      # luồng phụ có chỗ báo tiến độ riêng (divert)
 _procs: "weakref.WeakSet[subprocess.Popen]" = weakref.WeakSet()
 KILLABLE = ("edit", "download", "scan")     # đăng: KHÔNG tắt tiến trình con (Playwright / trình duyệt giữa lúc bấm đăng)
 
@@ -54,6 +55,12 @@ def _stage_of(t: dict, name: str) -> int:
     return max(at, 0) if pl else -1
 
 
+def divert(sink) -> None:
+    """Luồng gọi hàm này (API giọng nói) dùng chung dub / gpu với worker: step() / detail() của nó đi vào sink(chữ), không đè lên bảng
+    tiến trình của việc worker đang làm."""
+    _tl.sink = sink
+
+
 def check() -> None:
     """Ném Cancelled nếu người dùng đã bấm Dừng (gọi trong vòng lặp dài). Chỉ tác dụng trên luồng đang làm việc."""
     if _cancel.is_set() and threading.get_ident() == _ctl["owner"] and not _ctl["no_return"]:
@@ -62,6 +69,8 @@ def check() -> None:
 
 def step(name: str, detail: str = "") -> None:
     """Bắt đầu 1 bước mới (bước trước tự đánh dấu xong)."""
+    if sink := getattr(_tl, "sink", None):
+        return sink(name)
     check()
     with _lock:
         t = STATE["task"]
@@ -79,6 +88,8 @@ def step(name: str, detail: str = "") -> None:
 
 
 def detail(text: str) -> None:
+    if sink := getattr(_tl, "sink", None):
+        return sink(text)
     check()
     with _lock:
         if STATE["task"]:

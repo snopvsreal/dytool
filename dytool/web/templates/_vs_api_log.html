@@ -1,0 +1,20 @@
+{# Giọng nói › API › Nhật ký: việc đang chạy / chờ + các lần gọi gần đây (voice_api.VoiceApi) #}
+<div id="api-log" hx-get="/partials/vs-api-log" hx-trigger="every 3s [!document.hidden]" hx-swap="outerHTML">
+  <div class="api-h"><p class="kd-gh">Nhật ký</p>
+    {% if api.rows %}<button type="button" class="btn sm ghost" hx-post="/voicestudio/api/log/clear" hx-target="#api-log" hx-swap="outerHTML">Xoá nhật ký</button>{% endif %}</div>
+  <table class="api-t"><tbody>
+    {% for j in api.jobs() %}
+      <tr><td class="api-at">{{ 'Đang làm' if j.started else 'Đang chờ' }}</td><td><b>{{ j.key.name }}</b></td>
+        <td>{{ j.detail or j.what }}</td><td class="api-n"></td>
+        <td class="api-n"><button type="button" class="btn sm" hx-post="/voicestudio/api/job/{{ j.id }}/stop" hx-target="#api-log" hx-swap="outerHTML">Huỷ</button></td></tr>
+    {% endfor %}
+    {% for r in api.rows[:60] %}
+      <tr><td class="api-at">{{ vnt(r.at, '%H:%M:%S %d/%m') }}</td>
+        <td>{% if r.key %}<b>{{ r.key }}</b>{% else %}<span class="muted">{{ r.ip }}</span>{% endif %}</td>
+        <td class="api-w">{{ r.what }}{% if r.get('voice') %} · {{ r.voice }}{% endif %}{% if r.get('chars') %} · {{ r.chars }} ký tự{% endif %}{% if r.get('n', 1) > 1 %} · {{ r.n }} lần{% endif %}
+          {%- if r.get('note') %}<span class="{{ 'api-bad' if r.status >= 400 and r.status != 499 else 'muted' }}">{{ r.note }}</span>{% endif %}</td>
+        <td class="api-n">{{ '%.1f'|format(r.secs)|replace('.', ',') ~ ' s' if r.get('secs') is not none and r.get('secs') is defined }}</td>
+        <td class="api-n"><span class="pill {{ 'ok' if r.status < 400 else 'off' if r.status == 499 else 'err' }}">{{ r.status }}</span></td></tr>
+    {% else %}{% if not api.jobs() %}<tr><td class="muted">Chưa có lần gọi nào</td></tr>{% endif %}{% endfor %}
+  </tbody></table>
+</div>

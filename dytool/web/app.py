@@ -273,7 +273,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                for j in list(updates._job.values()) if j and j.get("state") in ("downloading", "installing")]
         ed = edit_app.LIVE["app"]
         return activity.build(areas=_areas.load(), has_edit=edit_app.dist_dir() is not None, worker=worker, task=task, last=run_last(), raw_last=progress.last(),
-                              studio=getattr(app.state, "made", None), vs_tasks=_vs_tasks, vs_jobs=_vs_jobs, vs_state=health()["vs"],
+                              studio=getattr(app.state, "made", None), vs_tasks={**_vs_tasks, **voice_api.tasks()}, vs_jobs=_vs_jobs, vs_state=health()["vs"],
                               model=voice_model.state(), updates=ups, edit_tasks=ed.state.tasks if ed else {})
 
     def _made_nav() -> dict:
@@ -441,7 +441,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
     # ---------------- Trang VoiceStudio: điều khiển + toàn bộ tính năng VoiceStudio bằng giao diện dytool ----------------
     # (không nhúng giao diện của VoiceStudio — mọi trang gọi API backend qua vs_api.py)
     VS_TABS = ("home", "speak", "brief", "batch", "dubfile", "stt", "voices", "history", "pron", "server", "book", "story", "convert",
-               "eleven")
+               "eleven", "api")
     _VL_CTX: list = []          # voicelab_routes thêm hàm (tab) -> dict cho trang Giọng nói
     # Whisper nhận được (mã của Whisper); "" = tự nhận
     STT_LANGS = (("", "Tự nhận ngôn ngữ"), ("vi", "Tiếng Việt"), ("zh", "Tiếng Trung"), ("en", "Tiếng Anh"),
@@ -523,6 +523,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         ctx["usage"] = _voice_usage()
         for _f in _VL_CTX:
             ctx.update(_f(tab))
+        if tab == "api":
+            ctx.update(_api_ctx())
         if tab == "server":
             ctx["idle_choices"] = services.IDLE_CHOICES
             ctx["voice_mode"] = services.voice_device()
@@ -742,6 +744,8 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                                     {"mode": mode, "devices": services.VOICE_DEVICES, "msg": msg})
 
     # ----- việc chạy nền (đọc thử / tạo giọng nói / nghe thử giọng thiết kế): ô kết quả tự hỏi lại -----
+    from ..voice_api import VoiceApi
+    voice_api = VoiceApi(cfg, data)
     _vs_jobs: dict = {}         # khoá -> {"state": "run"|"ok"|"err", "msg", "at", "label", "file"}
     JOB_RE = __import__("re").compile(r"^[a-z0-9-]{1,40}$")
 
@@ -1860,6 +1864,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         on = _areas.load()
         hub = [("Trang chủ", "/", "Trang"), ("Edit · dựng video", "/edit", "Trang"), ("Đọc văn bản thành giọng", "/voicestudio?tab=speak", "Lệnh"),
                ("Lồng tiếng 1 file video", "/voicestudio?tab=dubfile", "Lệnh"), ("Giọng → chữ, phụ đề", "/voicestudio?tab=stt", "Lệnh"),
+               ("API giọng nói cho app khác", "/voicestudio?tab=api", "Lệnh"),
                ("Đổi giọng", "/voicestudio?tab=convert", "Lệnh"), ("Sách nói", "/voicestudio?tab=book", "Lệnh"),
                ("Giọng nói", "/voicestudio", "Trang")]
         reup = [("Tổng quan Reup", "/reup", "Trang"), ("Duyệt video", "/reup#cho-duyet", "Trang"), ("Lịch đăng", "/calendar", "Trang"),
@@ -5129,6 +5134,66 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                       q=q, ch=ch, sort=sort, chans=plan.nav_pages(store),
                       ai_total=ai_total)
 
+    # ---------------- API giọng nói cho app khác (voice_api.py): máy chủ riêng cổng 3920, bắt khoá ----------------
+    def _api_ctx(**kw) -> dict:
+        from .. import vs_api
+        try:
+            profs = vs_api.profiles(cfg)
+        except vs_api.VSError:
+            profs = vs_api.cached_profiles()
+        return {"api": voice_api, "api_voices": profs, "api_err": "", "api_new": "", **kw}
+
+    def _api_box(request: Request, **kw) -> HTMLResponse:
+        return tpl.TemplateResponse(request, "_vs_api.html", _api_ctx(**kw))
+
+    @app.post("/voicestudio/api/set", response_class=HTMLResponse)
+    async def vs_api_set(request: Request):
+        """Đổi cài đặt: on / lan (1 | 0), port, voice. Áp dụng ngay."""
+        from starlette.concurrency import run_in_threadpool
+        form = await request.form()
+        g = lambda k: str(form.get(k) or "").strip()
+        new: dict = {k: g(k) == "1" for k in ("on", "lan") if k in form}
+        if "voice" in form:
+            new["voice"] = g("voice")[:64]
+        if "port" in form:
+            port = int(g("port")) if g("port").isdecimal() else 0
+            if not 1024 <= port <= 65535 or port in (_LOCAL_PORT, 3910):
+                return await run_in_threadpool(_api_box, request, api_err="Cổng phải từ 1024 tới 65535, khác cổng dytool đang dùng")
+            new["port"] = port
+        voice_api.save(**new)
+        if set(new) != {"voice"}:
+            ok = await run_in_threadpool(voice_api.apply)
+            on = bool(voice_api.set.get("on"))
+            store.log(f"API giọng nói: {'tắt' if not on else voice_api.urls()[-1] if ok else voice_api.error}", "info" if ok else "error")
+        return await run_in_threadpool(_api_box, request)
+
+    @app.post("/voicestudio/api/key", response_class=HTMLResponse)
+    def vs_api_key(request: Request, name: str = Form("")):
+        try:
+            return _api_box(request, api_new=voice_api.new_key(name))
+        except ValueError as e:
+            return _api_box(request, api_err=str(e))
+
+    @app.post("/voicestudio/api/key/{kid}/drop", response_class=HTMLResponse)
+    def vs_api_key_drop(request: Request, kid: str):
+        if name := voice_api.drop_key(kid):
+            store.log(f"API giọng nói: đã thu hồi khoá {name}")
+        return _api_box(request)
+
+    @app.get("/partials/vs-api-log", response_class=HTMLResponse)
+    def vs_api_log(request: Request):
+        return tpl.TemplateResponse(request, "_vs_api_log.html", {"api": voice_api})
+
+    @app.post("/voicestudio/api/job/{jid}/stop", response_class=HTMLResponse)
+    def vs_api_job_stop(request: Request, jid: str):
+        voice_api.cancel_job(jid)
+        return vs_api_log(request)
+
+    @app.post("/voicestudio/api/log/clear", response_class=HTMLResponse)
+    def vs_api_log_clear(request: Request):
+        voice_api.clear_log()
+        return vs_api_log(request)
+
     # ---------------- Mở trên điện thoại (remote.py): máy chủ thứ 2 cho mạng nhà, bắt mật khẩu ----------------
     from .. import remote as _remote
     from ..instance import PORT as _LOCAL_PORT
@@ -5272,6 +5337,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
                             f'</code>. Đăng nhập lại các tài khoản ở trang Tài khoản.{_edit_note(r["edit"])}</span></div>')
     # bật lại máy chủ mạng nhà lúc mở app (nếu đã bật) — đợi máy chủ chính lên trước
     threading.Timer(5, lambda: _remote.start(app, _LOCAL_PORT)).start()
+    threading.Timer(3, voice_api.apply).start()        # API giọng nói (nếu đã bật)
 
     # làm nóng lúc mở app (người dùng 2026-12-07: "mới mở app lên mở các tab siêu lâu"): hỏi trạng thái dịch vụ, số bản
     # cập nhật, trạng thái hệ thống + dịch sẵn các mẫu trang ở luồng nền -> cú bấm đầu tiên không phải chờ những thứ đó
