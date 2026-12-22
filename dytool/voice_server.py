@@ -357,11 +357,16 @@ def apply_pronunciation(text: str, language: str) -> str:
 # trước nên khai ở đó là đè được; chỉ khớp chữ hoa, nguyên từ
 TERMS = {"BTC": "bi ti xi", "ETH": "i ti hát", "ETF": "i ti ép", "RSI": "a rờ ét ai", "EMA": "i em ây", "USDT": "u ét đi ti"}
 _TERM_RE = re.compile(rf"(?<!\w)({'|'.join(TERMS)})(?!\w)")
+# "24" để chữ số thì model đọc "hai mươi tứ": số 2 chữ số đuôi 4 đứng riêng viết sẵn thành chữ. Số dài hơn (87.524, 2,24),
+# ngày (24/12), giờ (7:24) giữ nguyên: viết cả số lớn thành chữ thì model lại nuốt "nghìn", "phẩy"
+_FOUR_RE = re.compile(r"(?<![\w/:\-])(?<!\d[.,])([2-9])4(?:(h)(?!\w)|(?!\w|[.,:/\-]\d))")
+_TENS = ["", "", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín"]
 
 
 def read_terms(text: str, language: str | None) -> str:
     if (language or "vi").lower() not in ("vi", "vie", "vietnamese"):
         return text
+    text = _FOUR_RE.sub(lambda m: f"{_TENS[int(m.group(1))]} mươi bốn" + (" giờ" if m.group(2) else ""), text)
     return _TERM_RE.sub(lambda m: TERMS[m.group(1)], text)
 
 
