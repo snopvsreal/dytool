@@ -5690,3 +5690,7 @@ main.fit > #pf-work > .pfr { flex: 1 1 auto; min-height: 180px; }
 .api-ex .kd-tabs button[aria-selected=true] { color: var(--t1); font-weight: 600; border-color: var(--t1); }
 .api-ex pre.vs-log { margin: 8px 0 0; max-height: none; white-space: pre-wrap; overflow-wrap: anywhere; }
 .api-ex pre[hidden] { display: none; }
+.sd-pace.off { opacity: .45; }
+.sd-pace { padding: 0; gap: 0; border: 1px solid var(--line); background: transparent; }
+.sd-pace span { padding: 8px 4px; }
+.sd-pace input:checked + span { background: var(--primary-tint); color: var(--primary-text); box-shadow: none; }

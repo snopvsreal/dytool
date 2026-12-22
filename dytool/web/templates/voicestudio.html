@@ -10,7 +10,7 @@
    "chỉnh giao diện tất cả các tab trong giọng nói theo phong cách của dytool") #}
 {% macro row(label, for_='') %}<div class="set-row"><div class="set-label"><b>{% if for_ %}<label for="{{ for_ }}">{{ label }}</label>{% else %}{{ label }}{% endif %}</b></div><div class="set-ctl">{{ caller() }}</div></div>{% endmacro %}
 {% macro result(key, title='Kết quả') %}<section class="section vs-result" aria-label="{{ title }}"><h2>{{ title }}</h2><div class="card">{{ caller() }}</div></section>{% endmacro %}
-{% from "_sd.html" import sdi, sd_drop, text_tools, voice_row, voice_picker, speed_row, seed_row %}
+{% from "_sd.html" import sdi, sd_drop, text_tools, voice_row, voice_picker, pace_row, speed_row, seed_row %}
 {% set names = {} %}{% for pr in profiles %}{% set _ = names.update({pr.id: pr.name}) %}{% endfor %}
 {# Thiết kế lại (docs/voice-ui-plan.md V1, người dùng 2026-12-12): bỏ tiêu đề to "Giọng nói" (thanh trên đã ghi), menu
    14 -> 9 mục theo việc: Tạo · Chuyển · Kho + Máy chủ ở đáy; ô trạng thái máy chủ đầu menu thay băng trạng thái từng tab.
@@ -126,6 +126,7 @@
         <label class="sd-lab" for="sp-lang">Ngôn ngữ</label>
         <select id="sp-lang" name="language">{{ lang_opts(rz.language or 'vi') }}</select>
 
+        {{ pace_row() }}
         {{ speed_row('sp') }}
         <div class="sd-sl">
           <div class="sd-slh"><label for="sp-durr">Độ dài</label>
@@ -197,6 +198,7 @@
       </div>
       <label class="sd-lab" for="bt-lang">Ngôn ngữ</label>
       <select id="bt-lang" name="language">{{ lang_opts('vi') }}</select>
+      {{ pace_row() }}
       {{ speed_row('bt') }}
       <div class="sd-sl">
         <div class="sd-slh"><label for="bt-gap">Nghỉ giữa các dòng</label><span class="sd-unit">giây</span></div>
@@ -1135,6 +1137,18 @@
         });
       }
       voiceSync();
+      // kiểu đọc: mỗi giọng nhớ 1 kiểu (giọng phân tích đọc liền, giọng kể chuyện thong thả); đặt Độ dài thì luôn đọc liền
+      const pace = $('[data-sd-pace]');
+      if (pace) {
+        const key = () => { const s = srcOf(); return s === 'saved' ? f.querySelector('input[name=voice]:checked')?.value || '' : s; };
+        const all = () => { try { return JSON.parse(localStorage.getItem('dy-voice-pace')) || {}; } catch { return {}; } };
+        const load = () => { const v = all()[key()] === 'flow' ? 'flow' : 'relaxed'; pace.querySelector(`input[value=${v}]`).checked = true; };
+        pace.addEventListener('change', (e) => { const m = all(); m[key()] = e.target.value; try { localStorage.setItem('dy-voice-pace', JSON.stringify(m)); } catch { /* đầy bộ nhớ: bỏ qua */ } });
+        f.querySelectorAll('input[name=voice], input[name=src]').forEach(r => r.addEventListener('change', load));
+        const d = $('[data-sd-dur]'), lock = () => { const on = !!d?.value; pace.classList.toggle('off', on); pace.title = on ? 'Đang đặt Độ dài: đọc liền cho vừa thời lượng' : ''; };
+        ['[data-sd-dur]', '[data-sd-durr]'].forEach(q => $(q)?.addEventListener('input', () => setTimeout(lock)));
+        load(); lock();
+      }
       // tốc độ / độ dài: thanh trượt <-> ô số; seed
       const sp = $('[data-sd-speed]'), sv = $('[data-sd-speedn]');
       sp?.addEventListener('input', () => { sv.value = (+sp.value).toString(); });

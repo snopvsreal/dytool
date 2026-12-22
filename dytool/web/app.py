@@ -919,7 +919,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         if instruct and sd is None:          # giọng thiết kế: cố định seed để mọi dòng cùng 1 giọng
             sd = random.randint(0, 2 ** 31 - 1)
         kw = dict(profile_id=prof, instruct=instruct, language=language, speed=speed, seed=sd,
-                  effect=g("effect", "broadcast"), pronounce=g("pronounce") == "on", record=False)
+                  effect=g("effect", "broadcast"), pronounce=g("pronounce") == "on", record=False, pace=g("pace"))
 
         def fn(t):
             import io
@@ -1161,7 +1161,7 @@ def create_app(config_path: str = "config.yaml", autostart: bool = False, lan: b
         kw = dict(profile_id=prof, instruct=instruct, language=language, speed=speed, seed=sd,
                   effect=effect, duration=g("duration"), ref_audio=ref, ref_name=ref_name,
                   ref_text=g("ref_text"), advanced=adv, denoise=g("denoise") == "on",
-                  postprocess=g("postprocess") == "on", pronounce=g("pronounce") == "on")
+                  postprocess=g("postprocess") == "on", pronounce=g("pronounce") == "on", pace=g("pace"))
         if src == "saved":
             try:
                 vname = next((x.get("name") or "" for x in vs_api.profiles(cfg) if x.get("id") == prof), "")

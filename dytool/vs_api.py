@@ -437,7 +437,7 @@ def generate(cfg: dict, text: str, profile_id: str = "", instruct: str = "", lan
              speed: float = 1.0, seed: int | None = None, effect: str = "broadcast", num_step=None,
              duration=None, ref_audio: bytes | None = None, ref_name: str = "", ref_text: str = "",
              advanced: dict | None = None, denoise: bool = True, postprocess: bool | None = None,
-             pronounce: bool = True, record: bool = True) -> tuple[bytes, dict]:
+             pronounce: bool = True, record: bool = True, pace: str = "relaxed") -> tuple[bytes, dict]:
     """Đọc văn bản (ghi vào Lịch sử của VoiceStudio). Văn bản dài được VoiceStudio tự chia đoạn rồi nối.
     Giọng: profile_id (giọng đã lưu) | ref_audio (file ghi âm dùng 1 lần, kèm lời trong file nếu có) | instruct (thiết
     kế). Trả (wav, thông tin: id, giây, thời gian tạo, seed)."""
@@ -449,7 +449,7 @@ def generate(cfg: dict, text: str, profile_id: str = "", instruct: str = "", lan
     data = {"text": text, "language": language or "vi", "speed": str(max(0.5, min(2.0, float(speed or 1)))),
             "effect_preset": effect if effect in dict(EFFECTS) else "broadcast",
             "denoise": "true" if denoise else "false", "pronounce": "true" if pronounce else "false",
-            "record": "true" if record else "false"}
+            "record": "true" if record else "false", "pace": "flow" if pace == "flow" else "relaxed"}
     files = None
     if profile_id:
         data["profile_id"] = check_id(profile_id)

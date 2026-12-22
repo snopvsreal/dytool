@@ -94,6 +94,15 @@
   </div>
 {% endmacro %}
 
+{# Kiểu đọc: nhớ theo từng giọng ở trình duyệt (JS __dySdForm) #}
+{% macro pace_row() %}
+  <p class="sd-lab">Kiểu đọc</p>
+  <div class="seg sd-pace" role="radiogroup" aria-label="Kiểu đọc" data-sd-pace>
+    <label title="Nghỉ ở mọi dấu câu: podcast, sách nói"><input type="radio" name="pace" value="relaxed" checked><span>Thong thả</span></label>
+    <label title="Đọc liền cả câu, chỉ nghỉ cuối câu: phân tích, bản tin"><input type="radio" name="pace" value="flow"><span>Liền mạch</span></label>
+  </div>
+{% endmacro %}
+
 {# Seed: ô số + nút đổi ngẫu nhiên #}
 {% macro seed_row(prefix, value='') %}
   <label class="sd-lab" for="{{ prefix }}-seed">Seed</label>

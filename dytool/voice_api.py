@@ -66,7 +66,7 @@ FORMATS = {
     "pcm": ("audio/pcm", ["-c:a", "pcm_s16le", "-ar", str(SR), "-f", "s16le"]),
 }
 STT_FORMATS = ("json", "text", "srt", "vtt", "verbose_json")
-SPEECH_KEYS = {"input", "model", "voice", "response_format", "speed", "instructions", "stream_format", "seed", "language"}
+SPEECH_KEYS = {"input", "model", "voice", "response_format", "speed", "instructions", "stream_format", "seed", "language", "pace"}
 
 
 class Err(Exception):
@@ -390,7 +390,8 @@ class VoiceApi:
         return p
 
     # ----- việc -----
-    def speak(self, j: Job, chunks: list, prof: dict, language: str, seed: int, speed: float, fmt: str, style: dict | None) -> bytes:
+    def speak(self, j: Job, chunks: list, prof: dict, language: str, seed: int, speed: float, fmt: str, style: dict | None,
+              pace: str = "relaxed") -> bytes:
         import httpx
         from . import services, voice_brief
         from .dub import DubError, VoiceStudio
@@ -405,7 +406,7 @@ class VoiceApi:
             for i, (text, gap) in enumerate(chunks):
                 j.check()
                 j.done, j.detail = i, f"Đọc đoạn {i + 1}/{len(chunks)}" if len(chunks) > 1 else "Đọc văn bản"
-                body = {"model": "omnivoice", "voice": prof["id"], "input": text, "language": language, "seed": seed}
+                body = {"model": "omnivoice", "voice": prof["id"], "input": text, "language": language, "seed": seed, "pace": pace}
                 if base != 1:
                     body["speed"] = base
                 if style:
@@ -661,6 +662,9 @@ def build_app(api: VoiceApi):
                 raise Err(400, "Không hỗ trợ instructions: cách đọc đi theo giọng đã lưu", "unsupported_parameter", "instructions")
             if b.get("stream_format") not in (None, "audio"):
                 raise Err(400, "stream_format chỉ hỗ trợ 'audio'", "unsupported_parameter", "stream_format")
+            pace = b.get("pace") or "relaxed"
+            if pace not in ("relaxed", "flow"):
+                raise Err(400, "pace phải là relaxed (thong thả) hoặc flow (liền mạch)", "invalid_value", "pace")
             seed = b.get("seed")
             if seed is not None and (isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < 2 ** 31):
                 raise Err(400, "seed phải là số nguyên không âm", "invalid_value", "seed")
@@ -681,7 +685,7 @@ def build_app(api: VoiceApi):
             if style:
                 text = "\n".join(voice_brief.prepare(x, style) for x in text.splitlines() if x.strip())
             chunks = split_text(text, lang)
-            return (lambda j: api.speak(j, chunks, prof, lang, int(seed), float(speed), fmt, style),
+            return (lambda j: api.speak(j, chunks, prof, lang, int(seed), float(speed), fmt, style, pace),
                     lambda audio: Response(audio, media_type=FORMATS[fmt][0]))
         return await track(request, "Đọc", make)
 

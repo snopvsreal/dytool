@@ -353,6 +353,18 @@ def apply_pronunciation(text: str, language: str) -> str:
     return text
 
 
+# viết tắt hay gặp trong video thị trường: để nguyên thì model đoán ("BTC" -> "BC Soy"). Từ điển phát âm của người dùng chạy
+# trước nên khai ở đó là đè được; chỉ khớp chữ hoa, nguyên từ
+TERMS = {"BTC": "bi ti xi", "ETH": "i ti hát", "ETF": "i ti ép", "RSI": "a rờ ét ai", "EMA": "i em ây", "USDT": "u ét đi ti"}
+_TERM_RE = re.compile(rf"(?<!\w)({'|'.join(TERMS)})(?!\w)")
+
+
+def read_terms(text: str, language: str | None) -> str:
+    if (language or "vi").lower() not in ("vi", "vie", "vietnamese"):
+        return text
+    return _TERM_RE.sub(lambda m: TERMS[m.group(1)], text)
+
+
 def split_pauses(text: str) -> list[tuple[str, int]]:
     """[(đoạn chữ, ms nghỉ sau đoạn)] theo dấu [pause 500ms] / [pause 1s]."""
     out, last = [], 0
@@ -441,16 +453,92 @@ def model_estimate(model, chunk: str, prompt=None) -> float:
         return 0.0
 
 
+# Nghỉ ở dấu câu (người dùng 2026-12-22 "có chấm phẩy mà không ngắt nghỉ"): để model tự nghỉ thì dấu phẩy có chỗ chỉ 0,06 s.
+# Giây LẶNG THẬT giữa 2 vế, đo từ video thuyết minh người thật (2 bậc: 0,2–0,3 và 0,45–0,75).
+CLAUSE_GAP = {",": 0.2, ";": 0.32, ":": 0.32, ".": 0.45, "!": 0.5, "?": 0.52, "…": 0.55, "\n": 0.7}
+# Kiểu đọc: relaxed = Thong thả (nghỉ ở mọi dấu câu: podcast, sách nói), flow = Liền mạch (chỉ nghỉ cuối câu, trong câu model
+# tự nhấn: video phân tích, bản tin — đo giọng người dùng nói thật: hơi dài, 5,3 tiếng / s, ít nghỉ)
+PACES = ("relaxed", "flow")
+FLOW_GAP = {"\n": 0.4}      # còn lại: FLOW_END
+FLOW_END, FLOW_MID = 0.25, 0.12
+FLOW_MAX = 40               # câu dài hơn ngần này tiếng thì cắt thêm ở dấu phẩy (đoạn dài model dễ nuốt chữ)
+CLAUSE_MIN = 2              # vế ngắn hơn thì đọc liền với vế sau (model đọc riêng 1 tiếng hay ra tiếng lạ)
+_CLAUSE_RE = re.compile(r"([,;:.!?…])[\"'”’)\]]*[ \t]+(?=\S)|\s*(\n)\s*")
+
+
+def split_clauses(text: str, language: str | None, pace: str = "relaxed") -> list[tuple[str, float]]:
+    """[(vế câu, giây lặng sau vế)] theo dấu câu, tiếng Việt. Dấu câu ở lại cuối vế để model lên / xuống giọng đúng kiểu."""
+    text = text.strip()
+    if (language or "vi").lower() not in ("vi", "vie", "vietnamese"):
+        return [(text, 0.0)]
+    out, last = [], 0
+    for m in _CLAUSE_RE.finditer(text):
+        part = text[last:m.end()].strip()
+        if len(re.findall(r"\w+", part)) < CLAUSE_MIN:
+            continue
+        if m.group(1) == "." and re.search(r"(?:^|\s)[A-ZĐ][A-Za-z]{0,2}\.$", part) and not re.search(r"\s[A-ZĐ][a-z]+\.$", part):
+            continue                    # viết tắt: "TP. Hồ Chí Minh", "Q. 1"
+        out.append((part, CLAUSE_GAP["\n" if m.group(2) else m.group(1)]))
+        last = m.end()
+    tail = text[last:].strip()
+    if out and len(re.findall(r"\w+", tail)) < CLAUSE_MIN:      # vế cuối quá ngắn: nhập vào vế trước
+        prev = out.pop()[0]
+        tail = f"{prev} {tail}".strip()
+    if tail:
+        out.append((tail, 0.0))
+    return _join_flow(out) if pace == "flow" else out
+
+
+def _join_flow(parts: list[tuple[str, float]]) -> list[tuple[str, float]]:
+    """Liền mạch: nhập các vế lại thành cả câu; câu quá dài thì để lại chỗ cắt ở dấu phẩy, mỗi khúc ≤ FLOW_MAX tiếng."""
+    count = lambda s: len(re.findall(r"\w+", s))
+    out, cur = [], ""
+    for i, (part, gap) in enumerate(parts):
+        cur = f"{cur} {part}".strip()
+        if i == len(parts) - 1:
+            out.append((cur, 0.0))
+        elif gap >= CLAUSE_GAP["."]:
+            out.append((cur, FLOW_GAP["\n"] if gap == CLAUSE_GAP["\n"] else FLOW_END))
+            cur = ""
+        elif count(cur) + count(parts[i + 1][0]) > FLOW_MAX:
+            out.append((cur, FLOW_MID))
+            cur = ""
+    return out
+
+
+def trim_edge(audio, start: bool, end: bool):
+    """Bỏ lặng ở đầu / cuối 1 vế (chừa 30 / 50 ms, vuốt mép) để khoảng nghỉ đúng bằng số đã đặt."""
+    import numpy as np
+    n = SR // 100
+    if len(audio) < n * 10:
+        return audio
+    e = np.sqrt((audio[:len(audio) // n * n].reshape(-1, n) ** 2).mean(axis=1))
+    on = np.where(e > max(0.003, float(np.percentile(e, 95)) * 0.02))[0]
+    if not len(on):
+        return audio
+    a = max(0, int(on[0]) - 3) * n if start else 0
+    b = min(len(audio), (int(on[-1]) + 6) * n) if end else len(audio)
+    out = np.array(audio[a:b], dtype=np.float32)
+    f = min(SR // 200, len(out) // 2)
+    if start:
+        out[:f] *= np.linspace(0, 1, f, dtype=np.float32)
+    if end:
+        out[-f:] *= np.linspace(1, 0, f, dtype=np.float32)
+    return out
+
+
 def synthesize(text: str, *, language: str | None = "vi", profile: dict | None = None, ref_audio: Path | None = None,
                ref_text: str = "", instruct: str = "", seed: int | None = None, duration: float | None = None,
                speed: float | None = None, gen: dict | None = None,
-               pronounce: bool = True) -> tuple["object", int, float]:
+               pronounce: bool = True, pace: str = "relaxed") -> tuple["object", int, float]:
     """Đọc văn bản -> (mảng float32 24 kHz, seed đã dùng, giây chạy). Có [pause …] thì đọc từng đoạn rồi chèn lặng
     (duration chia theo tỉ lệ số chữ)."""
     import numpy as np
     text = (text or "").strip()
     if pronounce:
         text = apply_pronunciation(text, language or "*")
+        if not duration:                # lồng tiếng đã tính giờ theo chữ gốc
+            text = read_terms(text, language)
     if not text:
         raise ApiError(400, "Văn bản trống")
     parts = split_pauses(text)
@@ -470,20 +558,26 @@ def synthesize(text: str, *, language: str | None = "vi", profile: dict | None =
         elif instruct:
             kw["instruct"] = instruct
         out = []
+        rate = max(0.5, min(2.0, float(speed or 1.0)))
         for chunk, pause_ms in parts:
-            if chunk.strip():
+            # có duration (lồng tiếng phải khớp video): đọc liền cả đoạn như cũ
+            clauses = [(chunk.strip(), 0.0)] if duration or not chunk.strip() else split_clauses(chunk, language, pace)
+            for k, (part, gap) in enumerate(clauses):
+                if not part:
+                    continue
                 _seed_all(seed)
-                d = None
                 if duration:
-                    d = max(0.3, (float(duration) - pause_s) * len(chunk.strip()) / speech_chars)
+                    d = max(0.3, (float(duration) - pause_s) * len(part) / speech_chars)
                 else:
-                    d = short_duration(chunk, language, speed)
+                    d = short_duration(part, language, speed)
                     if d is None:
-                        d = long_duration(chunk, language, speed,
-                                          model_estimate(model, chunk.strip(), kw.get("voice_clone_prompt")))
-                audio = model.generate(text=chunk.strip(), duration=d, speed=None if d else speed,
-                                       **kw, **gen)[0]
-                out.append(np.asarray(audio, dtype=np.float32))
+                        d = long_duration(part, language, speed, model_estimate(model, part, kw.get("voice_clone_prompt")))
+                audio = np.asarray(model.generate(text=part, duration=d, speed=None if d else speed, **kw, **gen)[0], dtype=np.float32)
+                if len(clauses) > 1:
+                    audio = trim_edge(audio, k > 0, k < len(clauses) - 1)
+                out.append(audio)
+                if gap:
+                    out.append(np.zeros(int(SR * gap / rate), dtype=np.float32))
             if pause_ms:
                 out.append(np.zeros(int(SR * pause_ms / 1000), dtype=np.float32))
         return out
@@ -963,7 +1057,8 @@ def build_app():
             synthesize, text, language=b.get("language") or "vi", profile=prof,
             instruct="" if prof else str(b.get("instructions") or ""),
             seed=_num(b.get("seed"), True) if b.get("seed") is not None else (prof or {}).get("seed"),
-            duration=_num(b.get("duration")), speed=_num(b.get("speed")), gen=gen)
+            duration=_num(b.get("duration")), speed=_num(b.get("speed")), gen=gen,
+            pace="flow" if b.get("pace") == "flow" else "relaxed")
         # nhật ký tốc độ (trang Giọng nói › Nhật ký): biết máy đọc CPU chậm cỡ nào khi người dùng báo hết giờ chờ
         print(f"Đọc {len(audio) / SR:.1f} s giọng ({len(text)} chữ) mất {gt:.0f} s trên {ENGINE.device}", flush=True)
         return Response(wav_bytes(audio), media_type="audio/wav",
@@ -976,7 +1071,7 @@ def build_app():
                        denoise: str = Form("true"), postprocess_output: str = Form(""),
                        num_step: str = Form(""), guidance_scale: str = Form(""), t_shift: str = Form(""),
                        position_temperature: str = Form(""), class_temperature: str = Form(""),
-                       layer_penalty_factor: str = Form(""), pronounce: str = Form("true"),
+                       layer_penalty_factor: str = Form(""), pronounce: str = Form("true"), pace: str = Form("relaxed"),
                        audio_chunk_duration: str = Form(""), audio_chunk_threshold: str = Form(""),
                        record: str = Form("true"), ref_audio: UploadFile | None = File(None)):
         """Trang Tạo giọng nói: đọc + hiệu ứng + ghi Lịch sử."""
@@ -1008,7 +1103,7 @@ def build_app():
                 synthesize, text, pronounce=pronounce != "false", language=language, profile=prof,
                 ref_audio=tmp_ref, ref_text=ref_text, instruct="" if (prof or tmp_ref) else instruct,
                 seed=_num(seed, True) if seed.strip() else (prof or {}).get("seed"), duration=_num(duration),
-                speed=sp if sp and abs(sp - 1) > 0.01 else None, gen=gen)
+                speed=sp if sp and abs(sp - 1) > 0.01 else None, gen=gen, pace="flow" if pace == "flow" else "relaxed")
         finally:
             if tmp_ref is not None:     # xoá cả thư mục tạm (mkdtemp) — trước chỉ xoá file, mỗi lần còn lại 1 thư mục
                 shutil.rmtree(tmp_ref.parent, ignore_errors=True)
